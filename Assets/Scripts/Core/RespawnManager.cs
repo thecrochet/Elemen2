@@ -121,6 +121,9 @@ public class RespawnManager : MonoBehaviour
         // level complete: nothing can reset the run anymore
         if (_locked) return;
 
+        // menu open (time frozen): the restart key must not respawn the player behind it
+        if (Time.timeScale == 0f) return;
+
         // manual respawn = instant, even while dead
         if (RestartAction != null && RestartAction.action.WasPressedThisFrame())
         {

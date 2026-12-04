@@ -80,7 +80,7 @@ public class ElementGate : MonoBehaviour
             CrossEffect.Play();
         }
 
-        if (FlashGate && GateRenderer != null && FlashTime > 0f)
+        if (FlashGate && GameSettings.Flashes && GateRenderer != null && FlashTime > 0f)
         {
             _flashTimer = FlashTime;
         }

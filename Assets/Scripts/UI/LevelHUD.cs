@@ -49,6 +49,10 @@ public class LevelHUD : MonoBehaviour
         LevelManager level = LevelManager.Instance;
         if (level == null) return;
 
+        // the player can hide the running timer in the menu options
+        if (TimerText != null)
+            TimerText.enabled = GameSettings.ShowTimer;
+
         // The timer: only rewrite the text when the visible hundredths change
         int centis = (int)(level.LevelTime * 100f);
 

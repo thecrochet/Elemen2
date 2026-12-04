@@ -1,0 +1,1029 @@
+using System.Collections.Generic;
+using System.Text;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+// The arcade cabinet menu, for levels AND the hub (it replaces PauseMenu).
+//
+// Flow: Esc / gamepad Start -> cabinet screen with a flashing PRESS START -> terminal menu.
+// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS, CORES (stars and best
+// times), OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
+//
+// Put it on the menu CANVAS (never on the Cabinet child, which is hidden while you play).
+// The builder (GameObject > Elemento > UI > Cabinet Menu) creates everything and fills the slots.
+// The buttons are connected by this script, so their On Click lists stay empty on purpose.
+public class CabinetMenu : MonoBehaviour
+{
+    public enum MenuContext { Auto, Level, Hub }
+    public enum BootScreen { EveryOpen, FirstOpenOnly, Never }
+
+    [System.Serializable]
+    public class World
+    {
+        public string Name = "FIRE";
+
+        // scene name without the number: "W1_L" gives W1_L01, W1_L02...
+        public string ScenePrefix = "W1_L";
+
+        [Range(1, 20)] public int LevelCount = 20;
+    }
+
+    [Header("Where are we?")]
+    // Auto = a scene with a LevelManager is a level, any other scene is the hub
+    public MenuContext Context = MenuContext.Auto;
+
+    // scene loaded by RETURN TO HUB (must be in the Build Settings). Empty = button shows OFFLINE.
+    public string HubSceneName = "";
+
+    [Header("Behaviour")]
+    public BootScreen PressStartScreen = BootScreen.EveryOpen;
+    public bool ConfirmRestart = false;
+
+    // PRESS START flashes per second (0 = always visible)
+    [Min(0f)] public float BlinkSpeed = 1.5f;
+
+    [Header("Archive")]
+    // the asset with the 30 notes (Assets/Data/NoteLibrary)
+    public NoteLibrary Notes;
+
+    // seconds the "file recovered" message stays on screen
+    [Min(0f)] public float ToastTime = 2.5f;
+
+    [Header("Cores page")]
+    public World[] Worlds =
+    {
+        new World { Name = "FIRE",  ScenePrefix = "W1_L" },
+        new World { Name = "EARTH", ScenePrefix = "W2_L" },
+        new World { Name = "AIR",   ScenePrefix = "W3_L" },
+        new World { Name = "WATER", ScenePrefix = "W4_L" }
+    };
+
+    [Header("Look")]
+    public Color TextColor = new Color(0.35f, 0.95f, 1f, 1f);
+    public Color ScreenColor = new Color(0.01f, 0.04f, 0.09f, 0.97f);
+    public Color BezelColor = new Color(0.03f, 0.03f, 0.05f, 1f);
+
+    // Optional: your own terminal font. Empty = keep the fonts set on the texts.
+    public TMP_FontAsset Font;
+
+    [Range(0f, 1f)] public float ScanlineStrength = 0.25f;
+
+    [Header("Pages (filled by the builder)")]
+    public GameObject Cabinet;
+    public GameObject BootPage;
+    public GameObject MainPage;
+    public GameObject CoresPage;
+    public GameObject ConfirmPage;
+    public Image Bezel;
+    public Image ScreenImage;
+    public RawImage Scanlines;
+
+    public GameObject ArchivePage;
+    public GameObject ReaderPage;
+
+    [Header("Archive parts (filled by the builder)")]
+    public AtomGraphic BigAtom;
+    public Button[] SlotButtons;          // 30 buttons, in note order
+    public Button ArchiveButton;
+    public Button ArchiveBackButton;
+    public Button PreviousNoteButton;
+    public Button ReaderBackButton;
+    public Button NextNoteButton;
+    public TMP_Text ArchiveTitleText;
+    public TMP_Text PreviewText;
+    public TMP_Text NoteTitleText;
+    public TMP_Text NoteBodyText;
+    public CanvasGroup ToastGroup;
+    public TMP_Text ToastText;
+
+    [Header("Powers and options (filled by the builder)")]
+    public GameObject PowersPage;
+    public GameObject OptionsPage;
+    public TMP_Text PowersText;
+    public Button PowersButton;
+    public Button PowersBackButton;
+    public Button OptionsButton;
+    public Button OptionsBackButton;
+    public Button MasterButton;
+    public Button SfxButton;
+    public Button MusicButton;
+    public Button FullscreenButton;
+    public Button TimerButton;
+    public Button FlashButton;
+
+    [Header("Texts (filled by the builder)")]
+    public TMP_Text PressStartText;
+    public TMP_Text HeaderText;
+    public TMP_Text InfoText;
+    public TMP_Text WorldTitleText;
+    public TMP_Text TotalText;
+    public TMP_Text LeftColumnText;
+    public TMP_Text RightColumnText;
+    public TMP_Text QuestionText;
+
+    [Header("Buttons (filled by the builder)")]
+    public Button ResumeButton;
+    public Button CoresButton;
+    public Button RestartButton;
+    public Button HubButton;
+    public Button QuitButton;
+    public Button PreviousWorldButton;
+    public Button NextWorldButton;
+    public Button BackButton;
+    public Button YesButton;
+    public Button NoButton;
+
+    public bool IsPaused => _page != Page.Closed;
+
+    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options }
+
+    private static CabinetMenu _instance;
+    private readonly HashSet<Button> _dim = new HashSet<Button>();   // missing notes
+    private int _note = 1;
+    private float _toastLeft;
+
+    private static bool _bootSeen;   // for FirstOpenOnly: remembered until the game is closed
+
+    private readonly Dictionary<Button, string> _labels = new Dictionary<Button, string>();
+
+    private Page _page = Page.Closed;
+    private Page _pendingPage = Page.Closed;
+    private bool _resuming;
+    private GameObject _shownSelection;
+    private System.Action _confirmedAction;
+    private Button _confirmCaller;
+    private int _world;
+    private Texture2D _scanlineTexture;
+    private CursorLockMode _previousLockMode;
+    private bool _previousCursorVisible;
+
+    private bool InLevel =>
+        Context == MenuContext.Level || (Context == MenuContext.Auto && LevelManager.Instance != null);
+
+    // ------------------------------------------------------------------
+    // SETUP
+    // ------------------------------------------------------------------
+    private void Awake()
+    {
+        _instance = this;
+
+        Hook(ResumeButton, Close);
+        Hook(ArchiveButton, () => Show(Page.Archive));
+        Hook(ArchiveBackButton, () => Show(Page.Main, ArchiveButton));
+        Hook(PreviousNoteButton, () => ChangeNote(-1));
+        Hook(ReaderBackButton, () => Show(Page.Archive, Slot(_note)));
+        Hook(NextNoteButton, () => ChangeNote(1));
+
+        Hook(PowersButton, () => Show(Page.Powers));
+        Hook(PowersBackButton, () => Show(Page.Main, PowersButton));
+        Hook(OptionsButton, () => Show(Page.Options));
+        Hook(OptionsBackButton, CloseOptions);
+
+        // Enter / click moves one step up (volumes wrap from 10 back to 0)
+        Hook(MasterButton, () => ChangeOption(MasterButton, 1, true));
+        Hook(SfxButton, () => ChangeOption(SfxButton, 1, true));
+        Hook(MusicButton, () => ChangeOption(MusicButton, 1, true));
+        Hook(FullscreenButton, () => ChangeOption(FullscreenButton, 1, true));
+        Hook(TimerButton, () => ChangeOption(TimerButton, 1, true));
+        Hook(FlashButton, () => ChangeOption(FlashButton, 1, true));
+
+        if (SlotButtons != null)
+        {
+            for (int i = 0; i < SlotButtons.Length; i++)
+            {
+                int number = i + 1;   // its own copy for the click below
+                Hook(SlotButtons[i], () => OpenNote(number));
+            }
+        }
+        Hook(CoresButton, () => Show(Page.Cores));
+        Hook(RestartButton, AskRestart);
+        Hook(HubButton, AskHub);
+        Hook(QuitButton, AskQuit);
+        Hook(PreviousWorldButton, () => ChangeWorld(-1));
+        Hook(NextWorldButton, () => ChangeWorld(1));
+        Hook(BackButton, () => Show(Page.Main, CoresButton));
+        Hook(YesButton, () => _confirmedAction?.Invoke());
+        Hook(NoButton, () => Show(Page.Main, _confirmCaller));
+
+        ApplyLook();
+    }
+
+    private void Start()
+    {
+        Time.timeScale = 1f;
+        AudioListener.pause = false;
+
+        if (Cabinet != null)
+            Cabinet.SetActive(false);
+
+        if (ToastGroup != null)
+            ToastGroup.alpha = 0f;
+
+        // two pause menus would both answer to Escape
+        if (FindFirstObjectByType<PauseMenu>() != null)
+            Debug.LogWarning("CabinetMenu: an old PauseMenu is still in this scene. Remove it (and its PausePanel).", this);
+    }
+
+    private void OnDestroy()
+    {
+        Time.timeScale = 1f;
+        AudioListener.pause = false;
+
+        if (_instance == this) _instance = null;
+
+        if (_scanlineTexture != null)
+            Destroy(_scanlineTexture);
+    }
+
+    private void Hook(Button button, UnityEngine.Events.UnityAction action)
+    {
+        if (button == null) return;
+
+        button.onClick.AddListener(action);
+
+        TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
+        _labels[button] = label != null ? label.text : "";
+
+        // hovering with the mouse selects the button, so mouse and gamepad share one highlight
+        EventTrigger trigger = button.gameObject.AddComponent<EventTrigger>();
+        EventTrigger.Entry entry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+        entry.callback.AddListener(_ =>
+        {
+            if (button.interactable && EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(button.gameObject);
+        });
+        trigger.triggers.Add(entry);
+    }
+
+    private void ApplyLook()
+    {
+        if (Bezel != null) Bezel.color = BezelColor;
+        if (ScreenImage != null) ScreenImage.color = ScreenColor;
+
+        if (Cabinet != null)
+        {
+            foreach (TMP_Text text in Cabinet.GetComponentsInChildren<TMP_Text>(true))
+            {
+                text.color = TextColor;
+                if (Font != null) text.font = Font;
+            }
+
+            // the selected button is a solid bar, the others are invisible
+            foreach (Button button in Cabinet.GetComponentsInChildren<Button>(true))
+            {
+                ColorBlock colors = button.colors;
+                Color clear = TextColor;
+                clear.a = 0f;
+                colors.normalColor = clear;
+                colors.highlightedColor = clear;
+                colors.selectedColor = TextColor;
+                colors.pressedColor = TextColor;
+                colors.disabledColor = clear;
+                colors.fadeDuration = 0f;
+                button.colors = colors;
+
+                if (button.targetGraphic != null)
+                    button.targetGraphic.color = Color.white;
+            }
+        }
+
+        if (BigAtom != null) BigAtom.color = TextColor;
+
+        if (ToastText != null)
+        {
+            ToastText.color = TextColor;
+            if (Font != null) ToastText.font = Font;
+        }
+
+        // scanlines: a tiny texture made by code (one dark line every 4 pixels), repeated over the screen
+        if (Scanlines != null)
+        {
+            _scanlineTexture = new Texture2D(1, 4, TextureFormat.RGBA32, false);
+            _scanlineTexture.filterMode = FilterMode.Point;
+            _scanlineTexture.wrapMode = TextureWrapMode.Repeat;
+
+            Color line = new Color(0f, 0f, 0f, ScanlineStrength);
+            _scanlineTexture.SetPixels(new[] { line, line, Color.clear, Color.clear });
+            _scanlineTexture.Apply();
+
+            Scanlines.texture = _scanlineTexture;
+            Scanlines.color = Color.white;
+            Scanlines.uvRect = new Rect(0f, 0f, 1f, 1080f / 4f);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // INPUT (Time.timeScale is 0 while the menu is open, Update still runs)
+    // ------------------------------------------------------------------
+    private void Update()
+    {
+        Keyboard keyboard = Keyboard.current;
+        Gamepad pad = Gamepad.current;
+
+        bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+        bool start = pad != null && pad.startButton.wasPressedThisFrame;
+        bool back = escape || (pad != null && pad.buttonEast.wasPressedThisFrame);
+
+        switch (_page)
+        {
+            case Page.Closed:
+                UpdateToast();
+                if (escape || start) Open();
+                return;
+
+            case Page.Boot:
+                Blink();
+                if (back) Close();
+                else if (ContinuePressed(keyboard, pad)) _pendingPage = Page.Main;
+                return;
+
+            case Page.Main:
+                if (back || start) Close();
+                break;
+
+            case Page.Cores:
+                if (start) Close();
+                else if (back) Show(Page.Main, CoresButton);
+                else if ((keyboard != null && keyboard.qKey.wasPressedThisFrame) ||
+                         (pad != null && pad.leftShoulder.wasPressedThisFrame)) ChangeWorld(-1);
+                else if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
+                         (pad != null && pad.rightShoulder.wasPressedThisFrame)) ChangeWorld(1);
+                break;
+
+            case Page.Archive:
+                if (start) Close();
+                else if (back) Show(Page.Main, ArchiveButton);
+                break;
+
+            case Page.Reader:
+                if (start) Close();
+                else if (back) Show(Page.Archive, Slot(_note));
+                else if ((keyboard != null && keyboard.qKey.wasPressedThisFrame) ||
+                         (pad != null && pad.leftShoulder.wasPressedThisFrame)) ChangeNote(-1);
+                else if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
+                         (pad != null && pad.rightShoulder.wasPressedThisFrame)) ChangeNote(1);
+                break;
+
+            case Page.Powers:
+                if (start) Close();
+                else if (back) Show(Page.Main, PowersButton);
+                break;
+
+            case Page.Options:
+                if (start) { PlayerPrefs.Save(); Close(); }
+                else if (back) CloseOptions();
+                else
+                {
+                    int step = HorizontalPress(keyboard, pad);
+                    Button row = SelectedButton();
+                    if (step != 0 && row != null) ChangeOption(row, step, false);
+                }
+                break;
+
+            case Page.Confirm:
+                if (start) Close();
+                else if (back) Show(Page.Main, _confirmCaller);
+                break;
+        }
+
+        if (_page != Page.Closed)
+        {
+            RecoverSelection(keyboard, pad);
+            RefreshButtonLabels();
+        }
+    }
+
+    private void LateUpdate()
+    {
+        // The menu appears at the END of the frame, so the Enter / A press that left the
+        // PRESS START screen cannot also click RESUME.
+        if (_pendingPage != Page.Closed)
+        {
+            Page next = _pendingPage;
+            _pendingPage = Page.Closed;
+            if (_page != Page.Closed) Show(next);
+        }
+
+        // Same idea for the game: it restarts at the end of the frame
+        if (_resuming)
+        {
+            _resuming = false;
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+        }
+    }
+
+    private static bool ContinuePressed(Keyboard keyboard, Gamepad pad)
+    {
+        if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame
+            || keyboard.spaceKey.wasPressedThisFrame)) return true;
+
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) return true;
+
+        return pad != null && (pad.startButton.wasPressedThisFrame || pad.buttonSouth.wasPressedThisFrame);
+    }
+
+    // clicking on empty space deselects: the first direction press brings the cursor back
+    private void RecoverSelection(Keyboard keyboard, Gamepad pad)
+    {
+        EventSystem events = EventSystem.current;
+        if (events == null) return;
+
+        GameObject selected = events.currentSelectedGameObject;
+        if (selected != null && selected.activeInHierarchy) return;
+
+        bool moved =
+            (keyboard != null && (keyboard.upArrowKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame
+                || keyboard.wKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame
+                || keyboard.leftArrowKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame
+                || keyboard.aKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame)) ||
+            (pad != null && (pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame
+                || pad.leftStick.up.wasPressedThisFrame || pad.leftStick.down.wasPressedThisFrame
+                || pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame
+                || pad.leftStick.left.wasPressedThisFrame || pad.leftStick.right.wasPressedThisFrame));
+
+        if (moved) Select(DefaultButton(_page));
+    }
+
+    // terminal cursor: "> " in front of the selected line, written in the screen colour
+    private void RefreshButtonLabels()
+    {
+        EventSystem events = EventSystem.current;
+        GameObject selected = events != null ? events.currentSelectedGameObject : null;
+        if (selected == _shownSelection) return;
+
+        _shownSelection = selected;
+
+        foreach (KeyValuePair<Button, string> pair in _labels)
+        {
+            TMP_Text label = pair.Key.GetComponentInChildren<TMP_Text>(true);
+            if (label == null) continue;
+
+            bool isSelected = pair.Key.gameObject == selected;
+            Color dark = ScreenColor;
+            dark.a = 1f;
+            Color dimmed = TextColor;
+            dimmed.a = 0.35f;
+
+            // the small note slots have no room for the "> " cursor
+            bool slot = SlotNumber(pair.Key.gameObject) > 0;
+            bool faint = !pair.Key.interactable || _dim.Contains(pair.Key);
+
+            label.text = isSelected && !slot ? "> " + pair.Value : pair.Value;
+            label.color = isSelected ? dark : (faint ? dimmed : TextColor);
+        }
+
+        if (_page == Page.Archive) ShowPreview(SlotNumber(selected));
+    }
+
+    private void Blink()
+    {
+        if (PressStartText == null) return;
+
+        // unscaled time: the normal clock is frozen
+        PressStartText.enabled = !GameSettings.Flashes || BlinkSpeed <= 0f || Mathf.Repeat(Time.unscaledTime * BlinkSpeed, 1f) < 0.6f;
+    }
+
+    // ------------------------------------------------------------------
+    // OPEN / CLOSE / PAGES
+    // ------------------------------------------------------------------
+    public void Open()
+    {
+        if (IsPaused || _resuming) return;
+        if (LevelManager.Instance != null && LevelManager.Instance.IsFinished) return;
+
+        Time.timeScale = 0f;
+        AudioListener.pause = true;
+
+        _previousLockMode = Cursor.lockState;
+        _previousCursorVisible = Cursor.visible;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        if (Cabinet != null) Cabinet.SetActive(true);
+        _toastLeft = 0f;
+        if (ToastGroup != null) ToastGroup.alpha = 0f;
+
+        bool boot = PressStartScreen == BootScreen.EveryOpen
+                    || (PressStartScreen == BootScreen.FirstOpenOnly && !_bootSeen);
+        _bootSeen = true;
+
+        Show(boot ? Page.Boot : Page.Main);
+    }
+
+    public void Close()
+    {
+        if (!IsPaused) return;
+
+        _page = Page.Closed;
+        _pendingPage = Page.Closed;
+        _resuming = true;
+
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        if (Cabinet != null) Cabinet.SetActive(false);
+
+        Cursor.lockState = _previousLockMode;
+        Cursor.visible = _previousCursorVisible;
+    }
+
+    private void Show(Page page, Button select = null)
+    {
+        _page = page;
+
+        SetActive(BootPage, page == Page.Boot);
+        SetActive(MainPage, page == Page.Main);
+        SetActive(CoresPage, page == Page.Cores);
+        SetActive(ConfirmPage, page == Page.Confirm);
+        SetActive(ArchivePage, page == Page.Archive);
+        SetActive(ReaderPage, page == Page.Reader);
+        SetActive(PowersPage, page == Page.Powers);
+        SetActive(OptionsPage, page == Page.Options);
+
+        if (page == Page.Main) FillMainPage();
+        if (page == Page.Cores) FillCoresPage();
+        if (page == Page.Archive) FillArchivePage();
+        if (page == Page.Reader) FillReaderPage();
+        if (page == Page.Powers) FillPowersPage();
+        if (page == Page.Options) FillOptionsPage();
+
+        _shownSelection = null;
+        Select(select != null ? select : DefaultButton(page));
+        RefreshButtonLabels();
+    }
+
+    private static void SetActive(GameObject go, bool active)
+    {
+        if (go != null) go.SetActive(active);
+    }
+
+    private Button DefaultButton(Page page)
+    {
+        switch (page)
+        {
+            case Page.Main: return ResumeButton;
+            case Page.Cores: return BackButton;
+            case Page.Confirm: return NoButton;   // the safe answer
+            case Page.Archive: return Slot(1);
+            case Page.Reader: return ReaderBackButton;
+            case Page.Powers: return PowersBackButton;
+            case Page.Options: return MasterButton;
+            default: return null;
+        }
+    }
+
+    private static void Select(Button button)
+    {
+        if (EventSystem.current == null) return;
+        EventSystem.current.SetSelectedGameObject(button != null ? button.gameObject : null);
+    }
+
+    // ------------------------------------------------------------------
+    // MAIN PAGE
+    // ------------------------------------------------------------------
+    private void FillMainPage()
+    {
+        bool level = InLevel;
+
+        if (RestartButton != null) RestartButton.gameObject.SetActive(level);
+
+        if (HubButton != null)
+        {
+            HubButton.gameObject.SetActive(level);
+
+            bool online = !string.IsNullOrEmpty(HubSceneName) && Application.CanStreamedLevelBeLoaded(HubSceneName);
+            HubButton.interactable = online;
+            _labels[HubButton] = online ? "RETURN TO HUB" : "RETURN TO HUB [OFFLINE]";
+        }
+
+        string sceneName = SceneManager.GetActiveScene().name;
+
+        if (HeaderText != null)
+            HeaderText.text = level ? "C:\\ELEMENTO\\" + sceneName + ">" : "C:\\ELEMENTO\\HUB>";
+
+        if (InfoText == null) return;
+
+        LevelManager manager = LevelManager.Instance;
+
+        if (!level || manager == null)
+        {
+            CountCores(out int found, out int max);
+            InfoText.text = "CORES " + found + " / " + max
+                            + "   FILES " + NoteLibrary.RecoveredCount() + " / " + NoteLibrary.NoteCount;
+            return;
+        }
+
+        string best = "BEST " + FormatTime(manager.BestTime);
+
+        InfoText.text = manager.EnableStars
+            ? best + "   CORES " + StarText(LevelManager.GetSavedStars(sceneName))
+              + "\nTARGETS  ***  " + FormatTime(manager.ThreeStarTime)
+              + "   **-  " + FormatTime(manager.TwoStarTime)
+              + "   *--  " + FormatTime(manager.OneStarTime)
+            : best;
+    }
+
+    // ------------------------------------------------------------------
+    // ARCHIVE AND READER
+    // ------------------------------------------------------------------
+    private Button Slot(int number)
+    {
+        return SlotButtons != null && number >= 1 && number <= SlotButtons.Length ? SlotButtons[number - 1] : null;
+    }
+
+    // 1 to 30 for a slot button, 0 for anything else
+    private int SlotNumber(GameObject go)
+    {
+        if (go == null || SlotButtons == null) return 0;
+
+        for (int i = 0; i < SlotButtons.Length; i++)
+            if (SlotButtons[i] != null && SlotButtons[i].gameObject == go) return i + 1;
+
+        return 0;
+    }
+
+    private void FillArchivePage()
+    {
+        _dim.Clear();
+
+        for (int number = 1; SlotButtons != null && number <= SlotButtons.Length; number++)
+        {
+            Button button = Slot(number);
+            if (button == null) continue;
+
+            bool found = NoteLibrary.IsRecovered(number);
+            _labels[button] = found ? number.ToString("00") : "??";
+            if (!found) _dim.Add(button);
+        }
+
+        int count = NoteLibrary.RecoveredCount();
+
+        if (ArchiveTitleText != null)
+            ArchiveTitleText.text = count == NoteLibrary.NoteCount
+                ? "ARCHIVE : ATOM COMPLETE"
+                : "ARCHIVE : " + count + " / " + NoteLibrary.NoteCount + " FILES";
+    }
+
+    // the line under the slots, and the highlighted piece of the atom
+    private void ShowPreview(int number)
+    {
+        if (BigAtom != null) BigAtom.Refresh(number);
+        if (PreviewText == null) return;
+
+        if (number == 0)
+        {
+            PreviewText.text = "";
+            return;
+        }
+
+        NoteLibrary.Note note = Notes != null ? Notes.Get(number) : null;
+        string file = "FILE_" + number.ToString("00");
+
+        if (NoteLibrary.IsRecovered(number))
+            PreviewText.text = file + ".LOG\n" + (note != null ? note.Title : "NO TEXT YET");
+        else
+            PreviewText.text = file + " [CORRUPTED]\n"
+                               + (note != null ? "LOCATION: " + note.HiddenIn.ToString().ToUpperInvariant() : "LOCATION: ?");
+    }
+
+    private void OpenNote(int number)
+    {
+        if (!NoteLibrary.IsRecovered(number)) return;   // nothing to read yet
+
+        _note = number;
+        Show(Page.Reader);
+    }
+
+    // previous / next note among the recovered ones only
+    private void ChangeNote(int step)
+    {
+        for (int i = 1; i <= NoteLibrary.NoteCount; i++)
+        {
+            int number = (_note - 1 + step * i + NoteLibrary.NoteCount * i) % NoteLibrary.NoteCount + 1;
+            if (!NoteLibrary.IsRecovered(number)) continue;
+
+            _note = number;
+            FillReaderPage();
+            return;
+        }
+    }
+
+    private void FillReaderPage()
+    {
+        NoteLibrary.Note note = Notes != null ? Notes.Get(_note) : null;
+
+        if (NoteTitleText != null)
+            NoteTitleText.text = "FILE_" + _note.ToString("00") + ".LOG" + (note != null ? " : " + note.Title : "");
+
+        if (NoteBodyText != null)
+            NoteBodyText.text = note != null ? note.Body : "(no Note Library on the menu)";
+    }
+
+    // ------------------------------------------------------------------
+    // POWERS
+    // ------------------------------------------------------------------
+    private void FillPowersPage()
+    {
+        if (PowersText == null) return;
+
+        CC_ELEMENTO player = FindFirstObjectByType<CC_ELEMENTO>();
+        StringBuilder text = new StringBuilder();
+
+        InputActionReference dash = player != null ? player.DashAction : null;
+        InputActionReference pound = player != null ? player.GroundPoundAction : null;
+        InputActionReference jump = player != null ? player.JumpAction : null;
+        InputActionReference flip = player != null ? player.GravityFlipAction : null;
+        InputActionReference glide = player != null && player.GlideAction != null ? player.GlideAction : jump;
+
+        AppendPower(text, player, PowerUpType.Fire, "FIRE", "DASH", Keys("DASH", dash));
+        AppendPower(text, player, PowerUpType.Earth, "EARTH", "GROUND POUND", Keys("POUND", pound));
+        AppendPower(text, player, PowerUpType.Air, "AIR", "DOUBLE JUMP + GLIDE",
+                    Keys("JUMP", jump) + "\n" + Keys("GLIDE (HOLD)", glide));
+        AppendPower(text, player, PowerUpType.Water, "WATER", "WALL JUMP + GRAVITY FLIP",
+                    Keys("WALL JUMP", jump) + "\n" + Keys("FLIP", flip));
+
+        PowersText.text = text.ToString();
+    }
+
+    private static void AppendPower(StringBuilder text, CC_ELEMENTO player, PowerUpType power,
+                                    string element, string ability, string keys)
+    {
+        bool owned = player != null ? player.OwnsPower(power) : PowerSave.Has(power);
+        bool gate = !owned && player != null && player.CurrentPower == power;
+
+        if (owned) text.Append(element).Append(" : ").Append(ability).Append("   [READY]\n").Append(keys);
+        else if (gate) text.Append(element).Append(" : ").Append(ability).Append("   [GATE, UNTIL LEVEL END]\n").Append(keys);
+        else if (PowerSave.Has(power)) text.Append(element).Append(" : ").Append(ability).Append("   [BLOCKED IN THIS LEVEL]");
+        else text.Append(element).Append(" : ???   [LOCKED]");
+
+        text.Append("\n\n");
+    }
+
+    // the names come from your input actions, so they follow any binding you change
+    private static string Keys(string label, InputActionReference reference)
+    {
+        if (reference == null || reference.action == null) return label + " : -";
+
+        List<string> keyboard = new List<string>();
+        List<string> pad = new List<string>();
+
+        foreach (InputBinding binding in reference.action.bindings)
+        {
+            string path = binding.effectivePath;
+            if (string.IsNullOrEmpty(path)) continue;
+
+            List<string> list = null;
+            if (path.StartsWith("<Keyboard>") || path.StartsWith("<Mouse>")) list = keyboard;
+            else if (path.StartsWith("<Gamepad>")) list = pad;
+            if (list == null) continue;
+
+            string name = InputControlPath.ToHumanReadableString(
+                path, InputControlPath.HumanReadableStringOptions.OmitDevice).ToUpperInvariant();
+
+            if (!list.Contains(name)) list.Add(name);
+        }
+
+        return label + " : " + string.Join(" / ", keyboard) + "   |   PAD " + string.Join(" / ", pad);
+    }
+
+    // ------------------------------------------------------------------
+    // OPTIONS
+    // ------------------------------------------------------------------
+    private void FillOptionsPage()
+    {
+        SetRow(MasterButton, "MASTER VOLUME   " + GameSettings.Master);
+        SetRow(SfxButton, "SOUND EFFECTS   " + GameSettings.SfxVolume);
+        SetRow(MusicButton, "MUSIC   " + GameSettings.Music);
+        SetRow(FullscreenButton, "FULLSCREEN   " + OnOff(Screen.fullScreen));
+        SetRow(TimerButton, "LEVEL TIMER   " + OnOff(GameSettings.ShowTimer));
+        SetRow(FlashButton, "FLASHING EFFECTS   " + OnOff(GameSettings.Flashes));
+
+        _shownSelection = null;   // forces the texts to be rewritten
+        RefreshButtonLabels();
+    }
+
+    private static string OnOff(bool value) => value ? "ON" : "OFF";
+
+    private void SetRow(Button button, string label)
+    {
+        if (button != null) _labels[button] = label;
+    }
+
+    private void ChangeOption(Button row, int step, bool wrap)
+    {
+        if (row == MasterButton) GameSettings.Master = Step(GameSettings.Master, step, wrap);
+        else if (row == SfxButton) GameSettings.SfxVolume = Step(GameSettings.SfxVolume, step, wrap);
+        else if (row == MusicButton) GameSettings.Music = Step(GameSettings.Music, step, wrap);
+        else if (row == TimerButton) GameSettings.ShowTimer = !GameSettings.ShowTimer;
+        else if (row == FlashButton) GameSettings.Flashes = !GameSettings.Flashes;
+        else if (row == FullscreenButton)
+        {
+            // Unity applies this at the end of the frame (and remembers it): show the value we asked for
+            bool full = !Screen.fullScreen;
+            Screen.fullScreen = full;
+            FillOptionsPage();
+            SetRow(FullscreenButton, "FULLSCREEN   " + OnOff(full));
+            _shownSelection = null;
+            RefreshButtonLabels();
+            return;
+        }
+        else return;   // the BACK button
+
+        FillOptionsPage();
+    }
+
+    private static int Step(int value, int step, bool wrap)
+    {
+        int next = value + step;
+        if (wrap && next > GameSettings.MaxVolume) return 0;
+        return Mathf.Clamp(next, 0, GameSettings.MaxVolume);
+    }
+
+    private void CloseOptions()
+    {
+        PlayerPrefs.Save();
+        Show(Page.Main, OptionsButton);
+    }
+
+    private static int HorizontalPress(Keyboard keyboard, Gamepad pad)
+    {
+        if ((keyboard != null && (keyboard.leftArrowKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame)) ||
+            (pad != null && (pad.dpad.left.wasPressedThisFrame || pad.leftStick.left.wasPressedThisFrame))) return -1;
+
+        if ((keyboard != null && (keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame)) ||
+            (pad != null && (pad.dpad.right.wasPressedThisFrame || pad.leftStick.right.wasPressedThisFrame))) return 1;
+
+        return 0;
+    }
+
+    private static Button SelectedButton()
+    {
+        EventSystem events = EventSystem.current;
+        GameObject selected = events != null ? events.currentSelectedGameObject : null;
+        return selected != null ? selected.GetComponent<Button>() : null;
+    }
+
+    // ------------------------------------------------------------------
+    // "FILE RECOVERED" MESSAGE
+    // ------------------------------------------------------------------
+    // Any script can call this. Nothing happens if the scene has no CabinetMenu.
+    public static void Toast(string message)
+    {
+        if (_instance == null || _instance.ToastText == null) return;
+
+        _instance.ToastText.text = message;
+        _instance._toastLeft = _instance.ToastTime;
+    }
+
+    private void UpdateToast()
+    {
+        if (ToastGroup == null) return;
+
+        _toastLeft = Mathf.Max(0f, _toastLeft - Time.unscaledDeltaTime);
+        ToastGroup.alpha = Mathf.Clamp01(_toastLeft * 3f);   // fades out in the last third of a second
+    }
+
+    // ------------------------------------------------------------------
+    // TESTING (right click the component title, or its three dots)
+    // ------------------------------------------------------------------
+    [ContextMenu("Testing/Recover ALL notes")]
+    private void RecoverAllNotes()
+    {
+        for (int i = 1; i <= NoteLibrary.NoteCount; i++) NoteLibrary.Recover(i);
+    }
+
+    [ContextMenu("Testing/Forget ALL notes")]
+    private void ForgetAllNotes()
+    {
+        for (int i = 1; i <= NoteLibrary.NoteCount; i++) NoteLibrary.Forget(i);
+        PlayerPrefs.Save();
+    }
+
+    // ------------------------------------------------------------------
+    // CORES PAGE
+    // ------------------------------------------------------------------
+    private void ChangeWorld(int step)
+    {
+        if (Worlds == null || Worlds.Length == 0) return;
+
+        _world = (_world + step + Worlds.Length) % Worlds.Length;
+        FillCoresPage();
+    }
+
+    private void CountCores(out int found, out int max)
+    {
+        found = 0;
+        max = 0;
+        if (Worlds == null) return;
+
+        foreach (World world in Worlds)
+        {
+            for (int i = 1; i <= world.LevelCount; i++)
+                found += LevelManager.GetSavedStars(world.ScenePrefix + i.ToString("00"));
+
+            max += world.LevelCount * 3;
+        }
+    }
+
+    private void FillCoresPage()
+    {
+        if (Worlds == null || Worlds.Length == 0) return;
+
+        World world = Worlds[_world];
+        StringBuilder left = new StringBuilder("<mspace=0.6em>");
+        StringBuilder right = new StringBuilder("<mspace=0.6em>");
+        int worldFound = 0;
+
+        for (int i = 1; i <= world.LevelCount; i++)
+        {
+            string scene = world.ScenePrefix + i.ToString("00");
+            int stars = LevelManager.GetSavedStars(scene);
+            float best = PlayerPrefs.GetFloat("BestTime_" + scene, -1f);   // same key as LevelManager
+
+            worldFound += stars;
+
+            StringBuilder column = i <= 10 ? left : right;
+            column.Append(i.ToString("00")).Append("  ").Append(StarText(stars))
+                  .Append("  ").Append(FormatTime(best)).Append('\n');
+        }
+
+        CountCores(out int found, out int max);
+
+        if (WorldTitleText != null)
+            WorldTitleText.text = "WORLD " + (_world + 1) + " : " + world.Name + "   " + worldFound + " / " + world.LevelCount * 3;
+
+        if (TotalText != null) TotalText.text = "TOTAL CORES " + found + " / " + max;
+        if (LeftColumnText != null) LeftColumnText.text = left.ToString();
+        if (RightColumnText != null) RightColumnText.text = right.ToString();
+    }
+
+    private static string StarText(int stars)
+    {
+        stars = Mathf.Clamp(stars, 0, 3);
+        return "[" + new string('*', stars) + new string('-', 3 - stars) + "]";
+    }
+
+    // same style as the HUD (cut to hundredths); -1 = never finished
+    private static string FormatTime(float time)
+    {
+        if (time < 0f) return "-:--.--";
+
+        int centis = (int)(time * 100f + 0.001f);
+        return (centis / 6000) + ":" + (centis / 100 % 60).ToString("00") + "." + (centis % 100).ToString("00");
+    }
+
+    // ------------------------------------------------------------------
+    // RESTART / HUB / QUIT
+    // ------------------------------------------------------------------
+    private void Ask(string question, Button caller, System.Action action)
+    {
+        _confirmCaller = caller;
+        _confirmedAction = action;
+        if (QuestionText != null) QuestionText.text = question;
+        Show(Page.Confirm);
+    }
+
+    private void AskRestart()
+    {
+        if (ConfirmRestart) Ask("RESTART THE LEVEL?\nTHIS RUN WILL BE LOST.", RestartButton, Restart);
+        else Restart();
+    }
+
+    private void AskHub()
+    {
+        Ask("RETURN TO HUB?\nTHIS RUN WILL BE LOST.", HubButton, () => Load(HubSceneName));
+    }
+
+    private void AskQuit()
+    {
+        string warning = InLevel ? "\nTHIS RUN WILL BE LOST." : "";
+        Ask("QUIT THE GAME?" + warning, QuitButton, Quit);
+    }
+
+    private void Restart()
+    {
+        Load(SceneManager.GetActiveScene().name);
+    }
+
+    private void Load(string sceneName)
+    {
+        Time.timeScale = 1f;
+        AudioListener.pause = false;
+        SceneManager.LoadScene(sceneName);
+    }
+
+    private void Quit()
+    {
+        Time.timeScale = 1f;
+        PlayerPrefs.Save();
+
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+}

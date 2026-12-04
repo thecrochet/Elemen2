@@ -385,6 +385,32 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private bool _glideLatched;    // true while gliding: the speed limit is frozen (pressing/releasing run does nothing)
     private float _glideSpeedCap;  // the horizontal speed limit chosen when the parachute opened
 
+    // wind (UpdraftFan and GustLane): the speed kept after leaving a gust
+    private float _windKeepTimer;
+    private float _windKeepSpeed;
+
+    // conveyor panels
+    private ConveyorPanel _currentBelt;      // the belt under our feet
+    private Vector3 _beltVelocity;           // what the belt adds right now
+    private float _beltKeepTimer;            // after leaving a belt, in the air
+    private float _beltKeepSpeed;
+    private ConveyorPanel _wallBelt;         // the belt wall we are touching
+    private Vector3 _wallBeltNormal;
+    private float _wallBeltTimer;
+
+    // water
+    private WaterZone _water;                // the pool we are in (null = none)
+    private WaterZone _leftWater;            // the pool we have just left
+
+    // flip pads (Vapor and Ice)
+    private bool _padGravityRequested;
+    private bool _padGravityFlipped;         // what the pad asked for
+    private bool _flippedByPad;              // upside down because of a pad: keep it without the Water power
+
+    // used by MemoryLeak
+    public bool IsSlamming => CurrentState == CharacterState.GroundPound && _groundPoundWindupRemaining <= 0f;
+    public Vector3 UpDirection => _kinematicMotor.CharacterUp;
+
     // gravity flip (vapor)
     private bool _flipRequested;
     private bool _gravityFlipped;
@@ -451,6 +477,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     {
         // read the player input first
         UpdateInputs();
+
+        // are we in the water?
+        UpdateWater();
+        HandlePadGravity();
 
         // check if we should start a dash or a ground pound
         HandleHoldRequest();
@@ -558,6 +588,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                     // a bounce pad launch (beats the small bounce)
                     HandlePadLaunch(ref currentVelocity);
 
+                    // hopping out of the water
+                    HandleWaterExit(ref currentVelocity);
+
                     // remember what we wanted, the wall hit that follows needs the speed from BEFORE the stop
                     _preMoveVelocity = currentVelocity;
                     break;
@@ -633,6 +666,16 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // timers that always count down, whatever the state
         _dashCooldownTimer -= deltaTime;
         _boostMomentumTimer -= deltaTime;
+        _windKeepTimer -= deltaTime;
+        _wallBeltTimer -= deltaTime;
+
+        if (!_kinematicMotor.GroundingStatus.IsStableOnGround)
+            _beltKeepTimer -= deltaTime;
+
+        // landing ends the speed kept from a gust
+        if (_kinematicMotor.GroundingStatus.IsStableOnGround)
+            _windKeepTimer = 0f;
+
         _climbCooldownTimer -= deltaTime;
         _slopeContactTimer -= deltaTime;
 
@@ -737,6 +780,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         _lastGroundCollider = ground;
         _currentIce = ground != null ? ground.GetComponentInParent<IceSurface>() : null;
+        _currentBelt = ground != null ? ground.GetComponentInParent<ConveyorPanel>() : null;
     }
 
     // logic for the ground movement
@@ -760,6 +804,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             stopAccel = Mathf.Min(stopAccel, _currentIce.Deceleration);
         }
 
+        if (_water != null)
+            maxSpeed *= _water.MoveSpeedScale;
+
+        // CONVEYOR: work with our own speed (without the belt), then add the belt back at the end
+        currentVelocity -= _beltVelocity;
+
         Vector3 targetVelocity = _moveInput * maxSpeed;
 
         // accelerate when pushing, decelerate (faster) when releasing
@@ -777,6 +827,26 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // MoveTowards changes the velocity by a fixed amount per second (snappier than Lerp)
         currentVelocity = Vector3.MoveTowards(currentVelocity, targetVelocity, accel * deltaTime);
 
+        // only the sideways belts act on the ground (and on the ceiling when upside down)
+        Vector3 beltTarget = _currentBelt != null
+            ? Vector3.ProjectOnPlane(_currentBelt.Velocity, _kinematicMotor.CharacterUp)
+            : Vector3.zero;
+        float grip = _currentBelt != null ? _currentBelt.Grip : GroundDeceleration;
+
+        _beltVelocity = Vector3.MoveTowards(_beltVelocity, beltTarget, grip * deltaTime);
+        currentVelocity += _beltVelocity;
+
+        // remember the speed, so jumping off the belt keeps it for a moment
+        if (_currentBelt != null && beltTarget.sqrMagnitude > 0.01f)
+        {
+            _beltKeepTimer = _currentBelt.KeepTime;
+            _beltKeepSpeed = currentVelocity.magnitude;
+        }
+        else
+        {
+            _beltKeepTimer = 0f;
+        }
+
         // RUN TRAIL: a light trace behind us, only when we run AND are really fast (so it is earned, not constant)
         bool trailOn = _isRunning && currentVelocity.magnitude >= RunSpeed * RunTrailSpeedFraction;
         Vfx.SetLoop(VfxType.RunTrail, trailOn);
@@ -787,6 +857,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     {
         // no run trail in the air
         Vfx.SetLoop(VfxType.RunTrail, false);
+
+        // off the belt: its speed is now part of our own speed
+        _beltVelocity = Vector3.zero;
 
         // split the velocity in a vertical part (up/down) and a horizontal part
         Vector3 up = _kinematicMotor.CharacterUp;
@@ -803,6 +876,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // after a boost: the speed limit stays high for a moment
             if (_boostMomentumTimer > 0f)
                 airMaxSpeed = Mathf.Max(airMaxSpeed, _boostCap);
+
+            // after a gust: same idea
+            if (_windKeepTimer > 0f)
+                airMaxSpeed = Mathf.Max(airMaxSpeed, _windKeepSpeed);
+
+            // after a conveyor
+            if (_beltKeepTimer > 0f)
+                airMaxSpeed = Mathf.Max(airMaxSpeed, _beltKeepSpeed);
+
+            // under water everything is slower
+            if (_water != null)
+                airMaxSpeed *= _water.MoveSpeedScale;
             Vector3 targetVelocity = _moveInput * airMaxSpeed;
             horizontal = Vector3.MoveTowards(horizontal, targetVelocity, AirAcceleration * deltaTime);
         }
@@ -823,11 +908,43 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             gravityMultiplier = JumpCutMultiplier;
         }
 
+        // WIND: are we inside an updraft or a gust? (they only act while gliding)
+        FindAirCurrents(out UpdraftFan updraft, out GustLane gust);
+
+        // the speeds before gravity and air control changed them (the wind builds on these)
+        float upSpeedBefore = Vector3.Dot(currentVelocity, up);
+        Vector3 horizontalBefore = currentVelocity - Vector3.Project(currentVelocity, up);
+
         // gravity only applies in the air, not on the ground
         vertical += CurrentGravity * gravityMultiplier * deltaTime;
 
+        // WATER: weaker gravity, no short hop, slow sinking
+        if (_water != null)
+        {
+            float upSpeed = upSpeedBefore;
+
+            // a fast entry from above or below is slowed down smoothly
+            if (upSpeed > _water.MaxRiseSpeed)
+                upSpeed = Mathf.MoveTowards(upSpeed, _water.MaxRiseSpeed, Gravity.magnitude * deltaTime);
+
+            upSpeed -= Gravity.magnitude * _water.GravityScale * deltaTime;
+
+            // Float pool: letting go of Jump cuts the rise, so holding longer = a bigger jump
+            if (_water.Mode == WaterZone.PoolMode.Float && upSpeed > 0f && !jumpHeld && !_isBouncing)
+                upSpeed -= Gravity.magnitude * _water.GravityScale * (JumpCutMultiplier - 1f) * deltaTime;
+
+            if (upSpeed < -_water.MaxSinkSpeed)
+                upSpeed = Mathf.MoveTowards(upSpeed, -_water.MaxSinkSpeed, GlideBrake * deltaTime);
+
+            vertical = up * upSpeed;
+
+            // the parachute stays closed under water
+            _glideLatched = false;
+            Vfx.SetLoop(VfxType.GlideStream, false);
+        }
+
         // GLIDE (parachute): hold the glide button while falling and the fall speed is capped
-        if (hasGlide)
+        if (hasGlide && _water == null)
         {
             // with a GlideAction button the glide works at any moment of the fall (even on the first jump);
             // without one it uses the jump button, which must be released once in the air first
@@ -839,7 +956,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
             float fallSpeed = -Vector3.Dot(vertical, up);
 
-            if (glideHeld && fallSpeed > 0f && (ownButton || _glideReady || !GlideNeedsNewPress))
+            // inside wind the parachute stays open even while we go up
+            bool inWind = updraft != null || gust != null;
+
+            if (glideHeld && (fallSpeed > 0f || inWind) && (ownButton || _glideReady || !GlideNeedsNewPress))
             {
                 IsGliding = true;
 
@@ -864,6 +984,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             }
         }
 
+        if (IsGliding)
+            ApplyAirCurrents(updraft, gust, upSpeedBefore, horizontalBefore, ref horizontal, ref vertical, up, deltaTime);
+
         // wall slide: we touch a wall AND push towards it AND we are falling
         // (-_wallNormal points INTO the wall)
         bool pushingIntoWall = Vector3.Dot(_moveInput, -_wallNormal) > 0.1f;
@@ -881,11 +1004,189 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 vertical = -up * maxWallFallSpeed;
         }
 
+        // CONVEYOR WALL: while we push into it, it carries us up or down
+        if (_wallBelt != null && _wallBeltTimer > 0f && Vector3.Dot(_moveInput, -_wallBeltNormal) > 0.1f)
+        {
+            float target = Vector3.Dot(_wallBelt.Velocity, up);
+            vertical = up * Mathf.MoveTowards(upSpeedBefore, target, _wallBelt.Grip * 2f * deltaTime);
+        }
+
         // limit the falling speed
         if (Vector3.Dot(vertical, up) < -MaxFallSpeed)
             vertical = -up * MaxFallSpeed;
 
         currentVelocity = horizontal + vertical;
+    }
+
+    // ------------------------------------------------------------------
+    // WIND (UpdraftFan and GustLane, only while gliding)
+    // ------------------------------------------------------------------
+    // The first blowing updraft and the first blowing gust that contain the ball
+    private void FindAirCurrents(out UpdraftFan updraft, out GustLane gust)
+    {
+        updraft = null;
+        gust = null;
+
+        if (!hasGlide) return;
+
+        Vector3 center = BallCenter;
+
+        for (int i = 0; i < AirCurrent.All.Count; i++)
+        {
+            AirCurrent current = AirCurrent.All[i];
+
+            if (!current.IsBlowing || !current.Contains(center)) continue;
+
+            if (updraft == null && current is UpdraftFan fan)
+                updraft = fan;
+            else if (gust == null && current is GustLane lane)
+                gust = lane;
+        }
+    }
+
+    private void ApplyAirCurrents(UpdraftFan updraft, GustLane gust, float upSpeedBefore, Vector3 horizontalBefore,
+                                  ref Vector3 horizontal, ref Vector3 vertical, Vector3 up, float deltaTime)
+    {
+        if (updraft != null)
+        {
+            // smooth climb towards the fan's speed, slowing down near the apex (replaces gravity)
+            float target = updraft.TargetSpeed(BallCenter) * Mathf.Sign(Vector3.Dot(updraft.Direction, up));
+
+            // faster than wanted (a jump inside the fan): brake like gravity, so we do not fly past the apex
+            float rate = upSpeedBefore > target
+                ? Mathf.Max(updraft.LiftAcceleration, Gravity.magnitude)
+                : updraft.LiftAcceleration;
+
+            vertical = up * Mathf.MoveTowards(upSpeedBefore, target, rate * deltaTime);
+            _isBouncing = false;
+        }
+
+        if (gust == null) return;
+
+        Vector3 direction = gust.Direction;
+
+        // sideways part of the gust
+        Vector3 flat = Vector3.ProjectOnPlane(direction, up);
+
+        if (flat.sqrMagnitude > 0.01f)
+        {
+            Vector3 flatDirection = flat.normalized;
+            float target = gust.PushSpeed * flat.magnitude;
+            float before = Vector3.Dot(horizontalBefore, flatDirection);
+            float speed = Mathf.MoveTowards(before, Mathf.Max(target, before), gust.PushAcceleration * deltaTime);
+
+            horizontal += flatDirection * (speed - Vector3.Dot(horizontal, flatDirection));
+
+            _windKeepSpeed = Mathf.Max(0f, speed);
+            _windKeepTimer = gust.KeepTime;
+        }
+
+        // up or down part of the gust (a tilted lane)
+        float lift = Vector3.Dot(direction, up);
+
+        if (updraft == null && Mathf.Abs(lift) > 0.1f)
+            vertical = up * Mathf.MoveTowards(upSpeedBefore, gust.PushSpeed * lift, gust.PushAcceleration * deltaTime);
+    }
+
+    // ------------------------------------------------------------------
+    // WATER
+    // ------------------------------------------------------------------
+    private void UpdateWater()
+    {
+        WaterZone found = null;
+        Vector3 center = BallCenter;
+
+        for (int i = 0; i < WaterZone.All.Count; i++)
+        {
+            if (WaterZone.All[i].Contains(center))
+            {
+                found = WaterZone.All[i];
+                break;
+            }
+        }
+
+        _leftWater = found == null ? _water : null;
+        _water = found;
+
+        if (_water != null && _water.Mode == WaterZone.PoolMode.Swim)
+        {
+            // the air jump is fresh again when we get out
+            _jumpConsumed = true;
+            _coyoteTimer = 0f;
+            _doubleJumpConsumed = false;
+        }
+    }
+
+    private void ApplySwimStroke(ref Vector3 currentVelocity)
+    {
+        float strength = _water.StrokeStrength;
+        ApplyJump(ref currentVelocity);   // leaves the ground and uses up the press
+        currentVelocity += _kinematicMotor.CharacterUp * (strength - JumpStrength);
+        _isBouncing = true;
+        Sfx.Play(SfxType.Jump);
+    }
+
+    // leaving the surface upwards while holding Jump = a hop out of the pool
+    private void HandleWaterExit(ref Vector3 currentVelocity)
+    {
+        if (_leftWater == null) return;
+
+        // only the Swim pool gives a hop out
+        if (_leftWater.Mode != WaterZone.PoolMode.Swim)
+        {
+            _leftWater = null;
+            return;
+        }
+
+        Vector3 up = _kinematicMotor.CharacterUp;
+
+        if (JumpAction.action.IsPressed() && Vector3.Dot(currentVelocity, up) > 0f)
+        {
+            currentVelocity += up * _leftWater.ExitJumpStrength - Vector3.Project(currentVelocity, up);
+            _isBouncing = true;
+        }
+
+        _leftWater = null;
+    }
+
+    // ------------------------------------------------------------------
+    // FLIP PADS (called by GravityPad)
+    // ------------------------------------------------------------------
+    // flipped = true: go to the ceiling. false: come back to the ground.
+    // Returns true if this changes something.
+    public bool RequestGravity(bool flipped)
+    {
+        if (CurrentState == CharacterState.Dead || CurrentState == CharacterState.Finished) return false;
+
+        // the last pad touched wins
+        _padGravityRequested = flipped != _gravityFlipped;
+        _padGravityFlipped = flipped;
+        return _padGravityRequested;
+    }
+
+    private void HandlePadGravity()
+    {
+        if (!_padGravityRequested) return;
+
+        // a ground pound is cancelled, a dash is finished first
+        if (CurrentState == CharacterState.GroundPound)
+            TransitionToState(CharacterState.Default);
+
+        if (CurrentState != CharacterState.Default) return;
+
+        _padGravityRequested = false;
+
+        if (_gravityFlipped == _padGravityFlipped) return;
+
+        // a pad flip is free: it does not use up our own flip
+        bool flipUsed = _flipUsed;
+        int extraFlips = _extraFlips;
+
+        FlipGravity();
+
+        _flipUsed = flipUsed;
+        _extraFlips = extraFlips;
+        _flippedByPad = _gravityFlipped;
     }
 
     // ------------------------------------------------------------------
@@ -905,8 +1206,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (isGrounded && IsHoldingDown && TryStartDropThrough())
             return;
 
+        // SWIMMING: every press is a stroke (a wall jump still wins on a wall)
+        if (_water != null && _water.Mode == WaterZone.PoolMode.Swim && !(hasWallJump && !isGrounded && _wallContactTimer > 0f))
+        {
+            ApplySwimStroke(ref currentVelocity);
+        }
         // 1) normal jump: on the ground, or just left it (coyote time)
-        if (!_jumpConsumed && _coyoteTimer > 0f)
+        else if (!_jumpConsumed && _coyoteTimer > 0f)
         {
             ApplyJump(ref currentVelocity);
             Sfx.Play(SfxType.Jump);
@@ -1118,7 +1424,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         // remove the old vertical velocity and add a fresh jump, so the jump always has the same height
         currentVelocity += (_kinematicMotor.CharacterUp * JumpStrength)
-            - Vector3.Project(currentVelocity, _kinematicMotor.CharacterUp);
+- Vector3.Project(currentVelocity, _kinematicMotor.CharacterUp);
+
+        // Float pool: a smaller jump speed (the weak gravity still makes it float up higher than outside)
+        if (_water != null && _water.Mode == WaterZone.PoolMode.Float)
+            currentVelocity += _kinematicMotor.CharacterUp * (JumpStrength * (_water.JumpScale - 1f));
 
         _jumpedThisFrame = true;
 
@@ -1258,6 +1568,22 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         return false;
     }
 
+    // ------------------------------------------------------------------
+    // READ BY THE HUD (NeonPowerCross): which powers we have, and which are ready
+    // ------------------------------------------------------------------
+    public bool HasDashPower => hasDash;
+    public bool HasDoubleJumpPower => hasDoubleJump;
+    public bool HasGroundPoundPower => hasGroundPound;
+    public bool HasFlipPower => hasGravityFlip;
+
+    public bool DashReady => hasDash && (!_dashUsed || _dashCharges > 0);
+    public bool AirJumpReady => hasDoubleJump && (!_doubleJumpConsumed || _extraAirJumps > 0);
+    public bool FlipReady => hasGravityFlip && (!_flipUsed || _extraFlips > 0);
+
+    // extra uses from a recharge orb (for the dash, see DashCharges)
+    public bool HasExtraAirJump => _extraAirJumps > 0;
+    public bool HasExtraFlip => _extraFlips > 0;
+
     // True while a Lane zone forces the dash direction
     public bool InLane
     {
@@ -1344,7 +1670,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         // replace the vertical velocity so the bounce always has the same height
         currentVelocity += (_kinematicMotor.CharacterUp * GroundPoundBounceStrength)
-            - Vector3.Project(currentVelocity, _kinematicMotor.CharacterUp);
+- Vector3.Project(currentVelocity, _kinematicMotor.CharacterUp);
 
         _isBouncing = true;
 
@@ -1414,7 +1740,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         // replace the vertical velocity, so the launch always has the same height
         currentVelocity += (_kinematicMotor.CharacterUp * speed)
-            - Vector3.Project(currentVelocity, _kinematicMotor.CharacterUp);
+- Vector3.Project(currentVelocity, _kinematicMotor.CharacterUp);
 
         // like the small bounce: no jump cut, and no free ground jump in the air
         // (the double jump of Air is still available)
@@ -1497,6 +1823,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _kinematicMotor.SetPosition(newPosition);
 
         _gravityFlipped = !_gravityFlipped;
+        _flippedByPad = false;
 
         // 3) give a push towards the new floor (keeps the sideways speed, replaces the vertical speed)
         Vector3 newUp = newRotation * Vector3.up;
@@ -1532,6 +1859,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         OnStateEnter(newState, oldState);
 
         // a new state starts clean
+        _beltVelocity = Vector3.zero;
         _jumpedThisFrame = false;
         _climbing = false;
     }
@@ -1579,7 +1907,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                             _dashCharges--;
 
                         // cache the dash velocity (like the charging velocity)
-                        _dashSpeedNow = DashSpeed;
+                        _dashSpeedNow = _water != null ? DashSpeed * _water.DashScale : DashSpeed;
                         _dashVelocity = _dashDirection * _dashSpeedNow;
                         _dashTimeRemaining = DashDuration;
                         _dashExtraTime = 0f;
@@ -1609,7 +1937,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             case CharacterState.GroundPound:
                 {
                     _groundPoundWindupRemaining = GroundPoundWindup;
-                    _slamSpeed = GroundPoundSpeed;
+                    _slamSpeed = _water != null ? GroundPoundSpeed * _water.GroundPoundScale : GroundPoundSpeed;
                     _lastSlamGround = null;
                     Sfx.Play(SfxType.GroundPoundStart);
                     Vfx.PlayTinted(VfxType.GroundPoundStart, BallCenter, Quaternion.identity, PowerUpType.Earth);
@@ -1789,6 +2117,20 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _boostRequested = false;
         _boostActive = false;
         _boostMomentumTimer = 0f;
+        _windKeepTimer = 0f;
+        _windKeepSpeed = 0f;
+        _beltVelocity = Vector3.zero;
+        _beltKeepTimer = 0f;
+        _beltKeepSpeed = 0f;
+        _wallBelt = null;
+        _wallBeltTimer = 0f;
+        _water = null;
+        _leftWater = null;
+        _padGravityRequested = false;
+        _flippedByPad = false;
+        _lastGroundCollider = null;
+        _currentIce = null;
+        _currentBelt = null;
         _climbing = false;
         _climbCooldownTimer = 0f;
         _slopeContactTimer = 0f;
@@ -1952,7 +2294,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // Aether and None have no ability yet. When Aether gets one, add a line here.
 
         // losing the Vapor power while upside down: put the character back on the floor
-        if (_gravityFlipped && !hasGravityFlip)
+        // (not if a Vapor pad put us there)
+        if (_gravityFlipped && !hasGravityFlip && !_flippedByPad)
             FlipGravity();
 
         // the ambient particles follow the BASE skin
@@ -1995,6 +2338,19 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                     bool isWall = !_kinematicMotor.GroundingStatus.IsStableOnGround
                                   && !hitStabilityReport.IsStable
                                   && Mathf.Abs(Vector3.Dot(hitNormal, _kinematicMotor.CharacterUp)) < 0.1f;
+
+                    // a conveyor wall works with or without the Water power
+                    if (isWall)
+                    {
+                        ConveyorPanel belt = hitCollider.GetComponentInParent<ConveyorPanel>();
+
+                        if (belt != null && Mathf.Abs(Vector3.Dot(belt.Velocity, _kinematicMotor.CharacterUp)) > 0.01f)
+                        {
+                            _wallBelt = belt;
+                            _wallBeltNormal = Vector3.ProjectOnPlane(hitNormal, _kinematicMotor.CharacterUp).normalized;
+                            _wallBeltTimer = WallContactGraceTime;
+                        }
+                    }
 
                     if (hasWallJump && isWall)
                     {

@@ -224,7 +224,8 @@ public class Sfx : MonoBehaviour
         _nextSource = (_nextSource + 1) % _sources.Length;
 
         source.clip = clip;
-        source.volume = entry.Volume * MasterVolume * volumeScale;
+        source.volume = entry.Volume * MasterVolume * volumeScale
+                        * GameSettings.SfxVolume / GameSettings.MaxVolume;
         source.pitch = 1f + Random.Range(-entry.PitchVariation, entry.PitchVariation);
         source.panStereo = pan;
         source.Play();

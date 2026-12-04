@@ -4,24 +4,34 @@ using UnityEngine.SceneManagement;
 using UnityEditor;
 #endif
 
-// The hidden ATOM of a level: a second collectible, in the 2.5D level (the diamond is reserved for the HUD / hub).
-// What it unlocks or tells is NOT decided yet (maybe a story told in pieces, out of order). For now it only counts.
+// The hidden ATOM of a level: one PIECE of the big atom. Each piece gives back one story note (1 to 30).
 //
 //   - It has NOTHING to do with the stars (stars only depend on the finish time).
 //   - Touching it hides it. If you die, it comes back, unless you reached a checkpoint after taking it.
-//   - It only COUNTS when you finish the level while holding it. Then it is saved for good.
-//   - A saved atom stays saved: replaying the level never removes it.
+//   - In a LEVEL it is saved only when you finish while holding it.
+//   - In the HUB (no LevelManager) it is saved the moment you touch it.
+//   - A saved note stays saved: replaying never removes it.
 //
-// For the hub: Atom.IsCollected("SceneName") tells if that level's atom was found.
-// If a level has more than one, give each its own "Id" (0, 1, 2...).
+// SET THE "Note Number" ON EVERY ATOM YOU PLACE, and use each number only once in the whole game.
 //
 // LOOK: a small nucleus, three tilted orbit rings and an electron running on each ring.
 // Put it on an object with a Collider that has "Is Trigger" checked (the menu does everything).
 [DisallowMultipleComponent]
 public class Atom : MonoBehaviour, IResettable
 {
+    // which of the 30 story notes this piece gives (0 = not set yet)
+    [Range(0, 30)] public int NoteNumber = 0;
+
     // 0 for the first atom of the level
     public int Id = 0;
+
+    public enum SaveRule { Auto, OnLevelFinish, OnPickup }
+
+    // Auto = on finish when the scene has a LevelManager, on pickup otherwise (the hub)
+    public SaveRule Save = SaveRule.Auto;
+
+    // true = an atom whose note is already saved is not shown again
+    public bool HideWhenRecovered = false;
 
     [Header("Look (all optional)")]
     // A ParticleSystem (Play On Awake OFF, Looping OFF): a small burst when taken
@@ -56,8 +66,35 @@ public class Atom : MonoBehaviour, IResettable
 
     private void Start()
     {
+        if (NoteNumber == 0)
+            Debug.LogWarning("Atom '" + name + "': Note Number is not set.", this);
+
+        // an old recovered piece can be hidden: it counts as already taken and saved
+        if (HideWhenRecovered && NoteLibrary.IsRecovered(NoteNumber))
+        {
+            _held = true;
+            _saved = true;
+            SetVisible(false);
+        }
+
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
+    }
+
+    private bool SavesOnPickup =>
+        Save == SaveRule.OnPickup || (Save == SaveRule.Auto && LevelManager.Instance == null);
+
+    private string FileName => "FILE_" + NoteNumber.ToString("00");
+
+    private void SaveNote()
+    {
+        _saved = true;
+        PlayerPrefs.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
+        NoteLibrary.Recover(NoteNumber);
+        PlayerPrefs.Save();
+
+        if (NoteNumber > 0)
+            CabinetMenu.Toast(FileName + " RECOVERED\nREAD IT IN THE ARCHIVE");
     }
 
     private void OnDestroy()
@@ -81,6 +118,16 @@ public class Atom : MonoBehaviour, IResettable
         }
 
         SetVisible(false);
+
+        if (NoteLibrary.IsRecovered(NoteNumber))
+        {
+            _saved = true;   // nothing new to write at the finish
+            CabinetMenu.Toast(FileName + " ALREADY IN ARCHIVE");
+        }
+        else if (SavesOnPickup)
+            SaveNote();
+        else if (NoteNumber > 0)
+            CabinetMenu.Toast(FileName + " FOUND\nREACH THE EXIT TO SAVE IT");
     }
 
     private void Update()
@@ -101,11 +148,7 @@ public class Atom : MonoBehaviour, IResettable
 
         // taken and the level is finished: it counts now
         if (!_saved && LevelManager.Instance != null && LevelManager.Instance.IsFinished)
-        {
-            _saved = true;
-            PlayerPrefs.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
-            PlayerPrefs.Save();
-        }
+            SaveNote();
     }
 
     // the visuals and the collider are hidden together (the object stays active so the save/load keeps working)
@@ -132,7 +175,8 @@ public class Atom : MonoBehaviour, IResettable
     // LOAD (at each respawn)
     public void ResetObject()
     {
-        _held = _committedHeld;
+        // a note already written to the archive (hub) never comes back as "not taken"
+        _held = _committedHeld || (_saved && (SavesOnPickup || HideWhenRecovered));
         SetVisible(!_held);
     }
 

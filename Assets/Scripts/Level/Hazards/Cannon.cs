@@ -89,6 +89,11 @@ public class Cannon : MonoBehaviour, IResettable
             copy.SetActive(false);
         }
 
+        // Copying a NeonShapeMesh makes the copy delete the picture it shares with the original,
+        // so the original (shot 0) draws its picture again. Without this, shot 0 is invisible but still deadly.
+        foreach (NeonShapeMesh picture in Projectile.GetComponentsInChildren<NeonShapeMesh>(true))
+            picture.Build();
+
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
 

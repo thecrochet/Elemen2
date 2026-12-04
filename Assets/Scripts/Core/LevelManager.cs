@@ -170,6 +170,9 @@ public class LevelManager : MonoBehaviour, IResettable
 
     private void Update()
     {
+        // menu open (time frozen): moving the stick in the menu must not start the level clock
+        if (Time.timeScale == 0f) return;
+
         if (IsFinished)
         {
             // the time is frozen, we just wait a moment and move on
