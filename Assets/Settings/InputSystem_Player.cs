@@ -515,7 +515,7 @@ public partial class @InputSystem_Player: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""36ba3646-de4d-45be-809a-cfb1677c3145"",
-                    ""path"": ""<Keyboard>/alt"",
+                    ""path"": ""<Keyboard>/j"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
@@ -541,6 +541,17 @@ public partial class @InputSystem_Player: IInputActionCollection2, IDisposable
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""XR"",
+                    ""action"": ""Dash"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""457b581a-c4cb-4e9a-bf28-15d477018355"",
+                    ""path"": ""<Keyboard>/x"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
                     ""action"": ""Dash"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
