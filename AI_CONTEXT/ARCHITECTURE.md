@@ -6,16 +6,40 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - **Template Scene:** `Assets/Scenes/Templates/LEVEL_TEMPLATE.unity` (always duplicate this exact file for new levels; never search for other template scenes).
 - **7 Root Containers (Every playable level organizes root GameObjects cleanly at `Z = 0`):**
   1. `LevelCore` (existing from template: `Player` with `CC_ELEMENTO` / `BallVisuals` / `KinematicCharacterMotor`, `CameraRig`, `LevelManager`, `RespawnManager`, `Vfx`, `Sfx`, `LevelUI`, `DebugOverlay`, kill pits)
-  2. `Environment` (`Ground_20x1`, `Block_1x1`, `Ledge_8x1`, `Wall_1x12`, `Ceiling_20x1`, `Slope_45`, `Slope_45_Large`, `MovingPlatform`, `CrumblingBlock`, `IceSurface`, `OneWayPlatform`, `LevelFrame_40x14`)
-  3. `Interactables` (`ElementGate_Fire`, `ElementGate_Earth`, `ElementGate_Water`, `ElementGate_Air`, `ElementGate_Aether`, `ElementGate_Base`, `DashWall`, `DashWall_DashOnly`, `DashWall_Tough`, `DashWall_ChainRow`, `CrackedBlock`, `BouncePad`, `BouncePad_Mini`, `BouncePad_Mega`, `DashZone`, `DashBoost_Fast`, `DashLane_UP`, `DashHold`, `RechargeOrb`, `EarthHoverPad`)
-  4. `Hazards` (`Spike`, `Saw_Slow`, `Saw_Fast`, `SpinArm`, `StompBlock`, `FireJet`, `Cannon`, `Cannon_Fast`, `LavaLeaper`)
+  2. `Environment` (foundation blocks and platforms)
+  3. `Interactables` (gates, walls, pads, dash zones, orbs)
+  4. `Hazards`
   5. `Collectibles` (`Diamond`, `Atom` — each with unique scene ID)
   6. `Checkpoints` (`Checkpoint` / `CheckPoint` — max 1 per level per `DESIGN.md`)
   7. `Flow` (`StartPortal`, `End_Portal`, `CameraZone`, `CameraZone_Wide`, `CameraZone_Climb`, `CameraZone_Tight`, `TutorialSIgn_*` — note capital `I` in prefab filenames)
-- **Other Prefab Folders (`Assets/Prefabs/`):** `Camera/`, `Player/`, `Managers/`, `UI/`, `Props/`, `VFX/`, `Worlds/World1_Fire/`. Each category folder under `Assets/Prefabs/Level/` contains its own `Variants/` subfolder.
-- **Prefab Warning:** Two `DashWall` prefabs exist—always instantiate breakable walls from `Assets/Prefabs/Level/Interactables/`, never the non-breakable copy in `Level/Platforms/`.
+- **Prefab Warning:** Two `DashWall` prefabs exist. Always use the one in `Level/Interactables/`, never `Level/Platforms/`.
 - **Clean Runtime Presentation:** Ensure `DebugOverlay.StartVisible = false` and `PlayerLab.ShowPanel = false` / `MixPowers = false` on `LevelCore`.
 - **Automated Validator:** `Assets/Scripts/Debug/ElementoLevelValidator.cs` runs 11 automated scene checks (`Elemento > Validate Current Level`).
+
+## Block Sizing
+`NeonBlock` length = `Size` x `CellSize`. `CellSize` is 1 on `Ground_20x1`, `Ceiling_20x1`, `Wall_1x12` and `Block_1x1`, and 0.5 on `Ledge_8x1` (so `Size.x = 16` is an 8 u ledge). Read `CellSize` on any other block before sizing it; never change it.
+
+## Prefab Catalog (from the repo, Dec 5 2026)
+- `Assets/PREFABS/LEVEL/Hazards/`: `Saw`, `SpinArm`
+- `Assets/PREFABS/Managers/`: `LevelManager`, `RespawnManager`, `Sfx`
+- `Assets/Prefabs/LEVEL/Hazards/`: `DataShards_Drift`, `DataShards_Stream`, `MemoryLeak`
+- `Assets/Prefabs/LEVEL/Hazards/Variants/`: `MemoryLeak_Small`
+- `Assets/Prefabs/LEVEL/Interactables/`: `CoolantPool`, `GustLane`, `IcePad`, `Orb_Air`, `Orb_Earth`, `Orb_Fire`, `Orb_Water`, `UpdraftFan`, `VaporPad`
+- `Assets/Prefabs/LEVEL/Interactables/Variants/`: `CoolantPool_Float`
+- `Assets/Prefabs/LEVEL/Platforms/`: `ConveyorPanel`, `ShipCannon`
+- `Assets/Prefabs/LEVEL/Platforms/Variants/`: `ConveyorPanel_Wall`
+- `Assets/Prefabs/Level/Flow/`: `Atom`, `CameraZone`, `CheckPoint`, `Diamond`, `End_Portal`, `SecretDoor`, `StartPortal`, `TutorialSign`
+- `Assets/Prefabs/Level/Flow/Variants/`: `CameraZone_Climb`, `CameraZone_Tight`, `CameraZone_Wide`, `TutorialSIgn_Dash`, `TutorialSIgn_Glide`, `TutorialSIgn_Gravity`, `TutorialSIgn_GroundPound`, `TutorialSIgn_Jump`, `TutorialSign_Run`
+- `Assets/Prefabs/Level/Foundation/`: `Block`, `Block_1x1`, `Ceiling_20x1`, `Ground_20x1`, `KillPit`, `Ledge_8x1`, `LevelFrame_40x14`, `Slope_45`, `Wall_1x12`
+- `Assets/Prefabs/Level/Foundation/Variants/`: `Block_Cyan`, `Block_Green Variant`, `Block_Magenta Variant`, `Slope_45_Large`, `Slope_45_Left`
+- `Assets/Prefabs/Level/Hazards/`: `Cannon`, `FireJet`, `LavaLeaper`, `Spike`, `StompBlock`
+- `Assets/Prefabs/Level/Hazards/Variants/`: `Cannon_Fast`, `Cannon_Up`, `FireJet_Down`, `FireJet_Left`, `FireJet_Long`, `FireJet_Right`, `LavaLeaper_Ceiling`, `LavaLeaper_Fast`, `LavaLeaper_Tall`, `Saw_Fast`, `Saw_Slow`, `SpikeRow_6`, `SpikeRow_6_Pyramid`, `SpikeRow_Down`, `SpikeRow_Left`, `SpikeRow_Right`, `Spike_Down`, `Spike_Left`, `Spike_Pyramid Variant`, `Spike_Right`
+- `Assets/Prefabs/Level/Interactables/`: `BouncePad`, `CrackedBlocks_4x4`, `DashBoost`, `DashCharge`, `DashHold`, `DashLane_UP`, `DashWall`, `DashWall_ChainRow 1`, `DashWall_Cracked`, `DashZone`, `ElementGate_Base`, `GroundPoundChainRow 2`
+- `Assets/Prefabs/Level/Interactables/Variants/`: `BouncePad_Mega`, `BouncePad_Mini`, `CrackBlock`, `DasWall_weak`, `DashBoost_Fast`, `DashBoost_Left`, `DashBoost_Long`, `DashBoost_Up`, `DashWall_DashOnly`, `DashWall_PoundOnly`, `DashWall_Tough`, `ElementGate _Fire`, `ElementGate_Aether`, `ElementGate_Air`, `ElementGate_Earth`, `ElementGate_Water`
+- `Assets/Prefabs/Level/Platforms/`: `CrumblingBlock`, `DashWall`, `IceSurface`, `MovingPlatform 1`, `OneWayPlatform`
+- `Assets/Prefabs/Level/Platforms/Variants/`: `OneWayPlatform_Large`, `OneWayPlatform_Short`
+- `Assets/Prefabs/Managers/`: `DebugOverlay`, `GameManager`, `LevelCore`, `Vfx`
+- No `EarthHoverPad` prefab in these folders: create it with `GameObject > Elemento > Level > Earth Hover Pad`.
 
 ## Core Systems & Managers
 - `Core/LevelManager` (`IResettable`): level clock, best time (`BestTime_<sceneName>`), level finish, scene loading (`NextSceneName` or next build index).
@@ -33,4 +57,4 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 ## Level Builders, Layers & Input
 - `NeonBlock`: procedural mesh + collider builder (`Anchor`: `TopLeft` on ground/ledge/one-way, `Center` on `DashWall`/moving/crumbling). Resize via whole-number `NeonBlock.Size`, never root `Transform.localScale`.
 - **Layers & Tags:** Default (0), Player (3), Destructible (6), Hazard (7), Interactable (8). **Zero custom tags**—never create or assign custom tags; scripts identify objects by component/interface.
-- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Unlocked_Powers`.
+- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`.

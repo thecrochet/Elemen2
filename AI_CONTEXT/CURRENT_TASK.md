@@ -18,10 +18,10 @@ Report: standard format from `AGENTS.md` plus the 5 extra items in Section 10.
 
 ### 0. Rules for This Task
 - Follow `AGENTS.md`. If this spec and the live project disagree, trust the project and report the discrepancy.
-- Use **`unity-pipeline` ONLY** (never `unity-cli`, never create temporary `.cs` files on disk, never write `.unity` or `.prefab` YAML by hand).
+- Use **the Unity CLI through Unity Pipeline** (see `AGENTS.md`) (never create temporary `.cs` files on disk, never write `.unity` or `.prefab` YAML by hand).
 - Duplicate `Assets/Scenes/Templates/LEVEL_TEMPLATE.unity` to `Assets/Scenes/Levels/World2_Earth/W2_L01.unity` (create folder if missing) and organize all root GameObjects into the **7 standard root containers at `Z = 0`**: `LevelCore`, `Environment`, `Interactables`, `Hazards`, `Collectibles`, `Checkpoints`, `Flow`.
 - Everything sits at **`Z = 0`** with root **`Transform.localScale = (1, 1, 1)`**.
-- **NeonBlock Units Check:** Inspect `Block_1x1` / `Ground_20x1` in `Assets/Prefabs/Level/Foundation/` first to confirm `NeonBlock.Size` cell scale (`0.5` unit per cell -> `Size = 2 * length in units`) and apply whole-number `NeonBlock.Size` values using `TopLeft` anchor on floors/ledges/ceilings.
+- **NeonBlock Units Check:** `NeonBlock` length = `Size` x `CellSize`. `CellSize` is 1 on `Ground_20x1`, `Ceiling_20x1`, `Wall_1x12` and `Block_1x1`, and 0.5 on `Ledge_8x1` (so `Size.x = 16` is an 8 u ledge). Read `CellSize` on any other block before sizing it; never change it. Use whole-number `Size` values and the `TopLeft` anchor on floors, ledges and ceilings. All lengths in this spec are in units.
 - User approval is already granted in this task for:
   1. Duplicating `M_Level_Orange.mat` to `Assets/ART/Materials/Level/M_Level_Earth.mat`.
   2. Instantiating or creating `ControlPrompt` (`GameObject > Elemento > UI > Control Prompt`) and `EarthHoverPad` (`GameObject > Elemento > Level > Earth Hover Pad` only if no prefab exists under `Assets/Prefabs/`).

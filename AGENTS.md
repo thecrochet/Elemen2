@@ -1,40 +1,53 @@
 # Elemento: Agent Rules (source of truth)
 
-Elemento is a 2.5D precision platformer in Unity 6 (6000.3, URP 17.3, New Input System, Cinemachine 3, Kinematic Character Controller). The user designs with Claude and hand-builds prefabs. You execute one task at a time.
+Elemento is a 2.5D precision platformer in Unity 6 (6000.3, URP 17.3, New Input System, Cinemachine 3, Kinematic Character Controller). The user designs levels with Gemini (Claude reviews important changes) and hand-builds prefabs. You execute one task at a time.
 
 ## Read order (load only what the task needs)
 1. This file (always).
 2. `AI_CONTEXT/CURRENT_TASK.md` (always: it is the task).
-3. `AI_CONTEXT/CODING_RULES.md` and `AI_CONTEXT/ARCHITECTURE.md` for any code task.
+3. `AI_CONTEXT/ARCHITECTURE.md` for any level or scene task.
 4. `AI_CONTEXT/DESIGN.md` for gameplay or level tasks.
 5. `AI_CONTEXT/KNOWN_ISSUES.md` only when asked, or when you hit something that looks like a bug.
 
 ## Source of truth
-- The Unity project files are the truth. The docs are a snapshot of November 2026 and may be stale. If a doc and the project disagree, trust the project, say so in your report, and do not "fix" the doc silently.
+- The Unity project files are the truth. The docs were last checked on December 5, 2026 (branch `ELEMENTO`) and may be stale. If a doc and the project disagree, trust the project, say so in your report, and do not "fix" the doc silently.
 - Never invent numbers. Tuning values live in the scripts and prefabs; read them there.
 - If something is not verified, write "not verified".
 
-## Scope and safety
-- Do only what CURRENT_TASK.md asks. No extra refactors, renames, or cleanups.
-- Never delete, rename, or move files or assets unless the task says so. Ask first.
-- Never reorder enum values (PowerUpType, DashZone modes, NeonBlock anchor, VfxType, SfxType): they are serialized as numbers. Append only.
-- Do not touch KCC (KinematicCharacterController folder), Legacy folders, or the empty placeholder ScriptableObjects.
-- Do not edit scenes or prefabs unless the task names them. The user builds prefabs by hand; you may create scripts and builder menu items.
-- Links to scene objects outside a prefab are lost when the prefab is placed in another scene. Say so whenever a new slot needs one.
+## Hard limits (no task can override these; stop and report instead)
+- **No code:** never create or edit `.cs`, shader, `.hlsl`, `.asmdef` or `.inputactions` files, including temporary ones.
+- **No Git writes:** never commit, push, pull, merge, rebase, reset, restore, stash or switch branches. `git status` and `git diff` are allowed. The user commits.
+- **No prefab changes:** never create a prefab or prefab variant, never edit a prefab asset, and never use Apply Overrides.
+- **No packages, Project Settings, Quality Settings or Build Settings changes.**
+- Never delete, rename or move existing files or assets.
+- Do not use CLI `eval`, builder menus or Editor commands to get around these limits.
+
+## What you may do (in the scenes the task names)
+- Create or duplicate the level scene.
+- Place, duplicate, parent and remove objects you added, using existing prefabs and variants.
+- Add scene objects from existing `GameObject > Elemento` menus when no prefab exists. Keep them in the scene.
+- Set any Inspector value on scene instances (speed, timing, size, links, loadout, camera, lights).
+- For a different look (colour, brightness), duplicate a material to a new level material if the task allows it. Never edit an existing shared material.
+- If the goal needs anything else, stop and say what is missing and why.
+
+## Before you finish
+- Run `git status` and list every changed or new file. If any file is outside what the task allows, say so first.
 
 ## Unity CLI rules
-- Use the `unity-cli` skill for Editor actions. Do not guess command names; list them first.
-- Compile after every script change and read the Console. Zero new errors and zero new warnings is the bar.
-- Never leave the Editor in Play mode. Do not change project, quality, or build settings unless the task says so.
-- No package installs or updates unless the task says so.
+- Drive the Editor with the **Unity CLI** (`unity command`). It talks to the running Editor through the **Unity Pipeline** package (`com.unity.pipeline`, in `Packages/manifest.json`). They work together; they are not alternatives.
+- Load the matching skill (`unity-cli` or `unity-pipeline`) if it exists. Do not guess command names; list them first.
+- If the CLI cannot reach the Editor, stop and report. Do not fall back to editing YAML.
+- Read the Console after each step. Zero new errors and zero new warnings is the bar.
+- Never leave the Editor in Play mode. 
 
 ## Efficiency rules
+- Never read `AI_CONTEXT/PARTICLE_DUMP*.txt` unless the task names it (very large).
 - Search before you read. Open only the files the task touches, and read ranges instead of whole files when a file is long.
 - Do not re-read a file you just edited. Do not paste whole files into your report.
-- Never write a whole prefab, scene or asset as raw YAML from scratch (thousands of lines, huge token cost). Duplicate the closest existing asset and change only the fields the task lists, or use an Editor script/menu command.
+- Never write a whole prefab, scene or asset as raw YAML from scratch (thousands of lines, huge token cost). Duplicate the closest existing asset and change only the fields the task lists, or use an existing menu command.
 - One task per chat: start a new conversation for each CURRENT_TASK.md so old reads are not re-sent.
 - Batch independent actions. Stop and ask when the task is ambiguous instead of guessing.
-- Skills: use only the ones the task needs (unity-cli, ui-ugui, fix-3d-physics-collisions, validate-urp-render-graph-renderer-feature, optimize-text-mesh-pro, unity-package-management).
+- Skills: use only the ones the task needs (unity-cli, unity-pipeline, ui-ugui).
 
 ## Report format (end of every task)
 1. Files changed (path, one line each).
