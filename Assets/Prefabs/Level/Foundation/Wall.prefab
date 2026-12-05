@@ -10,7 +10,6 @@ GameObject:
   m_Component:
   - component: {fileID: 4667301296491769469}
   - component: {fileID: 1896911254154569749}
-  - component: {fileID: 1643183270702460896}
   m_Layer: 0
   m_Name: Wall
   m_TagString: Untagged
@@ -55,22 +54,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 19, z: 1}
   m_Center: {x: 0.5, y: 0, z: 0}
---- !u!114 &1643183270702460896
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4388197440396031453}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7cc53507b6528ab4abeee7eb896bce30, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NeonBlock
-  Size: {x: 1, y: 19, z: 1}
-  CellSize: 1
-  Anchor: 1
-  Visual: {fileID: 6559176632424679337}
 --- !u!1001 &838367984334233975
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -79,6 +62,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 4667301296491769469}
     m_Modifications:
+    - target: {fileID: 3920043093633062568, guid: 0514819090730a74e896274c13a8ce80, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: bc521979e8e69044fb11f096b46ddd50, type: 2}
     - target: {fileID: 5810940222614677214, guid: 0514819090730a74e896274c13a8ce80, type: 3}
       propertyPath: m_LocalScale.y
       value: 19
@@ -154,11 +141,6 @@ PrefabInstance:
 --- !u!4 &6151260554049177365 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6845420716443313762, guid: 0514819090730a74e896274c13a8ce80, type: 3}
-  m_PrefabInstance: {fileID: 838367984334233975}
-  m_PrefabAsset: {fileID: 0}
---- !u!4 &6559176632424679337 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 5810940222614677214, guid: 0514819090730a74e896274c13a8ce80, type: 3}
   m_PrefabInstance: {fileID: 838367984334233975}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &7212584528556240820 stripped

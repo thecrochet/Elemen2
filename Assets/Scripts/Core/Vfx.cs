@@ -1,158 +1,71 @@
+using System;
 using UnityEngine;
 
-// Every particle effect of the BALL, by name (like Sfx does for sounds).
-// Any script plays one with a single line:
-//     Vfx.Play(VfxType.Jump, position, rotation);                  a neutral burst
-//     Vfx.PlayTinted(VfxType.Respawn, position, rotation, power);  a burst in the color of an element
-//     Vfx.SetLoop(VfxType.DashTrail, true);                        a continuous effect, follows the ball
-// If there is no Vfx object in the scene, these lines simply do nothing.
-//
-// SETUP (no wiring at all):
-//   1) make an empty object "Vfx" with this script (put it at position 0,0,0, rotation 0,0,0)
-//   2) under it, create one Particle System per effect and NAME it exactly like the list below
-//      (Jump, Land, DashTrail, AmbientFire...). The script finds them by name when the game starts.
-//   3) drag the Ball (the mesh) into "Follow"
-//   A name that is missing is just skipped, so you can build the effects one at a time.
-//   If an effect has several layers (a ring + sparks), make the extra layers CHILDREN of the named
-//   Particle System: they play, stop and move together with it.
-//
-// No garbage while playing: everything is found once in Awake.
 public enum VfxType
 {
-    // one-shot effects: played at a position
     Jump,
+    Land,
     DoubleJump,
     WallJump,
-    Land,
     DashStart,
-    GroundPoundStart,
     GroundPoundImpact,
     GlideOpen,
     GravityFlip,
-    PowerUpCollect,
-    Respawn,
+    GateSwitch,
     Death,
-
-    // looping effects, in the color of the current element: ON/OFF, follow the ball
+    Respawn,
     DashTrail,
-    RunTrail,       // a soft light trace while running fast on the ground
-    WallSlide,
+    RunTrail,
     GlideStream,
-
-    // looping effects with their own color: one is ON at a time, depending on the power
-    AmbientSpark,    // no power
+    WallSlide,
     AmbientFire,
-    AmbientWater,
     AmbientAir,
     AmbientEarth,
-    AmbientAether    // the dark power (optional: a missing system is just skipped)
+    AmbientWater,
+    AmbientBase,
+    AmbientAether
 }
 
 public class Vfx : MonoBehaviour
 {
     public static Vfx Instance { get; private set; }
 
-    // ------------------------------------------------------------------
-    // THE ONE-LINE API
-    // ------------------------------------------------------------------
-    public static void Play(VfxType type, Vector3 position)
-    {
-        if (Instance != null)
-            Instance.PlayInternal(type, position, Quaternion.identity, false, PowerUpType.None);
-    }
-
-    public static void Play(VfxType type, Vector3 position, Quaternion rotation)
-    {
-        if (Instance != null)
-            Instance.PlayInternal(type, position, rotation, false, PowerUpType.None);
-    }
-
-    // Same, but the particles get the color of the element
-    public static void PlayTinted(VfxType type, Vector3 position, Quaternion rotation, PowerUpType element)
-    {
-        if (Instance != null)
-            Instance.PlayInternal(type, position, rotation, true, element);
-    }
-
-    // Starts or stops a looping effect
-    public static void SetLoop(VfxType type, bool on)
-    {
-        if (Instance != null)
-            Instance.SetLoopInternal(type, on);
-    }
-
-    // The power changed: the right ambient effect turns on, and the movement loops turn off
-    public static void SetPower(PowerUpType power)
-    {
-        if (Instance != null)
-            Instance.SetPowerInternal(power);
-    }
-
-    // Stops every looping effect (the particles already in the air finish by themselves)
-    public static void StopLoops()
-    {
-        if (Instance != null)
-            Instance.StopLoopsInternal();
-    }
-
-    // ------------------------------------------------------------------
-    // SETTINGS
-    // ------------------------------------------------------------------
-    // The ball (mesh). The looping effects follow its position.
-    public Transform Follow;
-
-    [Header("Element colors (for the tinted effects)")]
-    public Color SparkColor = new Color(1f, 0.9f, 0.3f, 1f);   // no power
-    public Color FireColor = new Color(1f, 0.45f, 0.1f, 1f);
-    public Color WaterColor = new Color(0.3f, 0.85f, 1f, 1f);
+    [Header("Tint Colors")]
+    public Color BaseColor = new Color(1f, 0.85f, 0.25f, 1f);
+    public Color FireColor = new Color(1f, 0.35f, 0.05f, 1f);
     public Color AirColor = new Color(0.8f, 0.95f, 1f, 1f);
-    public Color EarthColor = new Color(0.8f, 0.5f, 0.25f, 1f);
-    public Color AetherColor = new Color(0.6f, 0.2f, 1f, 1f);
+    public Color EarthColor = new Color(0.45f, 1f, 0.3f, 1f);
+    public Color WaterColor = new Color(0.2f, 0.75f, 1f, 1f);
+    public Color AetherColor = new Color(0.75f, 0.3f, 1f, 1f);
 
-    // ------------------------------------------------------------------
-    // PRIVATE VARIABLES
-    // ------------------------------------------------------------------
-    private const int FirstLoop = (int)VfxType.DashTrail;
-    private const int LastTintedLoop = (int)VfxType.GlideStream;
-
-    private ParticleSystem[] _roots;        // the system with the exact name, one per effect
-    private ParticleSystem[][] _groups;     // the root + its children (all of them get the color)
-    private Quaternion[] _baseRotation;     // the rotation we gave each system in the scene
-    private bool[] _loopOn;
+    private ParticleSystem[] _effects;
+    private ParticleSystem.MainModule[] _mains;
+    private bool[] _isLoop;
 
     private void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         Instance = this;
 
-        int count = System.Enum.GetValues(typeof(VfxType)).Length;
-        _roots = new ParticleSystem[count];
-        _groups = new ParticleSystem[count][];
-        _baseRotation = new Quaternion[count];
-        _loopOn = new bool[count];
+        int count = Enum.GetValues(typeof(VfxType)).Length;
+        _effects = new ParticleSystem[count];
+        _mains = new ParticleSystem.MainModule[count];
+        _isLoop = new bool[count];
 
-        // find every Particle System under this object whose name is a VfxType
-        // (this runs once, so the garbage of the search doesn't matter)
-        ParticleSystem[] all = GetComponentsInChildren<ParticleSystem>(true);
-
-        for (int i = 0; i < all.Length; i++)
+        foreach (ParticleSystem ps in GetComponentsInChildren<ParticleSystem>(true))
         {
-            if (!System.Enum.TryParse(all[i].name, true, out VfxType type)) continue;
-
-            int index = (int)type;
-            if (_roots[index] != null) continue;
-
-            _roots[index] = all[i];
-            _baseRotation[index] = all[i].transform.rotation;
-            _groups[index] = all[i].GetComponentsInChildren<ParticleSystem>(true);
+            if (Enum.TryParse(ps.gameObject.name, true, out VfxType type))
+            {
+                int index = (int)type;
+                _effects[index] = ps;
+                _mains[index] = ps.main;
+                _isLoop[index] = ps.main.loop;
+            }
         }
-    }
-
-    private void Start()
-    {
-        // at the start of the level: the spark of the "no power" ball
-        // (unless the player already told us its power, for example a Starting Power set for testing)
-        if (!_powerApplied)
-            SetPowerInternal(PowerUpType.None);
     }
 
     private void OnDestroy()
@@ -161,119 +74,85 @@ public class Vfx : MonoBehaviour
             Instance = null;
     }
 
-    // The looping effects follow the ball (position only: their own rotation stays)
-    private void LateUpdate()
+    public static void Play(VfxType type, Vector3 position, Quaternion rotation)
     {
-        if (Follow == null) return;
+        if (Instance != null)
+            Instance.PlayOneShot(type, position, rotation, false, Color.white);
+    }
 
-        for (int i = FirstLoop; i < _roots.Length; i++)
+    public static void PlayTinted(VfxType type, Vector3 position, Quaternion rotation, PowerUpType power)
+    {
+        if (Instance != null)
+            Instance.PlayOneShot(type, position, rotation, true, Instance.GetColor(power));
+    }
+
+    public static void SetLoop(VfxType type, bool active)
+    {
+        if (Instance != null)
+            Instance.ToggleLoop(type, active);
+    }
+
+    public static void SetAmbient(PowerUpType power)
+    {
+        if (Instance == null) return;
+
+        Instance.ToggleLoop(VfxType.AmbientFire, power == PowerUpType.Fire);
+        Instance.ToggleLoop(VfxType.AmbientAir, power == PowerUpType.Air);
+        Instance.ToggleLoop(VfxType.AmbientEarth, power == PowerUpType.Earth);
+        Instance.ToggleLoop(VfxType.AmbientWater, power == PowerUpType.Water);
+        Instance.ToggleLoop(VfxType.AmbientBase, power == PowerUpType.None);
+        Instance.ToggleLoop(VfxType.AmbientAether, power == PowerUpType.Aether);
+    }
+
+    public static void StopAllLoops()
+    {
+        if (Instance == null) return;
+        for (int i = 0; i < Instance._effects.Length; i++)
         {
-            if (_loopOn[i] && _roots[i] != null)
-                _roots[i].transform.position = Follow.position;
+            if (Instance._effects[i] != null && Instance._isLoop[i])
+                Instance._effects[i].Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
     }
 
-    // ------------------------------------------------------------------
-    // PLAYING
-    // ------------------------------------------------------------------
-    private void PlayInternal(VfxType type, Vector3 position, Quaternion rotation, bool tinted, PowerUpType element)
+    private void PlayOneShot(VfxType type, Vector3 position, Quaternion rotation, bool tint, Color color)
     {
         int index = (int)type;
-        ParticleSystem root = _roots[index];
-        if (root == null) return;
+        if (_effects == null || index < 0 || index >= _effects.Length) return;
 
-        // the effect is placed at the position, and turned with the ball (so it follows a gravity flip)
-        root.transform.SetPositionAndRotation(position, rotation * _baseRotation[index]);
+        ParticleSystem ps = _effects[index];
+        if (ps == null || _isLoop[index]) return;
 
-        if (tinted)
-            SetColor(index, GetColor(element));
+        if (tint)
+            _mains[index].startColor = color;
 
-        // stop emitting first, so Play() restarts even if the last play is not over yet.
-        // (the particles already flying are not cleared)
-        root.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-        root.Play(true);
+        ps.transform.SetPositionAndRotation(position, rotation);
+        ps.Play(true);
     }
 
-    private void SetLoopInternal(VfxType type, bool on)
+    private void ToggleLoop(VfxType type, bool active)
     {
         int index = (int)type;
-        if (_loopOn[index] == on) return;       // nothing changed: nothing to do
-        _loopOn[index] = on;
+        if (_effects == null || index < 0 || index >= _effects.Length) return;
 
-        ParticleSystem root = _roots[index];
-        if (root == null) return;
+        ParticleSystem ps = _effects[index];
+        if (ps == null || !_isLoop[index]) return;
 
-        if (on)
-        {
-            // the movement loops take the color of the current element, the ambient ones keep their own
-            if (index <= LastTintedLoop)
-                SetColor(index, GetColor(_currentPower));
-
-            if (Follow != null)
-                root.transform.position = Follow.position;
-
-            root.Play(true);
-        }
-        else
-        {
-            root.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-        }
+        if (active && !ps.isPlaying)
+            ps.Play(true);
+        else if (!active && ps.isPlaying)
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
     }
 
-    private PowerUpType _currentPower = PowerUpType.None;
-    private bool _powerApplied;     // true once SetPower was called (so Start doesn't overwrite it)
-
-    private void SetPowerInternal(PowerUpType power)
+    public Color GetColor(PowerUpType power)
     {
-        _currentPower = power;
-        _powerApplied = true;
-
-        // the movement effects stop (a new power = a clean start)
-        SetLoopInternal(VfxType.DashTrail, false);
-        SetLoopInternal(VfxType.RunTrail, false);
-        SetLoopInternal(VfxType.WallSlide, false);
-        SetLoopInternal(VfxType.GlideStream, false);
-
-        // only the ambient effect of this element is on
-        SetLoopInternal(VfxType.AmbientSpark, power == PowerUpType.None);
-        SetLoopInternal(VfxType.AmbientFire, power == PowerUpType.Fire);
-        SetLoopInternal(VfxType.AmbientWater, power == PowerUpType.Water);
-        SetLoopInternal(VfxType.AmbientAir, power == PowerUpType.Air);
-        SetLoopInternal(VfxType.AmbientEarth, power == PowerUpType.Earth);
-        SetLoopInternal(VfxType.AmbientAether, power == PowerUpType.Aether);
-    }
-
-    private void StopLoopsInternal()
-    {
-        for (int i = FirstLoop; i < _roots.Length; i++)
-            SetLoopInternal((VfxType)i, false);
-    }
-
-    // ------------------------------------------------------------------
-    // COLORS
-    // ------------------------------------------------------------------
-    private void SetColor(int index, Color color)
-    {
-        ParticleSystem[] group = _groups[index];
-        if (group == null) return;
-
-        for (int i = 0; i < group.Length; i++)
-        {
-            ParticleSystem.MainModule main = group[i].main;
-            main.startColor = color;
-        }
-    }
-
-    private Color GetColor(PowerUpType element)
-    {
-        switch (element)
+        switch (power)
         {
             case PowerUpType.Fire: return FireColor;
-            case PowerUpType.Water: return WaterColor;
             case PowerUpType.Air: return AirColor;
             case PowerUpType.Earth: return EarthColor;
+            case PowerUpType.Water: return WaterColor;
             case PowerUpType.Aether: return AetherColor;
-            default: return SparkColor;
+            default: return BaseColor;
         }
     }
 }

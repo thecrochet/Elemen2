@@ -1,34 +1,43 @@
 using UnityEngine;
 
-// Put this on a checkpoint object with a Collider (Is Trigger checked).
-//
-// When the player touches it:
-//   - he comes back HERE the next time he dies
-//   - everything he did so far is kept (collected pickups, broken objects, current power)
-//   - everything he does AFTER it comes back after a death
 public class Checkpoint : MonoBehaviour
 {
-    // Where the player comes back. If empty, the checkpoint's own position is used.
-    // Tip: use a child object placed just above the floor.
-    public Transform RespawnPoint;
-
-    // Optional: a ParticleSystem (Play On Awake OFF) that plays when the checkpoint is reached
+    public Renderer IndicatorRenderer;
+    public Material InactiveMaterial;
+    public Material ActiveMaterial;
     public ParticleSystem ActivateEffect;
 
-    public Vector3 Position => RespawnPoint != null ? RespawnPoint.position : transform.position;
+    private static Checkpoint _current;
+
+    private void Start()
+    {
+        if (IndicatorRenderer != null && InactiveMaterial != null)
+            IndicatorRenderer.sharedMaterial = InactiveMaterial;
+    }
+
+    private void OnDestroy()
+    {
+        if (_current == this)
+            _current = null;
+    }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!other.TryGetComponent(out CC_ELEMENTO player)) return;
-        if (RespawnManager.Instance == null) return;
+        if (!other.TryGetComponent(out CC_ELEMENTO _)) return;
+        if (_current == this) return;
 
-        // SetCheckpoint is true only for a new checkpoint, so touching the same one twice does nothing
-        if (RespawnManager.Instance.SetCheckpoint(this))
-        {
-            Sfx.Play(SfxType.Checkpoint);
+        if (_current != null && _current.IndicatorRenderer != null && _current.InactiveMaterial != null)
+            _current.IndicatorRenderer.sharedMaterial = _current.InactiveMaterial;
 
-            if (ActivateEffect != null)
-                ActivateEffect.Play();
-        }
+        _current = this;
+        if (IndicatorRenderer != null && ActiveMaterial != null)
+            IndicatorRenderer.sharedMaterial = ActiveMaterial;
+
+        if (RespawnManager.Instance != null)
+            RespawnManager.Instance.SetCheckpoint(transform.position);
+
+        Sfx.Play(SfxType.Checkpoint);
+        if (ActivateEffect != null)
+            ActivateEffect.Play(true);
     }
 }

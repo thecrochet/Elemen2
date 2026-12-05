@@ -45,127 +45,84 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Sfx
   Sounds:
-  - Name: Jump
-    Type: 0
-    Clips: []
+  - Type: 0
+    Clip: {fileID: 8300000, guid: 724131bc8a7f34041bb9f1701f0cb58d, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: DoubleJump
-    Type: 1
-    Clips: []
+  - Type: 1
+    Clip: {fileID: 8300000, guid: 2c5292ba5cf254919a6b9e2b18e04f49, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: WallJump
-    Type: 2
-    Clips: []
+  - Type: 2
+    Clip: {fileID: 8300000, guid: b99da9a57308d4ba1bee1cf1d9038376, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: Land
-    Type: 3
-    Clips: []
+  - Type: 3
+    Clip: {fileID: 8300000, guid: 130a177e727814a2ea78a886ab72213d, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: Dash
-    Type: 4
-    Clips: []
+  - Type: 4
+    Clip: {fileID: 8300000, guid: d46323e22e74e46baa241cbf48c85671, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: GroundPoundStart
-    Type: 5
-    Clips: []
+  - Type: 5
+    Clip: {fileID: 8300000, guid: fe0b1f9aeb45b41b089175aeeabd5d95, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: GroundPoundImpact
-    Type: 6
-    Clips: []
+  - Type: 6
+    Clip: {fileID: 8300000, guid: 81652031b64c342cc8dbc59c138d77c5, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: PadLaunch
-    Type: 7
-    Clips: []
+  - Type: 7
+    Clip: {fileID: 8300000, guid: cf6c0e7fbef9449c98a0cdb5ea0c4d9f, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: GlideOpen
-    Type: 8
-    Clips: []
+  - Type: 8
+    Clip: {fileID: 8300000, guid: 80e397195ea2940b69ee7bdbded856a5, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: GravityFlip
-    Type: 9
-    Clips: []
+  - Type: 9
+    Clip: {fileID: 8300000, guid: 5fdb13d3756c84fecac96f5a2d124370, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: Death
-    Type: 10
-    Clips: []
+  - Type: 10
+    Clip: {fileID: 8300000, guid: 0c008ee3ee72a4362a35be25fa5de043, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: Respawn
-    Type: 11
-    Clips: []
+  - Type: 11
+    Clip: {fileID: 8300000, guid: 4e1ff8faed12a475eba9be0e46072269, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: PowerUp
-    Type: 12
-    Clips: []
+  - Type: 12
+    Clip: {fileID: 8300000, guid: a0010a1a0c474473b81729eb770c485f, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: Checkpoint
-    Type: 13
-    Clips: []
+  - Type: 13
+    Clip: {fileID: 8300000, guid: 89e6bc608da7b47d4914f3d9c2484e48, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: BlockBreak
-    Type: 14
-    Clips: []
+  - Type: 14
+    Clip: {fileID: 8300000, guid: a931da70ee74947d5a047de583170ade, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: LevelFinish
-    Type: 15
-    Clips: []
+  - Type: 15
+    Clip: {fileID: 8300000, guid: 4b4dd7245f6104c8c8eb07ccf6b386ed, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: CrumbleWarn
-    Type: 16
-    Clips: []
+  - Type: 16
+    Clip: {fileID: 8300000, guid: 7e26c9daf4c32483b9c2790e662d3f1b, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: CrumbleFall
-    Type: 17
-    Clips: []
+  - Type: 17
+    Clip: {fileID: 8300000, guid: b9eff218e132a4e76be78840eca96fb2, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: StompWarn
-    Type: 18
-    Clips: []
+  - Type: 18
+    Clip: {fileID: 8300000, guid: a0ca8964c08d54c5dbebf245bdc474ca, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
-  - Name: StompImpact
-    Type: 19
-    Clips: []
+  - Type: 19
+    Clip: {fileID: 8300000, guid: 724131bc8a7f34041bb9f1701f0cb58d, type: 3}
     Volume: 1
     PitchVariation: 0.05
-    MinInterval: 0.05
   MasterVolume: 1
-  VoiceCount: 12
-  HearDistance: 25
-  MaxPan: 0.6
