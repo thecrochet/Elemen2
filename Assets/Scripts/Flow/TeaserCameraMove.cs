@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// A simple camera move for one shot: from one position and look point to another, plus optional shake.
+// A simple camera move for one shot: from one position and look point to another, plus optional roll and shake.
 // Put it on the CinemachineCamera object. Timeline animates Progress and Shake.
 [ExecuteAlways]
 public class TeaserCameraMove : MonoBehaviour
@@ -15,6 +15,11 @@ public class TeaserCameraMove : MonoBehaviour
     public Vector3 startLookAt;
     public Vector3 endLookAt;
 
+    [Header("Tilt")]
+    [Tooltip("Camera roll in degrees at the start and at the end of the move (a tilted horizon).")]
+    public float startRoll = 0f;
+    public float endRoll = 0f;
+
     [Header("Shake")]
     public float shakeDistance = 0.18f;
     public float shakeSpeed = 22f;
@@ -27,7 +32,9 @@ public class TeaserCameraMove : MonoBehaviour
     {
         Vector3 position = Vector3.Lerp(startPosition, endPosition, progress);
         Vector3 look = Vector3.Lerp(startLookAt, endLookAt, progress);
-        Quaternion rotation = Quaternion.LookRotation((look - position).sqrMagnitude > 0.001f ? look - position : Vector3.forward);
+        Vector3 forward = look - position;
+        Quaternion rotation = Quaternion.LookRotation(forward.sqrMagnitude > 0.001f ? forward : Vector3.forward);
+        rotation *= Quaternion.Euler(0f, 0f, Mathf.Lerp(startRoll, endRoll, progress));
 
         if (shake > 0f)
         {

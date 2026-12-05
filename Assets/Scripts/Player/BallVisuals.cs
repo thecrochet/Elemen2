@@ -7,10 +7,9 @@ using UnityEngine.Serialization;
 // This script only rotates and colors the VISUAL sphere, so it never touches the collision.
 //
 // The two looks:
-//   BASE SKIN  = the ball's material (gold Base Spark, dark Aether, or the element of the last NEW gate you crossed).
-//   MORPH SHELL = a second sphere, a little bigger, child of the ball mesh. During a move (dash, ground pound,
-//                 glide, double jump, wall jump, gravity flip) it grows from the core in the element's material,
-//                 stays while the move lasts, then shrinks back. If the move's element is the base skin, nothing happens.
+//   BASE SKIN    = the gold Base Spark or the equipped shop skin, the dark Aether, or the element of the last NEW gate.
+//   ELEMENT SKIN = worn while a move lasts (dash, ground pound, glide, double jump, wall jump, gravity flip).
+//                  "Style" chooses how: Full Swap (the ball changes completely) or Shell (a sphere over the base).
 //
 // Put it on the same object as CC_ELEMENTO.
 public class BallVisuals : MonoBehaviour
@@ -44,17 +43,31 @@ public class BallVisuals : MonoBehaviour
     [FormerlySerializedAs("WallJumpMaterial")] public Material WaterMaterial;
     public Material AetherMaterial;
 
+    [Header("Shop skins")]
+    // The SkinCatalog asset. The skin bought and equipped in the hub shop replaces the stock ball
+    // (No Power Material). Element and Aether looks never change. Leave empty = no shop skins.
+    public SkinCatalog Skins;
+
     // ------------------------------------------------------------------
     // MORPH (the element skin during a move)
     // ------------------------------------------------------------------
-    [Header("Morph shell")]
-    // A sphere child of the Ball Mesh (no collider). Leave empty = no morph (the ball only changes with the gate).
+    public enum MorphStyle
+    {
+        FullSwap,   // the ball itself changes into the element skin (only one skin visible)
+        Shell       // the old look: a see-through element sphere grows over the base skin
+    }
+
+    [Header("Morph")]
+    public MorphStyle Style = MorphStyle.FullSwap;
+
+    // Only used by the Shell style: a sphere child of the Ball Mesh (no collider).
     public Renderer MorphShell;
 
     // Size of the shell compared to the ball (1.03 = 3 percent bigger, so it never flickers with the ball)
     public float ShellScale = 1.03f;
 
-    // Seconds to grow in, and to shrink out (the spec: about 0.1 in, 0.25 to 0.3 out)
+    // Shell style: seconds to grow in, and to shrink out.
+    // Full Swap style: Morph In Time is not used, Morph Out Time = how long the skin stays after the move ends.
     public float MorphInTime = 0.10f;
     public float MorphOutTime = 0.28f;
 
@@ -94,6 +107,10 @@ public class BallVisuals : MonoBehaviour
     private float _pulseTimer;
     private float _popTimer;
 
+    // full swap
+    private PowerUpType _swapElement = PowerUpType.None;    // None = wearing the base skin
+    private float _swapHold;
+
     private void OnEnable()
     {
         if (Player != null)
@@ -120,6 +137,15 @@ public class BallVisuals : MonoBehaviour
 
         _shownPower = Player.CurrentPower;
         ApplyMaterial(_shownPower);
+    }
+
+    // Called by the shop when another skin is equipped, so the ball changes right away
+    public void RefreshSkin()
+    {
+        _swapElement = PowerUpType.None;
+        _shownPower = Player.CurrentPower;
+        ApplyMaterial(_shownPower);
+        StartPop();
     }
 
     // a short move wants the morph for a moment
@@ -157,14 +183,23 @@ public class BallVisuals : MonoBehaviour
             // the checkpoint skin comes back (no pop: it is not a "switch")
             _pulseTimer = 0f;
             _popTimer = 0f;
+            _swapElement = PowerUpType.None;
             _shownPower = Player.CurrentPower;
             ApplyMaterial(_shownPower);
             return;
         }
 
         UpdateRolling();
-        UpdateMaterial();
-        UpdateMorph();
+
+        if (Style == MorphStyle.FullSwap)
+        {
+            UpdateFullSwap();
+        }
+        else
+        {
+            UpdateMaterial();
+            UpdateMorph();
+        }
         UpdateParachute();
         UpdateScale();
     }
@@ -268,7 +303,7 @@ public class BallVisuals : MonoBehaviour
         Material material = GetMaterial(power);
 
         if (material != null)
-            BallRenderer.material = material;
+            BallRenderer.sharedMaterial = material;   // we never edit it, so no copy is needed
     }
 
     private Material GetMaterial(PowerUpType power)
@@ -280,8 +315,46 @@ public class BallVisuals : MonoBehaviour
             case PowerUpType.Earth: return EarthMaterial;
             case PowerUpType.Water: return WaterMaterial;
             case PowerUpType.Aether: return AetherMaterial;
-            default: return NoPowerMaterial;
+            default:
+                Material skin = Skins != null ? Skins.EquippedMaterial : null;
+                return skin != null ? skin : NoPowerMaterial;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // FULL SWAP: the ball wears ONE skin at a time (base skin, or the element of the move)
+    // ------------------------------------------------------------------
+    private void UpdateFullSwap()
+    {
+        // the style may have just been changed in the Inspector during Play
+        if (_shellAmount > 0f)
+            HideShellNow();
+
+        PowerUpType move = CurrentMoveElement();
+
+        if (move == Player.CurrentPower)
+        {
+            _swapElement = PowerUpType.None;   // the base skin already is this element
+        }
+        else if (move != PowerUpType.None)
+        {
+            _swapElement = move;
+            _swapHold = MorphOutTime;
+        }
+        else if (_swapElement != PowerUpType.None)
+        {
+            // the move is over: keep the skin a moment, so even a short dash can be seen
+            _swapHold -= Time.deltaTime;
+            if (_swapHold <= 0f)
+                _swapElement = PowerUpType.None;
+        }
+
+        PowerUpType wanted = _swapElement != PowerUpType.None ? _swapElement : Player.CurrentPower;
+        if (wanted == _shownPower) return;
+
+        _shownPower = wanted;
+        ApplyMaterial(wanted);
+        StartPop();   // the pop hides the cut between the two skins
     }
 
     // ------------------------------------------------------------------

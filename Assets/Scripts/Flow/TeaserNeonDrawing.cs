@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// A neon line drawing: a list of strokes (lists of points). Timeline animates Reveal, Opacity and Tint Blend.
-// Edit the points, color or width here in the Inspector: the lines update by themselves.
+// A neon line drawing: a list of strokes (lists of points). Timeline animates Reveal, Opacity and Palette Index.
+// Edit the points, colours or width here in the Inspector: the lines update by themselves.
 // If you ADD or REMOVE a stroke, right-click the component title > Rebuild Lines.
 [ExecuteAlways]
 public class TeaserNeonDrawing : MonoBehaviour
@@ -19,12 +19,16 @@ public class TeaserNeonDrawing : MonoBehaviour
     [Tooltip("0 = nothing drawn, 1 = fully drawn.")]
     [Range(0f, 1f)] public float reveal = 1f;
     [Range(0f, 1f)] public float opacity = 1f;
-    [Tooltip("0 = Color, 1 = Alt Color.")]
+    [Tooltip("Only used when the Palette is empty. 0 = Color, 1 = Alt Color.")]
     [Range(0f, 1f)] public float tintBlend = 0f;
+    [Tooltip("Only used when the Palette is filled. 0 = first colour, 1 = second colour, 2 = third... Values in between blend.")]
+    public float paletteIndex = 0f;
 
     [Header("Look")]
     [ColorUsage(true, true)] public Color color = new Color(0f, 2f, 3f, 1f);
     [ColorUsage(true, true)] public Color altColor = new Color(3f, 1f, 0.1f, 1f);
+    [Tooltip("Optional. If filled, Palette Index picks and blends these colours, and Color / Alt Color are ignored.")]
+    [ColorUsage(true, true)] public Color[] palette;
     public float width = 0.05f;
     public Material material;
 
@@ -68,10 +72,22 @@ public class TeaserNeonDrawing : MonoBehaviour
     private void LateUpdate() { Apply(); }
     private void OnDidApplyAnimationProperties() { Apply(); }
 
+    private Color CurrentColor()
+    {
+        if (palette != null && palette.Length > 0)
+        {
+            float p = Mathf.Clamp(paletteIndex, 0f, palette.Length - 1);
+            int i = Mathf.Min(Mathf.FloorToInt(p), palette.Length - 1);
+            int j = Mathf.Min(i + 1, palette.Length - 1);
+            return Color.Lerp(palette[i], palette[j], p - i);
+        }
+        return Color.Lerp(color, altColor, tintBlend);
+    }
+
     public void Apply()
     {
         if (_block == null) _block = new MaterialPropertyBlock();
-        Color c = Color.Lerp(color, altColor, tintBlend);
+        Color c = CurrentColor();
         c.a *= opacity;
         _block.SetColor(ColorId, c);
 
