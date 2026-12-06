@@ -13,7 +13,7 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
   6. `Checkpoints` (`Checkpoint` / `CheckPoint` — max 1 per level per `DESIGN.md`)
   7. `Flow` (`StartPortal`, `End_Portal`, `CameraZone`, `CameraZone_Wide`, `CameraZone_Climb`, `CameraZone_Tight`, `TutorialSIgn_*` — note capital `I` in prefab filenames)
 - **Prefab Warning:** Two `DashWall` prefabs exist. Always use the one in `Level/Interactables/`, never `Level/Platforms/`.
-- **Clean Runtime Presentation:** Ensure `DebugOverlay.StartVisible = false` and `PlayerLab.ShowPanel = false` / `MixPowers = false` on `LevelCore`.
+- **Clean Runtime Presentation:** Ensure `DebugOverlay.StartVisible = false` on `LevelCore`.
 - **Automated Validator:** `Assets/Scripts/Debug/ElementoLevelValidator.cs` runs 11 automated scene checks (`Elemento > Validate Current Level`).
 
 ## Block Sizing
@@ -39,13 +39,13 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - `Assets/Prefabs/Level/Platforms/`: `CrumblingBlock`, `DashWall`, `IceSurface`, `MovingPlatform 1`, `OneWayPlatform`
 - `Assets/Prefabs/Level/Platforms/Variants/`: `OneWayPlatform_Large`, `OneWayPlatform_Short`
 - `Assets/Prefabs/Managers/`: `DebugOverlay`, `GameManager`, `LevelCore`, `Vfx`
-- No `EarthHoverPad` prefab in these folders: create it with `GameObject > Elemento > Level > Earth Hover Pad`.
+- Earth Hover Pad: `HoverPad_Earth` (`Assets/Prefabs/Unused/`, or `Level/Interactables/` once moved) has the `EarthHoverPad` component.
 
 ## Core Systems & Managers
 - `Core/LevelManager` (`IResettable`): level clock, best time (`BestTime_<sceneName>`), level finish, scene loading (`NextSceneName` or next build index).
 - `Core/RespawnManager`: 0.25 s respawn delay, `KillY` / `KillTopY`, commits/resets every `IResettable` at start and checkpoints.
 - `Core/Vfx`: singleton playing `FX_<VfxType>` children by enum (22 ball effects + tinted one-shots). Keep one active instance per scene.
-- `Core/Sfx`: 34 `SfxType` events with fallback logic.
+- `Core/Sfx`: 36 `SfxType` events with fallback logic.
 - `Core/PowerUpType`: ordered enum `Fire = 0, Air = 1, Earth = 2, Water = 3, None = 4, Aether = 5` (append only).
 - `Core/LevelLoadout` & `PowerMask`: scene loadout mask (`AllowedPowers`, `freeMode`, `unlockAll`) intersected with permanent `PowerSave` (`Unlocked_Powers`).
 

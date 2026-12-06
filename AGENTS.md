@@ -3,11 +3,10 @@
 Elemento is a 2.5D precision platformer in Unity 6 (6000.3, URP 17.3, New Input System, Cinemachine 3, Kinematic Character Controller). The user designs levels with Gemini (Claude reviews important changes) and hand-builds prefabs. You execute one task at a time.
 
 ## Read order (load only what the task needs)
-1. This file (always).
+1. `GEMINI.md` and this file (always).
 2. `AI_CONTEXT/CURRENT_TASK.md` (always: it is the task).
-3. `AI_CONTEXT/ARCHITECTURE.md` for any level or scene task.
-4. `AI_CONTEXT/DESIGN.md` for gameplay or level tasks.
-5. `AI_CONTEXT/KNOWN_ISSUES.md` only when asked, or when you hit something that looks like a bug.
+3. Only the files on the task's `Docs to read:` line. Load `ARCHITECTURE.md` or `DESIGN.md` only if the task asks a design question or lacks exact coordinates.
+4. `KNOWN_ISSUES.md` only when asked, or when you hit something that looks like a bug.
 
 ## Source of truth
 - The Unity project files are the truth. The docs were last checked on December 5, 2026 (branch `ELEMENTO`) and may be stale. If a doc and the project disagree, trust the project, say so in your report, and do not "fix" the doc silently.
@@ -20,7 +19,7 @@ Elemento is a 2.5D precision platformer in Unity 6 (6000.3, URP 17.3, New Input 
 - **No prefab changes:** never create a prefab or prefab variant, never edit a prefab asset, and never use Apply Overrides.
 - **No packages, Project Settings, Quality Settings or Build Settings changes.**
 - Never delete, rename or move existing files or assets.
-- Do not use CLI `eval`, builder menus or Editor commands to get around these limits.
+- CLI `eval` is allowed only for scene work (see Batched building). Never use `eval`, builder menus or Editor commands to get around these limits.
 
 ## What you may do (in the scenes the task names)
 - Create or duplicate the level scene.
@@ -29,6 +28,13 @@ Elemento is a 2.5D precision platformer in Unity 6 (6000.3, URP 17.3, New Input 
 - Set any Inspector value on scene instances (speed, timing, size, links, loadout, camera, lights).
 - For a different look (colour, brightness), duplicate a material to a new level material if the task allows it. Never edit an existing shared material.
 - If the goal needs anything else, stop and say what is missing and why.
+
+## Batched building
+- Build with inline C# through `unity command eval`, **one call per task section** (not one per object, not the whole level at once). Never save it as a `.cs` file.
+- `eval` may only: create or open the scene the task names, instantiate prefabs as prefab instances (keeping the prefab link), set values on scene objects, wire references, create a material the task allows, and save that scene.
+- `eval` must not: write other files, change prefab or existing material assets, delete/move/rename assets, change Project or Build Settings, or run Git or system processes.
+- Make each batch safe to re-run (check by name before creating). After each batch, check the Console and stop on any error.
+- At the end, run `Elemento > Validate Current Level` once and report its result.
 
 ## Before you finish
 - Run `git status` and list every changed or new file. If any file is outside what the task allows, say so first.

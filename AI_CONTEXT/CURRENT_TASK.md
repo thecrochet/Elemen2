@@ -9,7 +9,7 @@ Files you may touch:
 Files you must not touch: All protected assets in `AGENTS.md` (`Assets/Scripts/**`, shaders, existing prefabs, `Assets/Scenes/Templates/LEVEL_TEMPLATE.unity`, `Assets/Scenes/Levels/World1_Fire/**`, `Build Settings`, `Project Settings`, `KCC`, `Legacy`).
 Exact values: See `LEVEL SPEC: W2_L01` below (`Z = 0`, root `localScale = (1, 1, 1)`).
 Done when: All 9 Editor & Play Mode checks in Section 9 pass, `Elemento > Validate Current Level` reports 0 errors/warnings, the Editor is not left in Play Mode, and a Scene view screenshot is captured.
-Docs to read: `AI_CONTEXT/ARCHITECTURE.md`, `AI_CONTEXT/DESIGN.md` (also inspect `Assets/Scenes/Levels/World1_Fire/W1_L06.unity` as reference for gate/dash setup and `Assets/Settings/InputSystem_Player.inputactions` for the exact Ground Pound key/button label).
+Docs to read: none beyond this file (coordinates are given). Inspect `Assets/Scenes/Levels/World1_Fire/W1_L06.unity` only for gate/dash wiring, and `Assets/Settings/InputSystem_Player.inputactions` only for the Ground Pound label.
 Report: standard format from `AGENTS.md` plus the 5 extra items in Section 10.
 
 ---
@@ -18,7 +18,7 @@ Report: standard format from `AGENTS.md` plus the 5 extra items in Section 10.
 
 ### 0. Rules for This Task
 - Follow `AGENTS.md`. If this spec and the live project disagree, trust the project and report the discrepancy.
-- Use **the Unity CLI through Unity Pipeline** (see `AGENTS.md`) (never create temporary `.cs` files on disk, never write `.unity` or `.prefab` YAML by hand).
+- Use **the Unity CLI through Unity Pipeline** (see `AGENTS.md`) (batch each section with `eval` as in `AGENTS.md`; never create temporary `.cs` files on disk, never write `.unity` or `.prefab` YAML by hand).
 - Duplicate `Assets/Scenes/Templates/LEVEL_TEMPLATE.unity` to `Assets/Scenes/Levels/World2_Earth/W2_L01.unity` (create folder if missing) and organize all root GameObjects into the **7 standard root containers at `Z = 0`**: `LevelCore`, `Environment`, `Interactables`, `Hazards`, `Collectibles`, `Checkpoints`, `Flow`.
 - Everything sits at **`Z = 0`** with root **`Transform.localScale = (1, 1, 1)`**.
 - **NeonBlock Units Check:** `NeonBlock` length = `Size` x `CellSize`. `CellSize` is 1 on `Ground_20x1`, `Ceiling_20x1`, `Wall_1x12` and `Block_1x1`, and 0.5 on `Ledge_8x1` (so `Size.x = 16` is an 8 u ledge). Read `CellSize` on any other block before sizing it; never change it. Use whole-number `Size` values and the `TopLeft` anchor on floors, ledges and ceilings. All lengths in this spec are in units.
@@ -104,7 +104,7 @@ Read `Assets/Settings/InputSystem_Player.inputactions` first to get the exact cu
 ### 6. Level Configuration (`LevelCore`)
 - `LevelManager`: `EnableStars = true`, `StartOnFirstInput = true`, `ThreeStarTime = 34`, `TwoStarTime = 52`, `OneStarTime = 104`, `NextSceneName = ""`.
 - `RespawnManager`: `KillY = -11` (4 units below `-6.5` shaft floor), `KillTopY = +13` (4 units above `+9` upper ceilings/ledges), `SpawnPoint = StartPortal/SpawnPoint`.
-- `DebugOverlay`: `StartVisible = false` (and `PlayerLab` disabled if present). No `Diamond` or `Atom` collectibles in this level.
+- `DebugOverlay`: `StartVisible = false`. No `Diamond` or `Atom` collectibles in this level.
 
 ### 7. Done When (Run All 9 Checks & Report Results)
 1. Scene compiles and runs `Elemento > Validate Current Level` with **0 errors and 0 new warnings**; Editor is not left in Play Mode.
