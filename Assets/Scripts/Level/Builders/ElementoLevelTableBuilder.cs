@@ -197,7 +197,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         EnsureIndex();
         StringBuilder sb = new StringBuilder();
         sb.AppendLine("PREFAB LIST (from the project, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + ")");
-        sb.AppendLine("Format: Prefab | folder | Component: Inspector fields you may put in the Set column");
+        sb.AppendLine("Format: Prefab | folder | Component: field=default value [enum options]. Any of these may go in the Set column; keep values sensible (stay near the defaults unless the design needs it).");
         sb.AppendLine();
 
         List<string> paths = _index.Values.SelectMany(v => v).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -227,7 +227,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 {
                     enter = false;
                     if (it.name == "m_Script" || it.propertyType == SerializedPropertyType.ObjectReference) continue;
-                    names.Add(it.name);
+                    names.Add(it.name + ValueText(it));
                 }
                 if (names.Count > 0) fields.Append(" " + t.Name + ": " + string.Join(", ", names) + ".");
             }
@@ -236,6 +236,29 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         GUIUtility.systemCopyBuffer = sb.ToString();
         EditorUtility.DisplayDialog("Copied", paths.Count + " prefabs copied to the clipboard. Paste them into Gemini.", "OK");
+    }
+
+
+    // " = default" text for the prefab list, so Gemini sees sensible starting values and the enum options
+    private static string ValueText(SerializedProperty p)
+    {
+        switch (p.propertyType)
+        {
+            case SerializedPropertyType.Integer: return "=" + p.intValue;
+            case SerializedPropertyType.Float: return "=" + p.floatValue.ToString("0.###", CultureInfo.InvariantCulture);
+            case SerializedPropertyType.Boolean: return "=" + (p.boolValue ? "true" : "false");
+            case SerializedPropertyType.String: return "=\"" + p.stringValue + "\"";
+            case SerializedPropertyType.Enum:
+                return p.enumValueIndex >= 0 && p.enumValueIndex < p.enumNames.Length
+                    ? "=" + p.enumNames[p.enumValueIndex] + " [" + string.Join("/", p.enumNames) + "]" : "";
+            case SerializedPropertyType.Vector3:
+                Vector3 v = p.vector3Value;
+                return "=(" + v.x.ToString("0.##", CultureInfo.InvariantCulture) + "," + v.y.ToString("0.##", CultureInfo.InvariantCulture) + "," + v.z.ToString("0.##", CultureInfo.InvariantCulture) + ")";
+            case SerializedPropertyType.Vector2:
+                Vector2 w = p.vector2Value;
+                return "=(" + w.x.ToString("0.##", CultureInfo.InvariantCulture) + "," + w.y.ToString("0.##", CultureInfo.InvariantCulture) + ")";
+            default: return "";
+        }
     }
 
     // ---------- prefab index ----------

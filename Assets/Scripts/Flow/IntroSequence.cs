@@ -1,93 +1,98 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Video;
 
-// IntroSequence: the opening of the tutorial level. Plays once when the scene starts:
-//   black, the Made with Unity logo, the logo fades into the cube (seen diagonally), the camera orbits to a flat
-//   side view while the dark Aether ball fades in on top of the cube, then the gameplay camera takes over and
-//   the player gets control.
-//
-// How it works, in plain words:
-//   * The intro camera is an object with a CinemachineCamera on it (higher priority than the gameplay camera).
-//     This script only moves its Transform and switches it off at the end. Cinemachine does the blend back.
-//   * The ball fade uses a global shader value "_ElementoBallHide" (1 = invisible, 0 = normal). It only affects
-//     the Aether ball shader (see the shader patch in the README). Unset = 0, so nothing else is touched.
-//   * Player input is locked by disabling the player's input actions, and enabled again at the end.
-//   * Any key or button skips to the end. It never replays after a respawn (nothing reloads the scene).
+// IntroSequence: plays once when the tutorial scene starts:
+//   instant static flat view of the cube in a dark void (or after optional VideoPlayer) ->
+//   2-3 second pause looking at just the cube ->
+//   the dark Aether ball drops from the sky, destroys the cube immediately on impact,
+//   and lands flush on the floor beneath it -> waits a beat -> gameplay camera follows and input unlocks.
 public class IntroSequence : MonoBehaviour
 {
-    [Header("Scene links (the builder fills these)")]
-    [Tooltip("The player. Its input actions are locked during the intro.")]
+    [Header("Scene Links")]
+    [Tooltip("The player. Held high in the sky during the pause, then dropped onto the cube.")]
     public CC_ELEMENTO Player;
 
-    [Tooltip("An object with a CinemachineCamera on it, Priority 20. This script moves it, then switches it off.")]
+    [Tooltip("CinemachineCamera object (Priority 20). Held static on the cube, then disabled to blend to gameplay.")]
     public GameObject IntroCamera;
 
-    [Tooltip("What the intro camera looks at and orbits around: the top centre of the cube.")]
+    [Tooltip("Look target for the static intro camera (centre of the cube).")]
     public Transform Pivot;
 
-    [Tooltip("Full-screen black image with a CanvasGroup. Starts at alpha 1.")]
+    [Tooltip("The destructible cube shattered immediately when the player lands on it.")]
+    public DestructibleObject IntroCube;
+
+    [Tooltip("Optional: exact floor landing point beneath the cube. If empty, uses raycast/GroundY.")]
+    public Transform LandingPoint;
+
+    [Tooltip("Floor Y coordinate beneath the cube when LandingPoint is not assigned.")]
+    public float GroundY = 0f;
+
+    [Tooltip("Top surface Y coordinate of the cube where impact triggers destruction.")]
+    public float CubeTopY = 1f;
+
+    [Tooltip("Optional full-screen black image with a CanvasGroup (kept at alpha 0 so the cube shows right away).")]
     public CanvasGroup BlackOverlay;
 
-    [Tooltip("The Made with Unity logo with a CanvasGroup. Starts at alpha 0.")]
+    [HideInInspector]
     public CanvasGroup LogoGroup;
 
+    [Tooltip("Optional: VideoPlayer if the intro video plays inside this same scene.")]
+    public VideoPlayer IntroVideo;
+
     [Header("Switches")]
-    [Tooltip("Turn off to skip the intro while you build the rest of the level.")]
+    [Tooltip("Turn off to skip the intro while building the level.")]
     public bool PlayIntro = true;
 
-    [Tooltip("Any key, mouse button or gamepad button skips to the end.")]
+    [Tooltip("Any key, mouse button or gamepad button skips to gameplay.")]
     public bool AllowSkip = true;
 
     [Header("Timing (seconds)")]
-    [Tooltip("Pure black at the start.")]
-    public float BlackHold = 1f;
-    [Tooltip("The logo fades in.")]
-    public float LogoFadeIn = 0.8f;
-    [Tooltip("The logo stays on screen.")]
-    public float LogoHold = 1.4f;
-    [Tooltip("The logo and the black fade out together, so the cube appears.")]
-    public float CrossFade = 1.2f;
-    [Tooltip("The cube sits there, seen diagonally, before the camera moves.")]
-    public float CubeHold = 1f;
-    [Tooltip("How long the camera orbit lasts.")]
-    public float OrbitTime = 4f;
-    [Tooltip("The ball starts to fade in this long after the orbit starts.")]
-    public float BallFadeDelay = 2f;
-    [Tooltip("How long the ball takes to fade in.")]
-    public float BallFadeTime = 4f;
-    [Tooltip("The Cinemachine blend back to the gameplay camera. Keep it equal to the Brain's Default Blend (2 s in the Reference). Control returns after it.")]
-    public float BlendTime = 2f;
+    [Tooltip("How long the static camera looks at just the cube before the player spawns from the sky.")]
+    public float CubeHold = 2.5f;
 
-    [Header("Camera orbit")]
-    [Tooltip("Distance from the pivot. The gameplay camera uses 32.")]
+    [Tooltip("Pause after landing on the ground before handing over to the gameplay camera.")]
+    public float PostImpactHold = 1.0f;
+
+    [Tooltip("Cinemachine blend duration back to the gameplay camera (set to 0 for no camera rotation).")]
+    public float BlendTime = 0f;
+
+    [Header("Sky Drop")]
+    [Tooltip("Height above GroundY where the ball spawns in the sky before falling.")]
+    public float SkyDropHeight = 22f;
+
+    [Tooltip("Downward fall speed in units per second.")]
+    public float DropSpeed = 32f;
+
+    [Tooltip("Ball radius offset so the ball rests cleanly on GroundY (match CC_ELEMENTO capsule radius = 0.5).")]
+    public float BallRadius = 0.5f;
+
+    [Header("Static Camera Framing")]
+    [Tooltip("Distance from Pivot (match PlayerCamera distance = 32).")]
     public float Distance = 32f;
-    [Tooltip("Yaw at the start: 45 shows the cube in the classic diagonal view.")]
-    public float StartYaw = 45f;
-    [Tooltip("Pitch at the start: 35.264 is the classic isometric angle.")]
-    public float StartPitch = 35.264f;
-    [Tooltip("Yaw at the end: 0 is the flat side view of the 2.5D game.")]
-    public float EndYaw = 0f;
-    [Tooltip("Pitch at the end: about 4, like the gameplay camera.")]
-    public float EndPitch = 4f;
 
-    private const float SkipGuard = 0.4f;   // seconds after the start before a key can skip
+    [Tooltip("Camera yaw angle (0 = flat 2.5D side view).")]
+    public float CameraYaw = 0f;
+
+    [Tooltip("Camera pitch angle (0 or 4 = flat 2.5D side view).")]
+    public float CameraPitch = 4f;
+
+    private const float SkipGuard = 0.4f;
 
     private static bool s_Played;
-    private static readonly int BallHideId = Shader.PropertyToID("_ElementoBallHide");
 
     private InputActionReference[] _actions;
     private bool[] _wasEnabled;
     private bool _locked;
     private bool _running;
+    private bool _playerHeld;
     private float _age;
 
-    // Static values survive "Enter Play Mode without domain reload", so reset them at every start.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
         s_Played = false;
-        Shader.SetGlobalFloat(BallHideId, 0f);
     }
 
     private bool ShouldPlay()
@@ -99,20 +104,16 @@ public class IntroSequence : MonoBehaviour
     {
         if (PlayIntro && (Player == null || IntroCamera == null || Pivot == null))
         {
-            Debug.LogWarning("IntroSequence: Player, Intro Camera or Pivot is not linked, so the intro is skipped.", this);
+            Debug.LogWarning("IntroSequence: Player, IntroCamera or Pivot is not linked; skipping intro.", this);
         }
 
-        if (ShouldPlay())
+        // Keep overlays clear immediately so there is zero fade-in when pressing Play
+        if (BlackOverlay != null) BlackOverlay.alpha = 0f;
+        if (LogoGroup != null) LogoGroup.alpha = 0f;
+
+        if (!ShouldPlay() && IntroCamera != null)
         {
-            if (BlackOverlay != null) BlackOverlay.alpha = 1f;
-            if (LogoGroup != null) LogoGroup.alpha = 0f;
-            SetBallHide(1f);
-        }
-        else
-        {
-            SetOverlays(0f);
-            if (IntroCamera != null) IntroCamera.SetActive(false);
-            SetBallHide(0f);
+            IntroCamera.SetActive(false);
         }
     }
 
@@ -122,8 +123,15 @@ public class IntroSequence : MonoBehaviour
 
         s_Played = true;
         LockInput();
-        PlaceCamera(StartYaw, StartPitch);
+
+        // Keep player off-screen high in the sky during the cube pause
+        Vector3 groundPos = GetGroundCenter();
+        HoldPlayerAt(groundPos + Vector3.up * SkyDropHeight);
+
+        // Pin camera flat looking at the cube right away
+        PlaceCamera(CameraYaw, CameraPitch);
         IntroCamera.SetActive(true);
+
         _running = true;
         StartCoroutine(Run());
     }
@@ -133,64 +141,153 @@ public class IntroSequence : MonoBehaviour
         if (!_running) return;
 
         _age += Time.unscaledDeltaTime;
-        if (AllowSkip && _age > SkipGuard && AnyPress()) Skip();
+        if (AllowSkip && _age > SkipGuard && AnyPress())
+            Skip();
+    }
+
+    private void LateUpdate()
+    {
+        if (_running && IntroCamera != null && IntroCamera.activeSelf)
+        {
+            PlaceCamera(CameraYaw, CameraPitch);
+        }
     }
 
     private IEnumerator Run()
     {
-        yield return Wait(BlackHold);
-        yield return FadeGroup(LogoGroup, 0f, 1f, LogoFadeIn);
-        yield return Wait(LogoHold);
-
-        // the logo and the black overlay fade out together: the cube is already there behind them
-        float t = 0f;
-        float cross = Mathf.Max(CrossFade, 0.01f);
-        while (t < cross)
+        // 1. If an in-scene VideoPlayer is assigned, wait for it to finish
+        if (IntroVideo != null)
         {
-            t += Time.deltaTime;
-            float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / cross));
-            if (BlackOverlay != null) BlackOverlay.alpha = a;
-            if (LogoGroup != null) LogoGroup.alpha = a;
-            yield return null;
+            if (!IntroVideo.isPlaying)
+                IntroVideo.Play();
+
+            while (IntroVideo.isPlaying)
+                yield return null;
         }
 
+        // 2. Immediately visible cube: hold static view for 2-3 seconds before player falls
         yield return Wait(CubeHold);
 
-        // orbit to the side view while the ball fades in
-        float total = Mathf.Max(OrbitTime, BallFadeDelay + BallFadeTime);
-        t = 0f;
-        while (t < total)
-        {
-            t += Time.deltaTime;
-            float o = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / Mathf.Max(OrbitTime, 0.01f)));
-            PlaceCamera(Mathf.Lerp(StartYaw, EndYaw, o), Mathf.Lerp(StartPitch, EndPitch, o));
+        // 3. Drop from the sky; destroy the cube immediately on contact and land flush on the floor
+        Vector3 groundPos = GetGroundCenter();
+        Vector3 currentPos = groundPos + Vector3.up * SkyDropHeight;
+        float impactCenterY = CubeTopY + BallRadius;
+        bool cubeShattered = false;
 
-            float b = Mathf.Clamp01((t - BallFadeDelay) / Mathf.Max(BallFadeTime, 0.01f));
-            SetBallHide(1f - Mathf.SmoothStep(0f, 1f, b));
+        while (currentPos.y > groundPos.y)
+        {
+            currentPos.y = Mathf.MoveTowards(currentPos.y, groundPos.y, DropSpeed * Time.deltaTime);
+            Player.MoveBallCenterTo(currentPos);
+
+            if (!cubeShattered && currentPos.y <= impactCenterY)
+            {
+                cubeShattered = true;
+                ShatterCubeImmediately();
+            }
+
             yield return null;
         }
 
-        // hand over: switching the intro camera off makes Cinemachine blend to the gameplay camera
-        SetBallHide(0f);
+        if (!cubeShattered)
+            ShatterCubeImmediately();
+
+        Player.MoveBallCenterTo(groundPos);
+        Sfx.Play(SfxType.GroundPoundImpact);
+        Vfx.PlayTinted(VfxType.GroundPoundImpact, groundPos - Vector3.up * BallRadius, Quaternion.identity, PowerUpType.Aether);
+
+        // 4. Wait a beat on the floor before handing control to the player
+        yield return Wait(PostImpactHold);
+
+        // 5. Hand over to the gameplay camera and unlock input
         IntroCamera.SetActive(false);
-        yield return Wait(BlendTime);
+        if (BlendTime > 0f)
+            yield return Wait(BlendTime);
 
         Finish();
+    }
+
+    private void ShatterCubeImmediately()
+    {
+        if (IntroCube == null) return;
+        if (!IntroCube.IsBroken)
+            IntroCube.TakeHit(HitSource.GroundPound, Vector3.down);
+
+        // Ensure colliders are off immediately so KCC never lands on top of the cube
+        Collider[] cols = IntroCube.GetComponentsInChildren<Collider>();
+        for (int i = 0; i < cols.Length; i++)
+            cols[i].enabled = false;
     }
 
     private void Skip()
     {
         StopAllCoroutines();
+
+        if (IntroVideo != null && IntroVideo.isPlaying)
+            IntroVideo.Stop();
+
+        ShatterCubeImmediately();
+
         Finish();
     }
 
     private void Finish()
     {
         _running = false;
-        SetOverlays(0f);
+        if (BlackOverlay != null) BlackOverlay.alpha = 0f;
         if (IntroCamera != null) IntroCamera.SetActive(false);
-        SetBallHide(0f);
+
+        ReleasePlayer(GetGroundCenter());
         UnlockInput();
+    }
+
+    private Vector3 GetGroundCenter()
+    {
+        if (LandingPoint != null)
+            return new Vector3(LandingPoint.position.x, LandingPoint.position.y + BallRadius, 0f);
+
+        // Temporarily disable IntroCube colliders so the raycast always finds the floor beneath it
+        Collider[] cubeColliders = IntroCube != null ? IntroCube.GetComponentsInChildren<Collider>() : null;
+        if (cubeColliders != null)
+        {
+            for (int i = 0; i < cubeColliders.Length; i++) cubeColliders[i].enabled = false;
+        }
+
+        Vector3 rayStart = new Vector3(Pivot.position.x, Pivot.position.y + 2f, 0f);
+        bool hitFloor = Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, 50f, ~0, QueryTriggerInteraction.Ignore);
+
+        if (cubeColliders != null)
+        {
+            for (int i = 0; i < cubeColliders.Length; i++) cubeColliders[i].enabled = true;
+        }
+
+        if (hitFloor)
+            return new Vector3(Pivot.position.x, hit.point.y + BallRadius, 0f);
+
+        return new Vector3(Pivot.position.x, GroundY + BallRadius, 0f);
+    }
+
+    private void HoldPlayerAt(Vector3 centerPos)
+    {
+        if (Player == null) return;
+        Player.BeginScriptedExit();
+        Player.MoveBallCenterTo(centerPos);
+        _playerHeld = true;
+    }
+
+    private void ReleasePlayer(Vector3 centerPos)
+    {
+        if (Player == null || !_playerHeld) return;
+        _playerHeld = false;
+
+        // Find the exact floor surface directly under the ball so KCC spawns with zero air gap
+        float floorY = centerPos.y - BallRadius;
+        if (Physics.Raycast(new Vector3(centerPos.x, centerPos.y + 0.5f, 0f), Vector3.down, out RaycastHit hit, 10f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            floorY = hit.point.y;
+        }
+
+        Vector3 exactFeetPos = new Vector3(centerPos.x, floorY, 0f);
+        Player.Respawn(exactFeetPos, Quaternion.identity, Player.StartingPower);
     }
 
     private void PlaceCamera(float yaw, float pitch)
@@ -209,32 +306,6 @@ public class IntroSequence : MonoBehaviour
             yield return null;
         }
     }
-
-    private static IEnumerator FadeGroup(CanvasGroup group, float from, float to, float seconds)
-    {
-        float t = 0f;
-        float length = Mathf.Max(seconds, 0.01f);
-        while (t < length)
-        {
-            t += Time.deltaTime;
-            if (group != null) group.alpha = Mathf.Lerp(from, to, Mathf.Clamp01(t / length));
-            yield return null;
-        }
-        if (group != null) group.alpha = to;
-    }
-
-    private void SetOverlays(float alpha)
-    {
-        if (BlackOverlay != null) BlackOverlay.alpha = alpha;
-        if (LogoGroup != null) LogoGroup.alpha = alpha;
-    }
-
-    private static void SetBallHide(float value)
-    {
-        Shader.SetGlobalFloat(BallHideId, value);
-    }
-
-    // ---- input lock ----
 
     private void LockInput()
     {
@@ -268,7 +339,6 @@ public class IntroSequence : MonoBehaviour
         _locked = false;
     }
 
-    // Read the devices directly: the player's actions are disabled during the intro.
     private static bool AnyPress()
     {
         Keyboard keyboard = Keyboard.current;
@@ -287,7 +357,6 @@ public class IntroSequence : MonoBehaviour
 
     private void OnDestroy()
     {
-        SetBallHide(0f);
         UnlockInput();
     }
 
@@ -298,9 +367,12 @@ public class IntroSequence : MonoBehaviour
         Gizmos.color = Color.white;
         Gizmos.DrawWireSphere(Pivot.position, 0.5f);
 
-        Gizmos.color = Color.yellow;
-        Gizmos.DrawLine(Pivot.position, Pivot.position - Quaternion.Euler(StartPitch, StartYaw, 0f) * Vector3.forward * Distance);
         Gizmos.color = Color.cyan;
-        Gizmos.DrawLine(Pivot.position, Pivot.position - Quaternion.Euler(EndPitch, EndYaw, 0f) * Vector3.forward * Distance);
+        Vector3 camPos = Pivot.position - Quaternion.Euler(CameraPitch, CameraYaw, 0f) * Vector3.forward * Distance;
+        Gizmos.DrawLine(Pivot.position, camPos);
+
+        Vector3 ground = GetGroundCenter();
+        Gizmos.color = Color.magenta;
+        Gizmos.DrawLine(ground + Vector3.up * SkyDropHeight, ground);
     }
 }

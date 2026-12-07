@@ -3,22 +3,20 @@ using UnityEngine;
 using UnityEditor;
 #endif
 
-// A zone of scrolling chevron arrows (>>>) that says "go this way, fast". Made for the fire world.
+// A zone of scrolling chevron arrows (>>>). Made for the fire world. Only two behaviours are left:
 //
-// FOUR MODES (field "Mode"):
-//   Hint   = only the look. The zone has a Direction and knows when the player is inside (PlayerInside).
-//   Lane   = while the ball is inside, its dash always goes along the arrows (needs the Fire power). Leave the zone: free dash again.
-//   SuperDash = entering loads the NEXT dash to go Super Dash Multiplier times further (2 = double). Until the ball lands or dies. Needs the Fire power.
-//   Charge = entering gives extra dashes (Charge Count, 1 = one more dash). They last until the ball lands or dies. Needs the Fire power.
-//   Hold = the BARREL. The ball is caught, hovers in the middle of the zone and waits. JUMP throws it along the arrows
-//          (Hold Launch Speed for Hold Launch Time, then it keeps Hold Exit Speed). After Hold Max Time it is thrown by itself.
-//          The dash is given back. The zone can move (put it on a moving platform) or sit right in front of another one.
 //   Boost = the DASH RING. The moment the ball enters, it is thrown along the arrows at Boost Speed for Boost Time,
 //           like a dash (no gravity, it needs no power), and the dash is given back. When the boost ends the ball KEEPS
-//           Exit Speed for a moment (as long as the player keeps pushing the same way), so the speed carries on.
-//           It needs the updated CC_ELEMENTO (BoostLaunch).
+//           Exit Speed for a moment (as long as the player keeps pushing the same way).
+//   Hold  = the BARREL. The ball is caught, hovers in the middle of the zone and waits. JUMP throws it along the arrows
+//           (Hold Launch Speed for Hold Launch Time, then it keeps Hold Exit Speed). After Hold Max Time it is thrown by itself.
+//           The dash is given back. The zone can sit on a moving platform or right in front of another one.
+//   Hint  = only the look (chevrons, no effect on the ball). Still used by level 1-6.
 //
-// STRUCTURE (the menu GameObject > Elemento > Interactables > Dash Zone builds it):
+// REMOVED MODES: Lane, Charge and SuperDash are gone. Their numbers (2, 3, 4) stay reserved in the list below
+// because Unity saves the mode as a number. An old prefab still set to one of them does nothing and shows a warning.
+//
+// STRUCTURE (the menus GameObject > Elemento > Interactables > Dash Zone / Dash Boost / Dash Hold build it):
 //   DashZone        this script + a Box Collider [trigger]
 //    +- Arrows     a Quad with the Elemento/DashZone material (the picture only)
 //
@@ -27,28 +25,21 @@ using UnityEditor;
 [DisallowMultipleComponent]
 public class DashZone : MonoBehaviour
 {
+    // ENUM NUMBERS ARE SAVED IN THE PREFABS: never reorder, never renumber.
     public enum ZoneMode
     {
-        Hint,
-        Boost,
-        Lane,
-        Charge,
-        SuperDash,
-        Hold     // appended last, keep the order
+        Hint = 0,
+        Boost = 1,
+        Lane = 2,        // removed, number reserved
+        Charge = 3,      // removed, number reserved
+        SuperDash = 4,   // removed, number reserved
+        Hold = 5
     }
 
     public ZoneMode Mode = ZoneMode.Hint;
 
     // Width (along the arrows) and height of the zone, in world units
     public Vector2 Size = new Vector2(6f, 3f);
-
-    [Header("Super Dash mode only")]
-    // How much further the next dash goes (2 = double: about 8.4 units instead of 4.2)
-    public float SuperDashMultiplier = 2f;
-
-    [Header("Charge mode only")]
-    // How many extra dashes the zone gives (on top of the normal one)
-    public int ChargeCount = 1;
 
     [Header("Boost mode only")]
     // Units per second while the boost lasts (a normal dash is 28)
@@ -73,7 +64,7 @@ public class DashZone : MonoBehaviour
     // After this many seconds the zone throws the ball by itself (0 = waits for ever)
     public float HoldMaxTime = 4f;
 
-    // Plays when the ball is boosted or charged (optional, Play On Awake off, Looping off)
+    // Plays when the ball is boosted or caught (optional, Play On Awake off, Looping off)
     public ParticleSystem BoostEffect;
 
     // The picture (a child Quad). Filled by the menu.
@@ -88,9 +79,17 @@ public class DashZone : MonoBehaviour
         get { return transform.right; }
     }
 
+    private bool IsRemovedMode
+    {
+        get { return Mode == ZoneMode.Lane || Mode == ZoneMode.Charge || Mode == ZoneMode.SuperDash; }
+    }
+
     private void Awake()
     {
         Apply();
+
+        if (IsRemovedMode)
+            Debug.LogWarning("DashZone '" + name + "': mode " + Mode + " was removed. Set it to Boost, Hold or Hint (or delete the object).", this);
     }
 
     private void OnValidate()
@@ -102,8 +101,6 @@ public class DashZone : MonoBehaviour
     public void Apply()
     {
         Size = new Vector2(Mathf.Max(0.5f, Size.x), Mathf.Max(0.5f, Size.y));
-        ChargeCount = Mathf.Clamp(ChargeCount, 1, 5);
-        SuperDashMultiplier = Mathf.Clamp(SuperDashMultiplier, 1.5f, 4f);
 
         if (TryGetComponent(out BoxCollider box))
         {
@@ -126,37 +123,15 @@ public class DashZone : MonoBehaviour
 
         PlayerInside = true;
 
-        if (Mode == ZoneMode.Lane)
-        {
-            player.EnterLane(this, Direction);
-            Sfx.PlayAt(SfxType.LaneEnter, transform.position);
-        }
-
-        if (Mode == ZoneMode.SuperDash)
-        {
-            player.AddSuperDash(SuperDashMultiplier);
-            Sfx.Play(SfxType.ChargeGain);
-            PlayEffect(other.bounds.center);
-        }
-
-        if (Mode == ZoneMode.Charge)
-        {
-            player.AddDashCharge(ChargeCount);
-            Sfx.Play(SfxType.ChargeGain);
-            PlayEffect(other.bounds.center);
-        }
-
         if (Mode == ZoneMode.Hold)
         {
             player.EnterHold(this);
             PlayEffect(other.bounds.center);
         }
-
-        if (Mode == ZoneMode.Boost)
+        else if (Mode == ZoneMode.Boost)
         {
             player.BoostLaunch(Direction, BoostSpeed, BoostTime, ExitSpeed);
             Sfx.Play(SfxType.DashBoost);
-
             PlayEffect(other.bounds.center);
         }
     }
@@ -170,12 +145,12 @@ public class DashZone : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
-        if (other.TryGetComponent(out CC_ELEMENTO player))
-        {
-            PlayerInside = false;
-            player.ExitLane(this);
+        if (!other.TryGetComponent(out CC_ELEMENTO player)) return;
+
+        PlayerInside = false;
+
+        if (Mode == ZoneMode.Hold)
             player.ExitHoldZone(this);
-        }
     }
 
     // after a respawn the ball is somewhere else
@@ -190,46 +165,14 @@ public class DashZone : MonoBehaviour
     [ContextMenu("Point Left")] private void PointLeft() { transform.localRotation = Quaternion.Euler(0, 0, 180); }
     [ContextMenu("Point Down")] private void PointDown() { transform.localRotation = Quaternion.Euler(0, 0, 270); }
 
-    [MenuItem("GameObject/Elemento/Interactables/Dash Lane", false, 32)]
-    private static void CreateDashLane(MenuCommand command)
-    {
-        CreateDashZone(command);
-        DashZone zone = Selection.activeGameObject.GetComponent<DashZone>();
-        zone.gameObject.name = "DashLane";
-        zone.Mode = ZoneMode.Lane;
-        zone.Size = new Vector2(8f, 3f);
-        zone.Apply();
-    }
-
-    [MenuItem("GameObject/Elemento/Interactables/Dash Hold", false, 35)]
+    // The barrel: a small zone (2 x 2) in Hold mode
+    [MenuItem("GameObject/Elemento/Interactables/Dash Hold", false, 32)]
     private static void CreateDashHold(MenuCommand command)
     {
         CreateDashZone(command);
         DashZone zone = Selection.activeGameObject.GetComponent<DashZone>();
         zone.gameObject.name = "DashHold";
         zone.Mode = ZoneMode.Hold;
-        zone.Size = new Vector2(2f, 2f);
-        zone.Apply();
-    }
-
-    [MenuItem("GameObject/Elemento/Interactables/Dash Super", false, 34)]
-    private static void CreateDashSuper(MenuCommand command)
-    {
-        CreateDashZone(command);
-        DashZone zone = Selection.activeGameObject.GetComponent<DashZone>();
-        zone.gameObject.name = "DashSuper";
-        zone.Mode = ZoneMode.SuperDash;
-        zone.Size = new Vector2(2f, 2f);
-        zone.Apply();
-    }
-
-    [MenuItem("GameObject/Elemento/Interactables/Dash Charge", false, 33)]
-    private static void CreateDashCharge(MenuCommand command)
-    {
-        CreateDashZone(command);
-        DashZone zone = Selection.activeGameObject.GetComponent<DashZone>();
-        zone.gameObject.name = "DashCharge";
-        zone.Mode = ZoneMode.Charge;
         zone.Size = new Vector2(2f, 2f);
         zone.Apply();
     }
@@ -274,9 +217,7 @@ public class DashZone : MonoBehaviour
         zone.Apply();
         Selection.activeGameObject = go;
     }
-#endif
 
-#if UNITY_EDITOR
     // Scene view (select the zone): the arrow direction, and what the zone does
     private void OnDrawGizmosSelected()
     {
@@ -306,20 +247,16 @@ public class DashZone : MonoBehaviour
             Gizmos.DrawWireSphere(end, 0.25f);
             text += ": " + distance.ToString("0.0") + " u at " + BoostSpeed.ToString("0") + " u/s, exit " + ExitSpeed.ToString("0") + " u/s";
         }
-        else if (Mode == ZoneMode.SuperDash)
-        {
-            text += ": next dash x" + SuperDashMultiplier.ToString("0.0");
-        }
         else if (Mode == ZoneMode.Hold)
         {
             text += ": Jump throws it, " + HoldLaunchSpeed.ToString("0") + " u/s x " + HoldLaunchTime.ToString("0.00") + " s (auto after " + HoldMaxTime.ToString("0") + " s)";
         }
-        else if (Mode == ZoneMode.Charge)
+        else if (IsRemovedMode)
         {
-            text += ": +" + ChargeCount + " dash";
+            text += " (REMOVED, does nothing)";
         }
 
-        UnityEditor.Handles.Label(transform.position + Vector3.up * (Size.y * 0.5f + 0.4f), text);
+        Handles.Label(transform.position + Vector3.up * (Size.y * 0.5f + 0.4f), text);
     }
 #endif
 }

@@ -48,6 +48,11 @@ public class Cannon : MonoBehaviour, IResettable
     private Rigidbody[] _bodies;
     private bool[] _live;
 
+    // optional: a DestructibleObject on the same object makes the cannon breakable (see the context menu at the bottom).
+    // A broken cannon is hidden and stops shooting. It comes back when the player respawns, unless a checkpoint was reached after.
+    private DestructibleObject _destructible;
+    private bool _wasBroken;
+
     private float _time;            // the cannon's own clock
     private float _committedTime;   // the "save"
     private int _lastShot = -1;     // number of the last shot that was fired (for the shoot effect)
@@ -94,6 +99,8 @@ public class Cannon : MonoBehaviour, IResettable
         foreach (NeonShapeMesh picture in Projectile.GetComponentsInChildren<NeonShapeMesh>(true))
             picture.Build();
 
+        TryGetComponent(out _destructible);
+
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
 
@@ -109,6 +116,25 @@ public class Cannon : MonoBehaviour, IResettable
 
     private void FixedUpdate()
     {
+        // destroyed: no clock, no shots (the projectiles in flight disappear too)
+        if (_destructible != null && _destructible.IsBroken)
+        {
+            if (!_wasBroken)
+            {
+                _wasBroken = true;
+                HideAll();
+            }
+
+            return;
+        }
+
+        if (_wasBroken)
+        {
+            _wasBroken = false;
+            _lastShot = ShotNumber();
+            UpdateProjectiles(true);
+        }
+
         // only runs while the level clock runs (or after the finish)
         LevelManager level = LevelManager.Instance;
 
@@ -128,6 +154,15 @@ public class Cannon : MonoBehaviour, IResettable
         }
 
         UpdateProjectiles(false);
+    }
+
+    private void HideAll()
+    {
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            _slots[i].gameObject.SetActive(false);
+            _live[i] = false;
+        }
     }
 
     // The number of the latest shot that was fired (-1 = none yet). Shot 0 is fired at "Delay".
@@ -212,6 +247,56 @@ public class Cannon : MonoBehaviour, IResettable
     }
 
 #if UNITY_EDITOR
+    // Right click the Cannon component title > Make Destroyable by Ground Pound.
+    // Open the Cannon PREFAB first (double click it) so every variant gets it.
+    [ContextMenu("Make Destroyable by Ground Pound")]
+    private void MakeDestroyable()
+    {
+        if (!UnityEditor.EditorUtility.DisplayDialog("Make this cannon destroyable?",
+            "This will:\n\n- add a DestructibleObject (broken only by a ground pound, 1 hit, no chain reaction)\n- put the cannon on the Destructible layer\n- add a copy of FX_BreakBurst as its break effect, if found",
+            "Do it", "Cancel")) return;
+
+        DestructibleObject destructible = GetComponent<DestructibleObject>();
+
+        if (destructible == null)
+            destructible = UnityEditor.Undo.AddComponent<DestructibleObject>(gameObject);
+
+        destructible.BreakableByDash = false;
+        destructible.BreakableByGroundPound = true;
+        destructible.HitsToBreak = 1;
+        destructible.ChainReaction = false;
+
+        int layer = LayerMask.NameToLayer("Destructible");
+        gameObject.layer = layer >= 0 ? layer : 6;
+
+        if (destructible.BreakEffect == null)
+        {
+            GameObject fx = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/VFX/Level/Interactables/FX_BreakBurst.prefab");
+
+            if (fx != null)
+            {
+                GameObject copy = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(fx, transform);
+                copy.name = "BreakEffect";
+                copy.transform.localPosition = Vector3.zero;
+                destructible.BreakEffect = copy.GetComponentInChildren<ParticleSystem>();
+
+                if (destructible.BreakEffect != null)
+                {
+                    ParticleSystem.MainModule main = destructible.BreakEffect.main;
+                    main.playOnAwake = false;
+                }
+
+                UnityEditor.Undo.RegisterCreatedObjectUndo(copy, "Add break effect");
+            }
+            else
+            {
+                Debug.LogWarning("Cannon: FX_BreakBurst not found, drag a burst effect into Break Effect yourself.");
+            }
+        }
+
+        UnityEditor.EditorUtility.SetDirty(gameObject);
+    }
+
     // draws the path of the shots in the Scene view
     private void OnDrawGizmosSelected()
     {
