@@ -362,22 +362,28 @@ MonoBehaviour:
   DashSpeed: 28
   DashDuration: 0.15
   DashCooldown: 0.25
+  DashBreakSpeedBonus: 3
+  DashBreakTimeBonus: 0.045
+  DashMaxExtraTime: 0.6
+  DashMaxSpeed: 40
   GroundPoundWindup: 0.12
   GroundPoundSpeed: 40
   GroundPoundRadius: 1.5
+  GroundPoundBounceStrength: 12
+  GroundPoundBreakSpeedBonus: 3
+  GroundPoundMaxSpeed: 60
   DestructibleLayers:
     serializedVersion: 2
     m_Bits: 0
-  GroundPoundBounceStrength: 12
   GlideFallSpeed: 3
   GlideBrake: 160
   GlideNeedsNewPress: 1
   FlipLaunchSpeed: 10
   FlipCooldown: 0.15
-  CurrentState: 0
+  StartingPower: 4
   EffectFeetHeight: 0.15
   RunTrailSpeedFraction: 0.85
-  StartingPower: 4
+  CurrentState: 0
 --- !u!114 &7243370438296910944
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -395,11 +401,11 @@ MonoBehaviour:
   BallRenderer: {fileID: 6572177942722277939}
   BallRadius: 0.5
   RollSpeedMultiplier: 1
-  NoPowerMaterial: {fileID: 2100000, guid: 8053108f7a187574a9eed30b6d8ebf20, type: 2}
-  FireMaterial: {fileID: 2100000, guid: 65e704ff941d6684290859afa56205e2, type: 2}
-  AirMaterial: {fileID: 2100000, guid: 53dd178a15d36f84b98a502c3e8eed1a, type: 2}
-  EarthMaterial: {fileID: 2100000, guid: e8f8ea214d157314fa55999892ff4c94, type: 2}
-  WaterMaterial: {fileID: 2100000, guid: 8d741aafdb6951148a98fb8161e8753a, type: 2}
+  NoPowerMaterial: {fileID: 2100000, guid: 02de46ee16a0fe442a1be2bbedc31b6a, type: 2}
+  FireMaterial: {fileID: 2100000, guid: 51fed7560048f674cb2b22dd7846ae12, type: 2}
+  AirMaterial: {fileID: 2100000, guid: 6c2017f2a7966d841b3cf91042bd8560, type: 2}
+  EarthMaterial: {fileID: 2100000, guid: a8dc55c03c185004fad777117df41816, type: 2}
+  WaterMaterial: {fileID: 2100000, guid: 880f92948bc410043bfce11a7598985b, type: 2}
   ParachuteVisual: {fileID: 8683805454210405304}
 --- !u!1 &8683805454210405304
 GameObject:
