@@ -1,13 +1,19 @@
 using System.Collections;
+using KinematicCharacterController;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Video;
 
 // IntroSequence: plays once when the tutorial scene starts:
-//   instant static flat view of the cube in a dark void (or after optional VideoPlayer) ->
-//   2-3 second pause looking at just the cube ->
-//   the dark Aether ball drops from the sky, destroys the cube immediately on impact,
-//   and lands flush on the floor beneath it -> waits a beat -> gameplay camera follows and input unlocks.
+//   static flat view of the cube in the dark void (or after an optional VideoPlayer) ->
+//   a pause looking at just the cube (the logo is on it) ->
+//   the dark Aether ball drops from the sky, shatters the cube on impact, and lands on the floor ->
+//   a beat -> the gameplay camera takes over and the input unlocks.
+//
+// FIX (Dec 7): the ball used to fall TWICE. While it was "held" in the sky, the character controller was still
+// running its normal gravity, so the ball fell through the floor during the cube pause (the capsule is off),
+// died at KillY, respawned, and then the script dropped it again. Now the held ball is pinned in place and its
+// velocity is cleared every frame, so nothing moves it except this script.
 public class IntroSequence : MonoBehaviour
 {
     [Header("Scene Links")]
@@ -49,27 +55,27 @@ public class IntroSequence : MonoBehaviour
     public bool AllowSkip = true;
 
     [Header("Timing (seconds)")]
-    [Tooltip("How long the static camera looks at just the cube before the player spawns from the sky.")]
+    [Tooltip("How long the static camera looks at just the cube before the player falls from the sky.")]
     public float CubeHold = 2.5f;
 
     [Tooltip("Pause after landing on the ground before handing over to the gameplay camera.")]
     public float PostImpactHold = 1.0f;
 
-    [Tooltip("Cinemachine blend duration back to the gameplay camera (set to 0 for no camera rotation).")]
+    [Tooltip("Cinemachine blend duration back to the gameplay camera (0 = instant).")]
     public float BlendTime = 0f;
 
     [Header("Sky Drop")]
-    [Tooltip("Height above GroundY where the ball spawns in the sky before falling.")]
+    [Tooltip("Height above the floor where the ball waits in the sky before falling.")]
     public float SkyDropHeight = 22f;
 
     [Tooltip("Downward fall speed in units per second.")]
     public float DropSpeed = 32f;
 
-    [Tooltip("Ball radius offset so the ball rests cleanly on GroundY (match CC_ELEMENTO capsule radius = 0.5).")]
+    [Tooltip("Ball radius (match the CC_ELEMENTO capsule radius = 0.5).")]
     public float BallRadius = 0.5f;
 
     [Header("Static Camera Framing")]
-    [Tooltip("Distance from Pivot (match PlayerCamera distance = 32).")]
+    [Tooltip("Distance from Pivot (match the PlayerCamera distance = 32).")]
     public float Distance = 32f;
 
     [Tooltip("Camera yaw angle (0 = flat 2.5D side view).")]
@@ -87,6 +93,9 @@ public class IntroSequence : MonoBehaviour
     private bool _locked;
     private bool _running;
     private bool _playerHeld;
+    private bool _pinHeld;          // true while the ball must stay exactly at _heldPosition (the cube pause)
+    private Vector3 _heldPosition;
+    private KinematicCharacterMotor _motor;
     private float _age;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -103,18 +112,14 @@ public class IntroSequence : MonoBehaviour
     private void Awake()
     {
         if (PlayIntro && (Player == null || IntroCamera == null || Pivot == null))
-        {
             Debug.LogWarning("IntroSequence: Player, IntroCamera or Pivot is not linked; skipping intro.", this);
-        }
 
-        // Keep overlays clear immediately so there is zero fade-in when pressing Play
+        // overlays clear right away, so the cube shows with no fade-in
         if (BlackOverlay != null) BlackOverlay.alpha = 0f;
         if (LogoGroup != null) LogoGroup.alpha = 0f;
 
         if (!ShouldPlay() && IntroCamera != null)
-        {
             IntroCamera.SetActive(false);
-        }
     }
 
     private void Start()
@@ -122,13 +127,13 @@ public class IntroSequence : MonoBehaviour
         if (!ShouldPlay()) return;
 
         s_Played = true;
+        _motor = Player.GetComponent<KinematicCharacterMotor>();
         LockInput();
 
-        // Keep player off-screen high in the sky during the cube pause
+        // park the ball high in the sky, and keep it there
         Vector3 groundPos = GetGroundCenter();
         HoldPlayerAt(groundPos + Vector3.up * SkyDropHeight);
 
-        // Pin camera flat looking at the cube right away
         PlaceCamera(CameraYaw, CameraPitch);
         IntroCamera.SetActive(true);
 
@@ -148,14 +153,21 @@ public class IntroSequence : MonoBehaviour
     private void LateUpdate()
     {
         if (_running && IntroCamera != null && IntroCamera.activeSelf)
-        {
             PlaceCamera(CameraYaw, CameraPitch);
+
+        // while the ball is under our control, the character controller must not move it
+        if (_playerHeld && _motor != null)
+        {
+            _motor.BaseVelocity = Vector3.zero;
+
+            if (_pinHeld)
+                Player.MoveBallCenterTo(_heldPosition);
         }
     }
 
     private IEnumerator Run()
     {
-        // 1. If an in-scene VideoPlayer is assigned, wait for it to finish
+        // 1. optional in-scene video first
         if (IntroVideo != null)
         {
             if (!IntroVideo.isPlaying)
@@ -165,14 +177,16 @@ public class IntroSequence : MonoBehaviour
                 yield return null;
         }
 
-        // 2. Immediately visible cube: hold static view for 2-3 seconds before player falls
+        // 2. the cube (with its logo) alone in the void
         yield return Wait(CubeHold);
 
-        // 3. Drop from the sky; destroy the cube immediately on contact and land flush on the floor
+        // 3. fourth wall: the ball falls from the sky onto the cube
         Vector3 groundPos = GetGroundCenter();
         Vector3 currentPos = groundPos + Vector3.up * SkyDropHeight;
         float impactCenterY = CubeTopY + BallRadius;
         bool cubeShattered = false;
+
+        _pinHeld = false;   // from now on this loop moves the ball
 
         while (currentPos.y > groundPos.y)
         {
@@ -195,10 +209,10 @@ public class IntroSequence : MonoBehaviour
         Sfx.Play(SfxType.GroundPoundImpact);
         Vfx.PlayTinted(VfxType.GroundPoundImpact, groundPos - Vector3.up * BallRadius, Quaternion.identity, PowerUpType.Aether);
 
-        // 4. Wait a beat on the floor before handing control to the player
+        // 4. a beat on the floor
         yield return Wait(PostImpactHold);
 
-        // 5. Hand over to the gameplay camera and unlock input
+        // 5. hand over to the gameplay camera and the player
         IntroCamera.SetActive(false);
         if (BlendTime > 0f)
             yield return Wait(BlendTime);
@@ -209,10 +223,11 @@ public class IntroSequence : MonoBehaviour
     private void ShatterCubeImmediately()
     {
         if (IntroCube == null) return;
+
         if (!IntroCube.IsBroken)
             IntroCube.TakeHit(HitSource.GroundPound, Vector3.down);
 
-        // Ensure colliders are off immediately so KCC never lands on top of the cube
+        // colliders off right away, so the controller never lands on the cube
         Collider[] cols = IntroCube.GetComponentsInChildren<Collider>();
         for (int i = 0; i < cols.Length; i++)
             cols[i].enabled = false;
@@ -226,13 +241,13 @@ public class IntroSequence : MonoBehaviour
             IntroVideo.Stop();
 
         ShatterCubeImmediately();
-
         Finish();
     }
 
     private void Finish()
     {
         _running = false;
+
         if (BlackOverlay != null) BlackOverlay.alpha = 0f;
         if (IntroCamera != null) IntroCamera.SetActive(false);
 
@@ -245,19 +260,28 @@ public class IntroSequence : MonoBehaviour
         if (LandingPoint != null)
             return new Vector3(LandingPoint.position.x, LandingPoint.position.y + BallRadius, 0f);
 
-        // Temporarily disable IntroCube colliders so the raycast always finds the floor beneath it
+        // switch the cube colliders off for a moment so the ray finds the floor under it
         Collider[] cubeColliders = IntroCube != null ? IntroCube.GetComponentsInChildren<Collider>() : null;
+        bool[] was = null;
+
         if (cubeColliders != null)
         {
-            for (int i = 0; i < cubeColliders.Length; i++) cubeColliders[i].enabled = false;
+            was = new bool[cubeColliders.Length];
+            for (int i = 0; i < cubeColliders.Length; i++)
+            {
+                was[i] = cubeColliders[i].enabled;
+                cubeColliders[i].enabled = false;
+            }
         }
 
         Vector3 rayStart = new Vector3(Pivot.position.x, Pivot.position.y + 2f, 0f);
         bool hitFloor = Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, 50f, ~0, QueryTriggerInteraction.Ignore);
 
+        // put them back as they were (a shattered cube stays switched off)
         if (cubeColliders != null)
         {
-            for (int i = 0; i < cubeColliders.Length; i++) cubeColliders[i].enabled = true;
+            for (int i = 0; i < cubeColliders.Length; i++)
+                cubeColliders[i].enabled = was[i];
         }
 
         if (hitFloor)
@@ -269,22 +293,25 @@ public class IntroSequence : MonoBehaviour
     private void HoldPlayerAt(Vector3 centerPos)
     {
         if (Player == null) return;
+
         Player.BeginScriptedExit();
+        _heldPosition = centerPos;
         Player.MoveBallCenterTo(centerPos);
         _playerHeld = true;
+        _pinHeld = true;
     }
 
     private void ReleasePlayer(Vector3 centerPos)
     {
         if (Player == null || !_playerHeld) return;
-        _playerHeld = false;
 
-        // Find the exact floor surface directly under the ball so KCC spawns with zero air gap
+        _playerHeld = false;
+        _pinHeld = false;
+
+        // find the exact floor under the ball so it spawns with no air gap
         float floorY = centerPos.y - BallRadius;
         if (Physics.Raycast(new Vector3(centerPos.x, centerPos.y + 0.5f, 0f), Vector3.down, out RaycastHit hit, 10f, ~0, QueryTriggerInteraction.Ignore))
-        {
             floorY = hit.point.y;
-        }
 
         Vector3 exactFeetPos = new Vector3(centerPos.x, floorY, 0f);
         Player.Respawn(exactFeetPos, Quaternion.identity, Player.StartingPower);
