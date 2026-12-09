@@ -32,16 +32,22 @@ using UnityEngine.SceneManagement;
 //   Pos       (x, y, z) pivot position. z may be left out.  Several positions "(1,2,0) (5,2,0)" = several copies.
 //             (Or separate X, Y, Z columns.)
 //   Rot       (x, y, z) degrees, optional
-//   Size      (x, y, z) in BOXES for a NeonBlock (whole numbers). Optional.
+//   Size      (x, y, z) for a NeonBlock. Optional. Only used on NeonBlock prefabs (ignored, with a warning, on others).
+//             - checkbox "Size is in WORLD UNITS" OFF: BOXES, whole numbers.
+//             - checkbox ON: world units. The builder divides by the prefab's CellSize. A value that does not fit
+//               but is a multiple of 0.25 (0.25, 0.5, 0.75...) switches that block to CellSize 0.25.
 //   Material  name of an existing material, put on the NeonBlock's visual. Optional.
 //   Set       Field=value; Field=value   (Inspector values on the object, e.g. Travel=(10,0,0); Speed=4.5)
 //             Component.Field=value picks a component. Scale=(1,1,1) sets the scale. Objects are not supported.
+//             CellSize=0.25 on a NeonBlock row forces that cell size (Size is then divided by it).
 //   Count, DX, DY   optional: repeat an object Count times, moving DX, DY each time.
 public class ElementoLevelTableBuilder : EditorWindow
 {
     private const string TemplatePath = "Assets/Scenes/Templates/LEVEL_TEMPLATE.unity";
     private const string DefaultParent = "Environment";
     private const string PrefKey = "Elemento.LevelTable.LastFolder";
+    private const string UnitsKey = "Elemento.LevelTable.SizeInUnits";
+    private const float FineCell = 0.25f;
 
     // ---------- data ----------
 
@@ -62,7 +68,9 @@ public class ElementoLevelTableBuilder : EditorWindow
         public Vector3 Pos;
         public Vector3 Rot;
         public bool HasSize;
-        public Vector3 SizeV;
+        public Vector3 SizeV;       // as written in the table (-1 = not given on that axis)
+        public Vector3 Cells;       // final number of boxes per axis (-1 = keep the prefab's), filled by Check
+        public float CellOverride;  // 0 = keep the prefab's CellSize, otherwise set it on the block
         public bool Existing;
         public string AssetPath;
         public GameObject Asset;
@@ -79,6 +87,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private int _toCreate, _toReplace, _toMove, _newContainers;
     private bool _linkSpawn = true;
     private bool _movePlayer = true;
+    private bool _sizeInUnits;
 
     private Dictionary<string, List<string>> _index;
     private List<string> _unused;
@@ -88,6 +97,11 @@ public class ElementoLevelTableBuilder : EditorWindow
     {
         ElementoLevelTableBuilder w = GetWindow<ElementoLevelTableBuilder>("Level Table");
         w.minSize = new Vector2(520f, 520f);
+    }
+
+    private void OnEnable()
+    {
+        _sizeInUnits = EditorPrefs.GetBool(UnitsKey, false);
     }
 
     // ---------- window ----------
@@ -118,6 +132,15 @@ public class ElementoLevelTableBuilder : EditorWindow
         {
             _linkSpawn = EditorGUILayout.ToggleLeft("Link RespawnManager spawn point if empty", _linkSpawn);
             _movePlayer = EditorGUILayout.ToggleLeft("Move Player to StartPortal/SpawnPoint", _movePlayer);
+        }
+
+        EditorGUI.BeginChangeCheck();
+        _sizeInUnits = EditorGUILayout.ToggleLeft(
+            "Size column is in WORLD UNITS (0.25 steps allowed). Off = Size is a number of boxes (whole numbers).", _sizeInUnits);
+        if (EditorGUI.EndChangeCheck())
+        {
+            EditorPrefs.SetBool(UnitsKey, _sizeInUnits);
+            _checkOk = false;   // the table must be checked again with the new meaning
         }
 
         using (new EditorGUILayout.HorizontalScope())
@@ -484,6 +507,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 rot = new Vector3(rx.Count > 0 ? rx[0] : 0f, ry.Count > 0 ? ry[0] : 0f, rz.Count > 0 ? rz[0] : 0f);
             }
 
+            // Size is only read here. Whether it is valid depends on the prefab, so Check() decides that.
             bool hasSize = false;
             Vector3 sizeV = new Vector3(-1f, -1f, -1f);
             if (col.ContainsKey("size"))
@@ -503,11 +527,6 @@ public class ElementoLevelTableBuilder : EditorWindow
                     if (sy.Count > 0) sizeV.y = sy[0];
                     if (sz.Count > 0) sizeV.z = sz[0];
                 }
-            }
-            if (hasSize && (!Whole(sizeV.x) || (sizeV.y >= 0f && !Whole(sizeV.y)) || (sizeV.z >= 0f && !Whole(sizeV.z))))
-            {
-                report.Add(new Msg { Level = 2, Text = "Line " + lineNo + " (" + prefabCell + "): Size must be whole numbers of boxes (got " + get("size") + ")." });
-                continue;
             }
 
             int count = 1;
@@ -546,11 +565,92 @@ public class ElementoLevelTableBuilder : EditorWindow
                         Rot = rot,
                         HasSize = hasSize,
                         SizeV = sizeV,
+                        Cells = new Vector3(-1f, -1f, -1f),
+                        CellOverride = 0f,
                         Existing = existing
                     });
                 }
             }
         }
+    }
+
+    // ---------- Size -> number of boxes ----------
+
+    // True when every given axis is a whole number of cells. "cells" gets -1 for axes that were not given.
+    private static bool TryCells(Vector3 size, float cell, bool inUnits, out Vector3 cells)
+    {
+        cells = new Vector3(-1f, -1f, -1f);
+        for (int a = 0; a < 3; a++)
+        {
+            float v = size[a];
+            if (v < 0f) continue;                       // not given: keep the prefab's value
+            float q = inUnits ? v / cell : v;
+            if (!Whole(q) || Mathf.RoundToInt(q) < 1) return false;
+            cells[a] = Mathf.RoundToInt(q);
+        }
+        return true;
+    }
+
+    // Works out the final boxes (and a CellSize override if needed) for one NeonBlock row.
+    private void ResolveSize(Item it, NeonBlock nb, string who, List<Msg> report)
+    {
+        // a CellSize written in Set always wins
+        float setCell = 0f;
+        Match m = Regex.Match(it.Set ?? "", @"\bCellSize\s*=\s*(-?\d+(?:\.\d+)?)", RegexOptions.IgnoreCase);
+        if (m.Success) setCell = float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        if (m.Success && setCell <= 0f)
+        {
+            report.Add(new Msg { Level = 2, Text = who + ": CellSize must be above 0." });
+            return;
+        }
+
+        float cell = setCell > 0f ? setCell : nb.CellSize;
+
+        if (!_sizeInUnits)
+        {
+            if (TryCells(it.SizeV, 1f, false, out Vector3 boxes))
+            {
+                it.Cells = boxes;
+            }
+            else
+            {
+                report.Add(new Msg
+                {
+                    Level = 2,
+                    Text = who + ": Size must be whole numbers of boxes (got " + Fmt(it.SizeV) +
+                           "). If the table is in world units, tick \"Size column is in WORLD UNITS\" in this window."
+                });
+            }
+            return;
+        }
+
+        // world units: divide by the cell size of this block
+        if (TryCells(it.SizeV, cell, true, out Vector3 c1))
+        {
+            it.Cells = c1;
+            return;
+        }
+
+        // not a whole number of boxes: try the fine cell (0.25), unless the table forced a CellSize
+        if (setCell <= 0f && TryCells(it.SizeV, FineCell, true, out Vector3 c2))
+        {
+            it.Cells = c2;
+            it.CellOverride = FineCell;
+            report.Add(new Msg
+            {
+                Level = 1,
+                Text = who + ": Size " + Fmt(it.SizeV) + " does not fit CellSize " + cell.ToString("0.##", CultureInfo.InvariantCulture) +
+                       ". This block gets CellSize 0.25 (its material grid lines will be finer than the neighbours)."
+            });
+            return;
+        }
+
+        report.Add(new Msg
+        {
+            Level = 2,
+            Text = who + ": Size " + Fmt(it.SizeV) + " is not a multiple of " +
+                   (setCell > 0f ? "the CellSize you set (" + setCell.ToString("0.##", CultureInfo.InvariantCulture) + ")" : "0.25") + "."
+        });
     }
 
     // ---------- Inspector values ----------
@@ -768,6 +868,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         List<string> diamondIds = new List<string>();
         Dictionary<string, int> perParent = new Dictionary<string, int>();
         StringBuilder detail = new StringBuilder();
+        HashSet<string> sizeMessages = new HashSet<string>();   // the same size problem is only reported once per row
 
         foreach (Item it in _items)
         {
@@ -814,11 +915,31 @@ public class ElementoLevelTableBuilder : EditorWindow
             _toCreate++;
             perParent[it.Parent] = perParent.TryGetValue(it.Parent, out int cnt) ? cnt + 1 : 1;
 
-            if (it.HasSize && asset.GetComponent<NeonBlock>() == null)
-                _report.Add(new Msg { Level = 1, Text = who + ": Size given, but " + it.Prefab + " is not a NeonBlock. Size ignored." });
+            NeonBlock assetBlock = asset.GetComponent<NeonBlock>();
+
+            if (it.HasSize)
+            {
+                if (assetBlock == null)
+                {
+                    // not a NeonBlock: Size means nothing here, so it is only a warning (never an error)
+                    _report.Add(new Msg { Level = 1, Text = who + ": Size given, but " + it.Prefab + " is not a NeonBlock. Size ignored." });
+                }
+                else
+                {
+                    // the same row repeated by Count / several positions is only reported once
+                    List<Msg> sizeReport = new List<Msg>();
+                    ResolveSize(it, assetBlock, who, sizeReport);
+                    foreach (Msg sm in sizeReport)
+                    {
+                        string key = it.Line + "|" + sm.Level + "|" + Regex.Replace(sm.Text, @"^Line \d+ .*?: ", "");
+                        if (sizeMessages.Add(key)) _report.Add(sm);
+                    }
+                }
+            }
+
             if (it.Material.Length > 0)
             {
-                if (asset.GetComponent<NeonBlock>() == null)
+                if (assetBlock == null)
                     _report.Add(new Msg { Level = 1, Text = who + ": Material only works on NeonBlock prefabs. Ignored." });
                 else if (FindMaterial(it.Material) == null)
                     _report.Add(new Msg { Level = 2, Text = who + ": material \"" + it.Material + "\" not found." });
@@ -853,6 +974,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             Level = 0,
             Text = "TABLE RESULT: " + _toCreate + " prefabs to place (" + _toReplace + " replace objects of the same name), " +
                    _toMove + " existing objects to move, " + _newContainers + " new containers (" + string.Join(", ", newContainers) + ")." +
+                   "\nSize column read as: " + (_sizeInUnits ? "WORLD UNITS" : "BOXES (whole numbers)") + "." +
                    "\nPer parent: " + string.Join(", ", perParent.Select(kv => kv.Key + " " + kv.Value)) +
                    "\nNothing has been changed yet. Cross-level checks (Atom numbers used in other levels) are NOT done here."
         });
@@ -925,12 +1047,14 @@ public class ElementoLevelTableBuilder : EditorWindow
                 NeonBlock nb = go.GetComponent<NeonBlock>();
                 if (nb != null)
                 {
+                    if (it.CellOverride > 0f) nb.CellSize = it.CellOverride;
+
                     if (it.HasSize)
                     {
                         Vector3Int s = nb.Size;
-                        if (it.SizeV.x >= 0f) s.x = Mathf.RoundToInt(it.SizeV.x);
-                        if (it.SizeV.y >= 0f) s.y = Mathf.RoundToInt(it.SizeV.y);
-                        if (it.SizeV.z >= 0f) s.z = Mathf.RoundToInt(it.SizeV.z);
+                        if (it.Cells.x >= 0f) s.x = Mathf.RoundToInt(it.Cells.x);
+                        if (it.Cells.y >= 0f) s.y = Mathf.RoundToInt(it.Cells.y);
+                        if (it.Cells.z >= 0f) s.z = Mathf.RoundToInt(it.Cells.z);
                         nb.Size = s;
                     }
                     if (it.Material.Length > 0)
