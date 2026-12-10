@@ -4,13 +4,12 @@ using UnityEngine;
 // A platform that falls apart soon after you touch it, then comes back (Geometry Dash style).
 //
 // SETUP (all on ONE object):
-//   - a normal Box Collider (the solid block the player stands on)
-//   - a SECOND Box Collider with "Is Trigger" checked, taller on the TOP side only
-//     (size Y + 0.4 and center Y + 0.2): touching it starts the countdown
+//   - a NeonBlock with its normal solid Box Collider (resize with NeonBlock Size, any size)
+//   - a SECOND Box Collider with "Is Trigger" checked: this script resizes it by itself
 //   - this script
-//   - a CHILD object with the mesh, assigned to "Visual" (no collider on it): only the mesh shakes,
-//     so the solid collider doesn't move under the player's feet
+//   - a CHILD object with the mesh, assigned to "Visual" (no collider on it)
 //
+// The trigger always follows the solid collider: same width and depth (a little smaller), a bit taller on TOP only.
 // A death always puts every block back (see ResetObject), so each retry starts the same way.
 public class CrumblingBlock : MonoBehaviour, IResettable
 {
@@ -27,8 +26,20 @@ public class CrumblingBlock : MonoBehaviour, IResettable
     public float ShakeAmount = 0.05f;
 
     // Optional: a ParticleSystem (Play On Awake OFF, Looping OFF) played when the block falls apart.
-    // It can be a child of the block: the particles are not hidden with the mesh.
     public ParticleSystem CrumbleEffect;
+
+    [Header("Auto fit (follows the NeonBlock size)")]
+    // On = the trigger collider is rebuilt from the solid collider when the level starts
+    public bool AutoFitTrigger = true;
+
+    // How much smaller the trigger is than the block on each side (units)
+    public float TriggerSideInset = 0.05f;
+
+    // How far the trigger sticks out ABOVE the top of the block (units): touching it starts the countdown
+    public float TriggerHeightAbove = 0.4f;
+
+    // On = the Shape box of the crumble effect is sized and centered on the block
+    public bool AutoFitEffect = true;
 
     private enum BlockState
     {
@@ -47,6 +58,8 @@ public class CrumblingBlock : MonoBehaviour, IResettable
 
     private void Start()
     {
+        FitToBlock();
+
         // all the colliders of this object (the solid one AND the trigger)
         _colliders = GetComponents<Collider>();
 
@@ -71,6 +84,55 @@ public class CrumblingBlock : MonoBehaviour, IResettable
     {
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Unregister(this);
+    }
+
+    // Makes the trigger (and the effect) match the solid collider.
+    // Right click the component title > "Fit Trigger To Block" to see it in the Scene view without pressing Play.
+    [ContextMenu("Fit Trigger To Block")]
+    public void FitToBlock()
+    {
+        BoxCollider solid = null;
+        BoxCollider trigger = null;
+
+        foreach (BoxCollider box in GetComponents<BoxCollider>())
+        {
+            if (box.isTrigger)
+            {
+                if (trigger == null) trigger = box;
+            }
+            else if (solid == null)
+            {
+                solid = box;
+            }
+        }
+
+        if (solid == null)
+        {
+            Debug.LogWarning("CrumblingBlock '" + name + "': no solid Box Collider found.", this);
+            return;
+        }
+
+        if (AutoFitTrigger && trigger != null)
+        {
+            float inset = TriggerSideInset * 2f;
+
+            trigger.size = new Vector3(
+                Mathf.Max(0.1f, solid.size.x - inset),
+                solid.size.y + TriggerHeightAbove,
+                Mathf.Max(0.1f, solid.size.z - inset));
+
+            // grows upward only: the bottom of the trigger stays on the bottom of the block
+            trigger.center = solid.center + new Vector3(0f, TriggerHeightAbove * 0.5f, 0f);
+        }
+
+        if (AutoFitEffect && CrumbleEffect != null)
+        {
+            ParticleSystem.ShapeModule shape = CrumbleEffect.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = solid.size;
+            CrumbleEffect.transform.position = transform.TransformPoint(solid.center);
+        }
     }
 
     // The player touched the trigger on top of the block
