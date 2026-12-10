@@ -1,0 +1,380 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f88a51aeb4c4efc409b6b30c71d3999f, type: 3}
+  m_Name: HubLayout
+  m_EditorClassIdentifier: Assembly-CSharp::HubLayoutData
+  BaseMaterial: {fileID: 2100000, guid: 88c8a61824c9d434cb7b08efe2791a4f, type: 2}
+  Entries:
+  - Name: Lobby_Middle
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: -0.5, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 60, y: 1, z: 40}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Lobby_North
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: -0.5, z: 25}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 40, y: 1, z: 10}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Lobby_South
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: -0.5, z: -25}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 40, y: 1, z: 10}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: CPU_Cube
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: 4, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 8, z: 8}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Shaft_Main
+    Group: Lobby
+    Kind: 4
+    Position: {x: 10, y: 30, z: 10}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 60, z: 8}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: Chip_Shop
+    Group: Shop
+    Kind: 0
+    Position: {x: 0, y: -0.5, z: -57}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 16, y: 1, z: 16}
+    Colour: {r: 0, g: 0.9, b: 1, a: 0.9}
+  - Name: Step_Shop_1
+    Group: Shop
+    Kind: 2
+    Position: {x: 0, y: -1.5, z: -34}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 3, z: 3}
+    Colour: {r: 0, g: 0.9, b: 1, a: 0.9}
+  - Name: Step_Shop_2
+    Group: Shop
+    Kind: 2
+    Position: {x: 0, y: -1.5, z: -39.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 3, z: 3}
+    Colour: {r: 0, g: 0.9, b: 1, a: 0.9}
+  - Name: Step_Shop_3
+    Group: Shop
+    Kind: 2
+    Position: {x: 0, y: -1.5, z: -45}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 3, z: 3}
+    Colour: {r: 0, g: 0.9, b: 1, a: 0.9}
+  - Name: SecretE_Ceiling
+    Group: Shop
+    Kind: 0
+    Position: {x: 0, y: 60.5, z: -60}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 8}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: Shaft_SecretE
+    Group: Shop
+    Kind: 4
+    Position: {x: 0, y: 30, z: -60}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 60, z: 8}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: Chip_Fire
+    Group: Fire
+    Kind: 0
+    Position: {x: -120, y: -0.5, z: 120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 100, y: 1, z: 100}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Bridge_Fire_Near
+    Group: Fire
+    Kind: 1
+    Position: {x: -29.899494, y: -0.51, z: 29.899494}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 8, y: 1, z: 28}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Bridge_Fire_Gap
+    Group: Fire
+    Kind: 1
+    Position: {x: -46.870056, y: -0.51, z: 46.870056}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 8, y: 1, z: 20}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Bridge_Fire_Far
+    Group: Fire
+    Kind: 1
+    Position: {x: -63.48707, y: -0.51, z: 63.48707}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 8, y: 1, z: 27}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: CP_Bridge_Fire
+    Group: Fire
+    Kind: 5
+    Position: {x: -23.535534, y: 2, z: 23.535534}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 8, y: 4, z: 3}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: CP_Entrance_Fire
+    Group: Fire
+    Kind: 5
+    Position: {x: -74, y: 2, z: 74}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 4, z: 8}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: Chip_Earth
+    Group: Earth
+    Kind: 0
+    Position: {x: 120, y: -0.5, z: 120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 100, y: 1, z: 100}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Bridge_Earth
+    Group: Earth
+    Kind: 1
+    Position: {x: 46.516502, y: -0.51, z: 46.516502}
+    Rotation: {x: 0, y: 45, z: 0}
+    Size: {x: 8, y: 1, z: 75}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: CP_Bridge_Earth
+    Group: Earth
+    Kind: 5
+    Position: {x: 23.535534, y: 2, z: 23.535534}
+    Rotation: {x: 0, y: 45, z: 0}
+    Size: {x: 8, y: 4, z: 3}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: CP_Entrance_Earth
+    Group: Earth
+    Kind: 5
+    Position: {x: 74, y: 2, z: 74}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 4, z: 8}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: Chip_Air
+    Group: Air
+    Kind: 0
+    Position: {x: -120, y: -25.5, z: -120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 100, y: 1, z: 100}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Bridge_Air
+    Group: Air
+    Kind: 1
+    Position: {x: -45.45584, y: -0.51, z: -45.45584}
+    Rotation: {x: 0, y: -135, z: 0}
+    Size: {x: 8, y: 1, z: 72}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Lid_North
+    Group: Air
+    Kind: 0
+    Position: {x: -120, y: -0.5, z: -70.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 102, y: 1, z: 3}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Lid_South
+    Group: Air
+    Kind: 0
+    Position: {x: -120, y: -0.5, z: -125.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 102, y: 1, z: 91}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Lid_West
+    Group: Air
+    Kind: 0
+    Position: {x: -125.5, y: -0.5, z: -76}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 91, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Lid_East
+    Group: Air
+    Kind: 0
+    Position: {x: -70.5, y: -0.5, z: -76}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Wall_North
+    Group: Air
+    Kind: 3
+    Position: {x: -120, y: -20.5, z: -69.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 102, y: 39, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Wall_South
+    Group: Air
+    Kind: 3
+    Position: {x: -120, y: -20.5, z: -170.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 102, y: 39, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Wall_East
+    Group: Air
+    Kind: 3
+    Position: {x: -69.5, y: -20.5, z: -120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 39, z: 100}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Wall_West
+    Group: Air
+    Kind: 3
+    Position: {x: -170.5, y: -20.5, z: -120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 39, z: 100}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: CP_Bridge_Air
+    Group: Air
+    Kind: 5
+    Position: {x: -23.535534, y: 2, z: -23.535534}
+    Rotation: {x: 0, y: -135, z: 0}
+    Size: {x: 8, y: 4, z: 3}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: CP_Entrance_Air
+    Group: Air
+    Kind: 5
+    Position: {x: -76, y: -23, z: -76}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 4, z: 8}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: Chip_Water
+    Group: Water
+    Kind: 0
+    Position: {x: 120, y: 19.5, z: -120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 100, y: 1, z: 100}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Pillar_Water_1
+    Group: Water
+    Kind: 3
+    Position: {x: 90, y: -0.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 39, z: 6}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Pillar_Water_2
+    Group: Water
+    Kind: 3
+    Position: {x: 90, y: -0.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 39, z: 6}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Pillar_Water_3
+    Group: Water
+    Kind: 3
+    Position: {x: 150, y: -0.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 39, z: 6}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Pillar_Water_4
+    Group: Water
+    Kind: 3
+    Position: {x: 150, y: -0.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 39, z: 6}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_1
+    Group: Water
+    Kind: 2
+    Position: {x: 23.535534, y: 1.2, z: -23.535534}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_2
+    Group: Water
+    Kind: 2
+    Position: {x: 28.485281, y: 2.9, z: -28.485281}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_3
+    Group: Water
+    Kind: 2
+    Position: {x: 33.435028, y: 4.6000004, z: -33.435028}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_4
+    Group: Water
+    Kind: 2
+    Position: {x: 38.384773, y: 6.3, z: -38.384773}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_5
+    Group: Water
+    Kind: 2
+    Position: {x: 43.334526, y: 8, z: -43.334526}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_6
+    Group: Water
+    Kind: 2
+    Position: {x: 48.28427, y: 9.700001, z: -48.28427}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_7
+    Group: Water
+    Kind: 2
+    Position: {x: 53.234016, y: 11.400001, z: -53.234016}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_8
+    Group: Water
+    Kind: 2
+    Position: {x: 58.183765, y: 13.1, z: -58.183765}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Step_Water_9
+    Group: Water
+    Kind: 2
+    Position: {x: 63.133514, y: 14.8, z: -63.133514}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_TopLanding
+    Group: Water
+    Kind: 2
+    Position: {x: 69.497475, y: 19.49, z: -69.497475}
+    Rotation: {x: 0, y: 135, z: 0}
+    Size: {x: 8, y: 1, z: 12}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Bridge_Water
+    Group: Water
+    Kind: 1
+    Position: {x: 55.585136, y: 9.504713, z: -41.585136}
+    Rotation: {x: 346.06586, y: 135, z: -0.0000004398296}
+    Size: {x: 8, y: 1, z: 83}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: CP_Bridge_Water
+    Group: Water
+    Kind: 5
+    Position: {x: 22, y: 2, z: -15}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 4, z: 10}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: CP_Entrance_Water
+    Group: Water
+    Kind: 5
+    Position: {x: 77, y: 22, z: -74}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 16, y: 4, z: 8}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: Core_Ceiling
+    Group: Core
+    Kind: 0
+    Position: {x: 0, y: 60.5, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 50, y: 1, z: 50}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}

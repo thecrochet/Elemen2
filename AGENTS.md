@@ -20,6 +20,7 @@ The user is new to programming: explain in plain words.
 ### Level permissions (level and build modes)
 - Create or duplicate the scene the task names; place, parent and remove objects you added.
 - Use existing prefabs and `GameObject > Elemento` menus; set any Inspector value on scene instances.
+- Add or remove components on scene objects (scene overrides). Never Apply overrides to a prefab asset.
 - For a new look, duplicate a material into a new one. Never edit an existing shared material.
 
 ### Build permissions (build mode only)

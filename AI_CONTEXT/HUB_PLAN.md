@@ -69,15 +69,17 @@ This matches the "Opened by" column in the brief.
 
 ## 2. Final coordinates
 Y is up, the lobby centre is the origin, North is +Z.
+**Phase 1A:** the exact boxes now live in `Assets/Data/Hub/HubLayout.asset` (edit there, then run
+`Elemento/Hub/Build Layout`). This section is the summary.
 
 **Decision (user):** the lobby is a square on the grid, and the bridges leave from its corners at 45°.
 
 | Zone | Centre | Floor Y | Size | Notes |
 |---|---|---|---|---|
 | Lobby | 0, 0 | 0 | 60 x 60, plus shape (corners notched 10 x 10) | CPU cube 8 x 8 x 8 at the origin |
-| Main gravity shaft / conduit | 6, 6 | 0 to 60 | shaft volume about 8 x 60 x 8 | ring on the floor and on the ceiling (6, 60, 6) |
+| Main gravity shaft / conduit | 10, 10 | 0 to 60 | shaft volume 8 x 60 x 8 | clear of the CPU cube; rings at y 0 and y 60 |
 | Spawn | 0, -24 | 0 | – | faces +Z |
-| Skin shop chip | 0, -45 | 0 | 16 x 16 | 3 stepping cubes (3 x 3, gaps 2.5, all at Y 0) from the lobby south edge (z -30) |
+| Skin shop chip | 0, -57 | 0 | 16 x 16 | 3 stepping cubes (3 x 3, gaps 2.5, tops at Y 0) from the lobby south edge (z -30) |
 | Fire chip | -120, +120 | 0 | 100 x 100 | |
 | Earth chip | +120, +120 | 0 | 100 x 100 | |
 | Air chip | -120, -120 | -25 | 100 x 100 | layers at -25 / -32 / -39 |
@@ -87,9 +89,14 @@ Y is up, the lobby centre is the origin, North is +Z.
 **Scale check:** a 100 u chip takes 6.25 s to cross in a straight line at run speed, or 8.8 s corner to corner. The lobby takes 3.75 s. Size kept at 100.
 
 **Bridges (connectors)**
-- Width 8. Each runs at 45° from the lobby corner (±25, ±25) to the chip's inner corner (±70, ±70), about 64 u long.
-- Each bridge has a checkpoint at its lobby end.
-- Each chip has an Entrance Pad checkpoint at its inner corner.
+- Width 8, at 45°. They start at the **notch's inner corner (±20, ±20)** (the notches stay).
+- Fire: 75 u long in three pieces; the middle piece (20 u, more than jump + dash) is the broken part that
+  appears when `Lock_Fire` opens.
+- Earth: 75 u, one piece. Air: 72 u, ends just before the hatch.
+- Water: the stair (below) is the way up. `Bridge_Water` is the return ramp beside it, from (27, 0, -13)
+  to the chip edge (84, 20, -70), about 14°; it appears when `Lock_Water` opens.
+- Each connector has a checkpoint at its lobby end. Each chip has an Entrance Pad checkpoint.
+  The Core has none (a respawn resets gravity, so a ceiling checkpoint would drop the ball).
 
 **Portals and returns**
 - Each `XPortal` goes on the chip's far corner (±160, ±160), at that chip's floor height.
@@ -97,20 +104,23 @@ Y is up, the lobby centre is the origin, North is +Z.
 - This swaps Air and Water compared to the current scene: Air moves to SW and Water to SE.
 
 **Air chip**
-- The bridge stays at Y 0 and overhangs the sunken chip.
-- The ground-pound hatch is at the bridge's end. Dropping through it lands on the -25 floor.
-- Ground-pound floors stack downward: -25, -32, -39.
+- The pit is sealed: walls from y -40 to -1 around it and a see-through lid (top at y 0).
+- The only way in is an 8 x 8 hole in the lid at (-76, -76), just past the bridge's end. `Blocks_air`
+  covers it (Phase 2). Dropping through lands on the -25 floor, on the Air entrance checkpoint.
+- Ground-pound floors stack downward: -25, -32, -39 (Phase 4).
 - Secret C and Atom 29 are at -39.
-- A `MovingPlatform` runs from -39 up to 0.
+- A `MovingPlatform` runs from -39 up to 0. **Phase 4:** it needs a second hole in the lid; that hole must
+  not become a second way down.
 
 **Water chip**
-- 9 stepping blocks, each rising 1.7, with 3 u gaps, reach 15.3.
-- The last step rises 4.7 to 20. It needs the double jump.
-- That step has a 1 u overhang lip, so the ball cannot climb its face with wall jumps.
-- The ground-pound activator pad is on top.
+- Stair along the diagonal from (20, -20): 9 blocks 4 x 4, 3 u gaps, tops 1.7 to 15.3.
+- The last step rises 4.7 to a 1 u thick landing at y 20 (needs the double jump), 1 u further out.
+- The ground-pound activator pad goes on that landing.
 
 **Core and kill heights**
-- Secret E is on the ceiling side above the shop chip, at (0, 60, -45), inside a small gravity shaft.
+- Secret E is on the ceiling side above the shop chip: slab `SecretE_Ceiling` (underside y 60, at 0, -60)
+  inside the small shaft `Shaft_SecretE` (moved along with the chip).
+- Core: slab 50 x 50, underside at y 60.
 - `RespawnManager`: KillY **-55** (now -15), KillTopY **75** (now 40).
 
 ## 3. Gravity shafts (brief section 4b, logged at the user's request)
@@ -177,6 +187,12 @@ Y is up, the lobby centre is the origin, North is +Z.
 - `HubContact` is not `IResettable`. This is fine because `HubLock` saves its open state (`HubOpen_<Id>`).
 - Scene now: the chips are at ±22, `Lock_Water` and `Lock_Core` do not exist yet, and Water/Air are on the old sides.
 
+- **Left/right is mirrored while flipped in 3D** (found in 1A by reading `CC_ELEMENTO.GetCameraPlanarRotation`,
+  not play-tested). The fix is in `CC_ELEMENTO`: needs the user's OK. Decide before Phase 2.
+- Wall jump on the 1 u face of `Water_TopLanding` may beat the double-jump gate: test.
+- Done in 1A: `HubCameraFlip` now mirrors the three orbit ring heights. It belongs on
+  `CameraRig/Cinemachine Camera` (it sat on `CameraRig`, where it did nothing).
+
 ## 6. Open questions for the user
 1. Answered: the dash ignores gravity and only goes horizontal. The dash gap gate stays at 10 and the double-jump gap gate at 14.
 2. Answered: WallStickTime 0.5 and GroundPoundRadius 1.5 are intended.
@@ -184,6 +200,8 @@ Y is up, the lobby centre is the origin, North is +Z.
 
 ## 7. Phase checklist
 - [x] 0 Audit + HUB_PLAN.md
+- [x] 1A (code) `HubLayoutData`, `HubLayoutBuilder`, `HubLayout.asset`, `HubCameraFlip` rewrite, layout fixes
+- [ ] 1B (Antigravity, `CURRENT_TASK_1B.md`) build the greybox in HUB.unity, orbit camera, kill heights
 - [ ] 1 `HubLayoutBuilder` + greybox (lobby, shop chip, 5 chips, bridges, entrance checkpoints, kill heights), orbit camera, HubCameraFlip rewrite
 - [ ] 2 Gaps 1, 3, 6; 5 locks wired (add `Lock_Water`, `Lock_Core`); dark/lit states; portals and HubArrival returns moved
 - [ ] 3 Fire + Earth interiors
