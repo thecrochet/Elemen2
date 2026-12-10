@@ -1,57 +1,76 @@
-# Elemento: Agent Rules (source of truth)
+# EKA-87 (Elemento): Agent Rules (source of truth)
 
-Elemento is a 2.5D precision platformer in Unity 6 (6000.3, URP 17.3, New Input System, Cinemachine 3, Kinematic Character Controller). The user designs levels with Gemini (Claude reviews important changes) and hand-builds prefabs. You execute one task at a time.
+EKA-87 is a 2.5D precision platformer with a 3D explorable hub, in Unity 6 (6000.3, URP 17.3, New Input System,
+Cinemachine 3, Kinematic Character Controller). It is also a showcase of Unity technology. The user designs,
+Claude reviews important changes, and agents (Antigravity, Claude Code) execute one task at a time.
+The user is new to programming: explain in plain words.
 
 ## Read order (load only what the task needs)
 1. This file (always).
-2. `AI_CONTEXT/CURRENT_TASK.md` (always: it is the task).
-3. `AI_CONTEXT/ARCHITECTURE.md` for any level or scene task.
-4. `AI_CONTEXT/DESIGN.md` for gameplay or level tasks.
-5. `AI_CONTEXT/KNOWN_ISSUES.md` only when asked, or when you hit something that looks like a bug.
+2. `AI_CONTEXT/CURRENT_TASK.md` (always: it is the task, and its `Mode:` line decides your permissions).
+3. Only the docs on its `Docs to read:` line. Nothing else unless you hit a real blocker.
 
-## Source of truth
-- The Unity project files are the truth. The docs were last checked on December 5, 2026 (branch `ELEMENTO`) and may be stale. If a doc and the project disagree, trust the project, say so in your report, and do not "fix" the doc silently.
-- Never invent numbers. Tuning values live in the scripts and prefabs; read them there.
-- If something is not verified, write "not verified".
+## Modes (set by the `Mode:` line of CURRENT_TASK.md)
+| Mode | You may | You may not |
+|---|---|---|
+| `audit` | read anything the task needs, write the one report/plan file the task names | change the project |
+| `level` | everything in "Level permissions" below | code, prefab assets |
+| `build` | everything in `level`, plus create/edit `.cs` files, prefabs and editor builders **only inside the folders listed on `Files you may touch:`** | anything outside those folders |
 
-## Hard limits (no task can override these; stop and report instead)
-- **No code:** never create or edit `.cs`, shader, `.hlsl`, `.asmdef` or `.inputactions` files, including temporary ones.
-- **No Git writes:** never commit, push, pull, merge, rebase, reset, restore, stash or switch branches. `git status` and `git diff` are allowed. The user commits.
-- **No prefab changes:** never create a prefab or prefab variant, never edit a prefab asset, and never use Apply Overrides.
-- **No packages, Project Settings, Quality Settings or Build Settings changes.**
-- Never delete, rename or move existing files or assets.
-- Do not use CLI `eval`, builder menus or Editor commands to get around these limits.
+### Level permissions (level and build modes)
+- Create or duplicate the scene the task names; place, parent and remove objects you added.
+- Use existing prefabs and `GameObject > Elemento` menus; set any Inspector value on scene instances.
+- For a new look, duplicate a material into a new one. Never edit an existing shared material.
 
-## What you may do (in the scenes the task names)
-- Create or duplicate the level scene.
-- Place, duplicate, parent and remove objects you added, using existing prefabs and variants.
-- Add scene objects from existing `GameObject > Elemento` menus when no prefab exists. Keep them in the scene.
-- Set any Inspector value on scene instances (speed, timing, size, links, loadout, camera, lights).
-- For a different look (colour, brightness), duplicate a material to a new level material if the task allows it. Never edit an existing shared material.
-- If the goal needs anything else, stop and say what is missing and why.
+### Build permissions (build mode only)
+- Inspector first: before writing code, check whether a field, component or prefab variant already does it.
+  If yes, use that and say so.
+- New code is small, commented in plain words, and keeps every existing Inspector default working.
+- Editor builders (menu items) show a dialog listing everything they will create, change or delete, wait for
+  OK, and only touch objects under their own root object. Builders must be safe to run again.
+- After any script change: compile, read the Console. 0 new errors, 0 new warnings.
 
-## Before you finish
-- Run `git status` and list every changed or new file. If any file is outside what the task allows, say so first.
+## Always forbidden (every mode)
+- Git writes (commit, push, pull, merge, reset, restore, stash, switch). `git status`, `git diff`, `git log` are fine.
+- Packages, Project Settings, Quality Settings. Build Settings only to add a scene the task names.
+- Deleting, renaming or moving existing assets, unless the task names them.
+- Reordering enum values (`PowerUpType`, `PowerMask`, `DashZone.ZoneMode`, `NeonBlock.AnchorType`, `VfxType`,
+  `SfxType`, `HitSource`): append only.
+- Writing `.unity` / `.prefab` YAML by hand, or temporary `.cs` files to get around a limit.
+- Input smoothing or sluggish acceleration in `CC_ELEMENTO`. Controls stay tight everywhere.
 
-## Unity CLI rules
-- Drive the Editor with the **Unity CLI** (`unity command`). It talks to the running Editor through the **Unity Pipeline** package (`com.unity.pipeline`, in `Packages/manifest.json`). They work together; they are not alternatives.
-- Load the matching skill (`unity-cli` or `unity-pipeline`) if it exists. Do not guess command names; list them first.
-- If the CLI cannot reach the Editor, stop and report. Do not fall back to editing YAML.
-- Read the Console after each step. Zero new errors and zero new warnings is the bar.
-- Never leave the Editor in Play mode. 
+## Numbers: what to read and what to decide
+- **Gameplay tuning** (speeds, jump heights, dash distance, timings already in scripts/prefabs): read them,
+  never invent them. Write "not verified" for anything you did not check.
+- **Layout and design** (positions, sizes, how many platforms, where a secret goes) inside the brief's targets:
+  that is your job. Decide, log the decision in the task's plan file, move on.
 
-## Efficiency rules
-- Never read `AI_CONTEXT/PARTICLE_DUMP*.txt` unless the task names it (very large).
-- Search before you read. Open only the files the task touches, and read ranges instead of whole files when a file is long.
-- Do not re-read a file you just edited. Do not paste whole files into your report.
-- Never write a whole prefab, scene or asset as raw YAML from scratch (thousands of lines, huge token cost). Duplicate the closest existing asset and change only the fields the task lists, or use an existing menu command.
-- One task per chat: start a new conversation for each CURRENT_TASK.md so old reads are not re-sent.
-- Batch independent actions. Stop and ask when the task is ambiguous instead of guessing.
-- Skills: use only the ones the task needs (unity-cli, unity-pipeline, ui-ugui).
+## Keep moving (anti-loop rules)
+- Analysis budget: after the docs on `Docs to read:` plus about 10 project lookups, start acting (or, in audit
+  mode, start writing). More reading needs a reason you can name.
+- Never run the same query or read the same file more than twice. If a result is unclear, note it and continue.
+- Unsure but reversible? Make the most reasonable choice, write it under "Assumptions" in your report, continue.
+- Stop and ask ONLY when: the next step deletes or overwrites the user's work, needs a file outside the
+  allowed list, contradicts the 4 pillars, or the task contradicts itself. Ask once, clearly, then wait.
+- If the Unity CLI cannot reach the Editor after 2 tries, stop and report. Do not search for workarounds.
+- A multi-session task keeps a checklist file (named in the task). Tick items as they finish so the next
+  session resumes there instead of re-analysing.
 
-## Report format (end of every task)
-1. Files changed (path, one line each).
+## Unity Editor access (Unity Pipeline)
+- The Editor is already open. Drive it with the Unity CLI (`unity` command) through the Unity Pipeline package,
+  using the `unity-pipeline` skill. Start with `unity status`, then `unity command` to list commands. Never guess names.
+- Never launch Unity or search for `Unity.exe`. Never leave the Editor in Play mode.
+- Batch scene work into few `eval` calls and read the result back after each.
+
+## Efficiency
+- Never read `AI_CONTEXT/PARTICLE_DUMP*.txt`, `Library/`, `Temp/`, `Logs/` unless the task names them.
+- Search before you read; read ranges of long files. Do not re-read a file you just edited.
+- Print short results (names, positions, values), never whole hierarchies or files.
+- One task per chat / session.
+
+## Report format (end of every task or session)
+1. Files changed (path, one line each). Run `git status` first; flag anything outside the allowed list.
 2. How to verify in the Editor (exact steps).
-3. Inspector slots the user must wire by hand (prefab, child, field, value).
-4. Anything unverified, risky, or surprising.
+3. Inspector slots the user must wire by hand (object, field, value), or "None".
+4. Assumptions and decisions you made; anything unverified, risky or surprising.
 Keep it short.

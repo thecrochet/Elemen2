@@ -1,0 +1,192 @@
+# HUB PLAN (EKA-87): progress and decisions for the 3D hub
+
+Written in Phase 0 (audit) on 2026-12-10. Source: the Unity Editor (HUB.unity open) and the scripts.
+Tick each item the moment it is done. The brief is `AI_CONTEXT/HUB_BRIEF.md`.
+
+## 1. Real reach (read from the Player, not guessed)
+
+**Where the numbers come from:** `Assets/Prefabs/Player/Player.prefab`, component `CC_ELEMENTO`.
+- The prefab has `IsSideScroller = True`. The HUB scene's Player overrides it to **False** (verified), so movement is 3D, relative to the camera.
+
+| Field | Value | Note |
+|---|---|---|
+| MaxGroundSpeed / MaxAirSpeed | 11 / 11 | walking |
+| UseRun / RunSpeed / RunAcceleration | True / 16 / 45 | hold Run; while it is held, speed in the air is also capped at 16 |
+| Gravity | -70 | |
+| FallGravityMultiplier | 1.4 | so the ball falls at 98 |
+| JumpStrength | 21 | upward speed |
+| MaxFallSpeed | 28 | |
+| JumpCutMultiplier | 2.5 | releasing jump early cuts the jump short |
+| DashSpeed / DashDuration | 28 / 0.15 s | 4.2 u per dash |
+| DashKeepSpeedFraction | 0.6 | |
+| WallJump H / V | 12 / 20 | |
+| WallStickTime | 0.5 | intended (user, 2026-12-10) |
+| GroundPoundSpeed | 40 | |
+| GroundPoundRadius | 1.5 | intended (user, 2026-12-10) |
+| GlideFallSpeed | 3 | |
+| FlipLaunchSpeed | 10 | |
+| Ball | radius 0.5 | |
+
+**Which power gives which move** (`CC_ELEMENTO.cs:2420-2433`):
+
+| Power | Gives |
+|---|---|
+| Fire | dash |
+| Earth | ground pound |
+| Air | double jump **and glide** |
+| Water | gravity flip |
+
+Wall jump is "Electricity" (`Unlocked_Electricity`, given by the tutorial), so assume the player always has it in the hub.
+
+**Computed reach** (formula: jump height = speed² / (2 × gravity))
+
+| Move | Max height | Flat gap: walking (11) / running (16) |
+|---|---|---|
+| Jump | **3.15** (0.30 s up, 0.25 s down) | 0.55 s in the air: **6.1 / 8.9** |
+| Double jump | **6.3** if used at the top of the first jump | up to about 1.1 s in the air if used at the last moment: **12.2 / 17.7** |
+| Jump + dash | 3.15 | about **13.1** running (8.9 + 4.2; the dash ignores gravity and is horizontal only, confirmed by user 2026-12-10) |
+| Wall jump | +2.86 per kick | – |
+| Glide | – | very long: treat it as unlimited |
+
+**Gap rules** (brief section 2)
+- "Easy" = 60 % of max reach: height ≤ **1.9**, gap ≤ **5.3**.
+- "Needs the power" = more than base reach and under 85 % of powered reach:
+
+| Gate | Allowed range | Use |
+|---|---|---|
+| Double-jump height gate | 3.6 to 5.3 | **4.5** (Water's last step uses 4.7) |
+| Dash gap gate | 8.9 to 11.1 | **10** |
+| Double-jump gap gate | 13.1 to 15.0 | **14** (must be more than jump + dash, because the player already has dash by then) |
+
+**Order the powers are earned:**
+- Fire (base) gives dash.
+- Earth (needs dash) gives ground pound.
+- Air (needs ground pound) gives double jump.
+- Water (needs double jump) gives flip.
+- Core needs flip.
+
+This matches the "Opened by" column in the brief.
+
+## 2. Final coordinates
+Y is up, the lobby centre is the origin, North is +Z.
+
+**Decision (user):** the lobby is a square on the grid, and the bridges leave from its corners at 45°.
+
+| Zone | Centre | Floor Y | Size | Notes |
+|---|---|---|---|---|
+| Lobby | 0, 0 | 0 | 60 x 60, plus shape (corners notched 10 x 10) | CPU cube 8 x 8 x 8 at the origin |
+| Main gravity shaft / conduit | 6, 6 | 0 to 60 | shaft volume about 8 x 60 x 8 | ring on the floor and on the ceiling (6, 60, 6) |
+| Spawn | 0, -24 | 0 | – | faces +Z |
+| Skin shop chip | 0, -45 | 0 | 16 x 16 | 3 stepping cubes (3 x 3, gaps 2.5, all at Y 0) from the lobby south edge (z -30) |
+| Fire chip | -120, +120 | 0 | 100 x 100 | |
+| Earth chip | +120, +120 | 0 | 100 x 100 | |
+| Air chip | -120, -120 | -25 | 100 x 100 | layers at -25 / -32 / -39 |
+| Water chip | +120, -120 | +20 | 100 x 100 | on pillars |
+| Core | above the lobby | ceiling 60 | 50 x 50, hangs from Y 60 down to about 45 | upside down |
+
+**Scale check:** a 100 u chip takes 6.25 s to cross in a straight line at run speed, or 8.8 s corner to corner. The lobby takes 3.75 s. Size kept at 100.
+
+**Bridges (connectors)**
+- Width 8. Each runs at 45° from the lobby corner (±25, ±25) to the chip's inner corner (±70, ±70), about 64 u long.
+- Each bridge has a checkpoint at its lobby end.
+- Each chip has an Entrance Pad checkpoint at its inner corner.
+
+**Portals and returns**
+- Each `XPortal` goes on the chip's far corner (±160, ±160), at that chip's floor height.
+- Each `X_Return` (in `HubArrival`) goes 4 u inward from its portal.
+- This swaps Air and Water compared to the current scene: Air moves to SW and Water to SE.
+
+**Air chip**
+- The bridge stays at Y 0 and overhangs the sunken chip.
+- The ground-pound hatch is at the bridge's end. Dropping through it lands on the -25 floor.
+- Ground-pound floors stack downward: -25, -32, -39.
+- Secret C and Atom 29 are at -39.
+- A `MovingPlatform` runs from -39 up to 0.
+
+**Water chip**
+- 9 stepping blocks, each rising 1.7, with 3 u gaps, reach 15.3.
+- The last step rises 4.7 to 20. It needs the double jump.
+- That step has a 1 u overhang lip, so the ball cannot climb its face with wall jumps.
+- The ground-pound activator pad is on top.
+
+**Core and kill heights**
+- Secret E is on the ceiling side above the shop chip, at (0, 60, -45), inside a small gravity shaft.
+- `RespawnManager`: KillY **-55** (now -15), KillTopY **75** (now 40).
+
+## 3. Gravity shafts (brief section 4b, logged at the user's request)
+- In the hub, gravity flip works **only inside a gravity shaft**. Outside a shaft, the flip button does nothing.
+- If the ball leaves a shaft while flipped, it goes back to normal gravity, the same as touching an Ice pad.
+- Vapor and Ice `GravityPad`s keep working everywhere.
+- Every walkable ceiling sits fully inside a shaft.
+- Shafts:
+  - Main: the lobby conduit up to the Core ring.
+  - Small: the Earth nook (Secret B), the Water canopies, the Core hanging structures, and Secret E above the shop.
+- Look: a purple neon column with a floor ring, a ceiling ring, faint vertical lines and slowly rising rings. The same look everywhere.
+
+## 4. Answers to the code gaps
+
+**1. HubContact Touch / GroundPound / Dash.** Decision (user): HubContact checks the player's state.
+- Today the player's ground pound and dash cannot touch a trigger:
+  - `GroundPoundImpact` uses `OverlapSphere` with triggers ignored (`CC_ELEMENTO.cs:1889-1912`).
+  - The dash hit only fires on solid collisions (`CC_ELEMENTO.cs:2514-2541`).
+- Plan: add `Mode` with Touch as the default, so the Fire contacts keep working.
+- In `OnTriggerStay`, GroundPound mode counts the touch only while the player is slamming (`IsSlamming`, ground-pound state).
+- Dash mode counts it only while the player's `CurrentState` is `Dashing`.
+- `CC_ELEMENTO` is not changed.
+
+**2. Diamonds in the hub.**
+- Today `Diamond.cs:93` only saves when a level finishes, so hub diamonds never save.
+- Copy Atom's `SaveRule` (`Atom.cs:28-31, 84-85`). With `Auto`, a diamond saves on touch when there is no LevelManager.
+- `ShopSave.cs:10, 21-36` reads ids 0-3 per scene. It should read ids 0-19 for the scene `HUB`.
+- Save keys stay the same: `Diamond_<scene>_<id>`.
+- HUB is in Build Settings (verified), so `CountDiamonds` will see it.
+
+**3. Dark / lit look.** Decision (user): `HubSocketGlow`.
+- One per chip. It changes `_EdgeColor` and `_GridColor` (the NeonGrid colour properties, verified) with a MaterialPropertyBlock when its HubLock opens.
+- `HubLock.ShowWhenOpen` / `HideWhenOpen` still handle the bridges, the CPU faces and the circuit traces.
+
+**4. Orbit camera.**
+- Today the camera is `CinemachineCamera` + `CinemachineFollow`.
+- Plan: `CinemachineOrbitalFollow` (three rings, recentering after 2 s), `CinemachineRotationComposer`, `CinemachineInputAxisController` and `CinemachineDeoccluder`.
+- The input asset already has a `Look` action (`InputSystem_Player.inputactions`).
+- **Conflict:** `HubCameraFlip` requires `CinemachineFollow` and sets the camera rotation itself. It needs a small rewrite in Phase 1, for example changing the orbit's vertical axis or switching to a second camera while flipped.
+
+**5. How the hub decides which powers the player has.**
+- `OwnsPower` = (`PowerSave` `Unlocked_Powers` | `CheatOwnedPowers`) limited by the loadout mask.
+- The HUB has no `LevelLoadout`, so every power the player owns is allowed.
+- Boss rewards call `PowerSave.Unlock` (`BossReward`, `PowerReward`, `PowerUnlockCeremony`).
+- Testing tools already exist (no new tool needed):
+  - the `CC_ELEMENTO` Inspector toggles ("Own all four" / "Clear all", Electricity)
+  - `PlayerLab` keys 1-7 (Editor only)
+  - the menus `Elemento/Hub/Reset Hub Locks` and `Elemento/Clear Saved Powers`
+
+**6. `GravityShaft` (new, `Assets/Scripts/Hub/`).** This can be done without changing `CC_ELEMENTO`.
+- The hub's default loadout is all powers except Water, set with `CC_ELEMENTO.SetLoadout(PowerMask, freeMode, unlockAll)` (`CC_ELEMENTO.cs:2348`). It recomputes the powers immediately.
+- Entering the first shaft allows Water.
+- Leaving the last shaft calls `player.RequestGravity(false)` (the same call an Ice pad makes, `GravityPad.cs:56`), then removes Water again.
+- A shared counter handles overlapping shafts.
+
+## 5. Risks
+- **Wall jump is always available**, so it can get around height gates. Give every gate face a lip or overhang, and test each one.
+- **Glide (Air) makes gaps much easier** after Air. Secrets meant for later must use height or the gravity shafts, not distance.
+- Dash (confirmed by user): it ignores gravity and is horizontal only, so it adds distance but never height. Height gates are safe from dash; distance gates must be longer than 13.1.
+- Not verified: `RequestGravity(false)` might refuse during the flip cooldown when the ball leaves a shaft, leaving it flipped.
+- Not verified: whether the power cross dims the flip icon from the loadout mask.
+- The current KillY of -15 would kill the player in the Air chip until Phase 1 moves it.
+- `CinemachineDeoccluder` in a big hub with many thin blocks: test that the camera never sits inside geometry.
+- `HubContact` is not `IResettable`. This is fine because `HubLock` saves its open state (`HubOpen_<Id>`).
+- Scene now: the chips are at ±22, `Lock_Water` and `Lock_Core` do not exist yet, and Water/Air are on the old sides.
+
+## 6. Open questions for the user
+1. Answered: the dash ignores gravity and only goes horizontal. The dash gap gate stays at 10 and the double-jump gap gate at 14.
+2. Answered: WallStickTime 0.5 and GroundPoundRadius 1.5 are intended.
+3. Answered: corner bridges, HubContact checks state, HubSocketGlow.
+
+## 7. Phase checklist
+- [x] 0 Audit + HUB_PLAN.md
+- [ ] 1 `HubLayoutBuilder` + greybox (lobby, shop chip, 5 chips, bridges, entrance checkpoints, kill heights), orbit camera, HubCameraFlip rewrite
+- [ ] 2 Gaps 1, 3, 6; 5 locks wired (add `Lock_Water`, `Lock_Core`); dark/lit states; portals and HubArrival returns moved
+- [ ] 3 Fire + Earth interiors
+- [ ] 4 Air + Water interiors
+- [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
+- [ ] 6 Verify (Console clean, every gap against the reach table, every lock, every respawn)
