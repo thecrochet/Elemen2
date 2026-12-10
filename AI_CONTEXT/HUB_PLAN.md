@@ -188,7 +188,8 @@ Y is up, the lobby centre is the origin, North is +Z.
 - Scene now: the chips are at ±22, `Lock_Water` and `Lock_Core` do not exist yet, and Water/Air are on the old sides.
 
 - **Left/right is mirrored while flipped in 3D** (found in 1A by reading `CC_ELEMENTO.GetCameraPlanarRotation`,
-  not play-tested). The fix is in `CC_ELEMENTO`: needs the user's OK. Decide before Phase 2.
+  not play-tested). **Decision (user, 2026-12-10):** fix it in `CC_ELEMENTO` **after 1B**, only when
+  `IsSideScroller` is false, so the 2.5D levels are untouched. No code changed yet.
 - Wall jump on the 1 u face of `Water_TopLanding` may beat the double-jump gate: test.
 - Done in 1A: `HubCameraFlip` now mirrors the three orbit ring heights. It belongs on
   `CameraRig/Cinemachine Camera` (it sat on `CameraRig`, where it did nothing).
@@ -202,6 +203,7 @@ Y is up, the lobby centre is the origin, North is +Z.
 - [x] 0 Audit + HUB_PLAN.md
 - [x] 1A (code) `HubLayoutData`, `HubLayoutBuilder`, `HubLayout.asset`, `HubCameraFlip` rewrite, layout fixes
 - [ ] 1B (Antigravity, `CURRENT_TASK_1B.md`) build the greybox in HUB.unity, orbit camera, kill heights
+- [ ] 1C (code, after 1B) fix mirrored left/right while flipped: `CC_ELEMENTO`, 3D only (`IsSideScroller` false)
 - [ ] 1 `HubLayoutBuilder` + greybox (lobby, shop chip, 5 chips, bridges, entrance checkpoints, kill heights), orbit camera, HubCameraFlip rewrite
 - [ ] 2 Gaps 1, 3, 6; 5 locks wired (add `Lock_Water`, `Lock_Core`); dark/lit states; portals and HubArrival returns moved
 - [ ] 3 Fire + Earth interiors
