@@ -11,6 +11,11 @@ using UnityEngine;
 //    +- Flame        Particle System (Looping ON, Play On Awake OFF): plays only while the flame is ON
 //    +- WarnEffect   Particle System (Looping ON, Play On Awake OFF): plays only during the warning
 //
+// HEIGHT: how long the flame is (in units, measured from the top of the nozzle). Change it in the
+// Inspector: the kill zone follows right away (also in edit mode, select the jet to see the orange box),
+// and the flame particles are stretched to match when you press Play. 3 = the original jet.
+// The Visual Level Sketcher and the Level Table Builder already write "Height=..." into this field.
+//
 // FAIRNESS: it follows the LEVEL CLOCK like every other moving hazard:
 //   - it only runs while the level clock runs
 //   - after a death it goes back to where it was at your last checkpoint
@@ -30,6 +35,25 @@ public class FireJet : MonoBehaviour, IResettable
 
     // Shifts the rhythm (so a row of jets is not in step)
     public float TimeOffset = 0f;
+
+    [Header("Flame length (units)")]
+    // How long the flame is, from the top of the nozzle. 3 = the original jet.
+    [Tooltip("Length of the flame in units, from the top of the nozzle. 3 = the original jet. The kill zone and the particles follow.")]
+    [Min(0.5f)] public float Height = 3f;
+
+    // How much of the flame kills (the tip is soft, so it is a bit forgiving). 0.87 = the original jet.
+    [Tooltip("Part of the flame that kills, from the nozzle. 0.87 = the original jet (the soft tip does not kill).")]
+    [Range(0.5f, 1f)] public float KillCoverage = 0.87f;
+
+    // Fine tuning if the particles look a bit too short or too long for the kill zone. 1 = no change.
+    [Tooltip("Fine tuning of the particle length only (not the kill zone). 1 = no change. Raise it if the flame looks shorter than the orange gizmo box.")]
+    [Range(0.5f, 1.5f)] public float FlameVisualMatch = 1f;
+
+    // Where the flame starts, in the jet's own space (the top of the 0.5 tall nozzle)
+    private const float NozzleTop = 0.5f;
+
+    // The flame particles were made for this length
+    private const float OriginalHeight = 3f;
 
     [Header("Parts")]
     // The trigger that kills (it carries the Hazard script). It is switched on and off.
@@ -53,6 +77,24 @@ public class FireJet : MonoBehaviour, IResettable
     private float _committedTime;   // the "save": the clock at the last checkpoint
     private float _period;
     private float _warn;
+
+    // the particle speeds as they were made (the length is set from these, so it never adds up)
+    private ParticleSystem[] _flameSystems;
+    private float[] _baseSpeeds;
+
+    private void Awake()
+    {
+        if (Flame != null)
+        {
+            _flameSystems = Flame.GetComponentsInChildren<ParticleSystem>(true);
+            _baseSpeeds = new float[_flameSystems.Length];
+
+            for (int i = 0; i < _flameSystems.Length; i++)
+                _baseSpeeds[i] = _flameSystems[i].main.startSpeedMultiplier;
+        }
+
+        ApplyHeight();
+    }
 
     private void Start()
     {
@@ -84,6 +126,52 @@ public class FireJet : MonoBehaviour, IResettable
         Apply(Evaluate(), false);
     }
 
+    // ------------------------------------------------------------------
+    // FLAME LENGTH
+    // ------------------------------------------------------------------
+    // Sets the kill zone (always) and the particle speed (only while playing).
+    private void ApplyHeight()
+    {
+        ApplyKillZoneSize();
+
+        if (!Application.isPlaying || _flameSystems == null) return;
+
+        // the particles live the same time, so going faster = going further
+        float scale = Height / OriginalHeight * FlameVisualMatch;
+
+        for (int i = 0; i < _flameSystems.Length; i++)
+        {
+            if (_flameSystems[i] == null) continue;
+
+            ParticleSystem.MainModule main = _flameSystems[i].main;
+            main.startSpeedMultiplier = _baseSpeeds[i] * scale;
+        }
+    }
+
+    // The kill zone goes from the top of the nozzle up to (Height x KillCoverage)
+    private void ApplyKillZoneSize()
+    {
+        BoxCollider box = KillZone as BoxCollider;
+        if (box == null) return;
+
+        float length = Height * KillCoverage;
+
+        // the wanted center, in the jet's own space, then moved into the kill zone's own space
+        Vector3 centerInJet = new Vector3(0f, NozzleTop + length * 0.5f, 0f);
+        Vector3 centerInKillZone = box.transform.InverseTransformPoint(transform.TransformPoint(centerInJet));
+
+        // keep the width and depth, only change the length
+        float scaleY = Mathf.Max(Mathf.Abs(box.transform.lossyScale.y / Mathf.Max(transform.lossyScale.y, 0.0001f)), 0.0001f);
+        Vector3 size = box.size;
+        size.y = length / scaleY;
+
+        box.center = centerInKillZone;
+        box.size = size;
+    }
+
+    // ------------------------------------------------------------------
+    // RHYTHM
+    // ------------------------------------------------------------------
     private Phase Evaluate()
     {
         float t = Mathf.Repeat(_time + TimeOffset, _period);
@@ -139,7 +227,6 @@ public class FireJet : MonoBehaviour, IResettable
     public void ResetObject()
     {
         _time = _committedTime;
-        Apply(Evaluate(), true);
 
         // nothing flies on after a death
         if (Flame != null)
@@ -152,7 +239,27 @@ public class FireJet : MonoBehaviour, IResettable
     }
 
 #if UNITY_EDITOR
-    // Scene view (select the jet): the kill zone (even while it is switched off) and the timing
+    // Changing Height in the Inspector moves the kill zone right away (also while playing: the flame follows too)
+    private void OnValidate()
+    {
+        UnityEditor.EditorApplication.delayCall += () =>
+        {
+            if (this == null) return;
+
+            if (Application.isPlaying)
+            {
+                ApplyHeight();
+            }
+            else if (KillZone is BoxCollider box)
+            {
+                UnityEditor.Undo.RecordObject(box, "Fire Jet Height");
+                ApplyKillZoneSize();
+                UnityEditor.PrefabUtility.RecordPrefabInstancePropertyModifications(box);
+            }
+        };
+    }
+
+    // Scene view (select the jet): the kill zone (even while it is switched off), the flame length and the timing
     private void OnDrawGizmosSelected()
     {
         if (KillZone != null)
@@ -169,8 +276,14 @@ public class FireJet : MonoBehaviour, IResettable
             Gizmos.matrix = old;
         }
 
-        UnityEditor.Handles.Label(transform.position + Vector3.up * 0.6f,
-            "on " + OnTime.ToString("0.0") + " s / off " + OffTime.ToString("0.0") + " s / warn " + WarnTime.ToString("0.0") + " s");
+        // the full flame length (the soft tip included), as a thin line
+        Gizmos.color = new Color(1f, 0.8f, 0.2f, 0.6f);
+        Vector3 start = transform.TransformPoint(new Vector3(0f, NozzleTop, 0f));
+        Vector3 end = transform.TransformPoint(new Vector3(0f, NozzleTop + Height, 0f));
+        Gizmos.DrawLine(start, end);
+
+        UnityEditor.Handles.Label(end + transform.up * 0.3f,
+            "length " + Height.ToString("0.#") + " / on " + OnTime.ToString("0.0") + " s / off " + OffTime.ToString("0.0") + " s / warn " + WarnTime.ToString("0.0") + " s");
     }
 #endif
 }

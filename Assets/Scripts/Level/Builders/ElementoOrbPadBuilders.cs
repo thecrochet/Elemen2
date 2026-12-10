@@ -74,7 +74,7 @@ public static class ElementoOrbPadBuilders
         bool ok = EditorUtility.DisplayDialog("Earth Hover Pad",
             "This will create, in the scene:\n\n" +
             "- HoverPad_Earth: a hexagon you can stand on. A ground pound shatters it and launches you (the next pad is your next step).\n" +
-            "  It holds a solid Mesh Collider, a trigger Box Collider, the NeonShapeMesh hexagon and the EarthHoverPad script.\n" +
+            "  It holds a solid Mesh Collider, a trigger Box Collider, the NeonShapeMesh hexagon and the BouncePad script set to SlamOnly + Break On Slam.\n" +
             "- FX_PadBreak and FX_PadDebris: copies of your FX_PadLaunchPound and FX_Crumble prefabs, linked to the script (if they are found).\n" +
             "- FX_PadReturn: a small ring flash made by this tool, shown when the pad comes back.\n\n" +
             "And, only if they don't exist yet, this material in your materials folder:\n" +
@@ -113,12 +113,18 @@ public static class ElementoOrbPadBuilders
         trigger.size = new Vector3(2.4f, 0.7f, 1.8f);
         trigger.center = new Vector3(0f, 0.45f, 0f);
 
-        EarthHoverPad pad = root.AddComponent<EarthHoverPad>();
+        // the shared launch pad script, set up as the Earth hover pad:
+        // only a ground pound launches, and the slam shatters it (it comes back after 2 s)
+        BouncePad pad = root.AddComponent<BouncePad>();
+        pad.Mode = BouncePad.PadMode.SlamOnly;
+        pad.BreakOnSlam = true;
+        pad.GroundPoundLaunchStrength = 40f;
+        pad.ReturnDelay = 2f;
 
         shape.Build();
 
         // the effects
-        pad.BreakEffect = AddPrefabParticles("FX_PadLaunchPound", "FX_PadBreak", root.transform);
+        pad.GroundPoundLaunchEffect = AddPrefabParticles("FX_PadLaunchPound", "FX_PadBreak", root.transform);
         pad.DebrisEffect = AddPrefabParticles("FX_Crumble", "FX_PadDebris", root.transform);
 
         Material ringMaterial = ElementoMaterials.Find("P_Ring", "Elemento/NeonParticle");

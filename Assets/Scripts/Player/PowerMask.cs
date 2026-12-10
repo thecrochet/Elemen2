@@ -24,6 +24,44 @@ public static class PowerMaskUtil
     }
 }
 
+// The BASE ELECTRICITY = the base skill WALL JUMP. It is not an element, so it has no bit in PowerMask.
+// The Gold Halo ceremony at the end of the tutorial saves it (PowerUnlockCeremony, Power = None).
+// Saved on this computer under "Unlocked_Electricity". "Clear Saved Powers" (new game) clears it too.
+//
+//   ElectricitySave.Unlock();   // the tutorial ceremony does this
+//   ElectricitySave.Has();
+public static class ElectricitySave
+{
+    private const string Key = "Unlocked_Electricity";
+
+    public static bool Has()
+    {
+        return PlayerPrefs.GetInt(Key, 0) == 1;
+    }
+
+    public static void Unlock()
+    {
+        Set(true);
+    }
+
+    public static void Set(bool owned)
+    {
+        if (Has() == owned) return;
+
+        if (owned)
+            PlayerPrefs.SetInt(Key, 1);
+        else
+            PlayerPrefs.DeleteKey(Key);
+
+        PlayerPrefs.Save();
+    }
+
+    public static void Clear()
+    {
+        Set(false);
+    }
+}
+
 // Reads and writes the owned powers on this computer (PlayerPrefs, key "Unlocked_Powers").
 //
 //   PowerSave.Unlock(PowerUpType.Fire);     // call this when a boss is beaten
@@ -100,6 +138,8 @@ public static class PowerSave
         _loaded = true;
         PlayerPrefs.DeleteKey(Key);
         PlayerPrefs.Save();
+
+        ElectricitySave.Clear();   // a new game starts without the wall jump too
     }
 
     // Unity can keep static values between Play sessions when "Enter Play Mode Options" is on: start fresh

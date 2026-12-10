@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 5892139381197632587}
   - component: {fileID: 603402473292411610}
   - component: {fileID: 4953864510875295990}
-  - component: {fileID: 5886897747038812097}
+  - component: {fileID: 7140132512442230999}
   m_Layer: 0
   m_Name: HoverPad_Earth
   m_TagString: Untagged
@@ -35,6 +35,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 8721706859860531060}
   - {fileID: 6274478841840698184}
   - {fileID: 7178441465157797195}
   - {fileID: 1792349956489990348}
@@ -163,7 +164,7 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.4, y: 0.7, z: 1.8}
   m_Center: {x: 0, y: 0.45, z: 0}
---- !u!114 &5886897747038812097
+--- !u!114 &7140132512442230999
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -172,15 +173,22 @@ MonoBehaviour:
   m_GameObject: {fileID: 2495030150495815562}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bb624000cb446ad43bd4d98af44813a5, type: 3}
+  m_Script: {fileID: 11500000, guid: 3354b40cbfb3fa44992fb31ebcdfaadc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EarthHoverPad
-  SlamLaunchStrength: 40
+  m_EditorClassIdentifier: Assembly-CSharp::BouncePad
+  Mode: 1
+  LaunchStrength: 26
+  GroundPoundLaunchStrength: 40
+  LaunchAlongPadUp: 1
+  SideSpeedKeepTime: 0.6
+  BreakOnSlam: 1
   ReturnDelay: 2
+  BreakRoot: {fileID: 0}
   Visual: {fileID: 0}
   BobHeight: 0.12
   BobSpeed: 0.6
-  BreakEffect: {fileID: 5602442810700061776}
+  LaunchEffect: {fileID: 0}
+  GroundPoundLaunchEffect: {fileID: 5602442810700061776}
   DebrisEffect: {fileID: 6991406142996420190}
   ReturnEffect: {fileID: 7287370522722659227}
   LogContacts: 0
@@ -5110,6 +5118,68 @@ ParticleSystemRenderer:
   m_MeshWeighting1: 1
   m_MeshWeighting2: 1
   m_MeshWeighting3: 1
+--- !u!1001 &1259447539301824367
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3876907148722813990}
+    m_Modifications:
+    - target: {fileID: 6236517093944176841, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_Name
+      value: FX_PadLaunch
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: -90
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+--- !u!4 &8721706859860531060 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7526586935813349403, guid: 6b8f0692ff7244e428669d92123e6f36, type: 3}
+  m_PrefabInstance: {fileID: 1259447539301824367}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &8979216295183873285
 PrefabInstance:
   m_ObjectHideFlags: 0

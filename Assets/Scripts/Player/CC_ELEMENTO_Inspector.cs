@@ -74,6 +74,31 @@ public class CC_ELEMENTO_Inspector : Editor
             }
         }
 
+        // ---- the base electricity = WALL JUMP (not an element: no level list can block it) ----
+        bool electricitySaved = ElectricitySave.Has();
+        bool electricityAll = loadout != null && loadout.DebugUnlockAll;
+        string electricityStatus;
+
+        if (electricityAll || player.CheatElectricity)
+            electricityStatus = "works (cheat / unlock all)";
+        else if (!electricitySaved)
+            electricityStatus = "not owned (the tutorial ceremony gives it)";
+        else if (!player.UseSavedPowers)
+            electricityStatus = "saved, but 'Use Saved Powers' is OFF";
+        else
+            electricityStatus = "works";
+
+        EditorGUILayout.BeginHorizontal();
+        bool electricityNow = EditorGUILayout.ToggleLeft("Electricity (wall jump)", electricitySaved, GUILayout.Width(170));
+        EditorGUILayout.LabelField(electricityStatus, electricityStatus.StartsWith("works") ? EditorStyles.label : EditorStyles.miniLabel);
+        EditorGUILayout.EndHorizontal();
+
+        if (electricityNow != electricitySaved)
+        {
+            ElectricitySave.Set(electricityNow);
+            changed = true;
+        }
+
         EditorGUILayout.BeginHorizontal();
 
         if (GUILayout.Button("Own all four"))

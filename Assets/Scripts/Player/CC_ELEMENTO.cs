@@ -93,7 +93,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // ------------------------------------------------------------------
     // WALL JUMP SETTINGS (Super Meat Boy style)
     // ------------------------------------------------------------------
-    // false until the player picks up the power-up
+    // BASE SKILL, not an element power: false until the ball gets the base electricity
+    // (the Gold Halo ceremony at the end of the tutorial). Water no longer gives it.
+    // Inspector: tick "Cheat Electricity" (Powers section) or use the new row in the top panel.
     private bool hasWallJump;   // set by SetPower()
 
     // How long you stay glued to the wall (no falling) when you first touch it
@@ -234,7 +236,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // Which layers the shockwave looks at
     public LayerMask DestructibleLayers = ~0;
 
-    // Small bounce after landing (Mario style). Apex = strength² / (2 x gravity), so 12 is about 1 unit.
+    // Small bounce after landing (Mario style). Apex = strengthÂ² / (2 x gravity), so 12 is about 1 unit.
     // A jump pressed right at the landing beats it and gives a full jump instead.
     public float GroundPoundBounceStrength = 12f;
 
@@ -370,6 +372,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     // bounce pad
     private float _padLaunchSpeed;     // set by LaunchFromPad, applied in UpdateVelocity (0 = nothing waiting)
+    private Vector3 _padLaunchDirection;   // world direction of a ROTATED pad (zero = straight up for the ball)
+    private float _padLaunchKeepTime;      // diagonal launch: how long the sideways speed is kept in the air
     private Collider _lastSlamGround;      // the broken block the slam just went through (see PostGroundingUpdate)
     private float _recentSlamTimer;    // >0 for a moment after a ground pound landing
 
@@ -397,6 +401,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private ConveyorPanel _wallBelt;         // the belt wall we are touching
     private Vector3 _wallBeltNormal;
     private float _wallBeltTimer;
+    private bool _beltClinging;              // stuck to a belt wall until we jump, push away, land or lose the wall
 
     // water
     private WaterZone _water;                // the pool we are in (null = none)
@@ -567,6 +572,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                         ClimbMovement(ref currentVelocity, deltaTime);
                         break;
                     }
+
+                    // stuck to a belt wall? (ends it when we land, push away, or the wall is gone)
+                    UpdateBeltCling(ref currentVelocity);
 
                     // is the character standing on the ground?
                     if (_kinematicMotor.GroundingStatus.IsStableOnGround)
@@ -993,7 +1001,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         bool onWall = hasWallJump && _wallContactTimer > 0f && pushingIntoWall;
 
         // sparks while we slide down the wall
-        Vfx.SetLoop(VfxType.WallSlide, onWall && Vector3.Dot(vertical, up) < 0f, PowerUpType.Water);
+        Vfx.SetLoop(VfxType.WallSlide, onWall && Vector3.Dot(vertical, up) < 0f, PowerUpType.None);
 
         if (onWall && Vector3.Dot(vertical, up) < 0f)
         {
@@ -1004,11 +1012,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 vertical = -up * maxWallFallSpeed;
         }
 
-        // CONVEYOR WALL: while we push into it, it carries us up or down
-        if (_wallBelt != null && _wallBeltTimer > 0f && Vector3.Dot(_moveInput, -_wallBeltNormal) > 0.1f)
+        // CONVEYOR WALL: we are stuck to it. The belt carries us up or down, a small push keeps us touching it.
+        // (UpdateBeltCling decides when we let go; nothing has to be held)
+        if (_beltClinging && _wallBelt != null)
         {
-            float target = Vector3.Dot(_wallBelt.Velocity, up);
-            vertical = up * Mathf.MoveTowards(upSpeedBefore, target, _wallBelt.Grip * 2f * deltaTime);
+            // the belt speed is a WORLD direction (Up belt = up the screen), so we do not use CharacterUp for the sign
+            Vector3 beltVertical = Vector3.Project(_wallBelt.Velocity, up);
+            vertical = Vector3.MoveTowards(Vector3.Project(currentVelocity, up), beltVertical, _wallBelt.Grip * deltaTime);
+
+            horizontal = -_wallBeltNormal * _wallBelt.WallPress;
+
+            _isBouncing = false;
+            Vfx.SetLoop(VfxType.WallSlide, true, PowerUpType.None);
         }
 
         // limit the falling speed
@@ -1211,6 +1226,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         {
             ApplySwimStroke(ref currentVelocity);
         }
+        // 0b) stuck to a conveyor wall: jump off it (needs no power)
+        else if (_beltClinging && !isGrounded)
+        {
+            ApplyWallJump(ref currentVelocity, _wallBeltNormal);
+            EndBeltCling();
+        }
         // 1) normal jump: on the ground, or just left it (coyote time)
         else if (!_jumpConsumed && _coyoteTimer > 0f)
         {
@@ -1224,7 +1245,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // 2) wall jump: in the air, touching a wall
         else if (hasWallJump && !isGrounded && _wallContactTimer > 0f)
         {
-            ApplyWallJump(ref currentVelocity);
+            ApplyWallJump(ref currentVelocity, _wallNormal);
         }
         // 3) double jump: in the air, and the double jump is not used yet
         //    (an Air recharge orb adds extra jumps on top: double jump -> triple jump)
@@ -1320,6 +1341,72 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     }
 
     // ------------------------------------------------------------------
+    // CONVEYOR WALL CLING
+    // ------------------------------------------------------------------
+    // Push into an Up / Down conveyor panel while in the air and the ball sticks to it and is carried.
+    // It lasts until you JUMP (wall jump push, no power needed), push AWAY from the wall (if the belt allows it),
+    // land, or the wall ends (an Up belt then hops you over the top edge, see ConveyorPanel.LedgeHop).
+    private void StartBeltCling()
+    {
+        if (_beltClinging) return;
+
+        _beltClinging = true;
+        _coyoteTimer = 0f;
+        _glideLatched = false;
+        Vfx.SetLoop(VfxType.GlideStream, false);
+    }
+
+    private void EndBeltCling()
+    {
+        if (!_beltClinging) return;
+
+        _beltClinging = false;
+        _wallBeltTimer = 0f;
+        Vfx.SetLoop(VfxType.WallSlide, false);
+    }
+
+    private void UpdateBeltCling(ref Vector3 currentVelocity)
+    {
+        if (!_beltClinging) return;
+
+        // the panel is gone (switched off, destroyed)
+        if (_wallBelt == null || !_wallBelt.isActiveAndEnabled)
+        {
+            EndBeltCling();
+            return;
+        }
+
+        Vector3 up = _kinematicMotor.CharacterUp;
+
+        // landing ends it
+        if (_kinematicMotor.GroundingStatus.IsStableOnGround)
+        {
+            EndBeltCling();
+            return;
+        }
+
+        // pushing AWAY from the wall lets go (can be turned off on the panel)
+        if (_wallBelt.PushAwayLetsGo && Vector3.Dot(_moveInput, _wallBeltNormal) > 0.1f)
+        {
+            EndBeltCling();
+            return;
+        }
+
+        // the wall stopped touching us = we reached its end
+        if (_wallBeltTimer <= 0f)
+        {
+            // going up and out of wall: hop over the edge, like the slope climb does
+            if (_wallBelt.LedgeHop > 0f && Vector3.Dot(_wallBelt.Velocity, up) > 0.01f)
+            {
+                float upSpeed = Mathf.Max(Vector3.Dot(currentVelocity, up), _wallBelt.LedgeHop);
+                currentVelocity = (up * upSpeed) + (-_wallBeltNormal * _wallBelt.LedgeHop);
+            }
+
+            EndBeltCling();
+        }
+    }
+
+    // ------------------------------------------------------------------
     // SLOPE CLIMB
     // ------------------------------------------------------------------
     // Called for every wall hit. Starts the climb, or keeps it alive while we touch the wall.
@@ -1375,7 +1462,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (_jumpBufferTimer > 0f)
         {
             Sfx.Play(SfxType.WallJump);
-            Vfx.PlayTinted(VfxType.WallJump, BallCenter - _climbWallNormal * 0.5f, Quaternion.identity, PowerUpType.Water);
+            Vfx.PlayTinted(VfxType.WallJump, BallCenter - _climbWallNormal * 0.5f, Quaternion.identity, PowerUpType.None);
 
             _kinematicMotor.ForceUnground();
             currentVelocity = (_climbWallNormal * WallJumpHorizontalSpeed) + (up * WallJumpVerticalSpeed);
@@ -1437,15 +1524,16 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     }
 
     // the wall jump: we REPLACE the velocity (away from the wall + up)
-    private void ApplyWallJump(ref Vector3 currentVelocity)
+    // (wallNormal points away from the wall, towards the player)
+    private void ApplyWallJump(ref Vector3 currentVelocity, Vector3 wallNormal)
     {
         Sfx.Play(SfxType.WallJump);
-        Vfx.PlayTinted(VfxType.WallJump, BallCenter - _wallNormal * 0.5f, Quaternion.identity, PowerUpType.Water);
-        RaiseMove(PowerUpType.Water, MorphWallJumpTime);
+        // a base skill: gold spark, and the ball keeps its base skin (no element morph)
+        Vfx.PlayTinted(VfxType.WallJump, BallCenter - wallNormal * 0.5f, Quaternion.identity, PowerUpType.None);
 
         _kinematicMotor.ForceUnground();
 
-        currentVelocity = (_wallNormal * WallJumpHorizontalSpeed)
+        currentVelocity = (wallNormal * WallJumpHorizontalSpeed)
             + (_kinematicMotor.CharacterUp * WallJumpVerticalSpeed);
 
         // lock the air control for a very short time
@@ -1575,6 +1663,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     public bool HasDoubleJumpPower => hasDoubleJump;
     public bool HasGroundPoundPower => hasGroundPound;
     public bool HasFlipPower => hasGravityFlip;
+    public bool HasWallJumpPower => hasWallJump;
 
     public bool DashReady => hasDash && (!_dashUsed || _dashCharges > 0);
     public bool AirJumpReady => hasDoubleJump && (!_doubleJumpConsumed || _extraAirJumps > 0);
@@ -1692,6 +1781,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public bool LaunchFromPad(float strength, float groundPoundStrength)
     {
+        return LaunchFromPad(strength, groundPoundStrength, Vector3.zero, 0f);
+    }
+
+    // direction: the pad's up when it is rotated (zero = straight up for the ball, the old launch)
+    // sideKeepTime: a diagonal launch keeps its sideways speed this long, even above the air speed limit
+    public bool LaunchFromPad(float strength, float groundPoundStrength, Vector3 direction, float sideKeepTime)
+    {
         if (CurrentState != CharacterState.Default && CurrentState != CharacterState.GroundPound) return false;
 
         bool slamming = CurrentState == CharacterState.GroundPound && _groundPoundWindupRemaining <= 0f;
@@ -1713,6 +1809,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         LastPadLaunchWasGroundPound = slamming;
         _padLaunchSpeed = slamming ? groundPoundStrength : strength;
+        _padLaunchDirection = direction;
+        _padLaunchKeepTime = sideKeepTime;
         _recentSlamTimer = 0f;
         return true;
     }
@@ -1721,12 +1819,17 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // returns false (used by the Earth hover pad, which you stand on until you slam it).
     public bool LaunchFromPadSlamOnly(float groundPoundStrength)
     {
+        return LaunchFromPadSlamOnly(groundPoundStrength, Vector3.zero, 0f);
+    }
+
+    public bool LaunchFromPadSlamOnly(float groundPoundStrength, Vector3 direction, float sideKeepTime)
+    {
         bool inSlam = CurrentState == CharacterState.GroundPound && _groundPoundWindupRemaining <= 0f;
         bool justSlammed = CurrentState == CharacterState.Default && _recentSlamTimer > 0f;
 
         if (!inSlam && !justSlammed) return false;
 
-        return LaunchFromPad(0f, groundPoundStrength);
+        return LaunchFromPad(0f, groundPoundStrength, direction, sideKeepTime);
     }
 
     private void HandlePadLaunch(ref Vector3 currentVelocity)
@@ -1736,11 +1839,35 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         float speed = _padLaunchSpeed;
         _padLaunchSpeed = 0f;
 
+        Vector3 up = _kinematicMotor.CharacterUp;
+        Vector3 direction = _padLaunchDirection;
+        _padLaunchDirection = Vector3.zero;
+
+        // 2.5D: the launch stays on the play plane (no push toward or away from the camera)
+        direction.z = 0f;
+
         _kinematicMotor.ForceUnground();
 
-        // replace the vertical velocity, so the launch always has the same height
-        currentVelocity += (_kinematicMotor.CharacterUp * speed)
-- Vector3.Project(currentVelocity, _kinematicMotor.CharacterUp);
+        if (direction.sqrMagnitude < 0.0001f)
+        {
+            // STRAIGHT: replace the vertical velocity, so the launch always has the same height
+            currentVelocity += (up * speed) - Vector3.Project(currentVelocity, up);
+        }
+        else
+        {
+            // DIAGONAL (rotated pad): the whole velocity becomes the pad's direction x strength,
+            // so every launch from this pad follows the same arc
+            currentVelocity = direction.normalized * speed;
+
+            // the sideways part would be cut by the air speed limit at once: keep it for a moment
+            // (same system as leaving a gust lane; landing ends it)
+            float sideSpeed = Vector3.ProjectOnPlane(currentVelocity, up).magnitude;
+            if (sideSpeed > 0.1f && _padLaunchKeepTime > 0f)
+            {
+                _windKeepSpeed = sideSpeed;
+                _windKeepTimer = _padLaunchKeepTime;
+            }
+        }
 
         // like the small bounce: no jump cut, and no free ground jump in the air
         // (the double jump of Air is still available)
@@ -1862,6 +1989,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _beltVelocity = Vector3.zero;
         _jumpedThisFrame = false;
         _climbing = false;
+        EndBeltCling();
     }
 
     private void OnStateEnter(CharacterState state, CharacterState fromState)
@@ -2124,6 +2252,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _beltKeepSpeed = 0f;
         _wallBelt = null;
         _wallBeltTimer = 0f;
+        _beltClinging = false;
         _water = null;
         _leftWater = null;
         _padGravityRequested = false;
@@ -2152,6 +2281,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         IsGliding = false;
 
         _padLaunchSpeed = 0f;
+        _padLaunchDirection = Vector3.zero;
         _recentSlamTimer = 0f;
         _airTime = 0f;
 
@@ -2188,15 +2318,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // CHEAT: tick the powers you want to own right now, without any boss
     public PowerMask CheatOwnedPowers = PowerMask.None;
 
+    // CHEAT: the base electricity = WALL JUMP, without playing the tutorial. (Normally the Gold Halo ceremony saves it.)
+    // Not an element power, so it is never blocked by the level's Allowed Powers.
+    public bool CheatElectricity = false;
+
     [Header("Morph time (how long the ball wears the skin of a short move)")]
     public float MorphDoubleJumpTime = 0.30f;
-    public float MorphWallJumpTime = 0.30f;
     public float MorphFlipTime = 0.35f;
 
     // The look of the ball (its "base skin") AND the gate power. BallVisuals and the checkpoint read this.
     public PowerUpType CurrentPower { get; private set; } = PowerUpType.None;
 
-    // A short move happened (double jump, wall jump, flip): BallVisuals morphs the ball for "seconds".
+    // A short move happened (double jump, flip): BallVisuals morphs the ball for "seconds".
     // Long moves (dash, ground pound, glide) are read by BallVisuals from the state, so they are not sent here.
     public event System.Action<PowerUpType, float> MoveStarted;
 
@@ -2261,6 +2394,15 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         return (unlocked & bit) != 0;
     }
 
+    // The base electricity (WALL JUMP): earned once at the end of the tutorial (saved), or cheated in the Inspector.
+    // It is a base skill, so the level's loadout and Free mode never block it.
+    public bool OwnsElectricity()
+    {
+        if (_unlockAll || CheatElectricity) return true;
+
+        return UseSavedPowers && ElectricitySave.Has();
+    }
+
     // the ability exists if we own it, or if the gate gave it to us
     private bool HasAbilityOf(PowerUpType power)
     {
@@ -2273,7 +2415,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         CurrentPower = newPower;
 
         // Each element gives its own powers:
-        //   Fire = dash | Air = double jump + glide | Earth = ground pound | Water = wall jump + vapor (gravity flip)
+        //   Fire = dash | Air = double jump + glide | Earth = ground pound | Water = vapor (gravity flip)
+        //   Base electricity (end of the tutorial) = wall jump, for every ball whatever its element
         hasDash = HasAbilityOf(PowerUpType.Fire);
         if (!hasDash)
         {
@@ -2286,8 +2429,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             _extraAirJumps = 0;   // losing the power cancels the extra air jumps
 
         hasGroundPound = HasAbilityOf(PowerUpType.Earth);
-        hasWallJump = HasAbilityOf(PowerUpType.Water);
-        hasGravityFlip = hasWallJump;
+        hasWallJump = OwnsElectricity();
+        hasGravityFlip = HasAbilityOf(PowerUpType.Water);
         if (!hasGravityFlip)
             _extraFlips = 0;      // losing the power cancels the extra flips
 
@@ -2339,7 +2482,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                                   && !hitStabilityReport.IsStable
                                   && Mathf.Abs(Vector3.Dot(hitNormal, _kinematicMotor.CharacterUp)) < 0.1f;
 
-                    // a conveyor wall works with or without the Water power
+                    // a conveyor wall works with or without the wall jump
                     if (isWall)
                     {
                         ConveyorPanel belt = hitCollider.GetComponentInParent<ConveyorPanel>();
@@ -2349,6 +2492,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                             _wallBelt = belt;
                             _wallBeltNormal = Vector3.ProjectOnPlane(hitNormal, _kinematicMotor.CharacterUp).normalized;
                             _wallBeltTimer = WallContactGraceTime;
+
+                            // pushing into the belt wall = we stick to it (an already stuck ball just stays stuck)
+                            if (Vector3.Dot(_moveInput, -_wallBeltNormal) > 0.1f)
+                                StartBeltCling();
                         }
                     }
 

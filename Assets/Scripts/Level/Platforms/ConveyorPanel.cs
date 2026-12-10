@@ -2,7 +2,8 @@ using UnityEngine;
 
 // A solid panel that carries the ball. One object for floor, ceiling and walls:
 //   Direction Right / Left = floor or ceiling (the ceiling needs flipped gravity)
-//   Direction Up / Down    = wall: jump against it and KEEP PUSHING into it to be carried
+//   Direction Up / Down    = wall: jump against it while pushing into it and the ball STICKS to it and is carried.
+//                            It lets go when you jump (wall jump), push away, land, or reach the end of the wall.
 //
 // The belt ADDS its speed to yours: you can walk against it, but it is hard when Speed is close to your walk speed (11).
 // Change Size, never the scale, and do not rotate the object.
@@ -31,6 +32,17 @@ public class ConveyorPanel : MonoBehaviour
 
     // seconds you keep the belt speed in the air after leaving it
     public float KeepTime = 0.4f;
+
+    // WALLS (Up / Down) ONLY -------------------------------------------------
+
+    // units per second: the small push into the wall that keeps the ball touching it while it is carried
+    public float WallPress = 2f;
+
+    // units per second: at the top of an UP wall the ball hops over the edge so it lands on top (0 = no hop)
+    public float LedgeHop = 6f;
+
+    // On = pushing away from the wall lets go. Off = only jumping, landing or the end of the wall lets go.
+    public bool PushAwayLetsGo = true;
 
     // the arrows on the front face (filled by the menu)
     public Transform Arrows;

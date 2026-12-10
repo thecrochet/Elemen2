@@ -6,8 +6,10 @@ using UnityEditor;
 
 // A solid panel (a floor, a ceiling or a ledge) that is "charged" on a rhythm. Two modes share ONE script:
 //
-//   FLIP      = after the warning, if the ball is STANDING on this panel, its gravity is flipped (floor <-> ceiling).
-//               The ball has to be in the air (jumping) at that moment, or it is thrown to the other side.
+//   FLIP      = while the panel is ON, a ball STANDING on it has its gravity flipped (floor <-> ceiling).
+//               With "Flip While On" ticked, landing on it at ANY time while it is lit flips you (jumping over the
+//               switch moment is not enough). Untick it to flip only at the exact moment it lights up (old behaviour).
+//               The ball is flipped at most ONCE per lit phase, so it can never ping-pong.
 //   ELECTRIFY = while the panel is ON, a ball that STAYS on it dies. Jump, or flip gravity, to get off.
 //
 //   OFF  ->  WARN (the bands flash)  ->  ON (the bands stay lit; FLIP happens right at the start of ON)  ->  OFF ...
@@ -43,6 +45,13 @@ public class PolarityPanel : MonoBehaviour, IResettable
 
     [Header("Flip mode only")]
     public FlipTarget Target = FlipTarget.Toggle;
+
+    // ON: the panel flips a ball that lands on it at any moment while it is lit.
+    // OFF: it only flips a ball that is already standing on it when it lights up.
+    public bool FlipWhileOn = true;
+
+    // Seconds the ball must stand on the lit panel before it is flipped (0 = instantly on landing).
+    [Min(0f)] public float FlipDelay = 0f;
 
     [Header("Electrify mode only")]
     // Seconds the ball must stay on the panel (while it is ON) before it dies. A quick landing and jump is safe.
@@ -86,6 +95,7 @@ public class PolarityPanel : MonoBehaviour, IResettable
     private float _warn;
     private float _standTime;
     private bool _lit;
+    private bool _flippedThisOn;
     private BoxCollider _surface;
     private KinematicCharacterMotor _motor;
 
@@ -122,6 +132,9 @@ public class PolarityPanel : MonoBehaviour, IResettable
 
         if (_phase == Phase.On && Mode == PanelMode.Electrify)
             CheckElectric(Time.fixedDeltaTime);
+
+        if (_phase == Phase.On && Mode == PanelMode.Flip)
+            CheckFlip(Time.fixedDeltaTime);
     }
 
     private Phase Evaluate(out float t)
@@ -143,9 +156,8 @@ public class PolarityPanel : MonoBehaviour, IResettable
             _phase = phase;
             _standTime = 0f;
 
-            // the flip happens once, at the moment the panel switches ON (never at the start or after a respawn)
-            if (!force && phase == Phase.On && previous != Phase.On && Mode == PanelMode.Flip)
-                DoFlip();
+            // a new lit phase can flip the ball again (but never right at the start or after a respawn)
+            _flippedThisOn = force && phase == Phase.On;
         }
 
         // the look: idle when OFF, flashing when WARN, lit when ON
@@ -199,10 +211,31 @@ public class PolarityPanel : MonoBehaviour, IResettable
         return _motor.GroundingStatus.IsStableOnGround && _motor.GroundingStatus.GroundCollider == _surface;
     }
 
-    private void DoFlip()
+    private void CheckFlip(float dt)
     {
-        if (!BallOnPanel(out CC_ELEMENTO player)) return;
+        if (_flippedThisOn) return;
 
+        if (!BallOnPanel(out CC_ELEMENTO player))
+        {
+            _standTime = 0f;
+
+            // old behaviour: only the switch moment counts, so a ball that was not there is safe for this phase
+            if (!FlipWhileOn)
+                _flippedThisOn = true;
+
+            return;
+        }
+
+        _standTime += dt;
+
+        if (FlipWhileOn && _standTime < FlipDelay) return;
+
+        _flippedThisOn = true;
+        DoFlip(player);
+    }
+
+    private void DoFlip(CC_ELEMENTO player)
+    {
         bool toCeiling;
 
         switch (Target)
@@ -277,6 +310,7 @@ public class PolarityPanel : MonoBehaviour, IResettable
     {
         _time = _committedTime;
         _standTime = 0f;
+        _flippedThisOn = false;
         Refresh(true);
     }
 

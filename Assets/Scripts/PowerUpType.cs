@@ -7,7 +7,7 @@ public enum PowerUpType
     Fire,     // dash (breaks blocks)
     Air,      // double jump + glide
     Earth,    // ground pound (+ super jump from a bounce pad)
-    Water,    // wall jump + vapor (gravity flip)
-    None,     // the base ball: no power (its look is the electric spark)
+    Water,    // vapor (gravity flip)
+    None,     // the base ball: no element (its look is the electric spark). Its base electricity gives the wall jump
     Aether    // the dark power of the final levels (no ability yet: the look is ready)
 }

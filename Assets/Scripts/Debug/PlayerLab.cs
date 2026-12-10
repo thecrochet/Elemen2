@@ -8,9 +8,10 @@ using UnityEngine.InputSystem;
 // PlayerLab: a test tool with two jobs. It needs NO test course and NO CSV.
 //
 //  1) POWER MIXER. Choose any mix of Fire (dash), Air (double jump + glide), Earth (ground pound),
-//     Water (wall jump + gravity flip): one, two, three or all four. Keys on the top number row:
+//     Water (gravity flip): one, two, three or all four. Keys on the top number row:
 //        1 Fire   2 Air   3 Earth   4 Water   (each toggles)
 //        5 all four       6 none (base ball)   0 stop mixing (the real power of the level comes back)
+//        7 wall jump (the base electricity skill, not an element)
 //     Or tick the boxes in the Inspector while playing.
 //     It sets the private "has..." flags of CC_ELEMENTO from here, so it changes nothing in your code.
 //
@@ -34,7 +35,8 @@ public class PlayerLab : MonoBehaviour
     [Tooltip("Dash")] public bool Fire = true;
     [Tooltip("Double jump + glide")] public bool Air = true;
     [Tooltip("Ground pound")] public bool Earth = true;
-    [Tooltip("Wall jump + gravity flip")] public bool Water = true;
+    [Tooltip("Gravity flip")] public bool Water = true;
+    [Tooltip("Wall jump (the base electricity skill, not an element)")] public bool WallJump = true;
 
     [Header("Panel")]
     public bool ShowPanel = true;
@@ -113,8 +115,9 @@ public class PlayerLab : MonoBehaviour
         if (k.digit2Key.wasPressedThisFrame) { MixPowers = true; Air = !Air; }
         if (k.digit3Key.wasPressedThisFrame) { MixPowers = true; Earth = !Earth; }
         if (k.digit4Key.wasPressedThisFrame) { MixPowers = true; Water = !Water; }
-        if (k.digit5Key.wasPressedThisFrame) { MixPowers = true; Fire = Air = Earth = Water = true; }
+        if (k.digit5Key.wasPressedThisFrame) { MixPowers = true; Fire = Air = Earth = Water = WallJump = true; }
         if (k.digit6Key.wasPressedThisFrame) { MixPowers = true; Fire = Air = Earth = Water = false; }
+        if (k.digit7Key.wasPressedThisFrame) { MixPowers = true; WallJump = !WallJump; }
         if (k.digit0Key.wasPressedThisFrame) MixPowers = false;
 
         if (k.f6Key.wasPressedThisFrame) ShowPanel = !ShowPanel;
@@ -132,7 +135,7 @@ public class PlayerLab : MonoBehaviour
         Set("hasDoubleJump", Air);
         Set("hasGlide", Air);
         Set("hasGroundPound", Earth);
-        Set("hasWallJump", Water);
+        Set("hasWallJump", WallJump);
         Set("hasGravityFlip", Water);
 
         // gravity flip taken away while upside down: put the ball back on the floor
@@ -261,8 +264,9 @@ public class PlayerLab : MonoBehaviour
         s.Append(Get("hasDash", false) ? "Fire " : "- ");
         s.Append((Get("hasDoubleJump", false) ? "Air " : "- "));
         s.Append(Get("hasGroundPound", false) ? "Earth " : "- ");
-        s.Append(Get("hasWallJump", false) ? "Water" : "-");
-        s.Append("   (keys 1-4 toggle, 5 all, 6 none, 0 level)\n\n");
+        s.Append(Get("hasGravityFlip", false) ? "Water " : "- ");
+        s.Append(Get("hasWallJump", false) ? "WallJump" : "-");
+        s.Append("   (keys 1-4 and 7 toggle, 5 all, 6 none, 0 level)\n\n");
 
         s.Append("FROM YOUR INSPECTOR VALUES  (ball radius ").Append(radius.ToString("0.00"));
         s.Append(", coyote ").Append(coyote.ToString("0.00")).Append(" s)\n");

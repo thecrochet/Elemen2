@@ -738,12 +738,16 @@ public class CabinetMenu : MonoBehaviour
         InputActionReference flip = player != null ? player.GravityFlipAction : null;
         InputActionReference glide = player != null && player.GlideAction != null ? player.GlideAction : jump;
 
+        // the base skill comes first: it is earned at the end of the tutorial, not from a boss
+        bool electricity = player != null ? player.OwnsElectricity() : ElectricitySave.Has();
+        if (electricity) text.Append("ELECTRICITY : WALL JUMP   [READY]\n").Append(Keys("WALL JUMP", jump)).Append("\n\n");
+        else text.Append("ELECTRICITY : ???   [LOCKED]\n\n");
+
         AppendPower(text, player, PowerUpType.Fire, "FIRE", "DASH", Keys("DASH", dash));
         AppendPower(text, player, PowerUpType.Earth, "EARTH", "GROUND POUND", Keys("POUND", pound));
         AppendPower(text, player, PowerUpType.Air, "AIR", "DOUBLE JUMP + GLIDE",
                     Keys("JUMP", jump) + "\n" + Keys("GLIDE (HOLD)", glide));
-        AppendPower(text, player, PowerUpType.Water, "WATER", "WALL JUMP + GRAVITY FLIP",
-                    Keys("WALL JUMP", jump) + "\n" + Keys("FLIP", flip));
+        AppendPower(text, player, PowerUpType.Water, "WATER", "GRAVITY FLIP", Keys("FLIP", flip));
 
         PowersText.text = text.ToString();
     }

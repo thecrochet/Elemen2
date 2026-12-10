@@ -14,8 +14,9 @@ using UnityEngine;
 //   5) a short hold, then the normal exit: the ball dives into the End Portal (LevelExitSequence),
 //      the finish panel shows, the next level loads. Put this trigger just before the End Portal.
 //
-// SAVING: "Power" is saved forever (PowerSave.Unlock). Power = None (the base electricity) saves no power,
-// but "Hub Lock To Open" can open a hub lock (HubLock Id, for example "Fire") for the world it unlocks.
+// SAVING: "Power" is saved forever (PowerSave.Unlock). Power = None (the base electricity) saves no element,
+// but it saves the base skill WALL JUMP (ElectricitySave), for every level after this one.
+// "Hub Lock To Open" can open a hub lock (HubLock Id, for example "Fire") for the world it unlocks.
 // Nothing is saved in Free mode (LevelLoadout).
 //
 // SETUP: this object needs a Box Collider (Is Trigger). It is a scene object, so its links to scene objects are safe.
@@ -23,7 +24,7 @@ using UnityEngine;
 public class PowerUnlockCeremony : MonoBehaviour
 {
     [Header("What it gives")]
-    [Tooltip("The power saved for good. None = the base electricity (nothing to save).")]
+    [Tooltip("The power saved for good. None = the base electricity: it saves the WALL JUMP skill (no element).")]
     public PowerUpType Power = PowerUpType.None;
 
     [Tooltip("Optional: the Id of a HubLock to open (for example Fire). Empty = none.")]
@@ -222,7 +223,10 @@ public class PowerUnlockCeremony : MonoBehaviour
 
         if (!ranked) return;
 
-        PowerSave.Unlock(Power);   // None gives nothing: it is ignored
+        PowerSave.Unlock(Power);   // None gives no element: it is ignored there
+
+        if (Power == PowerUpType.None)
+            ElectricitySave.Unlock();   // the base electricity = wall jump, kept forever
 
         if (!string.IsNullOrEmpty(HubLockToOpen))
         {
