@@ -3,6 +3,7 @@ using UnityEngine.InputSystem;
 using Unity.Cinemachine;
 using KinematicCharacterController;
 
+
 public enum CharacterState
 {
     Default,
@@ -11,10 +12,11 @@ public enum CharacterState
     Dead,
     Finished
 }
-
+//
 [RequireComponent(typeof(KinematicCharacterMotor))]
 public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 {
+    // Public configuration fields
     [Header("Inputs & Camera")]
     public InputActionReference MoveAction;
     public InputActionReference JumpAction;
@@ -26,6 +28,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     public CinemachineCamera PlayerCamera;
     public bool IsSideScroller = true;
 
+    // Public gameplay fields
     [Header("Movement")]
     public float MaxGroundSpeed = 11f;
     public float MaxAirSpeed = 11f;
@@ -39,6 +42,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     public bool UseRun = true;
     public float RunSpeed = 16f;
     public float RunAcceleration = 45f;
+
 
     [Header("Jump")]
     public float JumpStrength = 21f;
@@ -88,12 +92,14 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     public float EffectFeetHeight = 0.15f;
     [Range(0.5f, 1f)] public float RunTrailSpeedFraction = 0.85f;
 
+    // Private state fields
     [HideInInspector] public CharacterState CurrentState = CharacterState.Default;
     public PowerUpType CurrentPower { get; private set; } = PowerUpType.None;
     public bool IsGliding { get; private set; }
     public bool IsGravityFlipped => _gravityFlipped;
     public bool LastPadLaunchWasGroundPound { get; private set; }
 
+    // Private computed properties
     public Vector3 BallCenterPosition => _motor.TransientPosition + _motor.TransientRotation * _capsule.center;
     private Vector3 FeetPosition => _motor.TransientPosition + _motor.TransientRotation * Vector3.up * EffectFeetHeight;
     private Vector3 CurrentGravity => _gravityFlipped ? -Gravity : Gravity;
@@ -161,6 +167,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private KinematicCharacterMotor _motor;
     private CapsuleCollider _capsule;
 
+
     private void Awake()
     {
         _motor = GetComponent<KinematicCharacterMotor>();
@@ -170,11 +177,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void Start()
     {
+        // Initialize the character's power and state
         SetPower(StartingPower);
     }
 
     private void Update()
     {
+        // Handle input buffering and state transitions
         if (Time.timeScale == 0f) return;
 
         if (JumpAction != null && JumpAction.action.WasPressedThisFrame())
@@ -182,18 +191,20 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         else
             _jumpBufferTimer -= Time.deltaTime;
 
+        // Handle dash, ground pound, and gravity flip requests
         if (DashAction != null && DashAction.action.WasPressedThisFrame())
             _dashRequested = true;
 
         if (GroundPoundAction != null && GroundPoundAction.action.WasPressedThisFrame())
             _groundPoundRequested = true;
-
+        // Handle gravity flip input
         if (GravityFlipAction != null && GravityFlipAction.action.WasPressedThisFrame())
             _flipRequested = true;
     }
 
     public void BeforeCharacterUpdate(float deltaTime)
     {
+        // Read player inputs and handle ability requests
         ReadInputs();
         HandleDashInput();
         HandleGroundPoundInput();
@@ -202,6 +213,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void ReadInputs()
     {
+        // Read movement input from the MoveAction, defaulting to zero if not available
         Vector2 rawMove = MoveAction != null ? MoveAction.action.ReadValue<Vector2>() : Vector2.zero;
 
         if (IsSideScroller)
@@ -227,6 +239,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public void UpdateRotation(ref Quaternion currentRotation, float deltaTime)
     {
+        // Handle character rotation based on input and state
         if (_gravityFlipped)
         {
             Vector3 forward = _facingSign >= 0f ? Vector3.right : Vector3.left;
@@ -243,6 +256,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime)
     {
+        // Update the character's velocity based on the current state and inputs
         IsGliding = false;
 
         if (IsSideScroller)
@@ -250,6 +264,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         switch (CurrentState)
         {
+            // Handle different character states and update velocity accordingly
             case CharacterState.Default:
                 if (_motor.GroundingStatus.IsStableOnGround)
                     GroundMovement(ref currentVelocity, deltaTime);
@@ -275,6 +290,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 currentVelocity = Vector3.zero;
                 break;
 
+            // Handle the Finished state, where the character may be in scripted motion or affected by gravity
             case CharacterState.Finished:
                 if (_scriptedMotion)
                 {
@@ -293,6 +309,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public void AfterCharacterUpdate(float deltaTime)
     {
+        // Handle side-scroller constraints and update timers for abilities and states
         if (IsSideScroller && Mathf.Abs(_motor.TransientPosition.z) > 0.001f)
         {
             Vector3 pos = _motor.TransientPosition;
@@ -300,6 +317,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             _motor.SetPosition(pos);
         }
 
+        // Update timers for jump buffering, coyote time, dash cooldown, wall jump lock, wall contact, flip cooldown, and recent slam
         _dashCooldownTimer -= deltaTime;
         _wallJumpLockTimer -= deltaTime;
         _wallContactTimer -= deltaTime;
@@ -308,6 +326,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         if (_motor.GroundingStatus.IsStableOnGround)
         {
+            // Play landing effects if the character was in the air for a significant amount of time and is now grounded
             if (_airTime > 0.15f && CurrentState == CharacterState.Default)
             {
                 Sfx.Play(SfxType.Land);
@@ -323,6 +342,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (_wallContactTimer > 0f)
             _wallStickTimer -= deltaTime;
 
+        // Reset jump and dash states if the character is grounded and in the default state
         if (CurrentState == CharacterState.Default)
         {
             if (_motor.GroundingStatus.IsStableOnGround && !_jumpedThisFrame && !_justFlipped)
@@ -341,6 +361,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 _coyoteTimer -= deltaTime;
             }
         }
+        // Handle dash state timing and transition back to default state when dash duration ends
         else if (CurrentState == CharacterState.Dashing)
         {
             _dashTimeRemaining -= deltaTime;
@@ -361,6 +382,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void UpdateGroundSurface()
     {
+        // Check if the ground collider has changed and update the current ice surface if applicable
         Collider ground = _motor.GroundingStatus.GroundCollider;
         if (ground == _lastGroundCollider) return;
 
@@ -370,6 +392,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void GroundMovement(ref Vector3 currentVelocity, float deltaTime)
     {
+        // Determine the maximum speed and acceleration based on whether the character is running or walking
         float maxSpeed = _isRunning ? RunSpeed : MaxGroundSpeed;
         float pushAccel = _isRunning ? RunAcceleration : GroundAcceleration;
         float stopAccel = GroundDeceleration;
@@ -377,6 +400,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         UpdateGroundSurface();
         if (_currentIce != null)
         {
+            // If the character is on an ice surface, adjust the acceleration and deceleration based on the ice properties
             pushAccel = Mathf.Min(pushAccel, _currentIce.Acceleration);
             stopAccel = Mathf.Min(stopAccel, _currentIce.Deceleration);
         }
@@ -395,6 +419,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void AirMovement(ref Vector3 currentVelocity, float deltaTime)
     {
+        // Disable run trail effects while in the air
         Vfx.SetLoop(VfxType.RunTrail, false);
 
         Vector3 up = _motor.CharacterUp;
@@ -410,6 +435,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         bool falling = Vector3.Dot(vertical, up) < 0f;
         bool jumpHeld = JumpAction != null && JumpAction.action.IsPressed();
 
+        // Apply gravity with different multipliers based on whether the character is falling, jumping, or bouncing
         float gravityMultiplier = 1f;
         if (falling)
         {
@@ -432,6 +458,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             if (!jumpHeld)
                 _glideReady = true;
 
+            // If the character is falling and the glide button is held, enable gliding and adjust vertical speed
             float fallSpeed = -Vector3.Dot(vertical, up);
             if (glideHeld && fallSpeed > 0f && (ownButton || _glideReady || !GlideNeedsNewPress))
             {
@@ -473,8 +500,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         currentVelocity = horizontal + vertical;
     }
 
+
     private void HandleJumping(ref Vector3 currentVelocity)
     {
+        // Handle jump buffering and coyote time for jumping
         _jumpedThisFrame = false;
         if (_jumpBufferTimer <= 0f) return;
 
@@ -488,6 +517,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             _jumpConsumed = true;
             _coyoteTimer = 0f;
         }
+        // Handle wall jump if the character has the ability, is not grounded, and has recently contacted a wall
         else if (_hasWallJump && !isGrounded && _wallContactTimer > 0f)
         {
             _motor.ForceUnground();
@@ -508,8 +538,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         }
     }
 
+
     private void ApplyJump(ref Vector3 currentVelocity)
     {
+        // Apply the jump force to the character's velocity, ensuring it is directed upwards and not affected by existing vertical velocity
         _motor.ForceUnground();
         currentVelocity += (_motor.CharacterUp * JumpStrength) - Vector3.Project(currentVelocity, _motor.CharacterUp);
         _jumpedThisFrame = true;
@@ -518,6 +550,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void HandleDashInput()
     {
+        // Handle dash input and initiate the dash if conditions are met
         if (!_dashRequested) return;
         _dashRequested = false;
 
@@ -543,6 +576,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void HandleGroundPoundInput()
     {
+        // Handle ground pound input and initiate the ground pound if conditions are met
         if (!_groundPoundRequested) return;
         _groundPoundRequested = false;
 
@@ -557,6 +591,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void HandleFlipInput()
     {
+        // Handle gravity flip input and initiate the flip if conditions are met
         if (!_flipRequested) return;
         _flipRequested = false;
 
@@ -576,6 +611,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void HandleBounce(ref Vector3 currentVelocity)
     {
+        // Handle bounce after a ground pound impact if requested and not already jumped this frame
         if (!_bounceRequested) return;
         _bounceRequested = false;
         if (_jumpedThisFrame) return;
@@ -590,6 +626,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void HandlePadLaunch(ref Vector3 currentVelocity)
     {
+        // Handle launch from a launch pad if the launch speed is set and not already jumped this frame
         if (_padLaunchSpeed <= 0f) return;
 
         float speed = _padLaunchSpeed;
@@ -606,11 +643,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _jumpedThisFrame = true;
     }
 
-    // ------------------------------------------------------------------
-    // PUBLIC GAMEPLAY API
-    // ------------------------------------------------------------------
+
+
     public void SetPower(PowerUpType power)
     {
+        // Set the current power and update ability flags based on the power type
         CurrentPower = power;
         _hasDash = power == PowerUpType.Fire;
         _hasDoubleJump = power == PowerUpType.Air;
@@ -625,8 +662,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         Vfx.SetAmbient(power);
     }
 
+    // Check if the character currently has the specified ability based on the current power
     public bool HasAbilityOf(PowerUpType power) => CurrentPower == power;
 
+    // Check if the character can currently perform a jump based on the current state and ability flags
     public bool LaunchFromPad(float strength, float groundPoundStrength)
     {
         if (CurrentState != CharacterState.Default && CurrentState != CharacterState.GroundPound)
@@ -652,8 +691,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         return true;
     }
 
+
     public void Die()
     {
+        // Handle character death by updating the state, stopping effects, and playing death sound and visual effects   
         if (CurrentState == CharacterState.Dead || CurrentState == CharacterState.Finished) return;
 
         CurrentState = CharacterState.Dead;
@@ -665,6 +706,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public void Respawn(Vector3 spawnPosition, PowerUpType power)
     {
+        // Handle character respawn by resetting the state, stopping effects, and setting the position and power
         CurrentState = CharacterState.Default;
         _scriptedMotion = false;
         _gravityFlipped = false;
@@ -683,6 +725,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public void FinishLevel()
     {
+        // Handle level completion by updating the state and stopping all visual effects
         CurrentState = CharacterState.Finished;
         Vfx.StopAllLoops();
     }
@@ -700,11 +743,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _motor.SetPosition(worldCenter - pivotToCenter);
     }
 
-    // ------------------------------------------------------------------
-    // KCC COLLISION CALLBACKS
-    // ------------------------------------------------------------------
     public void PostGroundingUpdate(float deltaTime)
     {
+        // Reset double jump and handle ground pound impact if the character is stable on the ground
         if (_motor.GroundingStatus.IsStableOnGround)
         {
             _doubleJumpConsumed = false;
@@ -728,6 +769,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void GroundPoundImpact()
     {
+        // Handle the impact of a ground pound by playing sound and visual effects, and applying damage to destructible objects within the impact radius
         Sfx.Play(SfxType.GroundPoundImpact);
         Vfx.PlayTinted(VfxType.GroundPoundImpact, FeetPosition, _motor.TransientRotation, PowerUpType.Earth);
 
@@ -746,6 +788,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public bool IsColliderValidForCollisions(Collider coll)
     {
+        // Check if the collider is valid for collisions, ignoring triggers and the last slam ground collider
         if (coll.isTrigger) return false;
         if (_lastSlamGround != null && coll == _lastSlamGround) return false;
         return true;
@@ -770,6 +813,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     public void OnMovementHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, ref HitStabilityReport hitStabilityReport)
     {
+        // Handle dash collision with destructible objects and wall contact detection for wall jumps
         if (CurrentState == CharacterState.Dashing)
         {
             DestructibleObject destructible = hitCollider.GetComponentInParent<DestructibleObject>();

@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Goal trigger that finishes the level and starts the exit sequence if one is assigned.
 public class LevelGoal : MonoBehaviour
 {
     public ParticleSystem FinishEffect;

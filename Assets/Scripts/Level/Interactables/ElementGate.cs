@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Gate trigger that switches the player's elemental power and tints its own materials to match.
 public class ElementGate : MonoBehaviour
 {
     public PowerUpType Element = PowerUpType.Fire;

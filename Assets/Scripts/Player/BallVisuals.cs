@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Serialization;
 
+// Rotates the ball mesh to match movement, swaps element materials, and hides visuals on death.
 public class BallVisuals : MonoBehaviour
 {
     public CC_ELEMENTO Player;
@@ -10,7 +11,7 @@ public class BallVisuals : MonoBehaviour
     [Header("Rolling")]
     public float BallRadius = 0.5f;
     public float RollSpeedMultiplier = 1f;
-
+    
     [Header("Element Materials")]
     public Material NoPowerMaterial;
     [FormerlySerializedAs("DashMaterial")] public Material FireMaterial;
@@ -28,6 +29,7 @@ public class BallVisuals : MonoBehaviour
 
     private void Start()
     {
+        // Initialize the last position and roll rotation
         _lastPosition = transform.position;
         if (BallMesh != null)
             _rollRotation = BallMesh.rotation;
@@ -42,6 +44,7 @@ public class BallVisuals : MonoBehaviour
 
         if (Player.CurrentState == CharacterState.Dead)
         {
+            // Hide visuals when dead
             if (BallRenderer.enabled)
                 BallRenderer.enabled = false;
             if (ParachuteVisual != null && ParachuteVisual.activeSelf)
@@ -53,6 +56,7 @@ public class BallVisuals : MonoBehaviour
 
         if (_wasDead)
         {
+            // Reset visuals after respawn
             _wasDead = false;
             BallRenderer.enabled = true;
             _lastPosition = transform.position;
@@ -71,6 +75,7 @@ public class BallVisuals : MonoBehaviour
     {
         Vector3 moved = transform.position - _lastPosition;
         _lastPosition = transform.position;
+        // Skip big position jumps (like respawning) so the ball doesn't spin wildly
         if (moved.magnitude > 5f) return;
 
         Vector3 up = transform.up;
@@ -79,6 +84,7 @@ public class BallVisuals : MonoBehaviour
 
         if (distance > 0.0001f)
         {
+            // Convert distance traveled into roll angle around the axis perpendicular to movement
             float angle = (distance / BallRadius) * Mathf.Rad2Deg * RollSpeedMultiplier;
             Vector3 rollAxis = Vector3.Cross(up, flatMove.normalized);
             _rollRotation = Quaternion.AngleAxis(angle, rollAxis) * _rollRotation;
@@ -89,6 +95,7 @@ public class BallVisuals : MonoBehaviour
 
     private void UpdateMaterial()
     {
+        // Only update the material if the power has changed
         if (Player.CurrentPower == _shownPower) return;
         _shownPower = Player.CurrentPower;
         ApplyMaterial(_shownPower);
@@ -96,6 +103,7 @@ public class BallVisuals : MonoBehaviour
 
     private void ApplyMaterial(PowerUpType power)
     {
+        // Set the material based on the current power type
         Material mat = NoPowerMaterial;
         switch (power)
         {

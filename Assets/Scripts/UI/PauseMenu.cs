@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
+// Controls the pause overlay, Time.timeScale, audio pausing, and cursor visibility.
 public class PauseMenu : MonoBehaviour
 {
     public GameObject PausePanel;
@@ -41,6 +42,7 @@ public class PauseMenu : MonoBehaviour
         else Pause();
     }
 
+    // Wait until LateUpdate to restore timeScale so the unpause input doesn't leak into gameplay
     private void LateUpdate()
     {
         if (!_resuming) return;

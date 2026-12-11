@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 
+// Updates the HUD timer, attempt counter, and end-of-level finish panel.
 public class LevelHUD : MonoBehaviour
 {
     public TMP_Text TimerText;
@@ -24,6 +25,7 @@ public class LevelHUD : MonoBehaviour
         LevelManager level = LevelManager.Instance;
         if (level == null) return;
 
+        // Only update the timer text when the displayed centisecond changes
         int centis = (int)(level.LevelTime * 100f);
         if (centis != _lastCentis && TimerText != null)
         {

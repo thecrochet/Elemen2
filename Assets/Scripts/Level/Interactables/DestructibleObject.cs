@@ -7,6 +7,7 @@ public enum HitSource
     GroundPound
 }
 
+// Breakable block destroyed by Dash or Ground Pound, with optional directional chain reactions.
 public class DestructibleObject : MonoBehaviour, IResettable
 {
     public bool BreakableByDash = true;
@@ -43,6 +44,7 @@ public class DestructibleObject : MonoBehaviour, IResettable
     private void Awake()
     {
         List<Renderer> list = new List<Renderer>();
+        // Exclude ParticleSystemRenderers so BreakEffect stays visible after the block hides
         foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
         {
             if (!(r is ParticleSystemRenderer))
@@ -52,6 +54,7 @@ public class DestructibleObject : MonoBehaviour, IResettable
         _renderers = list.ToArray();
         _colliders = GetComponentsInChildren<Collider>(true);
 
+        // Combine child collider bounds for neighbor overlap checks
         if (_colliders.Length > 0)
         {
             _bounds = _colliders[0].bounds;
@@ -116,6 +119,7 @@ public class DestructibleObject : MonoBehaviour, IResettable
     private void HitNeighbors(HitSource source, Vector3 direction)
     {
         Vector3 halfExtents = _bounds.extents + Vector3.one * ChainReach;
+        // Use NonAlloc overlap to avoid garbage allocations during chain breaks
         int count = Physics.OverlapBoxNonAlloc(_bounds.center, halfExtents, _neighborHits,
             Quaternion.identity, ChainLayers, QueryTriggerInteraction.Ignore);
 
@@ -135,6 +139,7 @@ public class DestructibleObject : MonoBehaviour, IResettable
 
         Vector3 toMe = _bounds.center - fromCenter;
         if (toMe.sqrMagnitude < 0.0001f) return;
+        // Only chain-break neighbors that lie roughly in the direction of the hit
         if (Vector3.Dot(toMe.normalized, direction) < ChainMinDot) return;
 
         _chainSource = source;

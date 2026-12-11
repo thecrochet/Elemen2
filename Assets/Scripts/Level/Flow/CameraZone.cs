@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Trigger zone that temporarily overrides camera distance/offset via CameraZoneBlender.
 [RequireComponent(typeof(BoxCollider))]
 public class CameraZone : MonoBehaviour, IResettable
 {
@@ -35,6 +36,7 @@ public class CameraZone : MonoBehaviour, IResettable
 
     public void CommitState() { }
 
+    // Clear camera overrides when the player respawns
     public void ResetObject()
     {
         if (CameraZoneBlender.Current != null)

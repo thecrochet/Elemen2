@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+// Platform that shakes when stepped on, disappears, and respawns after RespawnTime.
 public class CrumblingBlock : MonoBehaviour, IResettable
 {
     public float ShakeTime = 0.6f;
@@ -31,6 +32,7 @@ public class CrumblingBlock : MonoBehaviour, IResettable
     {
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
+        // Stay disabled while solid so idle blocks don't run Update
         enabled = false;
     }
 

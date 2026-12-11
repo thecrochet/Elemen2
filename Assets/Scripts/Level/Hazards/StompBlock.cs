@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Periodic crusher block cycling through Wait -> Warn (shake) -> Slam -> Rest -> Rise.
 [RequireComponent(typeof(Rigidbody))]
 public class StompBlock : MonoBehaviour, IResettable
 {
@@ -71,6 +72,7 @@ public class StompBlock : MonoBehaviour, IResettable
         float offset = GetOffset(out Phase phase);
         _body.MovePosition(_startPosition + _direction * offset);
 
+        // Play warning and impact audio/VFX only once per phase entry
         _warning = phase == Phase.Warn;
         if (_warning)
         {
@@ -123,6 +125,7 @@ public class StompBlock : MonoBehaviour, IResettable
         if (t < _slamTime)
         {
             phase = Phase.Slam;
+            // Quadratic ease-in so the slam accelerates downward
             float p = t / _slamTime;
             return Drop * p * p;
         }

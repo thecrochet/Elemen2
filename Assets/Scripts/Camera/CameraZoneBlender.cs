@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
 
+// Smoothly blends Cinemachine camera distance and offset when entering overlapping CameraZones.
 public class CameraZoneBlender : MonoBehaviour
 {
     public static CameraZoneBlender Current { get; private set; }
@@ -9,6 +10,7 @@ public class CameraZoneBlender : MonoBehaviour
     private CinemachinePositionComposer _composer;
     private float _defaultDistance;
     private Vector3 _defaultOffset;
+    // Active zones kept in entry order; the most recently entered zone takes priority
     private readonly List<CameraZone> _zones = new List<CameraZone>(4);
 
     private float _targetDistance;
@@ -17,6 +19,7 @@ public class CameraZoneBlender : MonoBehaviour
     private float _distanceVel;
     private Vector3 _offsetVel;
 
+    // Lazily attaches a blender to the camera the first time a zone is entered
     public static CameraZoneBlender Get(CinemachineCamera cam)
     {
         if (cam.TryGetComponent(out CameraZoneBlender blender))
@@ -60,6 +63,7 @@ public class CameraZoneBlender : MonoBehaviour
         Retarget();
     }
 
+    // Immediately snaps back to default framing (called on player respawn)
     public void ClearAll()
     {
         _zones.Clear();
@@ -93,6 +97,7 @@ public class CameraZoneBlender : MonoBehaviour
         _composer.CameraDistance = Mathf.SmoothDamp(_composer.CameraDistance, _targetDistance, ref _distanceVel, _blendTime);
         _composer.TargetOffset = Vector3.SmoothDamp(_composer.TargetOffset, _targetOffset, ref _offsetVel, _blendTime);
 
+        // Stop running Update once we've basically reached the target
         if (Mathf.Abs(_composer.CameraDistance - _targetDistance) < 0.001f &&
             (_composer.TargetOffset - _targetOffset).sqrMagnitude < 0.000001f)
         {

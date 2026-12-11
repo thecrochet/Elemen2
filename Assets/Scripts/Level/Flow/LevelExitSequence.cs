@@ -2,6 +2,7 @@ using System.Collections;
 using Unity.Cinemachine;
 using UnityEngine;
 
+// Runs the portal exit animation: glides the ball to center, dives inward while shrinking, then fades out.
 public class LevelExitSequence : MonoBehaviour
 {
     public Transform PortalCenter;
@@ -48,6 +49,7 @@ public class LevelExitSequence : MonoBehaviour
         Vector3 camStart = Vector3.zero;
         Vector3 camForward = Vector3.forward;
 
+        // Detach Cinemachine follow so we can manually push the camera forward
         if (cam != null)
         {
             cam.Follow = null;
@@ -57,6 +59,7 @@ public class LevelExitSequence : MonoBehaviour
             camForward = camTransform.forward;
         }
 
+        // Phase 1: ease-out glide to the center of the portal
         Vector3 glideStart = player.BallCenterPosition;
         float t = 0f;
         while (t < GlideTime)
@@ -69,6 +72,7 @@ public class LevelExitSequence : MonoBehaviour
             yield return null;
         }
 
+        // Phase 2: ease-in dive into the portal while shrinking the ball
         Vector3 diveEnd = center.position + inward * DiveDistance;
         t = 0f;
         while (t < DiveTime)
@@ -93,6 +97,7 @@ public class LevelExitSequence : MonoBehaviour
             yield return null;
         }
 
+        // Fade screen to black right before the next scene loads
         if (FadeGroup != null)
         {
             t = 0f;

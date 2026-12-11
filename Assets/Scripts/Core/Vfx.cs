@@ -26,6 +26,7 @@ public enum VfxType
     AmbientAether
 }
 
+// Manages one-shot and looping particle effects, matched automatically by child GameObject name.
 public class Vfx : MonoBehaviour
 {
     public static Vfx Instance { get; private set; }
@@ -56,6 +57,7 @@ public class Vfx : MonoBehaviour
         _mains = new ParticleSystem.MainModule[count];
         _isLoop = new bool[count];
 
+        // Auto-register any child ParticleSystem whose name matches a VfxType
         foreach (ParticleSystem ps in GetComponentsInChildren<ParticleSystem>(true))
         {
             if (Enum.TryParse(ps.gameObject.name, true, out VfxType type))
@@ -92,6 +94,7 @@ public class Vfx : MonoBehaviour
             Instance.ToggleLoop(type, active);
     }
 
+    // Enables only the ambient particle loop for the player's current element
     public static void SetAmbient(PowerUpType power)
     {
         if (Instance == null) return;

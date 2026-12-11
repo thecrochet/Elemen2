@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Rotating hazard arm with an optional independently spinning blade visual.
 [RequireComponent(typeof(Rigidbody))]
 public class SpinArm : MonoBehaviour, IResettable
 {
@@ -50,6 +51,7 @@ public class SpinArm : MonoBehaviour, IResettable
         if (level == null || level.IsClockRunning || level.IsFinished)
             _time += Time.fixedDeltaTime;
 
+        // Drive rotation from elapsed time so checkpoint resets restore the exact angle
         float angle = SpinSpeed * (_time + TimeOffset);
         _body.MoveRotation(Quaternion.AngleAxis(angle, _axis) * _startRotation);
     }

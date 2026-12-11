@@ -2,12 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+// Implemented by level objects that snapshot state at checkpoints and restore it on respawn
 public interface IResettable
 {
     void CommitState();
     void ResetObject();
 }
 
+// Manages player death, pit/ceiling bounds, quick-restart, checkpoints, and resetting objects.
 public class RespawnManager : MonoBehaviour
 {
     public static RespawnManager Instance { get; private set; }
@@ -73,6 +75,7 @@ public class RespawnManager : MonoBehaviour
 
         if (Player.CurrentState != CharacterState.Dead && Player.CurrentState != CharacterState.Finished)
         {
+            // Kill the player if they fall out of bounds or float past the ceiling
             float y = Player.transform.position.y;
             if (y < KillY || y > KillTopY)
                 KillPlayer();
@@ -97,6 +100,7 @@ public class RespawnManager : MonoBehaviour
         if (Player != null)
             _checkpointPower = Player.CurrentPower;
 
+        // Snapshot all resettable objects so they stay synced with this checkpoint
         for (int i = 0; i < _resettables.Count; i++)
             _resettables[i].CommitState();
     }

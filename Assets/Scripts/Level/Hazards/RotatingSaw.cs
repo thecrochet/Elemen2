@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Spinning saw hazard that can optionally patrol back and forth along a Travel offset.
 [RequireComponent(typeof(Rigidbody))]
 public class RotatingSaw : MonoBehaviour, IResettable
 {
@@ -57,6 +58,7 @@ public class RotatingSaw : MonoBehaviour, IResettable
     {
         if (_period <= 0.0001f) return;
 
+        // Freeze the patrol timer while the player is dead so cycles reset cleanly
         LevelManager level = LevelManager.Instance;
         if (level == null || level.IsClockRunning || level.IsFinished)
             _time += Time.fixedDeltaTime;
@@ -64,6 +66,7 @@ public class RotatingSaw : MonoBehaviour, IResettable
         _body.MovePosition(GetPosition());
     }
 
+    // Ping-pong motion: travel out -> pause -> travel back -> pause
     private Vector3 GetPosition()
     {
         float t = Mathf.Repeat(_time + TimeOffset, _period);

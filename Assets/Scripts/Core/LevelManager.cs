@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+// Tracks the level timer, saves best time to PlayerPrefs, and handles loading the next scene.
 public class LevelManager : MonoBehaviour
 {
     public static LevelManager Instance { get; private set; }
@@ -13,6 +14,7 @@ public class LevelManager : MonoBehaviour
     public bool IsClockRunning { get; private set; }
     public bool IsFinished { get; private set; }
     public bool IsNewBest { get; private set; }
+    // Used by LevelExitSequence to hold the finish UI until the exit animation ends
     public bool HoldFinishPanel { get; set; }
 
     private string _bestTimeKey;
@@ -73,6 +75,7 @@ public class LevelManager : MonoBehaviour
         IsFinished = true;
         IsClockRunning = false;
 
+        // Save best time on first clear or if this run beat the record
         if (BestTime <= 0f || LevelTime < BestTime)
         {
             BestTime = LevelTime;
@@ -85,6 +88,7 @@ public class LevelManager : MonoBehaviour
         _loadNextTime = Time.time + FinishDelay;
     }
 
+    // Extends the scene load delay without ever shortening it
     public void DelayNextLevel(float seconds)
     {
         if (_loadNextTime > 0f)

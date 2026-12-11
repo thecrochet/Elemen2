@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Trigger hazard that plays a hit effect at the contact point and kills the player.
 public class Hazard : MonoBehaviour
 {
     public ParticleSystem HitEffect;

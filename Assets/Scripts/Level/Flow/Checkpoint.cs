@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Saves the player's respawn point and swaps its indicator material when activated.
 public class Checkpoint : MonoBehaviour
 {
     public Renderer IndicatorRenderer;
@@ -26,6 +27,7 @@ public class Checkpoint : MonoBehaviour
         if (!other.TryGetComponent(out CC_ELEMENTO _)) return;
         if (_current == this) return;
 
+        // Reset the previously active checkpoint back to its inactive material
         if (_current != null && _current.IndicatorRenderer != null && _current.InactiveMaterial != null)
             _current.IndicatorRenderer.sharedMaterial = _current.InactiveMaterial;
 

@@ -1,6 +1,7 @@
 using UnityEngine;
 using KinematicCharacterController;
 
+// Moving platform driven by KCC's PhysicsMover so the player stays anchored while riding it.
 [RequireComponent(typeof(PhysicsMover))]
 public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
 {
@@ -53,6 +54,7 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         if (level == null || level.IsClockRunning || level.IsFinished)
             _time += deltaTime;
 
+        // Ping-pong along Travel with optional end pauses and smooth easing
         float t = Mathf.Repeat(_time + TimeOffset, _period);
         float progress;
 

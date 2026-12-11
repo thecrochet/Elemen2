@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// Launches the player upward on contact, with extra height if hit with a Ground Pound.
 public class BouncePad : MonoBehaviour
 {
     public float LaunchStrength = 26f;

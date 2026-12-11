@@ -33,6 +33,7 @@ public struct SfxEntry
     [Range(0f, 0.4f)] public float PitchVariation;
 }
 
+// Centralized 2D audio manager using a lookup array indexed by SfxType.
 public class Sfx : MonoBehaviour
 {
     public static Sfx Instance { get; private set; }
@@ -56,6 +57,7 @@ public class Sfx : MonoBehaviour
         _source.playOnAwake = false;
         _source.spatialBlend = 0f;
 
+        // Map inspector entries into an enum-indexed array for fast playback lookups
         int count = Enum.GetValues(typeof(SfxType)).Length;
         _lookup = new SfxEntry[count];
         for (int i = 0; i < count; i++)
@@ -98,6 +100,7 @@ public class Sfx : MonoBehaviour
         SfxEntry entry = _lookup[index];
         if (entry.Clip == null) return;
 
+        // Randomize pitch slightly so repeated sound effects feel less repetitive
         _source.pitch = 1f + UnityEngine.Random.Range(-entry.PitchVariation, entry.PitchVariation);
         _source.PlayOneShot(entry.Clip, entry.Volume * MasterVolume);
     }
