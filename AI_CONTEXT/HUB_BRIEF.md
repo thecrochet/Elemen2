@@ -41,7 +41,7 @@ not a menu. Phase 0 may adjust numbers within about 20 %, and logs why.
 | Lobby (CPU socket, plus shape) | 0, 0 | 0 | ~60 x 60, CPU cube ~8 tall in the middle | white-cyan | always on (low glow) |
 | Skin shop chip | south of lobby, ~(0, -45) | 0 | ~16 x 16 floating, reached by stepping cubes | cyan | always on |
 | Fire chip | NW (-120, +120) | 0 | ~100 x 100 | red | 2 contact panels, base power |
-| Earth chip | NE (+120, +120) | 0 | ~100 x 100 | green | dash through a pile of cubes, then ground-pound activator |
+| Earth chip | NE (+120, +120) | 0 | ~100 x 100 | green | dash through a pile of cubes (dash only) |
 | Air chip | SW (-120, -120) | about -25 (sunken motherboard) | ~100 x 100 | white | ground-pound a floor hatch |
 | Water chip | SE (+120, -120) | about +20 (raised on pillars and pipes) | ~100 x 100 | blue | double jump up the last step, then ground-pound activator |
 | Core (5th world) | above lobby | ceiling ~+60, upside down | ~50 x 50 | purple | gravity flip up the central conduit |
@@ -96,8 +96,7 @@ not a menu. Phase 0 may adjust numbers within about 20 %, and logs why.
 
 ### Earth chip (green). Needs dash. Return with gravity
 - Access: a big pile of tumbled cubes blocks the connector (`Debris_Earth`, dash only, chain reaction).
-  Dashing through clears it; behind it a **ground-pound activator pad** (`HubContact` GroundPound) powers the chip.
-  `Lock_Earth` needs both: the blocks broken AND the pad pounded.
+  Dashing through it opens `Lock_Earth` (no pad: ground pound is only earned in the Earth world).
 - Inside: bounce pads (`BouncePad` Spring) to parkour over holes.
 - Secret B: a nook whose hidden tunnel is on the UNDERSIDE of a slab, only walkable with gravity flip
   (marked by a small gravity shaft) -> secret portal + Atom 28.

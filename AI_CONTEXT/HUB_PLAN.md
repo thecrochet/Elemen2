@@ -217,7 +217,7 @@ Y is up, the lobby centre is the origin, North is +Z.
   - Both Fire pads go on the NEAR side of the gap (left and right edge): the 20 u gap cannot be crossed before the lock opens.
   - Only 3 shafts for now (main, Secret E, Core). Earth nook and Water canopy shafts come with their interiors (phases 3, 4).
   - **Open question:** Earth's pad needs ground pound, but ground pound is earned in the Earth world. See `CURRENT_TASK_2B.md`.
-- [ ] 2B (Antigravity, `CURRENT_TASK_2B.md`) 5 locks wired; dark/lit states; CPU faces; shafts; portals and returns moved
+- [x] 2B (Antigravity, `CURRENT_TASK_2B.md`) 5 locks wired; dark/lit states; CPU faces; shafts; portals and returns moved
 - [ ] 3 Fire + Earth interiors
 - [ ] 4 Air + Water interiors
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
