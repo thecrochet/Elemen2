@@ -41,6 +41,12 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - `Assets/Prefabs/Managers/`: `DebugOverlay`, `GameManager`, `LevelCore`, `Vfx`
 - No `EarthHoverPad` prefab in these folders: create it with `GameObject > Elemento > Level > Earth Hover Pad`.
 
+## Hub exceptions (`HUB.unity`)
+- 3D scene: `IsSideScroller = false` on the Player; no `LevelManager`, no `LevelLoadout`; many checkpoints allowed.
+- Wall jump comes from base Electricity, not Water.
+- Scripts in `Assets/Scripts/Hub/`: `HubLock` (opens and saves), `HubContact` (Touch / GroundPound / Dash), `HubSocketGlow` (dim to lit chip),
+  `GravityShaft` (Water power only inside; sets the hub loadout with `CC_ELEMENTO.SetLoadout`). Prefabs in `Assets/Prefabs/Hub/`.
+
 ## Core Systems & Managers
 - `Core/LevelManager` (`IResettable`): level clock, best time (`BestTime_<sceneName>`), level finish, scene loading (`NextSceneName` or next build index).
 - `Core/RespawnManager`: 0.25 s respawn delay, `KillY` / `KillTopY`, commits/resets every `IResettable` at start and checkpoints.

@@ -211,7 +211,13 @@ Y is up, the lobby centre is the origin, North is +Z.
     the landing face. Its face is not a "wall" (the wall check needs a face within ~6° of vertical), its ends are 13 u away from
     Step_Water_9, and its bottom edge (y 17.1) is too low for a wall kick to clear y 20. It spans the return ramp with 1.1 u of
     clearance. Double jump still clears it (needs 20.26, reaches 21.6).
-- [ ] 2 Gaps 1, 3, 6; 5 locks wired (add `Lock_Water`, `Lock_Core`); dark/lit states; portals and HubArrival returns moved
+- [x] 2A (code) gaps 1, 3, 6: `HubContact.Mode`, `HubSocketGlow`, `GravityShaft` + shader; prefabs `ContactPad`, `GravityShaft`, `Lock_Water`, `Lock_Core`; `CURRENT_TASK_2B.md`
+  - Shaft detection checks the ball's centre against the box every frame (no trigger events), so respawns cannot break the count.
+  - The shaft look is a hand-written shader (`Elemento/HubGravityShaft`), not a Shader Graph.
+  - Both Fire pads go on the NEAR side of the gap (left and right edge): the 20 u gap cannot be crossed before the lock opens.
+  - Only 3 shafts for now (main, Secret E, Core). Earth nook and Water canopy shafts come with their interiors (phases 3, 4).
+  - **Open question:** Earth's pad needs ground pound, but ground pound is earned in the Earth world. See `CURRENT_TASK_2B.md`.
+- [ ] 2B (Antigravity, `CURRENT_TASK_2B.md`) 5 locks wired; dark/lit states; CPU faces; shafts; portals and returns moved
 - [ ] 3 Fire + Earth interiors
 - [ ] 4 Air + Water interiors
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
