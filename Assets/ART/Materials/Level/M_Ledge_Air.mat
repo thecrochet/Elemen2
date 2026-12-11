@@ -7,9 +7,9 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: M_Level_Ice
+  m_Name: M_Ledge_Air
   m_Shader: {fileID: 4800000, guid: 7a59ebab19b88254fb6311f31ea4bb93, type: 3}
-  m_Parent: {fileID: 2100000, guid: 956a988ca2ae2a84f9ffd09bb5b3bb6b, type: 2}
+  m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords: []
@@ -25,10 +25,26 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _BackDim: 0.35
     - _CoreWhite: 0.8
+    - _Cull: 0
+    - _DstBlend: 1
+    - _EdgeWidth: 0.04
+    - _FadeEnd: 140
+    - _FadeStart: 60
+    - _FillAlpha: 0.08
+    - _GlowStrength: 0.8
+    - _GlowWidth: 0.3
+    - _GridAmount: 0.35
+    - _GridSize: 1
+    - _GridWidth: 0.02
+    - _PulseAmount: 0
+    - _PulseSpeed: 6
+    - _SrcBlend: 1
     - _TopBoost: 2
+    - _UVMode: 0
     m_Colors:
-    - _EdgeColor: {r: 1.2231567, g: 2.6374314, b: 3.2490098, a: 1}
+    - _EdgeColor: {r: 1.2, g: 2.6, b: 3.2, a: 1}
     - _FillColor: {r: 0.02, g: 0.05, b: 0.08, a: 1}
     - _GridColor: {r: 0.4, g: 0.8, b: 1, a: 1}
   m_BuildTextureStacks: []

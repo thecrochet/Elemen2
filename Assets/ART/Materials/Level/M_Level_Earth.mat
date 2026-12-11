@@ -9,7 +9,7 @@ Material:
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Level_Earth
   m_Shader: {fileID: 4800000, guid: 7a59ebab19b88254fb6311f31ea4bb93, type: 3}
-  m_Parent: {fileID: 0}
+  m_Parent: {fileID: 2100000, guid: 755a64b494b3fad45a6dd16f07ad0216, type: 2}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords: []
@@ -18,34 +18,27 @@ Material:
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap: {}
-  disabledShaderPasses: []
+  disabledShaderPasses:
+  - MOTIONVECTORS
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs: []
     m_Ints: []
-    m_Floats:
-    - _BackDim: 0.35
-    - _CoreWhite: 0.7
-    - _Cull: 0
-    - _DstBlend: 1
-    - _EdgeWidth: 0.04
-    - _FadeEnd: 140
-    - _FadeStart: 60
-    - _FillAlpha: 0.08
-    - _GlowStrength: 1.3
-    - _GlowWidth: 0.4
-    - _GridAmount: 0.35
-    - _GridSize: 1
-    - _GridWidth: 0.02
-    - _PulseAmount: 0.45
-    - _PulseSpeed: 4
-    - _SrcBlend: 1
-    - _TopBoost: 1.5
-    - _UVMode: 0
-    m_Colors:
-    - _EdgeColor: {r: 0.55, g: 2.3, b: 0.35, a: 1}
-    - _FillColor: {r: 0.01, g: 0.02, b: 0, a: 1}
-    - _GridColor: {r: 0.75, g: 0.4, b: 0.1, a: 1}
+    m_Floats: []
+    m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1
+--- !u!114 &6145589997612535813
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Editor::UnityEditor.Rendering.Universal.AssetVersion
+  version: 10

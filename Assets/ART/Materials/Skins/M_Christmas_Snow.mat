@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Christmas_Snow
+  m_Shader: {fileID: 4800000, guid: 48ca563a773098b4ab51b06a943a2412, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords:
+  - _UPRIGHTMODE_ON
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _CenterOpacity: 0.05
+    - _FresnelPower: 3.5
+    - _FrostMist: 0.14
+    - _GlassGloss: 1.4
+    - _GlitterStrength: 1.4
+    - _PrismStrength: 1.15
+    - _RimOpacity: 0.78
+    - _SnowDensity: 1.05
+    - _SnowSpeed: 0.38
+    - _SnowbankHeight: -0.58
+    - _SphereRadius: 0.5
+    - _SwirlStrength: 0.45
+    - _UprightMode: 1
+    m_Colors:
+    - _RimColor: {r: 0.78, g: 1.08, b: 1.45, a: 1}
+    - _SnowColor: {r: 1.15, g: 1.22, b: 1.32, a: 1}
+    - _SnowbankColor: {r: 0.95, g: 0.97999996, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
