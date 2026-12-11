@@ -4203,19 +4203,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 596081560849155666, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 9.05
+      value: 4.55
       objectReference: {fileID: 0}
     - target: {fileID: 596081560849155666, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -37
+      value: -35
       objectReference: {fileID: 0}
     - target: {fileID: 596081560849155666, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.92387956
+      value: 0.99595934
       objectReference: {fileID: 0}
     - target: {fileID: 596081560849155666, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.38268343
+      value: 0.0898056
+      objectReference: {fileID: 0}
+    - target: {fileID: 596081560849155666, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.000000029681905
+      objectReference: {fileID: 0}
+    - target: {fileID: 596081560849155666, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.0000000026764162
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalPosition.x
@@ -4223,27 +4231,27 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 9.05
+      value: 4.55
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -37
+      value: -35
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.92387956
+      value: 0.99595934
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.38268343
+      value: 0.0898056
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0
+      value: 0.000000029681905
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0
+      value: -0.0000000026764162
       objectReference: {fileID: 0}
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -4251,8 +4259,12 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4519400417537064934, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: Lens.FieldOfView
-      value: 38.36246
+      value: 55
       objectReference: {fileID: 0}
+    - target: {fileID: 4519400417537064934, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
+      propertyPath: Target.LookAtTarget
+      value: 
+      objectReference: {fileID: 599057250}
     - target: {fileID: 4519400417537064934, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: Target.TrackingTarget
       value: 
@@ -4267,7 +4279,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6093376167989094401, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: field of view
-      value: 38.36246
+      value: 55
       objectReference: {fileID: 0}
     - target: {fileID: 6093376167989094401, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_FocalLength
@@ -4346,6 +4358,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1593737253}
   m_SourcePrefab: {fileID: 100100000, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
+--- !u!4 &599057250 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 309713243289402595, guid: 82ee40e5b2fdea74ebd80e377ecefc10, type: 3}
+  m_PrefabInstance: {fileID: 533558153}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &601469130
 GameObject:
   m_ObjectHideFlags: 0
@@ -10600,7 +10617,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineDeoccluder
   CollideAgainst:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 507
   IgnoreTag: Player
   TransparentLayers:
     serializedVersion: 2
@@ -10699,8 +10716,8 @@ MonoBehaviour:
       Size: {x: 0.8, y: 0.8}
       Offset: {x: 0, y: 0}
   CenterOnActivate: 1
-  TargetOffset: {x: 0, y: 0, z: 0}
-  Damping: {x: 0.5, y: 0.5}
+  TargetOffset: {x: 0, y: 0.5, z: 0}
+  Damping: {x: 0.2, y: 0.2}
   Lookahead:
     Enabled: 0
     Time: 0
@@ -10720,8 +10737,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineOrbitalFollow
   TargetOffset: {x: 0, y: 0, z: 0}
   TrackerSettings:
-    BindingMode: 4
-    PositionDamping: {x: 1, y: 1, z: 1}
+    BindingMode: 5
+    PositionDamping: {x: 0.3, y: 0.3, z: 0.3}
     AngularDampingMode: 0
     RotationDamping: {x: 1, y: 1, z: 1}
     QuaternionDamping: 1
@@ -10729,23 +10746,23 @@ MonoBehaviour:
   Radius: 5
   Orbits:
     Top:
-      Radius: 8
-      Height: 14
+      Radius: 5
+      Height: 9
     Center:
-      Radius: 13
-      Height: 8
+      Radius: 11
+      Height: 3.5
     Bottom:
-      Radius: 10
-      Height: 1.5
+      Radius: 7
+      Height: 0.5
     SplineCurvature: 0.5
   RecenteringTarget: 2
   HorizontalAxis:
     Value: 0
-    Center: -0
+    Center: 0
     Range: {x: -180, y: 180}
     Wrap: 1
     Recentering:
-      Enabled: 1
+      Enabled: 0
       Wait: 2
       Time: 1
     Restrictions: 0
@@ -10756,7 +10773,7 @@ MonoBehaviour:
     Wrap: 0
     Recentering:
       Enabled: 1
-      Wait: 2
+      Wait: 1.5
       Time: 1
     Restrictions: 0
   RadialAxis:
