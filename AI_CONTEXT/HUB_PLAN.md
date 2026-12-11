@@ -204,6 +204,13 @@ Y is up, the lobby centre is the origin, North is +Z.
 - [x] 1A (code) `HubLayoutData`, `HubLayoutBuilder`, `HubLayout.asset`, `HubCameraFlip` rewrite, layout fixes
 - [x] 1B (Antigravity, `CURRENT_TASK_1B.md`) build the greybox in HUB.unity, orbit camera, kill heights
 - [ ] 1C (code, after 1B) fix mirrored left/right while flipped: `CC_ELEMENTO`, 3D only (`IsSideScroller` false)
+  - [x] flip fix in `UpdateInputs` 3D branch (stick x is negated when the ball's up points against the camera's up); compiles, Console 0/0
+  - [x] Water lip + 81 relief entries appended to `HubLayout.asset` (133 total; Unity loads it: 0 duplicate names, all solid sizes whole numbers)
+  - [ ] user clicks `Elemento/Hub/Build Layout`, then lobby screenshot + play tests
+  - Lip decision: `Water_TopLip` = 30 x 3 x 1 slab, tilted 15° (top leans toward the lobby), front top edge at y 20 just in front of
+    the landing face. Its face is not a "wall" (the wall check needs a face within ~6° of vertical), its ends are 13 u away from
+    Step_Water_9, and its bottom edge (y 17.1) is too low for a wall kick to clear y 20. It spans the return ramp with 1.1 u of
+    clearance. Double jump still clears it (needs 20.26, reaches 21.6).
 - [ ] 2 Gaps 1, 3, 6; 5 locks wired (add `Lock_Water`, `Lock_Core`); dark/lit states; portals and HubArrival returns moved
 - [ ] 3 Fire + Earth interiors
 - [ ] 4 Air + Water interiors

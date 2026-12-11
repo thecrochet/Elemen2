@@ -513,8 +513,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             _moveInput = new Vector3(moveActionInput.x, 0, moveActionInput.y);
             _moveInput = Vector3.ClampMagnitude(_moveInput, 1);
 
+            Quaternion cameraRotation = PlayerCamera.State.GetFinalOrientation();
+
+            // walking on the ceiling (3D only): the ball's "up" points down but the camera stays upright,
+            // so the turn below would swap left and right. Flip the stick's x back so "right" stays
+            // right on screen.
+            if (Vector3.Dot(_kinematicMotor.CharacterUp, cameraRotation * Vector3.up) < 0f)
+            {
+                _moveInput.x = -_moveInput.x;
+            }
+
             // move relative to the camera direction
-            _moveInput = GetCameraPlanarRotation(PlayerCamera.State.GetFinalOrientation()) * _moveInput;
+            _moveInput = GetCameraPlanarRotation(cameraRotation) * _moveInput;
         }
 
         // save the move direction as the look direction

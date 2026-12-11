@@ -378,3 +378,570 @@ MonoBehaviour:
     Rotation: {x: 0, y: 0, z: 0}
     Size: {x: 50, y: 1, z: 50}
     Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: Socket_Plus_X
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 2, z: 12}
+    Colour: {r: 1, g: 0.8, b: 0.3, a: 0.9}
+  - Name: Socket_Plus_Z
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 2, z: 20}
+    Colour: {r: 1, g: 0.8, b: 0.3, a: 0.9}
+  - Name: Socket_Ring
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: 1, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 2, z: 12}
+    Colour: {r: 1, g: 0.8, b: 0.3, a: 0.9}
+  - Name: Arm_N_Dais
+    Group: Lobby
+    Kind: 0
+    Position: {x: 0, y: 0.5, z: 27}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 16, y: 2, z: 6}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Arm_N_Step
+    Group: Lobby
+    Kind: 2
+    Position: {x: 0, y: 0.25, z: 22.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 3}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Arm_W_Dais
+    Group: Lobby
+    Kind: 0
+    Position: {x: -27, y: 0.5, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 2, z: 16}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Arm_W_Step
+    Group: Lobby
+    Kind: 2
+    Position: {x: -22.5, y: 0.25, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 1, z: 8}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Arm_E_Dais
+    Group: Lobby
+    Kind: 0
+    Position: {x: 27, y: 0.5, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 2, z: 16}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Arm_E_Step
+    Group: Lobby
+    Kind: 2
+    Position: {x: 22.5, y: 0.25, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 1, z: 8}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Arm_S_Pylon_W
+    Group: Lobby
+    Kind: 3
+    Position: {x: -15, y: 0.5, z: -26}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 2, z: 6}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Arm_S_Pylon_E
+    Group: Lobby
+    Kind: 3
+    Position: {x: 15, y: 0.5, z: -26}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 2, z: 6}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Fire_Terrace_A
+    Group: Fire
+    Kind: 0
+    Position: {x: -100, y: 0.5, z: 110}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 2, z: 40}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Terrace_B
+    Group: Fire
+    Kind: 0
+    Position: {x: -105, y: 1, z: 120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 4, z: 20}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Terrace_C
+    Group: Fire
+    Kind: 0
+    Position: {x: -120, y: 2, z: 130}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 5, z: 20}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Ledge_D
+    Group: Fire
+    Kind: 0
+    Position: {x: -140, y: 2.5, z: 140}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 7, z: 20}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_PitRim_N
+    Group: Fire
+    Kind: 0
+    Position: {x: -132.5, y: 0.5, z: 107.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 35, y: 2, z: 5}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_PitRim_S
+    Group: Fire
+    Kind: 0
+    Position: {x: -132.5, y: 0.5, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 35, y: 2, z: 10}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_PitRim_W
+    Group: Fire
+    Kind: 0
+    Position: {x: -145, y: 0.5, z: 95}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 2, z: 20}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_PitRim_E
+    Group: Fire
+    Kind: 0
+    Position: {x: -120, y: 0.5, z: 95}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 2, z: 20}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Tower_1
+    Group: Fire
+    Kind: 3
+    Position: {x: -157.5, y: 3.5, z: 132.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 15, y: 8, z: 15}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Tower_2
+    Group: Fire
+    Kind: 3
+    Position: {x: -161.5, y: 6, z: 128.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 7, y: 12, z: 7}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Tower_3
+    Group: Fire
+    Kind: 3
+    Position: {x: -163, y: 11, z: 127}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 22, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Tower_4
+    Group: Fire
+    Kind: 3
+    Position: {x: -165, y: 4, z: 99}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 8, z: 8}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Tower_5
+    Group: Fire
+    Kind: 3
+    Position: {x: -166, y: 7, z: 98}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 14, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Rail_Fire_Near_L
+    Group: Fire
+    Kind: 3
+    Position: {x: -27.425, y: 0.49, z: 32.374}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 1, y: 1, z: 28}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Rail_Fire_Near_R
+    Group: Fire
+    Kind: 3
+    Position: {x: -32.374, y: 0.49, z: 27.425}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 1, y: 1, z: 28}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Rail_Fire_Far_L
+    Group: Fire
+    Kind: 3
+    Position: {x: -61.012, y: 0.49, z: 65.962}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 1, y: 1, z: 27}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Rail_Fire_Far_R
+    Group: Fire
+    Kind: 3
+    Position: {x: -65.962, y: 0.49, z: 61.012}
+    Rotation: {x: 0, y: -45, z: 0}
+    Size: {x: 1, y: 1, z: 27}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Earth_Mesa_A
+    Group: Earth
+    Kind: 0
+    Position: {x: 110, y: 0.5, z: 105}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 30, y: 2, z: 20}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Mesa_B
+    Group: Earth
+    Kind: 0
+    Position: {x: 122.5, y: 1, z: 125}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 25, y: 4, z: 20}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Mesa_C
+    Group: Earth
+    Kind: 0
+    Position: {x: 137.5, y: 2, z: 145}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 25, y: 5, z: 20}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Cliff_N
+    Group: Earth
+    Kind: 0
+    Position: {x: 110, y: 2.5, z: 162.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 60, y: 7, z: 15}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Crag
+    Group: Earth
+    Kind: 3
+    Position: {x: 95, y: 6.5, z: 160}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 15, z: 20}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rock_1
+    Group: Earth
+    Kind: 3
+    Position: {x: 95, y: 15, z: 160}
+    Rotation: {x: 20, y: 30, z: 15}
+    Size: {x: 8, y: 8, z: 8}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rock_2
+    Group: Earth
+    Kind: 3
+    Position: {x: 102, y: 13, z: 151}
+    Rotation: {x: 35, y: 10, z: 25}
+    Size: {x: 6, y: 6, z: 6}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rock_3
+    Group: Earth
+    Kind: 3
+    Position: {x: 85, y: 1, z: 135}
+    Rotation: {x: 15, y: 40, z: 10}
+    Size: {x: 5, y: 5, z: 5}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rock_4
+    Group: Earth
+    Kind: 3
+    Position: {x: 150, y: 1, z: 100}
+    Rotation: {x: 25, y: 15, z: 30}
+    Size: {x: 6, y: 6, z: 6}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rock_5
+    Group: Earth
+    Kind: 3
+    Position: {x: 158, y: 1.5, z: 115}
+    Rotation: {x: 10, y: 60, z: 35}
+    Size: {x: 4, y: 4, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rock_6
+    Group: Earth
+    Kind: 3
+    Position: {x: 128, y: 4.5, z: 128}
+    Rotation: {x: 30, y: 20, z: 40}
+    Size: {x: 3, y: 3, z: 3}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Rail_Earth_L
+    Group: Earth
+    Kind: 3
+    Position: {x: 48.991, y: 0.49, z: 44.041}
+    Rotation: {x: 0, y: 45, z: 0}
+    Size: {x: 1, y: 1, z: 75}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Rail_Earth_R
+    Group: Earth
+    Kind: 3
+    Position: {x: 44.041, y: 0.49, z: 48.991}
+    Rotation: {x: 0, y: 45, z: 0}
+    Size: {x: 1, y: 1, z: 75}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Air_Terrace_A
+    Group: Air
+    Kind: 0
+    Position: {x: -92.5, y: -24.5, z: -105}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 15, y: 2, z: 20}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Terrace_B
+    Group: Air
+    Kind: 0
+    Position: {x: -110, y: -24, z: -107.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 4, z: 15}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Terrace_C
+    Group: Air
+    Kind: 0
+    Position: {x: -130, y: -23, z: -102.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 5, z: 15}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Stack_Core
+    Group: Air
+    Kind: 3
+    Position: {x: -150, y: -18.5, z: -100}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 13, z: 4}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Stack_Plate_1
+    Group: Air
+    Kind: 0
+    Position: {x: -150, y: -21, z: -100}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 1, z: 12}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Stack_Plate_2
+    Group: Air
+    Kind: 0
+    Position: {x: -150, y: -16.5, z: -100}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 1, z: 12}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Stack_Plate_3
+    Group: Air
+    Kind: 0
+    Position: {x: -150, y: -12, z: -100}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 1, z: 12}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate1_Bar_1
+    Group: Air
+    Kind: 3
+    Position: {x: -123, y: -24.5, z: -140}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate1_Bar_2
+    Group: Air
+    Kind: 3
+    Position: {x: -121, y: -24.5, z: -140}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate1_Bar_3
+    Group: Air
+    Kind: 3
+    Position: {x: -119, y: -24.5, z: -140}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate1_Bar_4
+    Group: Air
+    Kind: 3
+    Position: {x: -117, y: -24.5, z: -140}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate2_Bar_1
+    Group: Air
+    Kind: 3
+    Position: {x: -90, y: -24.5, z: -153}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate2_Bar_2
+    Group: Air
+    Kind: 3
+    Position: {x: -90, y: -24.5, z: -151}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate2_Bar_3
+    Group: Air
+    Kind: 3
+    Position: {x: -90, y: -24.5, z: -149}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Grate2_Bar_4
+    Group: Air
+    Kind: 3
+    Position: {x: -90, y: -24.5, z: -147}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Chip_1
+    Group: Air
+    Kind: 0
+    Position: {x: -105, y: -24, z: -135}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 2, z: 10}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Chip_2
+    Group: Air
+    Kind: 0
+    Position: {x: -140, y: -24, z: -145}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 2, z: 12}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Vent_Core
+    Group: Air
+    Kind: 3
+    Position: {x: -150, y: 6.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 14, z: 4}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Vent_Plate_1
+    Group: Air
+    Kind: 0
+    Position: {x: -150, y: 3.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 1, z: 10}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Vent_Plate_2
+    Group: Air
+    Kind: 0
+    Position: {x: -150, y: 7.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 1, z: 10}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Vent_Plate_3
+    Group: Air
+    Kind: 0
+    Position: {x: -150, y: 11.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 1, z: 10}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Vent_Plate_4
+    Group: Air
+    Kind: 0
+    Position: {x: -150, y: 13.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 1, z: 10}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Rail_Air_L
+    Group: Air
+    Kind: 3
+    Position: {x: -47.931, y: 0.49, z: -42.981}
+    Rotation: {x: 0, y: -135, z: 0}
+    Size: {x: 1, y: 1, z: 72}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Rail_Air_R
+    Group: Air
+    Kind: 3
+    Position: {x: -42.981, y: 0.49, z: -47.931}
+    Rotation: {x: 0, y: -135, z: 0}
+    Size: {x: 1, y: 1, z: 72}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Water_TopLip
+    Group: Water
+    Kind: 3
+    Position: {x: 65.670, y: 18.6805, z: -65.670}
+    Rotation: {x: 345, y: 135, z: 0}
+    Size: {x: 30, y: 3, z: 1}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Deck_A
+    Group: Water
+    Kind: 0
+    Position: {x: 107.5, y: 20.5, z: -105}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 25, y: 2, z: 20}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Deck_B
+    Group: Water
+    Kind: 0
+    Position: {x: 130, y: 21, z: -115}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 4, z: 20}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Deck_C
+    Group: Water
+    Kind: 0
+    Position: {x: 150, y: 22, z: -130}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 5, z: 20}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Stair_1
+    Group: Water
+    Kind: 2
+    Position: {x: 140, y: 22.5, z: -141.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 7, z: 3}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Stair_2
+    Group: Water
+    Kind: 2
+    Position: {x: 140, y: 23.5, z: -144.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 8, z: 3}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Stair_3
+    Group: Water
+    Kind: 2
+    Position: {x: 140, y: 24, z: -147.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 10, z: 3}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Tower_Top
+    Group: Water
+    Kind: 0
+    Position: {x: 132, y: 30, z: -159}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 1, z: 20}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Tower_Leg_1
+    Group: Water
+    Kind: 3
+    Position: {x: 123, y: 24.5, z: -168}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 10, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Tower_Leg_2
+    Group: Water
+    Kind: 3
+    Position: {x: 141, y: 24.5, z: -168}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 10, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Tower_Leg_3
+    Group: Water
+    Kind: 3
+    Position: {x: 123, y: 24.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 10, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Tower_Leg_4
+    Group: Water
+    Kind: 3
+    Position: {x: 141, y: 24.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 10, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Pipe_Tall
+    Group: Water
+    Kind: 3
+    Position: {x: 147, y: 30, z: -165}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 20, z: 3}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Pipe_H1
+    Group: Water
+    Kind: 3
+    Position: {x: 122.5, y: 20.5, z: -85}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 55, y: 2, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Pipe_Down_1
+    Group: Water
+    Kind: 3
+    Position: {x: 100, y: 9.5, z: -165}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 20, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Pipe_Down_2
+    Group: Water
+    Kind: 3
+    Position: {x: 165, y: 9.5, z: -120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 20, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
