@@ -91,6 +91,8 @@ MonoBehaviour:
   BreakableByGroundPound: 1
   HitsToBreak: 3
   HitCooldown: 0.2
+  GroundPoundFromAboveOnly: 1
+  PoundFootprint: 0.3
   ChainReaction: 1
   ChainDelay: 0.05
   ChainReach: 0.15
@@ -101,7 +103,8 @@ MonoBehaviour:
   BreakEffect: {fileID: 1317976002632979495}
   CrackEffect: {fileID: 1168149478714728013}
   CrackRenderer: {fileID: 5166166154389007885}
-  PreCracked: 0
+  StartCracks: 0.6
+  PreCracked: 2
 --- !u!1 &4486047886855039178
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,0 +1,88 @@
+using System;
+using UnityEngine;
+
+[CreateAssetMenu(fileName = "PropWorldPalette", menuName = "Elemento/Props/World Palette")]
+public class PropWorldPalette : ScriptableObject
+{
+    [Serializable]
+    public struct WorldEntry
+    {
+        [Tooltip("World this palette row applies to.")]
+        public PropWorld World;
+
+        [Tooltip("Material for Frame (+3..+6) and Mid (+6..+20) band surfaces (M_BG_Wireframe_<World>).")]
+        public Material FrameMidMaterial;
+
+        [Tooltip("Material for Far (+20..+48) and Floor band surfaces (M_BG_Deep_<World>).")]
+        public Material FarMaterial;
+
+        [Tooltip("Material for Mid/Far LineRenderers (M_BG_Line_<World>).")]
+        public Material LineMaterial;
+
+        [Tooltip("Material for scrolling data pulses on traces/cables (M_TracePulse_<World>).")]
+        public Material TracePulseMaterial;
+
+        [Tooltip("World void/fog tint used by DepthTint on distant props.")]
+        public Color FogColor;
+    }
+
+    [Header("Universal Foreground Materials")]
+    [Tooltip("Shared dark silhouette material for FG props (M_FG_Silhouette).")]
+    public Material FgSilhouetteMaterial;
+
+    [Tooltip("Shared dark line material for FG cables/wires (M_FG_Line).")]
+    public Material FgLineMaterial;
+
+    [Header("Per-World Prop Materials")]
+    [Tooltip("One entry per world (Tutorial, Fire, Earth, Air, Water, Aether).")]
+    public WorldEntry[] Worlds = new WorldEntry[6];
+
+    public bool TryGetEntry(PropWorld world, out WorldEntry entry)
+    {
+        if (Worlds != null)
+        {
+            for (int i = 0; i < Worlds.Length; i++)
+            {
+                if (Worlds[i].World == world)
+                {
+                    entry = Worlds[i];
+                    return true;
+                }
+            }
+        }
+
+        entry = default;
+        return false;
+    }
+
+    public Material GetSurfaceMaterial(PropWorld world, PropBand band)
+    {
+        if (band == PropBand.FG)
+            return FgSilhouetteMaterial;
+
+        if (!TryGetEntry(world, out WorldEntry entry))
+            return null;
+
+        return (band == PropBand.Far || band == PropBand.Floor)
+            ? entry.FarMaterial
+            : entry.FrameMidMaterial;
+    }
+
+    public Material GetLineMaterial(PropWorld world, PropBand band)
+    {
+        if (band == PropBand.FG)
+            return FgLineMaterial;
+
+        return TryGetEntry(world, out WorldEntry entry) ? entry.LineMaterial : null;
+    }
+
+    public Material GetTracePulseMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry) ? entry.TracePulseMaterial : null;
+    }
+
+    public Color GetFogColor(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry) ? entry.FogColor : Color.black;
+    }
+}

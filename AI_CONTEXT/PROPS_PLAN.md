@@ -3,6 +3,14 @@
 Generated in **Phase 0 (Read-Only Audit)** on 2026-12-12.
 Source of truth: `AI_CONTEXT/PROPS_BRIEF.md` (Section 3 overrides `LEVEL_MATERIALS_LIST.md` and `PROPS_LIST.md`).
 
+## Decisions from the user
+- **Terrain:** solid (`One / Zero`, `Cull Back`).
+- **One-ways and BG props:** see-through (`One / One`, `Cull Off`).
+- **Tutorial palette:** cold neon grey (values as in Phase 1).
+- **Bloom:** untouched until the user tunes it by hand.
+- **Layer:** `Props` = 9.
+- **Hand-switched prefab materials:** `BouncePad`, `IceSurface`, `IcePad`, `Block_1x1`, and `Block_Green Variant` are being switched by the user by hand.
+
 ---
 
 ## Phase 0 Audit Findings (Verified in Unity 6000.3.23f1)
@@ -152,29 +160,29 @@ Source of truth: `AI_CONTEXT/PROPS_BRIEF.md` (Section 3 overrides `LEVEL_MATERIA
 ## Phase 3 — Tools, 6 Test Props & `PropsTest.unity` (STOP FOR USER OK)
 
 ### 3A. Data, Runtime & Editor Tools (`Assets/Scripts/Props/`, `Assets/Scripts/Props/Editor/`, `Assets/Data/Props/`)
-- [ ] `PropWorldPalette` ScriptableObject + `Assets/Data/Props/PropWorldPalette.asset` (all 6 worlds: Frame/Mid, Far, Line, TracePulse, FG, fog colour)
-- [ ] `PropRecipe` ScriptableObject (shape type, sizes, counts, spacing, band, world, effects)
-- [ ] `PropGenerator` (builds procedural mesh/children from recipe, assigns palette materials, no colliders, layer `Props` or `Default`)
-- [ ] `Elemento/Prop Forge` Editor window (recipe picker, preview list, confirm dialog, skip existing prefabs)
-- [ ] Scatter brush inside Prop Forge (paints under `PROPS_SCATTER`, random Z in band, scale/rotation ranges, click-only)
-- [ ] `DepthTint` (MaterialPropertyBlock blend toward world fog colour by Z)
-- [ ] `ForegroundFade` (MaterialPropertyBlock drop `_FillAlpha` & edge alpha to `0.25` within `2.5 u` of ball)
-- [ ] `LEDBlink` (random / chase / binary patterns, zero alloc)
-- [ ] `PropSpin` (constant rotation, axis + speed, zero alloc)
-- [ ] `PropDrift` (bob / drift / upward float, range + speed, zero alloc)
-- [ ] `GlitchFlicker` (rare far-prop jitter/flicker, zero alloc)
-- [ ] `FX_SparkArc` prefab (`P_Streak`, short random burst, never looping idle)
+- [x] `PropWorldPalette` ScriptableObject + `Assets/Data/Props/PropWorldPalette.asset` (all 6 worlds: Frame/Mid, Far, Line, TracePulse, FG, fog colour)
+- [x] `PropRecipe` ScriptableObject (shape type, sizes, counts, spacing, band, world, effects)
+- [x] `PropGenerator` (builds procedural mesh/children from recipe, assigns palette materials, no colliders, layer `Props` = 9)
+- [x] `Elemento/Prop Forge` Editor window (recipe picker, preview list, confirm dialog, skip existing prefabs)
+- [x] Scatter brush inside Prop Forge (paints under `PROPS_SCATTER`, random Z in band, scale/rotation ranges, click-only)
+- [x] `DepthTint` (MaterialPropertyBlock blend toward world fog colour by Z)
+- [x] `ForegroundFade` (MaterialPropertyBlock drop `_FillAlpha` & edge alpha to `0.25` within `2.5 u` of ball)
+- [x] `LEDBlink` (random / chase / binary patterns, zero alloc)
+- [x] `PropSpin` (constant rotation, axis + speed, zero alloc)
+- [x] `PropDrift` (bob / drift / upward float, range + speed, zero alloc)
+- [x] `GlitchFlicker` (rare far-prop jitter/flicker, zero alloc)
+- [x] `FX_SparkArc` prefab (`P_Streak`, short random burst, never looping idle)
 
 ### 3B. First 6 Test Props (`Assets/Prefabs/Props/`)
-- [ ] `BG_RAMStick_Tower` (Far)
-- [ ] `BG_CapacitorPillar` (Far)
-- [ ] `BG_QFPChip` (Mid)
-- [ ] `BG_RibbonCable_Bundle` (Mid)
-- [ ] `BG_HeatsinkWall` (Far)
-- [ ] `FG_ChassisPost` (FG)
+- [x] `BG_RAMStick_Tower` (Far)
+- [x] `BG_CapacitorPillar` (Far)
+- [x] `BG_QFPChip` (Mid)
+- [x] `BG_RibbonCable_Bundle` (Mid)
+- [x] `BG_HeatsinkWall` (Far)
+- [x] `FG_ChassisPost` (FG)
 
 ### 3C. Test Scene (`Assets/Scenes/Tests/PropsTest.unity`)
-- [ ] Build `PropsTest.unity` with parallax bands (FG/Frame/Mid/Far/Floor), palette switcher for all 6 worlds, `DepthTint`, `ForegroundFade` around ball, and side-by-side comparison of `DashHold`, `FireJet`, `BouncePad`, and active `CheckPoint`
+- [x] Build `PropsTest.unity` with parallax bands (FG/Frame/Mid/Far/Floor), palette switcher for all 6 worlds, `DepthTint`, `ForegroundFade` around ball, and side-by-side comparison of `DashHold`, `FireJet`, `BouncePad`, active `CheckPoint`, and `DashWall_Cracked`
 - [ ] **User visual review & approval before Phase 4**
 
 ---
@@ -264,4 +272,4 @@ Source of truth: `AI_CONTEXT/PROPS_BRIEF.md` (Section 3 overrides `LEVEL_MATERIA
 1. **DashHold vs FireJet / BouncePad / CheckPoint:** Verify in `PropsTest` that lime+orange `M_DashZone_Hold` reads distinctly next to `FireJet`, `BouncePad`, and active `CheckPoint`.
 2. **`M_DashZone_Boost` vs `M_Level_Fire` & `M_Wind` vs `M_Level_Air`:** Close hues; verify motion separates them clearly.
 3. **Aether edges vs Hazard magenta:** `(1.35, 0.18, 2.40)` sits near `(2.30, 0.10, 1.85)` in W5.
-4. **Tutorial ledges:** `(0.38, 0.44, 0.54)` (no bloom) may be too dim for a first-time player.
+4. **Tutorial ledges:** updated to `(0.95, 1.05, 1.25)` (was `(0.38, 0.44, 0.54)`); verify readability for a first-time player.

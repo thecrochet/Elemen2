@@ -7,7 +7,7 @@
 //
 // USE IT ON: a Quad child of the block (name it "Cracks"), no collider, placed in FRONT of the block.
 // The fissure is drawn once per 1x1 square of the quad, always symmetric left to right (a trunk with branches).
-Shader "Elemento/CrackOverlay"
+Shader "Hidden/Legacy/CrackOverlay_Old"
 {
     Properties
     {

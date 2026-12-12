@@ -1,5 +1,6 @@
 // CrackOverlay: cracks and scratches drawn on top of a breakable block.
-//   CRACKS  4 pictures: 0 = clean, 1 = a hairline fissure, 2 = it grows and branches, 3 = nearly broken.
+//   CRACKS  5 pictures: 0 = clean, 1 = a hairline fissure, 2 = it grows and branches, 3 = a dense network,
+//           4 = shattered (a second, finer network appears between 3 and 4).
 //           The DestructibleObject script sets "_Stage" for you (CrackRenderer field). You never touch it by hand.
 //   WEAR    faint scratches and grazes that are always there (even at stage 0), to hint that the block can be hit.
 //           Set "Scratches" above 0 to show them. Use one material with Scratches 0 (only cracks) and another
@@ -7,7 +8,8 @@
 //
 // USE IT ON: a Quad child of the block (name it "Cracks"), no collider, placed in FRONT of the block.
 // The cracks are ONE network over the whole face (not repeated per square): thin jagged lines like dry earth or cooled lava.
-// Every block gets its own pattern (seeded by its position). Stage 1 = a few cracks, 2 = more, 3 = a dense network.
+// Every block gets its own pattern (seeded by its position). Stage 1 = a few cracks, 2 = more, 3 = a dense network,
+// 4 = shattered. Fine Cracks Size and Fine Cracks Width shape the stage-4 network.
 Shader "Elemento/CrackOverlay"
 {
     Properties
@@ -18,7 +20,9 @@ Shader "Elemento/CrackOverlay"
         _GlowWidth ("Glow Width (world units)", Range(0.01, 0.4)) = 0.09
         _GlowStrength ("Glow Strength", Range(0, 2)) = 0.6
         _CellSize ("Crack Cell Size (world units, bigger = fewer cracks)", Range(0.5, 3)) = 1.4
-        _Stage ("Stage (set by the script, 0 to 3)", Range(0, 3)) = 0
+        _Stage ("Stage (set by the script, 0 to 4)", Range(0, 4)) = 0
+        _FineScale ("Fine Cracks Size (x Cell Size, stage 4)", Range(0.2, 0.8)) = 0.45
+        _FineWidth ("Fine Cracks Width (x Crack Width, stage 4)", Range(0.2, 1)) = 0.6
 
         [Header(Wear)]
         [HDR] _WearColor ("Scratch Color (HDR)", Color) = (0.7, 1.0, 1.3, 1)
@@ -56,6 +60,8 @@ Shader "Elemento/CrackOverlay"
                 float4 _WearColor;
                 float _Wear;
                 float _WearWidth;
+                float _FineScale;
+                float _FineWidth;
             CBUFFER_END
 
             struct Attributes
@@ -207,8 +213,8 @@ Shader "Elemento/CrackOverlay"
                 float dCell = CrackDistance(x, edgeId);
                 float nearest = dCell * _CellSize;                 // world units
 
-                // stage 1 shows about a third of the borders, stage 2 about two thirds, stage 3 nearly all
-                float shown = saturate(0.1 + 0.3 * _Stage);   // 0.4, 0.7, 1.0
+                // stage 1 shows about a third of the borders, stage 2 about two thirds, stage 3 and 4 all of them
+                float shown = saturate(0.1 + 0.3 * _Stage);   // 0.4, 0.7, 1.0, 1.0
                 float visible = step(edgeId, shown);
 
                 float aa = fwidth(nearest) + 0.0001;
@@ -218,6 +224,27 @@ Shader "Elemento/CrackOverlay"
                 float glow = exp(-nearest / max(_GlowWidth, 0.001)) * _GlowStrength * (0.6 + 0.2 * _Stage) * visible;
 
                 color += _Color.rgb * core + _GlowColor.rgb * glow;
+
+                // STAGE 3 to 4: a second, finer network fades in between the big cracks ("shattered")
+                float fine = saturate(_Stage - 3.0);
+                if (fine > 0.001)
+                {
+                    float fineCell = _CellSize * _FineScale;
+                    float2 x2 = world / fineCell + input.seed * 1.7 + 13.0;
+                    x2 += 0.12 * float2(sin(x2.y * 5.7 + 2.1), sin(x2.x * 6.3));
+
+                    float edgeId2;
+                    float nearest2 = CrackDistance(x2, edgeId2) * fineCell;
+                    float visible2 = step(edgeId2, 0.75 * fine);      // more fine cracks the closer to 4
+
+                    float aa2 = fwidth(nearest2) + 0.0001;
+                    float lineW2 = _LineWidth * _FineWidth;
+                    float core2 = (1.0 - smoothstep(lineW2 - aa2, lineW2 + aa2, nearest2)) * visible2;
+                    float glow2 = exp(-nearest2 / max(_GlowWidth * 0.6, 0.001)) * _GlowStrength * 0.5 * visible2;
+
+                    color += (_Color.rgb * core2 + _GlowColor.rgb * glow2) * fine;
+                }
+
                 return float4(color, 1);
             }
             ENDHLSL

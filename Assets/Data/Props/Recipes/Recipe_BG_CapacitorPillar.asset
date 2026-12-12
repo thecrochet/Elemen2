@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a7da0ebfc2f68141bcf4adaf77423df, type: 3}
+  m_Name: Recipe_BG_CapacitorPillar
+  m_EditorClassIdentifier: Assembly-CSharp::PropRecipe
+  PrefabName: BG_CapacitorPillar
+  ShapeType: 1
+  Band: 3
+  World: 1
+  IsSignature: 0
+  Size: {x: 3.2, y: 15, z: 3.2}
+  SecondarySize: {x: 0.25, y: 0.45, z: 0.16}
+  Radius: 1.7
+  Sides: 10
+  PrimaryCount: 10
+  SecondaryCount: 4
+  Spacing: 0.5
+  Sag: 2.4
+  LineWidth: 0.14
+  LineSegments: 16
+  AddDepthTint: 1
+  DepthTintStrength: 0.65
+  AddForegroundFade: 0
+  AddTracePulseOverlay: 0
+  AddPropSpin: 0
+  SpinAxis: {x: 0, y: 0, z: 1}
+  SpinSpeed: 15
+  AddPropDrift: 0
+  DriftAxis: {x: 0, y: 1, z: 0}
+  DriftRange: 0.6
+  DriftSpeed: 0.45
+  AddLEDBlink: 0
+  AddGlitchFlicker: 0

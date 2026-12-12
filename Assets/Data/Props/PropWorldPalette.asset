@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 49d8b0f61402df3409f862ea1d2768e3, type: 3}
+  m_Name: PropWorldPalette
+  m_EditorClassIdentifier: Assembly-CSharp::PropWorldPalette
+  FgSilhouetteMaterial: {fileID: 2100000, guid: 428cc00c981d1ed46adf44649c8d87ca, type: 2}
+  FgLineMaterial: {fileID: 2100000, guid: 3b1188f3cec8dd84a91198bd13ad58ee, type: 2}
+  Worlds:
+  - World: 0
+    FrameMidMaterial: {fileID: 2100000, guid: db5cd145fa2f5d049a83b03f931a02ad, type: 2}
+    FarMaterial: {fileID: 2100000, guid: 95acd8c964c085b49a69f5b6c47611b8, type: 2}
+    LineMaterial: {fileID: 2100000, guid: 659c8d226162ecb43b446715adf2a86a, type: 2}
+    TracePulseMaterial: {fileID: 2100000, guid: 4e72ff902d1be1b4c8ebd1c92ab402e7, type: 2}
+    FogColor: {r: 0.015, g: 0.018, b: 0.025, a: 1}
+  - World: 1
+    FrameMidMaterial: {fileID: 2100000, guid: a779cdbb1b32f1e4ca1edcfc2165d847, type: 2}
+    FarMaterial: {fileID: 2100000, guid: ecb6d4d55e412c1488fb412ea9fe9065, type: 2}
+    LineMaterial: {fileID: 2100000, guid: b950a5d09ba890a4189a04d7e10ced1f, type: 2}
+    TracePulseMaterial: {fileID: 2100000, guid: 81380521ab2d0ca42a50104222c04a4e, type: 2}
+    FogColor: {r: 0.045, g: 0.012, b: 0.004, a: 1}
+  - World: 2
+    FrameMidMaterial: {fileID: 2100000, guid: 7af03185ef2d0904c97954f0788b194a, type: 2}
+    FarMaterial: {fileID: 2100000, guid: 20e3de86490fdc04295b6f11749a70f4, type: 2}
+    LineMaterial: {fileID: 2100000, guid: fadd94e65025bf64aa31275a0c617393, type: 2}
+    TracePulseMaterial: {fileID: 2100000, guid: 06c597c468049cb4083aaec6c641e00b, type: 2}
+    FogColor: {r: 0.008, g: 0.035, b: 0.012, a: 1}
+  - World: 3
+    FrameMidMaterial: {fileID: 2100000, guid: b7f0e3acdec25494da625cd6fd601f09, type: 2}
+    FarMaterial: {fileID: 2100000, guid: 270cb04d176745740bb771da8ff22ccf, type: 2}
+    LineMaterial: {fileID: 2100000, guid: dfeac72583730b1469e0d469e4f69e80, type: 2}
+    TracePulseMaterial: {fileID: 2100000, guid: c759212ed5fd390429d9c70fd9381a75, type: 2}
+    FogColor: {r: 0.028, g: 0.03, b: 0.034, a: 1}
+  - World: 4
+    FrameMidMaterial: {fileID: 2100000, guid: 839a39dd7f0284d4f9c3e2e5a5fcbd5c, type: 2}
+    FarMaterial: {fileID: 2100000, guid: 4507ed535b6f06846b3614f00caa246e, type: 2}
+    LineMaterial: {fileID: 2100000, guid: ec534370ed54c864685b969354e141f9, type: 2}
+    TracePulseMaterial: {fileID: 2100000, guid: cfa2ad5891c6a6244ad03e77387dcd9c, type: 2}
+    FogColor: {r: 0.008, g: 0.024, b: 0.045, a: 1}
+  - World: 5
+    FrameMidMaterial: {fileID: 2100000, guid: 67be778cb9eda184e8a05a16e843d31d, type: 2}
+    FarMaterial: {fileID: 2100000, guid: 2ffb8a24a4ca2a34584fa56e3e597c5d, type: 2}
+    LineMaterial: {fileID: 2100000, guid: 0cfe5b657f1229045a7f7d249f6234e8, type: 2}
+    TracePulseMaterial: {fileID: 2100000, guid: fb871e76d7ac48240bb910eb4928a914, type: 2}
+    FogColor: {r: 0.03, g: 0.006, b: 0.05, a: 1}
