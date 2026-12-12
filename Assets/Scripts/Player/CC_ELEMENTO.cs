@@ -281,6 +281,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private Vector3 _moveInput;
     private Vector3 _lookInput;
 
+    // 2.5D: the last way the player pushed (left or right). The character itself never turns in side-scroller mode,
+    // so this is what a dash with no direction held uses.
+    private Vector3 _facing = Vector3.right;
+
     // jump
     private float _jumpBufferTimer;
     private float _coyoteTimer;
@@ -506,6 +510,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // side-scroller: only left / right (x axis), nothing on z
             _moveInput = new Vector3(moveActionInput.x, 0, 0);
             _moveInput = Vector3.ClampMagnitude(_moveInput, 1);
+
+            if (Mathf.Abs(moveActionInput.x) > 0.01f)
+                _facing = new Vector3(Mathf.Sign(moveActionInput.x), 0f, 0f);
         }
         else
         {
@@ -540,12 +547,24 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // this rotates the character
     public void UpdateRotation(ref Quaternion currentRotation, float deltaTime)
     {
+        // 2.5D: the character NEVER turns left/right. Its own X axis always points to the world's right.
+        // Why: Cinemachine's Target Offset (and the Camera Zones' offsets) is measured in the character's own axes.
+        // When the character turned around, an offset like (2, 0.5, 0) swung from one side of the depth axis to the
+        // other, and the camera zoomed in and out. The ball's look is not affected (BallVisuals rolls the mesh itself).
+        // Upside down (Vapor), "up" follows the gravity and X still points right.
+        if (IsSideScroller)
+        {
+            Vector3 up = _kinematicMotor.CharacterUp;
+            currentRotation = Quaternion.LookRotation(Vector3.Cross(Vector3.right, up), up);
+            return;
+        }
+
         // no turning while dead or finished
         if (CurrentState == CharacterState.Dead || CurrentState == CharacterState.Finished || _lookInput == Vector3.zero) return;
 
-        Vector3 targetLookDirection = Vector3.Slerp(_kinematicMotor.CharacterForward, _lookInput, deltaTime * RotationRate);
-
-        currentRotation = Quaternion.LookRotation(targetLookDirection, _kinematicMotor.CharacterUp);
+        // 3D mode: turn toward the move direction, always around the character's UP axis
+        Quaternion targetRotation = Quaternion.LookRotation(_lookInput, _kinematicMotor.CharacterUp);
+        currentRotation = Quaternion.Slerp(currentRotation, targetRotation, Mathf.Clamp01(deltaTime * RotationRate));
     }
 
     // "What should my velocity be right now?"
@@ -1937,8 +1956,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         Quaternion oldRotation = _kinematicMotor.TransientRotation;
 
-        // 1) rotate 180 degrees around the FORWARD axis (so the character keeps facing the same way)
-        Quaternion newRotation = Quaternion.AngleAxis(180f, _kinematicMotor.CharacterForward) * oldRotation;
+        // 1) rotate 180 degrees around the FORWARD axis (so the character keeps facing the same way).
+        //    2.5D: around the world's X axis instead, so the character's X still points right after the flip
+        //    (the camera offsets stay on the screen plane, see UpdateRotation)
+        Vector3 flipAxis = IsSideScroller ? Vector3.right : _kinematicMotor.CharacterForward;
+        Quaternion newRotation = Quaternion.AngleAxis(180f, flipAxis) * oldRotation;
 
         // 2) the pivot is at the feet but the capsule is above it, so turning would move the capsule.
         //    We move the pivot to keep the capsule exactly where it was.
@@ -2024,7 +2046,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                         // dash where the player pushes, or where the character faces if no input
                         _dashDirection = _moveInput.sqrMagnitude > 0.01f
                             ? _moveInput.normalized
-                            : _kinematicMotor.CharacterForward;
+                            : (IsSideScroller ? _facing : _kinematicMotor.CharacterForward);
 
                         // inside a Lane zone the direction is the lane's, whatever the input
                         if (_laneZone != null)
@@ -2228,6 +2250,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _extraAirJumps = 0;
         _extraFlips = 0;
         _jumpedThisFrame = false;
+        _facing = Vector3.right;
 
         _wallContactTimer = 0f;
         _wallStickTimer = 0f;

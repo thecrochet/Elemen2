@@ -146,7 +146,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7664311417852671746, guid: fdd4e10e27c9e8c4a9bb2717cdd00461, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7664311417852671746, guid: fdd4e10e27c9e8c4a9bb2717cdd00461, type: 3}
       propertyPath: m_LocalPosition.z
@@ -346,6 +346,14 @@ PrefabInstance:
       propertyPath: m_TextStyleHashCode
       value: -1183493901
       objectReference: {fileID: 0}
+    - target: {fileID: 2169397143625016824, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
+      propertyPath: Lookahead.Time
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2169397143625016824, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
+      propertyPath: Lookahead.Smoothing
+      value: 15
+      objectReference: {fileID: 0}
     - target: {fileID: 2412118052983939425, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
       propertyPath: DimStarColor.b
       value: 0.10519748
@@ -368,6 +376,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2412118052983939425, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
       propertyPath: LitStarColor.r
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2889748321645131460, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
+      propertyPath: UpdateMethod
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3113699077495784965, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}

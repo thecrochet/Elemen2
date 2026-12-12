@@ -14,16 +14,35 @@ using UnityEngine.SceneManagement;
 // EDITOR ONLY. Menu: Elemento > Build Level From Table
 //
 // WHAT IT DOES
-//   You paste a level table (from Gemini, as a markdown table, CSV or tab-separated text).
+//   SINGLE LEVEL tab
+//   You paste a level table (from the Level Sketcher, Gemini, a markdown table, CSV or tab-separated text).
 //   1. CHECK reads the table and lists what it WILL do. Nothing in the scene changes.
 //   2. BUILD asks once more, then places the prefabs, sets sizes and Inspector values, and leaves the scene
 //      UNSAVED so you can look at it and press Ctrl+Z (one undo removes the whole build).
+//   "New scene from template" names the scene after the table (LevelCore Notes) and opens the matching world folder.
+//
+//   BATCH tab (many levels)
+//   Reads every .md / .txt table in the inbox folder.
+//   - Batch Check changes nothing. It opens LEVEL_TEMPLATE only to read it, and closes it without saving.
+//   - Guided Queue: Build Next -> you look -> Save & Next.
+//   - Build & Save All Valid: one confirmation that lists every scene, then builds and saves them all.
 //
 // WHAT IT NEVER DOES
-//   It never edits a prefab or material asset, never saves, never commits, never touches Build Settings.
-//   It refuses to build inside the LEVEL_TEMPLATE scene.
+//   It never edits a prefab or material asset, never commits, and never changes LEVEL_TEMPLATE.unity.
+//   It refuses to build inside the Templates folder.
+//   It only saves scenes in the Batch tab (Save & Next, Build & Save All), after you confirmed the list.
+//   It only touches Build Settings if you tick "Add saved scenes to Build Settings" (off by default).
+//   Overwriting an existing scene first copies the old file to <project>/SceneBackups/ (outside Assets).
 //
-// TABLE COLUMNS (names are not case sensitive; extra columns such as Notes are ignored)
+// WHERE THE SCENE NAME COMES FROM (first match wins)
+//   1. a line "Scene: W1_L01" anywhere in the text (optional override)
+//   2. the Notes cell of the "@existing | LevelCore" row (the Level Sketcher writes the Scene Name there).
+//      Only used if it is a clean file name: letters, numbers, _ and - (no spaces or brackets).
+//   3. Batch only: the .md file name, if it is a clean file name.
+//   Optional lines "Folder: Assets/..." and "SizeMode: Boxes" / "SizeMode: Units" override the folder and size mode.
+//   Lines like these are never read as table rows.
+//
+// TABLE COLUMNS (names are not case sensitive; extra columns are ignored)
 //   Step      a label, e.g. 1.4         (used in the object name)
 //   Prefab    exact prefab name, e.g. Ground_20x1. Type Interactables/DashWall to pick one of two same-named prefabs.
 //             Write @existing to move an object that is ALREADY in the scene (StartPortal, End_Portal, LevelCore...).
@@ -36,18 +55,41 @@ using UnityEngine.SceneManagement;
 //             - checkbox "Size is in WORLD UNITS" OFF: BOXES, whole numbers.
 //             - checkbox ON: world units. The builder divides by the prefab's CellSize. A value that does not fit
 //               but is a multiple of 0.25 (0.25, 0.5, 0.75...) switches that block to CellSize 0.25.
+//             Sketcher tables always export BOXES, so they switch the checkbox OFF by themselves (can be turned off).
 //   Material  name of an existing material, put on the NeonBlock's visual. Optional.
 //   Set       Field=value; Field=value   (Inspector values on the object, e.g. Travel=(10,0,0); Speed=4.5)
 //             Component.Field=value picks a component. Scale=(1,1,1) sets the scale. Objects are not supported.
 //             CellSize=0.25 on a NeonBlock row forces that cell size (Size is then divided by it).
+//             NeonShapeMesh.Radius=1.2 / NeonShapeMesh.Height=2 / NeonShapeMesh.WedgeSize=(4,4,2) resize Spike, Saw
+//             and Slope_45 without touching Scale; the shape is rebuilt right after the values are set.
+//   Notes     free text. On the LevelCore row it is the scene name.
 //   Count, DX, DY   optional: repeat an object Count times, moving DX, DY each time.
+//
+// FOR OTHER TOOLS
+//   ElementoLevelTableBuilder.OpenWithTable(tableText, autoCheck) opens this window with a table and checks it.
 public class ElementoLevelTableBuilder : EditorWindow
 {
     private const string TemplatePath = "Assets/Scenes/Templates/LEVEL_TEMPLATE.unity";
     private const string DefaultParent = "Environment";
     private const string PrefKey = "Elemento.LevelTable.LastFolder";
     private const string UnitsKey = "Elemento.LevelTable.SizeInUnits";
+    private const string AutoBoxesKey = "Elemento.LevelTable.SketcherBoxes";
+    private const string InboxKey = "Elemento.LevelTable.Inbox";
+    private const string BuildSettingsKey = "Elemento.LevelTable.AddToBuildSettings";
+    private const string MapKey = "Elemento.LevelTable.FolderMap";
+    private const string DefaultInbox = "Assets/LevelTables";
+    private const string BackupFolderName = "SceneBackups";
     private const float FineCell = 0.25f;
+
+    private static readonly string[] DefaultMap =
+    {
+        "W1=Assets/Scenes/Levels/World1_Fire",
+        "W2=Assets/Scenes/Levels/World2_Earth",
+        "W3=Assets/Scenes/Levels/World3_Air",
+        "W4=Assets/Scenes/Levels/World4_Water",
+        "W5=Assets/Scenes/Levels/World5_Aether",
+        "T=Assets/Scenes/Levels/Tutorial"
+    };
 
     // ---------- data ----------
 
@@ -76,9 +118,51 @@ public class ElementoLevelTableBuilder : EditorWindow
         public GameObject Asset;
     }
 
-    private string _text = "";
+    // What the text says about itself (scene name, folder, size mode), read before the table.
+    private class TableMeta
+    {
+        public string SceneName;     // null = none found
+        public string SceneSource;   // "LevelCore Notes" or "Scene: line"
+        public string Folder;        // from a "Folder:" line, or null
+        public bool? InUnits;        // from a "SizeMode:" line, or null
+        public bool FromSketcher;    // LevelCore row with a clean scene name and the star times
+        public string IgnoredNote;   // LevelCore Notes that was not a clean file name
+    }
+
+    private class CheckResult
+    {
+        public List<Msg> Report = new List<Msg>();
+        public List<Item> Items = new List<Item>();
+        public int ToCreate, ToReplace, ToMove, NewContainers;
+        public List<int> NoteNumbers = new List<int>();
+        public bool Ok;
+    }
+
+    [Serializable]
+    private class BatchEntry
+    {
+        public string File;          // full path of the .md
+        public string FileName;
+        public string Scene;
+        public string TargetPath;    // Assets/.../W1_L01.unity
+        public bool Exists;          // scene file existed when checked
+        public bool Valid;
+        public bool InUnits;
+        public bool FromSketcher;
+        public string Summary = "";
+        public List<string> Errors = new List<string>();
+        public List<string> Warnings = new List<string>();
+        public List<int> Notes = new List<int>();
+        public string Status = "";   // queue / build status
+        public bool CreatedByQueue;  // the queue copied the template to TargetPath
+        public string BackupPath = ""; // where the old scene was copied before overwrite
+        public bool Open;            // foldout in the list
+    }
+
+    private string _text = "";      // keep this name: ElementoVisualLevelSketcher writes it by reflection
     private Vector2 _tableScroll;
     private Vector2 _reportScroll;
+    private Vector2 _batchScroll;
     private List<Msg> _report = new List<Msg>();
     private List<Item> _items = new List<Item>();
     private int _checkedHash;
@@ -88,6 +172,26 @@ public class ElementoLevelTableBuilder : EditorWindow
     private bool _linkSpawn = true;
     private bool _movePlayer = true;
     private bool _sizeInUnits;
+    private bool _autoSketcherBoxes = true;
+    private bool _addToBuildSettings;
+    private string _inbox = DefaultInbox;
+
+    [SerializeField] private int _tab;
+    [SerializeField] private List<string> _mapPrefix = new List<string>();
+    [SerializeField] private List<string> _mapFolder = new List<string>();
+    [SerializeField] private List<BatchEntry> _batch = new List<BatchEntry>();
+    [SerializeField] private bool _batchChecked;
+
+    // guided queue (serialized so it survives a script recompile)
+    [SerializeField] private List<int> _queue = new List<int>();
+    [SerializeField] private int _queuePos;
+    [SerializeField] private int _queueState;      // 0 off, 1 waiting for Build Next, 2 built and waiting for Save & Next
+    [SerializeField] private bool _queueOverwrite;
+
+    private bool _dropFocus;        // clear text-box focus on the next GUI pass, so new text shows up
+
+    private int _metaHash = int.MinValue;
+    private TableMeta _meta;
 
     private Dictionary<string, List<string>> _index;
     private List<string> _unused;
@@ -96,37 +200,77 @@ public class ElementoLevelTableBuilder : EditorWindow
     private static void Open()
     {
         ElementoLevelTableBuilder w = GetWindow<ElementoLevelTableBuilder>("Level Table");
-        w.minSize = new Vector2(520f, 520f);
+        w.minSize = new Vector2(560f, 560f);
+    }
+
+    // Entry point for other editor tools (for example ElementoVisualLevelSketcher "Send to Builder").
+    // Opens the window on the Single level tab with this table. autoCheck runs Check (it never builds).
+    public static void OpenWithTable(string tableText, bool autoCheck = true)
+    {
+        ElementoLevelTableBuilder w = GetWindow<ElementoLevelTableBuilder>("Level Table");
+        w.minSize = new Vector2(560f, 560f);
+        w._tab = 0;
+        w._text = tableText ?? "";
+        w._checkOk = false;
+        w._dropFocus = true;
+        List<Msg> pre = new List<Msg>();
+        w.ApplyAutoSize(ReadMeta(w._text), pre);
+        if (autoCheck) w.Check();
+        else w._report = pre;
+        w.Focus();
+        w.Repaint();
     }
 
     private void OnEnable()
     {
         _sizeInUnits = EditorPrefs.GetBool(UnitsKey, false);
+        _autoSketcherBoxes = EditorPrefs.GetBool(AutoBoxesKey, true);
+        _addToBuildSettings = EditorPrefs.GetBool(BuildSettingsKey, false);
+        _inbox = EditorPrefs.GetString(InboxKey, DefaultInbox);
+        LoadMap();
+        if (_queueState != 0 && QueueEntry() == null) _queueState = 0;   // queue lost (for example after a recompile)
     }
 
     // ---------- window ----------
 
     private void OnGUI()
     {
+        if (_dropFocus) { GUI.FocusControl(null); _dropFocus = false; }
+
         Scene scene = SceneManager.GetActiveScene();
-        bool inTemplate = scene.path.Replace('\\', '/').Contains("/Templates/");
+        bool inTemplate = IsTemplatePath(scene.path);
+
+        if (_queueState != 0) DrawQueueBanner(scene);
+
+        _tab = GUILayout.Toolbar(_tab, new[] { "Single level", "Batch (inbox)", "World folders" }, GUILayout.Height(22f));
+        EditorGUILayout.Space(2f);
+
+        if (_tab == 1) { DrawBatchTab(); return; }
+        if (_tab == 2) { DrawFoldersTab(); return; }
 
         EditorGUILayout.HelpBox(
             "Scene: " + (string.IsNullOrEmpty(scene.name) ? "(none)" : scene.name) +
-            "\n1) Make a scene from the template. 2) Paste the table. 3) Check. 4) Build. 5) Look, then save (Ctrl+S).",
+            "\n1) Paste the table. 2) New scene from template (named after the table). 3) Check. 4) Build. 5) Look, then save (Ctrl+S).",
             inTemplate ? MessageType.Error : MessageType.Info);
 
         using (new EditorGUILayout.HorizontalScope())
         {
-            if (GUILayout.Button("New scene from template...")) NewSceneFromTemplate();
+            if (GUILayout.Button("Paste from clipboard + Check", GUILayout.Height(24f))) PasteAndCheck();
+            if (GUILayout.Button("New scene from template...", GUILayout.Height(24f))) NewSceneFromTemplate();
+        }
+        using (new EditorGUILayout.HorizontalScope())
+        {
             if (GUILayout.Button("Load table from file...")) LoadFile();
+            if (GUILayout.Button("Save table to inbox")) SaveTableToInbox();
             if (GUILayout.Button("Copy prefab list for Gemini")) CopyPrefabList();
         }
 
         EditorGUILayout.LabelField("Table (paste it here)", EditorStyles.boldLabel);
-        _tableScroll = EditorGUILayout.BeginScrollView(_tableScroll, GUILayout.Height(190f));
+        _tableScroll = EditorGUILayout.BeginScrollView(_tableScroll, GUILayout.Height(170f));
         _text = EditorGUILayout.TextArea(_text, GUILayout.ExpandHeight(true));
         EditorGUILayout.EndScrollView();
+
+        DrawMetaLine();
 
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -137,9 +281,12 @@ public class ElementoLevelTableBuilder : EditorWindow
         EditorGUI.BeginChangeCheck();
         _sizeInUnits = EditorGUILayout.ToggleLeft(
             "Size column is in WORLD UNITS (0.25 steps allowed). Off = Size is a number of boxes (whole numbers).", _sizeInUnits);
+        _autoSketcherBoxes = EditorGUILayout.ToggleLeft(
+            "Sketcher tables (LevelCore Notes = scene name) always read Size as BOXES", _autoSketcherBoxes);
         if (EditorGUI.EndChangeCheck())
         {
             EditorPrefs.SetBool(UnitsKey, _sizeInUnits);
+            EditorPrefs.SetBool(AutoBoxesKey, _autoSketcherBoxes);
             _checkOk = false;   // the table must be checked again with the new meaning
         }
 
@@ -154,6 +301,31 @@ public class ElementoLevelTableBuilder : EditorWindow
             }
         }
 
+        DrawReport();
+    }
+
+    private void DrawMetaLine()
+    {
+        TableMeta m = CurrentMeta();
+        if (string.IsNullOrWhiteSpace(_text)) return;
+        StringBuilder sb = new StringBuilder();
+        if (m.SceneName != null)
+        {
+            sb.Append("Table scene: " + m.SceneName + "  (from " + m.SceneSource + ")");
+            sb.Append("\nNew scene goes to: " + TargetPathFor(m) + (File.Exists(TargetPathFor(m)) ? "   [ALREADY EXISTS]" : ""));
+        }
+        else
+        {
+            sb.Append("Table scene: none found (LevelCore Notes empty or not a clean name). New scene will ask for a name.");
+        }
+        if (m.IgnoredNote != null) sb.Append("\nLevelCore Notes \"" + m.IgnoredNote + "\" is not a file name, so it is ignored.");
+        sb.Append("\nSize read as: " + (EffectiveUnits(m) ? "WORLD UNITS" : "BOXES") +
+                  (m.InUnits.HasValue ? " (SizeMode line)" : (m.FromSketcher && _autoSketcherBoxes ? " (sketcher table)" : " (checkbox)")));
+        EditorGUILayout.HelpBox(sb.ToString(), MessageType.None);
+    }
+
+    private void DrawReport()
+    {
         EditorGUILayout.LabelField("Report", EditorStyles.boldLabel);
         _reportScroll = EditorGUILayout.BeginScrollView(_reportScroll);
         StringBuilder info = new StringBuilder();
@@ -174,7 +346,255 @@ public class ElementoLevelTableBuilder : EditorWindow
         EditorGUILayout.EndScrollView();
     }
 
+    // ---------- table meta (scene name, folder, size mode) ----------
+
+    private static bool ValidSceneName(string s)
+    {
+        return !string.IsNullOrEmpty(s) && Regex.IsMatch(s, @"^[A-Za-z0-9_-]+$");
+    }
+
+    private TableMeta CurrentMeta()
+    {
+        int h = (_text ?? "").GetHashCode();
+        if (_meta == null || h != _metaHash) { _meta = ReadMeta(_text); _metaHash = h; }
+        return _meta;
+    }
+
+    // Reads "Scene:", "Folder:", "SizeMode:" lines and the LevelCore row's Notes. Changes nothing.
+    private static TableMeta ReadMeta(string text)
+    {
+        TableMeta meta = new TableMeta();
+        string lineScene = null;
+        Dictionary<string, int> col = null;
+
+        foreach (string rawLine in (text ?? "").Replace("\r", "").Split('\n'))
+        {
+            string t = rawLine.Trim();
+            if (t.Length == 0) continue;
+
+            if (!t.Contains("|"))
+            {
+                Match mm = Regex.Match(t, @"^(scene|folder|sizemode)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mm.Success)
+                {
+                    string key = mm.Groups[1].Value.ToLowerInvariant();
+                    string val = Clean(mm.Groups[2].Value);
+                    if (key == "scene" && ValidSceneName(val)) lineScene = val;
+                    else if (key == "folder" && val.Replace('\\', '/').StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+                        meta.Folder = val.Replace('\\', '/').TrimEnd('/');
+                    else if (key == "sizemode")
+                    {
+                        string v = val.ToLowerInvariant();
+                        if (v.StartsWith("unit", StringComparison.Ordinal)) meta.InUnits = true;
+                        else if (v.StartsWith("box", StringComparison.Ordinal)) meta.InUnits = false;
+                    }
+                    continue;
+                }
+            }
+
+            List<string> raw = SplitCells(rawLine);
+            if (raw == null) continue;
+            List<string> cells = raw.Select(Clean).ToList();
+            if (cells.All(c => Regex.IsMatch(c, @"^:?-{2,}:?$") || c.Length == 0)) continue;
+
+            Dictionary<string, int> map = new Dictionary<string, int>();
+            for (int k = 0; k < cells.Count; k++)
+            {
+                string key = ColumnKey(cells[k]);
+                if (key != null && !map.ContainsKey(key)) map[key] = k;
+            }
+            if (map.ContainsKey("prefab") && (map.ContainsKey("pos") || map.ContainsKey("x")) &&
+                cells.Count(c => Regex.IsMatch(c, @"\d")) == 0)
+            {
+                col = map;
+                continue;
+            }
+            if (col == null || meta.SceneName != null || meta.IgnoredNote != null) continue;
+
+            Func<string, string> get = key =>
+                col.TryGetValue(key, out int idx) && idx < cells.Count ? cells[idx] : "";
+
+            if (!get("prefab").StartsWith("@", StringComparison.Ordinal)) continue;
+            if (!string.Equals(get("name"), "LevelCore", StringComparison.OrdinalIgnoreCase)) continue;
+
+            string note = get("notes");
+            if (ValidSceneName(note))
+            {
+                meta.SceneName = note;
+                meta.SceneSource = "LevelCore Notes";
+                meta.FromSketcher = Regex.IsMatch(get("set"), @"ThreeStarTime\s*=", RegexOptions.IgnoreCase);
+            }
+            else if (note.Length > 0) meta.IgnoredNote = note;
+        }
+
+        if (lineScene != null)
+        {
+            meta.SceneName = lineScene;
+            meta.SceneSource = "Scene: line";
+        }
+        return meta;
+    }
+
+    // Size mode for a table: SizeMode line > sketcher table (boxes) > checkbox
+    private bool EffectiveUnits(TableMeta meta)
+    {
+        if (meta.InUnits.HasValue) return meta.InUnits.Value;
+        if (meta.FromSketcher && _autoSketcherBoxes) return false;
+        return _sizeInUnits;
+    }
+
+    // Single tab: makes the checkbox match the table, and says so in the report.
+    private void ApplyAutoSize(TableMeta meta, List<Msg> msgs)
+    {
+        bool want = EffectiveUnits(meta);
+        if (want == _sizeInUnits) return;
+        _sizeInUnits = want;
+        EditorPrefs.SetBool(UnitsKey, _sizeInUnits);
+        _checkOk = false;
+        if (msgs != null)
+            msgs.Add(new Msg
+            {
+                Level = 0,
+                Text = (meta.InUnits.HasValue ? "SizeMode line found" : "Level Sketcher table detected") +
+                       ": the Size checkbox was switched to " + (want ? "WORLD UNITS." : "BOXES.")
+            });
+    }
+
+    // ---------- world folders ----------
+
+    private void LoadMap()
+    {
+        _mapPrefix = new List<string>();
+        _mapFolder = new List<string>();
+        string saved = EditorPrefs.GetString(MapKey, "");
+        IEnumerable<string> lines = string.IsNullOrEmpty(saved) ? DefaultMap : saved.Split('\n');
+        foreach (string l in lines)
+        {
+            int eq = l.IndexOf('=');
+            if (eq <= 0) continue;
+            _mapPrefix.Add(l.Substring(0, eq).Trim());
+            _mapFolder.Add(l.Substring(eq + 1).Trim());
+        }
+    }
+
+    private void SaveMap()
+    {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < _mapPrefix.Count; i++)
+        {
+            if (i > 0) sb.Append('\n');
+            sb.Append(_mapPrefix[i].Trim() + "=" + _mapFolder[i].Trim());
+        }
+        EditorPrefs.SetString(MapKey, sb.ToString());
+    }
+
+    // Longest prefix wins. "W1" matches W1_L01 (needs the underscore, so W1 never matches W10_L01).
+    private string FolderFor(string sceneName)
+    {
+        string best = null;
+        int bestLen = -1;
+        for (int i = 0; i < _mapPrefix.Count; i++)
+        {
+            string p = (_mapPrefix[i] ?? "").Trim();
+            if (p.Length == 0 || p.Length <= bestLen) continue;
+            if (sceneName.StartsWith(p + "_", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sceneName, p, StringComparison.OrdinalIgnoreCase))
+            {
+                best = (_mapFolder[i] ?? "").Replace('\\', '/').TrimEnd('/');
+                bestLen = p.Length;
+            }
+        }
+        return best ?? EditorPrefs.GetString(PrefKey, "Assets/Scenes/Levels");
+    }
+
+    private string TargetPathFor(TableMeta meta)
+    {
+        if (meta.SceneName == null) return null;
+        return (meta.Folder ?? FolderFor(meta.SceneName)) + "/" + meta.SceneName + ".unity";
+    }
+
+    private static bool IsTemplatePath(string path)
+    {
+        string p = (path ?? "").Replace('\\', '/');
+        return p.Contains("/Templates/") || string.Equals(p, TemplatePath, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void DrawFoldersTab()
+    {
+        EditorGUILayout.HelpBox(
+            "Where new scenes go. A scene named W1_L01 goes into the folder of the longest matching prefix (W1).\n" +
+            "The prefix must be followed by _ in the name, so W1 never matches W10_L01.\n" +
+            "No match = the last folder you used. A \"Folder: Assets/...\" line in a table overrides this.",
+            MessageType.Info);
+
+        EditorGUI.BeginChangeCheck();
+        int remove = -1;
+        for (int i = 0; i < _mapPrefix.Count; i++)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                _mapPrefix[i] = EditorGUILayout.TextField(_mapPrefix[i], GUILayout.Width(60f));
+                _mapFolder[i] = EditorGUILayout.TextField(_mapFolder[i]);
+                bool exists = AssetDatabase.IsValidFolder(_mapFolder[i]);
+                GUILayout.Label(exists ? "ok" : "missing", GUILayout.Width(50f));
+                if (GUILayout.Button("Pick", GUILayout.Width(44f)))
+                {
+                    string picked = PickProjectFolder(_mapFolder[i]);
+                    if (picked != null) _mapFolder[i] = picked;
+                }
+                if (GUILayout.Button("x", GUILayout.Width(22f))) remove = i;
+            }
+        }
+        if (remove >= 0) { _mapPrefix.RemoveAt(remove); _mapFolder.RemoveAt(remove); }
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            if (GUILayout.Button("+ Add prefix")) { _mapPrefix.Add("W6"); _mapFolder.Add("Assets/Scenes/Levels"); }
+            if (GUILayout.Button("Reset to defaults") &&
+                EditorUtility.DisplayDialog("Reset world folders?", "Replace the list with the default W1..W5 and T folders?", "Reset", "Cancel"))
+            {
+                EditorPrefs.DeleteKey(MapKey);
+                LoadMap();
+                GUI.FocusControl(null);
+            }
+        }
+        if (EditorGUI.EndChangeCheck()) SaveMap();
+    }
+
+    private static string ProjectRoot()
+    {
+        return Directory.GetParent(Application.dataPath).FullName.Replace('\\', '/');
+    }
+
+    // Returns "Assets/..." for a folder inside the project, or null.
+    private static string PickProjectFolder(string start)
+    {
+        string full = EditorUtility.OpenFolderPanel("Pick a folder inside Assets", string.IsNullOrEmpty(start) ? "Assets" : start, "");
+        if (string.IsNullOrEmpty(full)) return null;
+        full = full.Replace('\\', '/');
+        string root = ProjectRoot() + "/";
+        if (!full.StartsWith(root + "Assets", StringComparison.OrdinalIgnoreCase))
+        {
+            EditorUtility.DisplayDialog("Not inside Assets", "Pick a folder inside this project's Assets folder.", "OK");
+            return null;
+        }
+        return full.Substring(root.Length);
+    }
+
     // ---------- helpers for the buttons ----------
+
+    private void PasteAndCheck()
+    {
+        string clip = EditorGUIUtility.systemCopyBuffer;
+        if (string.IsNullOrWhiteSpace(clip))
+        {
+            EditorUtility.DisplayDialog("Clipboard is empty", "Copy the table in the Level Sketcher first (Export Table > Copy to Clipboard).", "OK");
+            return;
+        }
+        _text = clip;
+        GUI.FocusControl(null);   // otherwise the text box keeps showing the old text
+        Check();
+    }
 
     private void NewSceneFromTemplate()
     {
@@ -184,35 +604,112 @@ public class ElementoLevelTableBuilder : EditorWindow
             return;
         }
 
-        string start = EditorPrefs.GetString(PrefKey, "Assets/Scenes/Levels");
-        string path = EditorUtility.SaveFilePanelInProject("New level scene (copy of LEVEL_TEMPLATE)", "W2_L01", "unity",
+        TableMeta meta = CurrentMeta();
+        string defaultName = meta.SceneName ?? "W1_L01";
+        string start = meta.SceneName != null ? (meta.Folder ?? FolderFor(meta.SceneName)) : EditorPrefs.GetString(PrefKey, "Assets/Scenes/Levels");
+        if (!AssetDatabase.IsValidFolder(start)) start = EditorPrefs.GetString(PrefKey, "Assets/Scenes/Levels");
+
+        string path = EditorUtility.SaveFilePanelInProject("New level scene (copy of LEVEL_TEMPLATE)", defaultName, "unity",
             "This copies LEVEL_TEMPLATE.unity to the name you choose and opens it. The template is not changed.", start);
         if (string.IsNullOrEmpty(path)) return;
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-
-        EditorPrefs.SetString(PrefKey, Path.GetDirectoryName(path).Replace('\\', '/'));
-        string dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-
-        if (!AssetDatabase.CopyAsset(TemplatePath, path))
+        path = path.Replace('\\', '/');
+        if (IsTemplatePath(path))
         {
-            EditorUtility.DisplayDialog("Copy failed", "Could not copy the template to " + path, "OK");
+            EditorUtility.DisplayDialog("Not in Templates", "Pick a folder outside Templates, so the template is never changed.", "OK");
             return;
         }
-        AssetDatabase.Refresh();
-        EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+
+        bool overwrite = false;
+        if (File.Exists(path))
+        {
+            int c = EditorUtility.DisplayDialogComplex("\"" + Path.GetFileName(path) + "\" already exists",
+                "Open it: opens the scene as it is (Build then replaces objects with the same names).\n\n" +
+                "Overwrite from template: the old scene is copied to " + BackupFolderName + "/ (outside Assets), " +
+                "then the file is replaced by a fresh copy of LEVEL_TEMPLATE. Links to it (Build Settings, Hub) keep working.",
+                "Open it", "Cancel", "Overwrite from template");
+            if (c == 1) return;
+            overwrite = c == 2;
+            if (!overwrite)
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                _checkOk = false;
+                Repaint();
+                return;
+            }
+        }
+
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        EditorPrefs.SetString(PrefKey, Path.GetDirectoryName(path).Replace('\\', '/'));
+
+        if (!PrepareScene(path, overwrite, null, out bool _, out string err))
+        {
+            EditorUtility.DisplayDialog("Could not make the scene", err, "OK");
+            return;
+        }
         _checkOk = false;
         Repaint();
     }
 
     private void LoadFile()
     {
-        string path = EditorUtility.OpenFilePanel("Level table (.md, .csv, .txt)", "", "");
+        string path = EditorUtility.OpenFilePanel("Level table (.md, .csv, .txt)", InboxFull(), "");
         if (string.IsNullOrEmpty(path)) return;
         _text = File.ReadAllText(path);
         _checkOk = false;
         GUI.FocusControl(null);
+        List<Msg> pre = new List<Msg>();
+        ApplyAutoSize(ReadMeta(_text), pre);
+        _report = pre;
     }
+
+    private string InboxFull()
+    {
+        string p = (_inbox ?? DefaultInbox).Replace('\\', '/');
+        if (Path.IsPathRooted(p)) return p;
+        return ProjectRoot() + "/" + p;
+    }
+
+    private void SaveTableToInbox()
+    {
+        if (string.IsNullOrWhiteSpace(_text))
+        {
+            EditorUtility.DisplayDialog("Nothing to save", "Paste a table first.", "OK");
+            return;
+        }
+        string dir = InboxFull();
+        TableMeta meta = CurrentMeta();
+        string file;
+        if (meta.SceneName != null)
+        {
+            file = dir + "/" + meta.SceneName + ".md";
+            if (File.Exists(file) &&
+                !EditorUtility.DisplayDialog("Replace " + meta.SceneName + ".md?", "The inbox already has " + file + ". Replace it with this table?", "Replace", "Cancel"))
+                return;
+        }
+        else
+        {
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            file = EditorUtility.SaveFilePanel("Save table to inbox (no scene name found in the table)", dir, "W1_L01", "md");
+            if (string.IsNullOrEmpty(file)) return;
+        }
+
+        string folder = Path.GetDirectoryName(file);
+        if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) Directory.CreateDirectory(folder);
+        File.WriteAllText(file, _text);
+        string rel = ToProjectRelative(file);
+        if (rel != null && rel.StartsWith("Assets/", StringComparison.Ordinal)) AssetDatabase.ImportAsset(rel);
+        _report = new List<Msg> { new Msg { Level = 0, Text = "Saved to inbox: " + file } };
+        Repaint();
+    }
+
+    private static string ToProjectRelative(string full)
+    {
+        string f = (full ?? "").Replace('\\', '/');
+        string root = ProjectRoot() + "/";
+        return f.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? f.Substring(root.Length) : null;
+    }
+
 
     // Puts every level prefab name, folder and Inspector field name on the clipboard, so Gemini uses real names.
     private void CopyPrefabList()
@@ -400,6 +897,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             case "set": case "settings": case "values": return "set";
             case "count": case "dx": case "dy": return n;
             case "mat": return "material";
+            case "notes": case "note": case "comment": case "comments": return "notes";
         }
         if (n.StartsWith("prefab", StringComparison.Ordinal)) return "prefab";
         if (n.StartsWith("pos", StringComparison.Ordinal)) return "pos";
@@ -422,10 +920,10 @@ public class ElementoLevelTableBuilder : EditorWindow
         return Mathf.Abs(v - Mathf.Round(v)) < 0.0001f;
     }
 
-    private void ReadTable(List<Msg> report, List<Item> items)
+    private static void ReadTable(string text, List<Msg> report, List<Item> items)
     {
         Dictionary<string, int> col = null;
-        string[] lines = _text.Replace("\r", "").Split('\n');
+        string[] lines = (text ?? "").Replace("\r", "").Split('\n');
 
         for (int i = 0; i < lines.Length; i++)
         {
@@ -592,7 +1090,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     }
 
     // Works out the final boxes (and a CellSize override if needed) for one NeonBlock row.
-    private void ResolveSize(Item it, NeonBlock nb, string who, List<Msg> report)
+    private static void ResolveSize(Item it, NeonBlock nb, string who, List<Msg> report, bool inUnits)
     {
         // a CellSize written in Set always wins
         float setCell = 0f;
@@ -606,7 +1104,7 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         float cell = setCell > 0f ? setCell : nb.CellSize;
 
-        if (!_sizeInUnits)
+        if (!inUnits)
         {
             if (TryCells(it.SizeV, 1f, false, out Vector3 boxes))
             {
@@ -839,43 +1337,69 @@ public class ElementoLevelTableBuilder : EditorWindow
 
     // ---------- CHECK (changes nothing) ----------
 
+    // Single tab: checks the pasted table against the open scene.
     private void Check()
     {
-        _report = new List<Msg>();
-        _items = new List<Item>();
-        _checkOk = false;
-        _toCreate = _toReplace = _toMove = _newContainers = 0;
-
         Scene scene = SceneManager.GetActiveScene();
+        TableMeta meta = ReadMeta(_text);
+        List<Msg> pre = new List<Msg>();
+        ApplyAutoSize(meta, pre);
+
+        CheckResult r = RunCheck(_text, scene, _sizeInUnits, false, true, true);
+
+        if (meta.IgnoredNote != null)
+            pre.Add(new Msg { Level = 0, Text = "LevelCore Notes \"" + meta.IgnoredNote + "\" is not a clean file name, so it is not used as the scene name." });
+        if (meta.SceneName != null && !string.Equals(meta.SceneName, scene.name, StringComparison.OrdinalIgnoreCase))
+            r.Report.Insert(Mathf.Min(1, r.Report.Count), new Msg
+            {
+                Level = 1,
+                Text = "This table is for \"" + meta.SceneName + "\" but the open scene is \"" + scene.name +
+                       "\". If that is a mistake, use \"New scene from template...\" (it is named after the table)."
+            });
+        r.Report.InsertRange(Mathf.Min(1, r.Report.Count), pre);
+
+        _report = r.Report;
+        _items = r.Items;
+        _toCreate = r.ToCreate; _toReplace = r.ToReplace; _toMove = r.ToMove; _newContainers = r.NewContainers;
         _checkedScene = scene.path;
         _checkedHash = _text.GetHashCode();
+        _checkOk = r.Ok;
+        Repaint();
+    }
 
-        if (scene.path.Replace('\\', '/').Contains("/Templates/"))
-            _report.Add(new Msg { Level = 2, Text = "The open scene is in Templates. Use \"New scene from template...\" first, so the template is never changed." });
-        if (!scene.isLoaded || string.IsNullOrEmpty(scene.path))
-            _report.Add(new Msg { Level = 1, Text = "The open scene has never been saved. Building works, but save it with a name soon." });
+    // Reads the table and tests every row against "scene". Writes nothing.
+    // referenceOnly = the scene is only a stand-in (LEVEL_TEMPLATE during Batch Check), so the
+    // "open scene is in Templates" error is skipped.
+    private CheckResult RunCheck(string text, Scene scene, bool inUnits, bool referenceOnly, bool refreshIndex, bool forWindow)
+    {
+        CheckResult r = new CheckResult();
+        List<Msg> report = r.Report;
 
-        EnsureIndex();
-        ReadTable(_report, _items);
+        if (!referenceOnly && IsTemplatePath(scene.path))
+            report.Add(new Msg { Level = 2, Text = "The open scene is in Templates. Use \"New scene from template...\" first, so the template is never changed." });
+        if (!referenceOnly && (!scene.isLoaded || string.IsNullOrEmpty(scene.path)))
+            report.Add(new Msg { Level = 1, Text = "The open scene has never been saved. Building works, but save it with a name soon." });
 
-        if (_items.Count == 0 && !_report.Any(m => m.Level == 2))
-            _report.Add(new Msg { Level = 2, Text = "No rows found. The table needs a header line with at least Prefab and Pos columns." });
+        if (refreshIndex || _index == null) EnsureIndex();
+        ReadTable(text, report, r.Items);
+
+        if (r.Items.Count == 0 && !report.Any(m => m.Level == 2))
+            report.Add(new Msg { Level = 2, Text = "No rows found. The table needs a header line with at least Prefab and Pos columns." });
 
         Dictionary<string, GameObject> assets = new Dictionary<string, GameObject>();
         HashSet<string> seenNames = new HashSet<string>();
         HashSet<string> newContainers = new HashSet<string>();
-        List<int> noteNumbers = new List<int>();
         List<string> diamondIds = new List<string>();
         Dictionary<string, int> perParent = new Dictionary<string, int>();
         StringBuilder detail = new StringBuilder();
         HashSet<string> sizeMessages = new HashSet<string>();   // the same size problem is only reported once per row
 
-        foreach (Item it in _items)
+        foreach (Item it in r.Items)
         {
             string who = "Line " + it.Line + " " + it.Label;
 
             if (Mathf.Abs(it.Pos.z) > 0.001f)
-                _report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
+                report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
 
             if (it.Existing)
             {
@@ -883,12 +1407,12 @@ public class ElementoLevelTableBuilder : EditorWindow
                 GameObject found = FindInScene(scene, objName);
                 if (found == null)
                 {
-                    _report.Add(new Msg { Level = 2, Text = who + ": no object called \"" + objName + "\" in the open scene to move." });
+                    report.Add(new Msg { Level = 2, Text = who + ": no object called \"" + objName + "\" in " + (referenceOnly ? "LEVEL_TEMPLATE" : "the open scene") + " to move." });
                     continue;
                 }
                 it.Asset = null;
-                ApplySet(found, it.Set, false, who, _report);
-                _toMove++;
+                ApplySet(found, it.Set, false, who, report);
+                r.ToMove++;
                 detail.AppendLine("MOVE   " + objName + " -> " + Fmt(it.Pos));
                 continue;
             }
@@ -896,10 +1420,10 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (!assets.TryGetValue(it.Prefab, out GameObject asset))
             {
                 string path = ResolvePrefab(it.Prefab, out string err);
-                if (path == null) { _report.Add(new Msg { Level = 2, Text = who + ": " + err }); assets[it.Prefab] = null; continue; }
+                if (path == null) { report.Add(new Msg { Level = 2, Text = who + ": " + err }); assets[it.Prefab] = null; continue; }
                 asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 assets[it.Prefab] = asset;
-                _report.Add(new Msg { Level = 0, Text = "Prefab \"" + it.Prefab + "\" = " + path });
+                report.Add(new Msg { Level = 0, Text = "Prefab \"" + it.Prefab + "\" = " + path });
             }
             if (asset == null) continue;
             it.Asset = asset;
@@ -907,12 +1431,12 @@ public class ElementoLevelTableBuilder : EditorWindow
 
             string parentKey = it.Parent + "/" + it.Label;
             if (!seenNames.Add(parentKey))
-                _report.Add(new Msg { Level = 2, Text = who + ": two rows would create \"" + it.Label + "\" in " + it.Parent + ". Give one a different Step or Name." });
+                report.Add(new Msg { Level = 2, Text = who + ": two rows would create \"" + it.Label + "\" in " + it.Parent + ". Give one a different Step or Name." });
 
             Transform existingParent = FindContainer(scene, it.Parent);
             if (existingParent == null) newContainers.Add(it.Parent.Split('/')[0]);
-            if (existingParent != null && existingParent.Find(it.Label) != null) _toReplace++;
-            _toCreate++;
+            if (existingParent != null && existingParent.Find(it.Label) != null) r.ToReplace++;
+            r.ToCreate++;
             perParent[it.Parent] = perParent.TryGetValue(it.Parent, out int cnt) ? cnt + 1 : 1;
 
             NeonBlock assetBlock = asset.GetComponent<NeonBlock>();
@@ -922,17 +1446,17 @@ public class ElementoLevelTableBuilder : EditorWindow
                 if (assetBlock == null)
                 {
                     // not a NeonBlock: Size means nothing here, so it is only a warning (never an error)
-                    _report.Add(new Msg { Level = 1, Text = who + ": Size given, but " + it.Prefab + " is not a NeonBlock. Size ignored." });
+                    report.Add(new Msg { Level = 1, Text = who + ": Size given, but " + it.Prefab + " is not a NeonBlock. Size ignored." });
                 }
                 else
                 {
                     // the same row repeated by Count / several positions is only reported once
                     List<Msg> sizeReport = new List<Msg>();
-                    ResolveSize(it, assetBlock, who, sizeReport);
+                    ResolveSize(it, assetBlock, who, sizeReport, inUnits);
                     foreach (Msg sm in sizeReport)
                     {
                         string key = it.Line + "|" + sm.Level + "|" + Regex.Replace(sm.Text, @"^Line \d+ .*?: ", "");
-                        if (sizeMessages.Add(key)) _report.Add(sm);
+                        if (sizeMessages.Add(key)) report.Add(sm);
                     }
                 }
             }
@@ -940,49 +1464,49 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (it.Material.Length > 0)
             {
                 if (assetBlock == null)
-                    _report.Add(new Msg { Level = 1, Text = who + ": Material only works on NeonBlock prefabs. Ignored." });
+                    report.Add(new Msg { Level = 1, Text = who + ": Material only works on NeonBlock prefabs. Ignored." });
                 else if (FindMaterial(it.Material) == null)
-                    _report.Add(new Msg { Level = 2, Text = who + ": material \"" + it.Material + "\" not found." });
+                    report.Add(new Msg { Level = 2, Text = who + ": material \"" + it.Material + "\" not found." });
             }
 
-            ApplySet(asset, it.Set, false, who, _report);
+            ApplySet(asset, it.Set, false, who, report);
 
             string pn = Path.GetFileNameWithoutExtension(it.AssetPath).ToLowerInvariant();
             if (pn.StartsWith("atom", StringComparison.Ordinal))
             {
                 Match m = Regex.Match(it.Set ?? "", @"NoteNumber\s*=\s*(\d+)", RegexOptions.IgnoreCase);
                 int note = m.Success ? int.Parse(m.Groups[1].Value) : 0;
-                if (note < 1 || note > 30) _report.Add(new Msg { Level = 1, Text = who + ": Atom needs NoteNumber=1..30 (unique in the whole game)." });
-                else if (noteNumbers.Contains(note)) _report.Add(new Msg { Level = 2, Text = who + ": NoteNumber " + note + " is used twice in this table." });
-                else noteNumbers.Add(note);
+                if (note < 1 || note > 30) report.Add(new Msg { Level = 1, Text = who + ": Atom needs NoteNumber=1..30 (unique in the whole game)." });
+                else if (r.NoteNumbers.Contains(note)) report.Add(new Msg { Level = 2, Text = who + ": NoteNumber " + note + " is used twice in this table." });
+                else r.NoteNumbers.Add(note);
             }
             if (pn.StartsWith("diamond", StringComparison.Ordinal))
             {
                 Match m = Regex.Match(it.Set ?? "", @"\bId\s*=\s*(\d+)", RegexOptions.IgnoreCase);
                 int id = m.Success ? int.Parse(m.Groups[1].Value) : 0;
-                if (id > 3) _report.Add(new Msg { Level = 1, Text = who + ": the shop only counts Diamond Id 0 to 3." });
-                if (diamondIds.Contains(id.ToString())) _report.Add(new Msg { Level = 2, Text = who + ": Diamond Id " + id + " is used twice in this table." });
+                if (id > 3) report.Add(new Msg { Level = 1, Text = who + ": the shop only counts Diamond Id 0 to 3." });
+                if (diamondIds.Contains(id.ToString())) report.Add(new Msg { Level = 2, Text = who + ": Diamond Id " + id + " is used twice in this table." });
                 diamondIds.Add(id.ToString());
             }
         }
 
-        _newContainers = newContainers.Count;
+        r.NewContainers = newContainers.Count;
 
-        bool errors = _report.Any(m => m.Level == 2);
-        _report.Insert(0, new Msg
+        bool errors = report.Any(m => m.Level == 2);
+        report.Insert(0, new Msg
         {
             Level = 0,
-            Text = "TABLE RESULT: " + _toCreate + " prefabs to place (" + _toReplace + " replace objects of the same name), " +
-                   _toMove + " existing objects to move, " + _newContainers + " new containers (" + string.Join(", ", newContainers) + ")." +
-                   "\nSize column read as: " + (_sizeInUnits ? "WORLD UNITS" : "BOXES (whole numbers)") + "." +
+            Text = "TABLE RESULT: " + r.ToCreate + " prefabs to place (" + r.ToReplace + " replace objects of the same name), " +
+                   r.ToMove + " existing objects to move, " + r.NewContainers + " new containers (" + string.Join(", ", newContainers) + ")." +
+                   "\nSize column read as: " + (inUnits ? "WORLD UNITS" : "BOXES (whole numbers)") + "." +
                    "\nPer parent: " + string.Join(", ", perParent.Select(kv => kv.Key + " " + kv.Value)) +
-                   "\nNothing has been changed yet. Cross-level checks (Atom numbers used in other levels) are NOT done here."
+                   (forWindow ? "\nNothing has been changed yet. Cross-level checks (Atom numbers used in other levels) run in the Batch tab." : "")
         });
-        if (errors) _report.Insert(1, new Msg { Level = 2, Text = "Fix the errors below, then Check again. Build stays locked until there are none." });
-        if (detail.Length > 0) _report.Add(new Msg { Level = 0, Text = detail.ToString() });
+        if (errors && forWindow) report.Insert(1, new Msg { Level = 2, Text = "Fix the errors below, then Check again. Build stays locked until there are none." });
+        if (detail.Length > 0 && forWindow) report.Add(new Msg { Level = 0, Text = detail.ToString() });
 
-        _checkOk = !errors && (_toCreate + _toMove) > 0;
-        Repaint();
+        r.Ok = !errors && (r.ToCreate + r.ToMove) > 0;
+        return r;
     }
 
     private static string Fmt(Vector3 v)
@@ -990,6 +1514,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         return "(" + v.x.ToString("0.##", CultureInfo.InvariantCulture) + ", " + v.y.ToString("0.##", CultureInfo.InvariantCulture) + ", " +
                v.z.ToString("0.##", CultureInfo.InvariantCulture) + ")";
     }
+
 
     // ---------- BUILD ----------
 
@@ -1005,20 +1530,37 @@ public class ElementoLevelTableBuilder : EditorWindow
                 "Build", "Cancel"))
             return;
 
+        List<Msg> log = new List<Msg>();
+        BuildItemsAsOneUndo(scene, _items, log, true, out int placed, out int moved);
+
+        _report = log;
+        _report.Insert(0, new Msg
+        {
+            Level = 0,
+            Text = "BUILT: " + placed + " prefabs placed, " + moved + " objects moved. The scene is NOT saved. " +
+                   "Look at it, run Elemento > Validate Current Level, then save with Ctrl+S."
+        });
+        _checkOk = false;
+        Repaint();
+    }
+
+    // Places the checked items into "scene" as ONE undo step (one Ctrl+Z removes the whole build). Does not save.
+    private void BuildItemsAsOneUndo(Scene scene, List<Item> items, List<Msg> log, bool showProgress, out int placed, out int moved)
+    {
         Undo.IncrementCurrentGroup();
         int group = Undo.GetCurrentGroup();
         Undo.SetCurrentGroupName("Build level from table");
 
-        List<Msg> log = new List<Msg>();
-        int placed = 0, moved = 0;
+        placed = 0;
+        moved = 0;
 
         try
         {
-            for (int i = 0; i < _items.Count; i++)
+            for (int i = 0; i < items.Count; i++)
             {
-                Item it = _items[i];
-                if (i % 10 == 0)
-                    EditorUtility.DisplayProgressBar("Building level", it.Label, (float)i / _items.Count);
+                Item it = items[i];
+                if (showProgress && i % 10 == 0)
+                    EditorUtility.DisplayProgressBar("Building level", it.Label, (float)i / items.Count);
 
                 string who = "Line " + it.Line + " " + it.Label;
 
@@ -1030,6 +1572,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                     found.transform.position = it.Pos;
                     if (it.Rot != Vector3.zero) found.transform.rotation = Quaternion.Euler(it.Rot);
                     ApplySet(found, it.Set, true, who, log);
+                    RebuildShapes(found);
                     moved++;
                     continue;
                 }
@@ -1060,8 +1603,8 @@ public class ElementoLevelTableBuilder : EditorWindow
                     if (it.Material.Length > 0)
                     {
                         Material mat = FindMaterial(it.Material);
-                        Renderer r = nb.Visual != null ? nb.Visual.GetComponent<Renderer>() : null;
-                        if (mat != null && r != null) r.sharedMaterial = mat;
+                        Renderer rend = nb.Visual != null ? nb.Visual.GetComponent<Renderer>() : null;
+                        if (mat != null && rend != null) rend.sharedMaterial = mat;
                         else log.Add(new Msg { Level = 1, Text = who + ": material not applied (no visual renderer found)." });
                     }
                     nb.Apply();
@@ -1069,6 +1612,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 }
 
                 ApplySet(go, it.Set, true, who, log);
+                RebuildShapes(go);
                 placed++;
             }
 
@@ -1076,21 +1620,713 @@ public class ElementoLevelTableBuilder : EditorWindow
         }
         finally
         {
-            EditorUtility.ClearProgressBar();
+            if (showProgress) EditorUtility.ClearProgressBar();
         }
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(scene);
+    }
 
+    // NeonShapeMesh (Slope_45 WedgeSize, Spike Radius/Height, Saw blade Radius) only rebuilds one editor step after
+    // a value changes. Rebuild now, so the Scene view and the saved colliders match the table right away
+    // (same idea as nb.Apply() for NeonBlock). Scale stays (1, 1, 1).
+    private static void RebuildShapes(GameObject root)
+    {
+        foreach (NeonShapeMesh shape in root.GetComponentsInChildren<NeonShapeMesh>(true))
+        {
+            shape.Build();
+            EditorUtility.SetDirty(shape);
+        }
+    }
+
+    // Checks "text" against the OPEN scene and builds it if there are no errors. Does not save.
+    // Used by the Batch tab after the scene was made from the template.
+    private bool CheckAndBuildIntoActiveScene(string text, List<Msg> log, out int placed)
+    {
+        placed = 0;
+        Scene scene = SceneManager.GetActiveScene();
+        TableMeta meta = ReadMeta(text);
+        bool inUnits = EffectiveUnits(meta);
+        CheckResult r = RunCheck(text, scene, inUnits, false, false, false);
+        log.AddRange(r.Report.Where(m => m.Level > 0));
+        if (!r.Ok)
+        {
+            if (!r.Report.Any(m => m.Level == 2)) log.Add(new Msg { Level = 2, Text = "Nothing to build in this table." });
+            return false;
+        }
+        BuildItemsAsOneUndo(scene, r.Items, log, false, out placed, out int _);
+        return true;
+    }
+
+    // ---------- scenes from the template ----------
+
+    // Makes "target" a fresh copy of LEVEL_TEMPLATE and opens it.
+    // - target missing: copies the template (new file).
+    // - target exists and overwrite: copies the old file to SceneBackups/ (once per entry), then replaces the file
+    //   content and keeps its .meta, so Build Settings and Hub links still point at it.
+    // The template itself is only read.
+    private bool PrepareScene(string target, bool overwrite, BatchEntry entry, out bool created, out string err)
+    {
+        created = false;
+        err = null;
+        target = target.Replace('\\', '/');
+
+        if (IsTemplatePath(target)) { err = "The target is inside Templates. Pick another folder."; return false; }
+        if (!target.StartsWith("Assets/", StringComparison.Ordinal)) { err = "The scene must be inside Assets/: " + target; return false; }
+        if (!File.Exists(TemplatePath)) { err = TemplatePath + " does not exist."; return false; }
+
+        if (File.Exists(target))
+        {
+            if (!overwrite) { err = target + " already exists (choose Overwrite to replace it)."; return false; }
+
+            // the file must not be open while it is replaced
+            if (string.Equals(SceneManager.GetActiveScene().path, target, StringComparison.OrdinalIgnoreCase))
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            bool needBackup = entry == null || (!entry.CreatedByQueue && string.IsNullOrEmpty(entry.BackupPath));
+            if (needBackup)
+            {
+                string backup = BackupScene(target);
+                if (entry != null) entry.BackupPath = backup;
+            }
+            File.Copy(ProjectRoot() + "/" + TemplatePath, ProjectRoot() + "/" + target, true);
+            AssetDatabase.ImportAsset(target, ImportAssetOptions.ForceUpdate);
+        }
+        else
+        {
+            string dir = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+                AssetDatabase.Refresh();
+            }
+            if (!AssetDatabase.CopyAsset(TemplatePath, target)) { err = "Could not copy the template to " + target; return false; }
+            created = true;
+        }
+
+        EditorSceneManager.OpenScene(target, OpenSceneMode.Single);
+        return true;
+    }
+
+    // Copies a scene file to <project>/SceneBackups/Name_yyyyMMdd-HHmmss.unity (outside Assets, so Unity ignores it).
+    private static string BackupScene(string target)
+    {
+        string dir = ProjectRoot() + "/" + BackupFolderName;
+        if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+        string backup = dir + "/" + Path.GetFileNameWithoutExtension(target) + "_" +
+                        DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".unity";
+        File.Copy(ProjectRoot() + "/" + target, backup, true);
+        return backup;
+    }
+
+    private static void RestoreBackup(string target, string backup)
+    {
+        if (string.IsNullOrEmpty(backup) || !File.Exists(backup)) return;
+        File.Copy(backup, ProjectRoot() + "/" + target, true);
+        AssetDatabase.ImportAsset(target, ImportAssetOptions.ForceUpdate);
+    }
+
+    private static void AddToBuildSettings(string path)
+    {
+        List<EditorBuildSettingsScene> list = EditorBuildSettings.scenes.ToList();
+        if (list.Any(s => string.Equals(s.path, path, StringComparison.OrdinalIgnoreCase))) return;
+        list.Add(new EditorBuildSettingsScene(path, true));
+        EditorBuildSettings.scenes = list.ToArray();
+    }
+
+    // ---------- BATCH tab ----------
+
+    private void DrawBatchTab()
+    {
+        EditorGUILayout.HelpBox(
+            "1) Put one table per level (.md or .txt) in the inbox. The scene name comes from LevelCore Notes (or the file name).\n" +
+            "2) Batch Check reads them all and changes nothing.\n" +
+            "3) Guided Queue (look at each level) or Build & Save All Valid (one confirmation, then everything is saved).",
+            MessageType.Info);
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            EditorGUI.BeginChangeCheck();
+            _inbox = EditorGUILayout.TextField("Inbox folder", _inbox);
+            if (EditorGUI.EndChangeCheck()) { EditorPrefs.SetString(InboxKey, _inbox); _batchChecked = false; }
+            if (GUILayout.Button("Pick", GUILayout.Width(44f)))
+            {
+                string full = EditorUtility.OpenFolderPanel("Inbox folder (tables)", InboxFull(), "");
+                if (!string.IsNullOrEmpty(full))
+                {
+                    _inbox = ToProjectRelative(full) ?? full.Replace('\\', '/');
+                    EditorPrefs.SetString(InboxKey, _inbox);
+                    _batchChecked = false;
+                    GUI.FocusControl(null);
+                }
+            }
+            if (GUILayout.Button("Show", GUILayout.Width(48f)))
+            {
+                if (!Directory.Exists(InboxFull())) Directory.CreateDirectory(InboxFull());
+                EditorUtility.RevealInFinder(InboxFull());
+            }
+        }
+
+        EditorGUI.BeginChangeCheck();
+        _addToBuildSettings = EditorGUILayout.ToggleLeft("Add saved scenes to Build Settings (Save & Next, Build & Save All)", _addToBuildSettings);
+        _linkSpawn = EditorGUILayout.ToggleLeft("Link RespawnManager spawn point if empty", _linkSpawn);
+        _movePlayer = EditorGUILayout.ToggleLeft("Move Player to StartPortal/SpawnPoint", _movePlayer);
+        if (EditorGUI.EndChangeCheck()) EditorPrefs.SetBool(BuildSettingsKey, _addToBuildSettings);
+
+        using (new EditorGUI.DisabledScope(_queueState != 0))
+        {
+            if (GUILayout.Button("1. Batch Check (changes nothing)", GUILayout.Height(28f))) Defer(BatchCheck);
+        }
+
+        if (_batchChecked && _batch.Count > 0)
+        {
+            int valid = _batch.Count(e => e.Valid);
+            int exists = _batch.Count(e => e.Valid && e.Exists);
+            EditorGUILayout.LabelField(_batch.Count + " tables: " + valid + " ready, " + (_batch.Count - valid) + " with errors, " +
+                                       exists + " ready ones already have a scene.", EditorStyles.boldLabel);
+
+            _batchScroll = EditorGUILayout.BeginScrollView(_batchScroll, GUILayout.Height(200f));
+            foreach (BatchEntry e in _batch)
+            {
+                string icon = !e.Valid ? "[X]" : (e.Warnings.Count > 0 ? "[!]" : "[OK]");
+                string status = string.IsNullOrEmpty(e.Status) ? "" : "   [" + e.Status + "]";
+                string head = icon + "  " + e.FileName + "  ->  " + (e.TargetPath ?? "(no scene name)") +
+                              (e.Exists ? "  (EXISTS)" : "  (NEW)") + status;
+                e.Open = EditorGUILayout.Foldout(e.Open, head, true);
+                if (!e.Open) continue;
+                EditorGUI.indentLevel++;
+                EditorGUILayout.LabelField(e.Summary, EditorStyles.wordWrappedMiniLabel);
+                foreach (string s in e.Errors.Take(20)) EditorGUILayout.HelpBox(s, MessageType.Error);
+                foreach (string s in e.Warnings.Take(20)) EditorGUILayout.HelpBox(s, MessageType.Warning);
+                if (e.Errors.Count + e.Warnings.Count > 40) EditorGUILayout.LabelField("(more messages not shown)");
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(16f);
+                    if (GUILayout.Button("Open table in Single tab", GUILayout.Width(170f)))
+                    {
+                        _text = File.Exists(e.File) ? File.ReadAllText(e.File) : "";
+                        _checkOk = false;
+                        _tab = 0;
+                        GUI.FocusControl(null);
+                    }
+                }
+                EditorGUI.indentLevel--;
+            }
+            EditorGUILayout.EndScrollView();
+
+            using (new EditorGUILayout.HorizontalScope())
+            using (new EditorGUI.DisabledScope(valid == 0 || _queueState != 0))
+            {
+                if (GUILayout.Button("2a. Start Guided Queue", GUILayout.Height(28f))) Defer(StartQueue);
+                if (GUILayout.Button("2b. Build & Save All Valid", GUILayout.Height(28f))) Defer(BuildAllValid);
+            }
+        }
+        else if (_batchChecked)
+        {
+            EditorGUILayout.HelpBox("No .md or .txt tables in " + InboxFull(), MessageType.Warning);
+        }
+
+        DrawReport();
+    }
+
+    private void BatchCheck()
+    {
+        _batch = new List<BatchEntry>();
+        _batchChecked = false;
+        _report = new List<Msg>();
+
+        string dir = InboxFull();
+        if (!Directory.Exists(dir))
+        {
+            _report.Add(new Msg { Level = 2, Text = "Inbox folder not found: " + dir + ". Use Pick, or Show to create it." });
+            _batchChecked = true;
+            return;
+        }
+        List<string> files = Directory.GetFiles(dir)
+            .Where(f => f.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase).ToList();
+        if (files.Count == 0) { _batchChecked = true; return; }
+        if (!File.Exists(TemplatePath))
+        {
+            _report.Add(new Msg { Level = 2, Text = TemplatePath + " does not exist." });
+            _batchChecked = true;
+            return;
+        }
+
+        EnsureIndex();
+
+        // LEVEL_TEMPLATE is opened next to the current scene ONLY to look up @existing objects, then closed unsaved.
+        Scene tpl = default(Scene);
+        bool openedTemplate = false;
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene s = SceneManager.GetSceneAt(i);
+            if (string.Equals(s.path, TemplatePath, StringComparison.OrdinalIgnoreCase)) tpl = s;
+        }
+
+        try
+        {
+            if (!tpl.IsValid())
+            {
+                tpl = EditorSceneManager.OpenScene(TemplatePath, OpenSceneMode.Additive);
+                openedTemplate = true;
+            }
+
+            for (int i = 0; i < files.Count; i++)
+            {
+                string file = files[i].Replace('\\', '/');
+                EditorUtility.DisplayProgressBar("Batch Check (changes nothing)", Path.GetFileName(file), (float)i / files.Count);
+
+                BatchEntry e = new BatchEntry { File = file, FileName = Path.GetFileName(file) };
+                _batch.Add(e);
+
+                string text = File.ReadAllText(file);
+                TableMeta meta = ReadMeta(text);
+                e.FromSketcher = meta.FromSketcher;
+                e.InUnits = EffectiveUnits(meta);
+
+                string scene = meta.SceneName;
+                if (scene == null)
+                {
+                    string fn = Path.GetFileNameWithoutExtension(file);
+                    if (ValidSceneName(fn))
+                    {
+                        scene = fn;
+                        e.Warnings.Add("No scene name in the table (LevelCore Notes). The file name \"" + fn + "\" is used.");
+                    }
+                    else e.Errors.Add("No scene name: LevelCore Notes is empty or not a clean name, and the file name has spaces or symbols.");
+                }
+                if (meta.IgnoredNote != null) e.Warnings.Add("LevelCore Notes \"" + meta.IgnoredNote + "\" is not a clean file name, so it is ignored.");
+
+                if (scene != null)
+                {
+                    e.Scene = scene;
+                    e.TargetPath = (meta.Folder ?? FolderFor(scene)) + "/" + scene + ".unity";
+                    if (IsTemplatePath(e.TargetPath)) e.Errors.Add("The target scene is inside Templates. Change the world folder.");
+                    else if (!e.TargetPath.StartsWith("Assets/", StringComparison.Ordinal)) e.Errors.Add("The target folder must be inside Assets/: " + e.TargetPath);
+                    e.Exists = File.Exists(e.TargetPath);
+                }
+
+                CheckResult r = RunCheck(text, tpl, e.InUnits, true, false, false);
+                foreach (Msg m in r.Report)
+                {
+                    if (m.Level == 2) e.Errors.Add(m.Text);
+                    else if (m.Level == 1) e.Warnings.Add(m.Text);
+                }
+                if (!r.Ok && r.Items.Count > 0 && !r.Report.Any(m => m.Level == 2)) e.Errors.Add("Nothing to build in this table.");
+                e.Notes = r.NoteNumbers;
+                e.Summary = r.ToCreate + " prefabs, " + r.ToMove + " moves · Size " + (e.InUnits ? "UNITS" : "BOXES") +
+                            (e.FromSketcher ? " (sketcher table)" : "") + " · " + e.Notes.Count + " atoms";
+            }
+        }
+        finally
+        {
+            if (openedTemplate && tpl.IsValid()) EditorSceneManager.CloseScene(tpl, true);
+            EditorUtility.ClearProgressBar();
+        }
+
+        // ----- cross-level checks -----
+        foreach (var g in _batch.Where(e => e.TargetPath != null).GroupBy(e => e.TargetPath.ToLowerInvariant()).Where(g => g.Count() > 1))
+            foreach (BatchEntry e in g)
+                e.Errors.Add("Same scene as " + string.Join(", ", g.Where(o => o != e).Select(o => o.FileName)) + ". Give each table its own scene name.");
+
+        Dictionary<int, List<BatchEntry>> byNote = new Dictionary<int, List<BatchEntry>>();
+        foreach (BatchEntry e in _batch)
+            foreach (int n in e.Notes)
+            {
+                if (!byNote.TryGetValue(n, out List<BatchEntry> l)) { l = new List<BatchEntry>(); byNote[n] = l; }
+                l.Add(e);
+            }
+        foreach (var kv in byNote.Where(kv => kv.Value.Count > 1))
+            foreach (BatchEntry e in kv.Value)
+                e.Errors.Add("Atom NoteNumber " + kv.Key + " is also used in " + string.Join(", ", kv.Value.Where(o => o != e).Select(o => o.FileName)) +
+                             " (each number must be unique in the whole game).");
+
+        // Atom numbers already saved in other level scenes (warning only: old test scenes may hold atoms too)
+        HashSet<string> targets = new HashSet<string>(_batch.Where(e => e.TargetPath != null).Select(e => e.TargetPath.ToLowerInvariant()));
+        Dictionary<int, List<string>> saved = ScanSavedNoteNumbers(targets);
+        foreach (BatchEntry e in _batch)
+            foreach (int n in e.Notes)
+                if (saved.TryGetValue(n, out List<string> where))
+                    e.Warnings.Add("Atom NoteNumber " + n + " is already used in saved scene " + string.Join(", ", where.Take(3)) + ".");
+
+        foreach (BatchEntry e in _batch) e.Valid = e.Errors.Count == 0;
+
+        int valid = _batch.Count(e => e.Valid);
+        _report.Add(new Msg
+        {
+            Level = 0,
+            Text = "BATCH CHECK: " + _batch.Count + " tables, " + valid + " ready, " + (_batch.Count - valid) + " with errors. Nothing was changed.\n" +
+                   "Click a line to see its messages. Fix a table in its .md file, then Batch Check again."
+        });
+        _batchChecked = true;
+        Repaint();
+    }
+
+    // Reads NoteNumber values straight from the saved .unity files in the world folders (text only, nothing is opened).
+    private Dictionary<int, List<string>> ScanSavedNoteNumbers(HashSet<string> skipPaths)
+    {
+        Dictionary<int, List<string>> found = new Dictionary<int, List<string>>();
+        Regex prefabOverride = new Regex(@"propertyPath:\s*NoteNumber\s*\r?\n\s*value:\s*(\d+)");
+        Regex plainField = new Regex(@"^\s*NoteNumber:\s*(\d+)", RegexOptions.Multiline);
+
+        foreach (string folder in _mapFolder.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) continue;
+            foreach (string f in Directory.GetFiles(folder, "*.unity", SearchOption.AllDirectories))
+            {
+                string rel = f.Replace('\\', '/');
+                if (skipPaths.Contains(rel.ToLowerInvariant())) continue;
+                string txt;
+                try { txt = File.ReadAllText(f); } catch { continue; }
+                if (txt.IndexOf("NoteNumber", StringComparison.Ordinal) < 0) continue;
+                foreach (Match m in prefabOverride.Matches(txt)) AddNote(found, int.Parse(m.Groups[1].Value), rel);
+                foreach (Match m in plainField.Matches(txt)) AddNote(found, int.Parse(m.Groups[1].Value), rel);
+            }
+        }
+        return found;
+    }
+
+    private static void AddNote(Dictionary<int, List<string>> found, int n, string scene)
+    {
+        if (n <= 0) return;
+        if (!found.TryGetValue(n, out List<string> l)) { l = new List<string>(); found[n] = l; }
+        string name = Path.GetFileNameWithoutExtension(scene);
+        if (!l.Contains(name)) l.Add(name);
+    }
+
+    // Asks Skip / Overwrite when some scenes exist. Returns false on Cancel.
+    private bool AskExisting(List<BatchEntry> valid, out bool overwrite)
+    {
+        overwrite = false;
+        List<BatchEntry> existing = valid.Where(e => e.Exists || File.Exists(e.TargetPath)).ToList();
+        if (existing.Count == 0) return true;
+        int c = EditorUtility.DisplayDialogComplex(existing.Count + " of these scenes already exist",
+            ShortList(existing.Select(e => e.TargetPath), 15) +
+            "\n\nSkip them: only new scenes are made.\n" +
+            "Overwrite them: each old scene is copied to " + BackupFolderName + "/ (outside Assets) first, then rebuilt from the template.",
+            "Skip them", "Cancel", "Overwrite them");
+        if (c == 1) return false;
+        overwrite = c == 2;
+        return true;
+    }
+
+    private static string ShortList(IEnumerable<string> lines, int max)
+    {
+        List<string> l = lines.ToList();
+        string s = string.Join("\n", l.Take(max));
+        if (l.Count > max) s += "\n... and " + (l.Count - max) + " more";
+        return s;
+    }
+
+    private void BuildAllValid()
+    {
+        List<BatchEntry> valid = _batch.Where(e => e.Valid).ToList();
+        if (!AskExisting(valid, out bool overwrite)) return;
+        List<BatchEntry> plan = valid.Where(e => overwrite || !File.Exists(e.TargetPath)).ToList();
+        if (plan.Count == 0) { EditorUtility.DisplayDialog("Nothing to build", "Every ready table already has a scene, and you chose Skip.", "OK"); return; }
+
+        string list = ShortList(plan.Select(e => (File.Exists(e.TargetPath) ? "OVERWRITE  " : "NEW        ") + e.TargetPath), 25);
+        if (!EditorUtility.DisplayDialog("Build & save " + plan.Count + " levels?",
+                "For each scene below this will:\n" +
+                "- copy LEVEL_TEMPLATE (the template itself is not changed)\n" +
+                "- check the table again against that scene, then build it\n" +
+                (_linkSpawn ? "- link the respawn spawn point if empty\n" : "") +
+                (_movePlayer ? "- move the Player to StartPortal/SpawnPoint\n" : "") +
+                "- SAVE the scene" + (_addToBuildSettings ? " and add it to Build Settings" : "") + "\n" +
+                (plan.Any(e => File.Exists(e.TargetPath)) ? "- back up overwritten scenes to " + BackupFolderName + "/\n" : "") +
+                "\nA table that fails its check is skipped (a new empty copy is removed again).\n\n" + list,
+                "Build & Save", "Cancel"))
+            return;
+
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        foreach (BatchEntry e in plan) { e.Status = ""; e.CreatedByQueue = false; e.BackupPath = ""; }
+
+        int ok = 0, failed = 0;
+        List<Msg> log = new List<Msg>();
+        try
+        {
+            for (int i = 0; i < plan.Count; i++)
+            {
+                BatchEntry e = plan[i];
+                if (EditorUtility.DisplayCancelableProgressBar("Build & Save All", e.Scene + " (" + (i + 1) + "/" + plan.Count + ")", (float)i / plan.Count))
+                {
+                    log.Add(new Msg { Level = 1, Text = "Stopped by you after " + i + " levels." });
+                    break;
+                }
+
+                if (!PrepareScene(e.TargetPath, overwrite, e, out bool created, out string err))
+                {
+                    e.Status = "failed";
+                    failed++;
+                    log.Add(new Msg { Level = 2, Text = e.Scene + ": " + err });
+                    continue;
+                }
+
+                List<Msg> msgs = new List<Msg>();
+                bool built = CheckAndBuildIntoActiveScene(File.ReadAllText(e.File), msgs, out int placed);
+                if (!built)
+                {
+                    e.Status = "check failed";
+                    failed++;
+                    log.Add(new Msg { Level = 2, Text = e.Scene + ": check failed, not built. " + string.Join(" | ", msgs.Where(m => m.Level == 2).Take(3).Select(m => m.Text)) });
+                    UndoPrepare(e, created);
+                    continue;
+                }
+
+                if (!EditorSceneManager.SaveScene(SceneManager.GetActiveScene()))
+                {
+                    e.Status = "save failed";
+                    failed++;
+                    log.Add(new Msg { Level = 2, Text = e.Scene + ": built but Unity could not save it. It is still open." });
+                    break;
+                }
+                if (_addToBuildSettings) AddToBuildSettings(e.TargetPath);
+                e.Status = "saved";
+                e.Exists = true;
+                ok++;
+                int warnings = msgs.Count(m => m.Level == 1);
+                log.Add(new Msg { Level = 0, Text = "SAVED " + e.TargetPath + "  (" + placed + " prefabs" + (warnings > 0 ? ", " + warnings + " warnings" : "") + ")" });
+                foreach (Msg m in msgs.Where(m => m.Level == 1).Take(5)) log.Add(new Msg { Level = 1, Text = e.Scene + ": " + m.Text });
+            }
+        }
+        finally
+        {
+            EditorUtility.ClearProgressBar();
+        }
+
+        log.Insert(0, new Msg
+        {
+            Level = 0,
+            Text = "BUILD & SAVE ALL: " + ok + " saved, " + failed + " failed." +
+                   (_addToBuildSettings ? " Saved scenes were added to Build Settings." : " Build Settings not changed.") +
+                   "\nThe last level is open. Play a few of them to be sure."
+        });
         _report = log;
+        Repaint();
+    }
+
+    // A build failed right after PrepareScene: put things back the way they were.
+    private void UndoPrepare(BatchEntry e, bool created)
+    {
+        if (!created && string.IsNullOrEmpty(e.BackupPath)) return;
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        if (created) AssetDatabase.MoveAssetToTrash(e.TargetPath);
+        else RestoreBackup(e.TargetPath, e.BackupPath);
+        e.CreatedByQueue = false;
+    }
+
+    // Scene opening, dialogs and saving run after this GUI pass, so the window layout never breaks.
+    private void Defer(Action action)
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (this == null) return;
+            action();
+            Repaint();
+        };
+    }
+
+    // ---------- GUIDED QUEUE ----------
+
+    private BatchEntry QueueEntry()
+    {
+        if (_queuePos < 0 || _queuePos >= _queue.Count) return null;
+        int idx = _queue[_queuePos];
+        return idx >= 0 && idx < _batch.Count ? _batch[idx] : null;
+    }
+
+    private void StartQueue()
+    {
+        List<BatchEntry> valid = _batch.Where(e => e.Valid).ToList();
+        if (!AskExisting(valid, out bool overwrite)) return;
+        List<BatchEntry> plan = valid.Where(e => overwrite || !File.Exists(e.TargetPath)).ToList();
+        if (plan.Count == 0) { EditorUtility.DisplayDialog("Nothing to build", "Every ready table already has a scene, and you chose Skip.", "OK"); return; }
+
+        string list = ShortList(plan.Select(e => (File.Exists(e.TargetPath) ? "OVERWRITE  " : "NEW        ") + e.TargetPath), 25);
+        if (!EditorUtility.DisplayDialog("Guided queue: " + plan.Count + " levels",
+                "For each level, one at a time:\n" +
+                "- Build Next copies LEVEL_TEMPLATE to the scene, checks the table and builds it (NOT saved)\n" +
+                "- you look at it (Ctrl+Z undoes the build)\n" +
+                "- Save & Next saves it" + (_addToBuildSettings ? ", adds it to Build Settings" : "") + " and builds the next one\n" +
+                "- Skip throws the unsaved build away (an old scene is put back from its backup)\n\n" +
+                "The first level is built right away.\n\n" + list,
+                "Start", "Cancel"))
+            return;
+
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+        foreach (BatchEntry e in _batch) { e.Status = ""; e.CreatedByQueue = false; e.BackupPath = ""; }
+        _queue = plan.Select(e => _batch.IndexOf(e)).ToList();
+        _queuePos = 0;
+        _queueOverwrite = overwrite;
+        _queueState = 1;
+        BuildNext(false);
+    }
+
+    private void BuildNext(bool discardCurrent)
+    {
+        BatchEntry e = QueueEntry();
+        if (e == null) { FinishQueue(); return; }
+        if (!discardCurrent && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+        // a retry of the same level may replace the copy the queue made itself (no new backup)
+        bool over = _queueOverwrite || e.CreatedByQueue;
+        if (!PrepareScene(e.TargetPath, over, e, out bool created, out string err))
+        {
+            e.Status = "failed";
+            _report = new List<Msg> { new Msg { Level = 2, Text = e.Scene + ": " + err + "  Press Skip to go on." } };
+            _queueState = 1;
+            Repaint();
+            return;
+        }
+        if (created) e.CreatedByQueue = true;
+
+        string text = File.ReadAllText(e.File);
+        _text = text;          // so the Single tab shows the table that was built
+        _checkOk = false;
+        _dropFocus = true;
+
+        List<Msg> msgs = new List<Msg>();
+        bool built = CheckAndBuildIntoActiveScene(text, msgs, out int placed);
+        if (!built)
+        {
+            e.Status = "check failed";
+            msgs.Insert(0, new Msg
+            {
+                Level = 2,
+                Text = e.Scene + " has errors and was NOT built. Fix " + e.FileName + ", then press Build Next to try again, or Skip."
+            });
+            _report = msgs;
+            _queueState = 1;
+            Repaint();
+            return;
+        }
+
+        e.Status = "built, not saved";
+        msgs.Insert(0, new Msg
+        {
+            Level = 0,
+            Text = "QUEUE " + (_queuePos + 1) + "/" + _queue.Count + ": " + e.Scene + " built (" + placed + " prefabs). NOT saved.\n" +
+                   "Look at it. Ctrl+Z undoes the build. Then Save & Next, or Skip."
+        });
+        _report = msgs;
+        _queueState = 2;
+        Repaint();
+    }
+
+    private void SaveAndNext()
+    {
+        BatchEntry e = QueueEntry();
+        if (e == null) { FinishQueue(); return; }
+        Scene s = SceneManager.GetActiveScene();
+        if (!string.Equals(s.path, e.TargetPath, StringComparison.OrdinalIgnoreCase))
+        {
+            EditorUtility.DisplayDialog("Different scene open",
+                "The open scene is \"" + s.path + "\", not " + e.TargetPath + ". Open that scene again, or press Skip.", "OK");
+            return;
+        }
+        if (!EditorSceneManager.SaveScene(s))
+        {
+            EditorUtility.DisplayDialog("Save failed", "Unity could not save " + e.TargetPath + ". Nothing else was changed.", "OK");
+            return;
+        }
+        if (_addToBuildSettings) AddToBuildSettings(e.TargetPath);
+        e.Status = "saved";
+        e.Exists = true;
+        _queuePos++;
+        _queueState = 1;
+        if (_queuePos >= _queue.Count) FinishQueue();
+        else BuildNext(false);
+    }
+
+    private void SkipCurrent()
+    {
+        BatchEntry e = QueueEntry();
+        if (e == null) { FinishQueue(); return; }
+        if (!EditorUtility.DisplayDialog("Skip " + e.Scene + "?",
+                "The unsaved build is thrown away." +
+                (e.CreatedByQueue ? "\nThe new scene file is moved to the trash." : "") +
+                (!string.IsNullOrEmpty(e.BackupPath) ? "\nThe old scene is put back from its backup." : ""),
+                "Skip", "Cancel"))
+            return;
+
+        // leave the scene before its file is removed or restored (discards the unsaved build of THIS level only)
+        bool queueSceneOpen = string.Equals(SceneManager.GetActiveScene().path, e.TargetPath, StringComparison.OrdinalIgnoreCase);
+        if (queueSceneOpen) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        if (e.CreatedByQueue) AssetDatabase.MoveAssetToTrash(e.TargetPath);
+        else if (!string.IsNullOrEmpty(e.BackupPath)) RestoreBackup(e.TargetPath, e.BackupPath);
+        e.CreatedByQueue = false;
+        e.Status = "skipped";
+
+        _queuePos++;
+        _queueState = 1;
+        if (_queuePos >= _queue.Count) FinishQueue();
+        else BuildNext(false);   // asks to save only if some other scene with changes is open
+    }
+
+    private void RebuildCurrent()
+    {
+        BatchEntry e = QueueEntry();
+        if (e == null) return;
+        if (!EditorUtility.DisplayDialog("Rebuild " + e.Scene + "?",
+                "Throws the unsaved build away, reads " + e.FileName + " again and rebuilds it (use this after editing the table).",
+                "Rebuild", "Cancel"))
+            return;
+        bool queueSceneOpen = string.Equals(SceneManager.GetActiveScene().path, e.TargetPath, StringComparison.OrdinalIgnoreCase);
+        BuildNext(queueSceneOpen);
+    }
+
+    private void StopQueue()
+    {
+        BatchEntry e = QueueEntry();
+        string left = e != null && _queueState == 2 ? "\n\n" + e.Scene + " stays open and is NOT saved. Save it with Ctrl+S if you want it." : "";
+        if (!EditorUtility.DisplayDialog("Stop the queue?", "Levels already saved stay saved." + left, "Stop", "Cancel")) return;
+        FinishQueue();
+    }
+
+    private void FinishQueue()
+    {
+        int saved = _queue.Count(i => i >= 0 && i < _batch.Count && _batch[i].Status == "saved");
+        int skipped = _queue.Count(i => i >= 0 && i < _batch.Count && _batch[i].Status == "skipped");
+        _queueState = 0;
         _report.Insert(0, new Msg
         {
             Level = 0,
-            Text = "BUILT: " + placed + " prefabs placed, " + moved + " objects moved. The scene is NOT saved. " +
-                   "Look at it, run Elemento > Validate Current Level, then save with Ctrl+S."
+            Text = "QUEUE DONE: " + saved + " saved, " + skipped + " skipped, out of " + _queue.Count + "." +
+                   (_addToBuildSettings ? " Saved scenes were added to Build Settings." : "")
         });
-        _checkOk = false;
+        _queue = new List<int>();
+        _queuePos = 0;
         Repaint();
+    }
+
+    private void DrawQueueBanner(Scene scene)
+    {
+        BatchEntry e = QueueEntry();
+        if (e == null) return;
+
+        string state = _queueState == 2 ? "built, NOT saved. Look at it, then:" : (e.Status == "" ? "ready to build." : e.Status + ".");
+        EditorGUILayout.HelpBox("GUIDED QUEUE " + (_queuePos + 1) + "/" + _queue.Count + ":  " + e.Scene + "  " + state,
+            _queueState == 2 ? MessageType.Warning : MessageType.Info);
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            if (_queueState == 2)
+            {
+                GUI.backgroundColor = new Color(0.55f, 1f, 0.6f);
+                if (GUILayout.Button("Save & Next  ->", GUILayout.Height(28f))) Defer(SaveAndNext);
+                GUI.backgroundColor = Color.white;
+                if (GUILayout.Button("Rebuild", GUILayout.Height(28f), GUILayout.Width(70f))) Defer(RebuildCurrent);
+            }
+            else
+            {
+                if (GUILayout.Button("Build Next", GUILayout.Height(28f))) Defer(() => BuildNext(false));
+            }
+            if (GUILayout.Button("Skip", GUILayout.Height(28f), GUILayout.Width(60f))) Defer(SkipCurrent);
+            if (GUILayout.Button("Stop", GUILayout.Height(28f), GUILayout.Width(60f))) Defer(StopQueue);
+        }
+        EditorGUILayout.Space(4f);
     }
 
     private void FinishTouches(Scene scene, List<Msg> log)

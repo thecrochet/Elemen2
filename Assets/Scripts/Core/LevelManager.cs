@@ -9,6 +9,9 @@ using UnityEngine.SceneManagement;
 //   - when you die, the time goes back to what it was at the last checkpoint (0 at the start)
 // So the final time is the time of your uninterrupted route: no time is lost to deaths,
 // and every faster route shows up directly in the number.
+//
+// Time Orbs call AddTimeBonus(): a bonus takes seconds off the clock, a malus adds some. It is part of the clock,
+// so it rewinds with it: an orb taken after the last checkpoint is undone on death.
 public class LevelManager : MonoBehaviour, IResettable
 {
     // other scripts (LevelGoal, LevelHUD) find the manager through this
@@ -74,11 +77,23 @@ public class LevelManager : MonoBehaviour, IResettable
     public bool IsNewStarRecord { get; private set; }
 
     // ------------------------------------------------------------------
+    // TIME BONUS (Time Orbs)
+    // ------------------------------------------------------------------
+    // Net seconds GIVEN to the player by Time Orbs during this run (bonus minus malus).
+    // It rewinds with the clock after a death.
+    public float TotalTimeBonus { get; private set; }
+
+    // Called each time an orb changes the clock: (seconds given to the player, negative for a malus;
+    // world position of the orb; color of the orb). The HUD listens to it for the fly-in, the glow and the "+0.5" popup.
+    public static event System.Action<float, Vector3, Color> TimeBonusGained;
+
+    // ------------------------------------------------------------------
     // PRIVATE VARIABLES
     // ------------------------------------------------------------------
     private bool _clockRunning;
     private float _startTime;       // Time.time minus the time already on the clock
     private float _committedTime;   // the "save": the clock value at the last checkpoint
+    private float _committedBonus;  // the "save": the Time Orb bonus at the last checkpoint
     private float _loadTime;        // when to load the next level
     private bool _loading;
 
@@ -268,6 +283,25 @@ public class LevelManager : MonoBehaviour, IResettable
         return true;
     }
 
+    // Called by TimeOrb. Positive seconds = a bonus for the player: taken OFF the clock (never below 0).
+    // Negative seconds = a malus: ADDED to the clock. The clock keeps running smoothly from the new value.
+    // "hudColor" is the color of the orb, for the HUD feedback.
+    public void AddTimeBonus(float seconds, Vector3 worldPosition, Color hudColor)
+    {
+        if (IsFinished || seconds == 0f) return;
+
+        float before = LevelTime;
+        LevelTime = Mathf.Max(0f, LevelTime - seconds);
+        float given = before - LevelTime;   // what the player really got (negative for a malus)
+
+        // the running clock is "Time.time - _startTime", so moving the start forward moves the clock back
+        _startTime += given;
+        TotalTimeBonus += given;
+
+        if (given != 0f)
+            TimeBonusGained?.Invoke(given, worldPosition, hudColor);
+    }
+
     // The exit animation asks for more time before the next level loads (it never shortens the delay)
     public void DelayNextLevel(float secondsFromNow)
     {
@@ -302,6 +336,7 @@ public class LevelManager : MonoBehaviour, IResettable
     public void CommitState()
     {
         _committedTime = LevelTime;
+        _committedBonus = TotalTimeBonus;
     }
 
     // LOAD: after a death, the clock goes back to the saved time and waits for the first input
@@ -310,6 +345,7 @@ public class LevelManager : MonoBehaviour, IResettable
         if (IsFinished) return;
 
         LevelTime = _committedTime;
+        TotalTimeBonus = _committedBonus;
         _clockRunning = false;
     }
 }

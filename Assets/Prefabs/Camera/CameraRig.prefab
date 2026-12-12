@@ -52,7 +52,7 @@ MonoBehaviour:
   IgnoreTimeScale: 0
   WorldUpOverride: {fileID: 0}
   ChannelMask: 2
-  UpdateMethod: 2
+  UpdateMethod: 1
   BlendUpdateMethod: 1
   LensModeOverride:
     Enabled: 0
@@ -181,6 +181,7 @@ GameObject:
   - component: {fileID: 1911120865218976969}
   - component: {fileID: 4519400417537064934}
   - component: {fileID: 1363586594651252936}
+  - component: {fileID: 4451627318799314682}
   m_Layer: 0
   m_Name: Cinemachine Camera
   m_TagString: MainCamera
@@ -274,9 +275,24 @@ MonoBehaviour:
   Damping: {x: 0.35, y: 0.3, z: 0}
   Lookahead:
     Enabled: 1
-    Time: 0.25
-    Smoothing: 8
+    Time: 0.1
+    Smoothing: 15
     IgnoreY: 1
+--- !u!114 &4451627318799314682
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2031287118416065912}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31e23dba99f41524382f13c4ec46909d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraBoundsClamp
+  BoundsOverride: {fileID: 0}
+  ClampX: 1
+  ClampY: 1
 --- !u!1 &8631670190074929946
 GameObject:
   m_ObjectHideFlags: 0

@@ -44,7 +44,11 @@ public enum SfxType
 
     // added with the recharge orbs (always add new events at the END of this list)
     RechargeUse,
-    RechargeReturn
+    RechargeReturn,
+
+    // added with the time orbs (always add new events at the END of this list)
+    TimeOrbCollect,
+    TimeOrbMalus     // the red orb: time added to the clock
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -188,7 +192,11 @@ public class Sfx : MonoBehaviour
             case SfxType.DiamondCollect:
             case SfxType.AtomCollect:
             case SfxType.ChargeGain:
+            case SfxType.TimeOrbCollect:
                 return SfxType.PowerUp;
+
+            case SfxType.TimeOrbMalus:
+                return SfxType.StarLost;
             default:
                 return type;
         }

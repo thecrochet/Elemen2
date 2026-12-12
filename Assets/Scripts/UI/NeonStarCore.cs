@@ -4,6 +4,10 @@ using UnityEngine.UI;
 // The star pace without numbers: a golden ball with 3 arcs around it, one arc per star.
 // The current arc drains with the level clock. Zero stars = the ball turns into a hollow red ring.
 // Built for you by Elemento > UI > Build Neon HUD.
+//
+// TIME ORBS: the arcs follow the clock, so a bonus refills them and a malus drains them by itself.
+// TimeBonusHud calls BonusPulse(color) when the flying ring lands: the core swells a little and the core + arcs
+// glow in the orb's color (bright yellow for a gold orb, red for a malus), then settle back to normal.
 public class NeonStarCore : MonoBehaviour
 {
     [Header("Parts (filled by the builder)")]
@@ -22,12 +26,35 @@ public class NeonStarCore : MonoBehaviour
     public float PulseSize = 0.2f;     // how much the core grows when a star is lost
     public float PulseTime = 0.25f;
 
+    [Header("Time bonus (Time Orbs)")]
+    [Tooltip("How much the core grows when a Time Orb lands (0 = no swell).")]
+    [Range(0f, 0.5f)] public float BonusPulseSize = 0.12f;
+
+    [Tooltip("Seconds the glow takes to settle back to normal.")]
+    [Min(0.01f)] public float BonusFlashTime = 0.4f;
+
+    [Tooltip("How much the arcs take the orb's color too (0 = only the core glows).")]
+    [Range(0f, 1f)] public float BonusArcGlow = 0.6f;
+
     // a sprite arc covers 108 degrees = 0.3 of the full circle
     private const float ArcFill = 0.3f;
 
     private readonly float[] _shown = { 1f, 1f, 1f };
     private int _stars = -1;
     private float _pulse;
+    private float _bonusPulse;
+    private float _flash;
+    private Color _ballColor;
+    private Color _flashColor = Color.white;
+
+    // Called by TimeBonusHud when a Time Orb lands on the core. "color" = the orb's color.
+    public void BonusPulse(Color color)
+    {
+        _flashColor = color;
+        _flashColor.a = 1f;
+        _bonusPulse = 1f;
+        _flash = 1f;
+    }
 
     private void Update()
     {
@@ -47,7 +74,7 @@ public class NeonStarCore : MonoBehaviour
 
         if (stars != _stars)
         {
-            // losing a star: sound + pulse. Getting it back after a death is silent.
+            // losing a star: sound + pulse. Getting it back (after a death or a Time Orb) is silent.
             if (_stars >= 0 && stars < _stars)
             {
                 Sfx.Play(SfxType.StarLost);
@@ -57,15 +84,33 @@ public class NeonStarCore : MonoBehaviour
             _stars = stars;
             Ball.enabled = stars > 0;
             EmptyRing.enabled = stars == 0;
-            EmptyRing.color = EmptyColor;
 
             // the ball gets a little dimmer with each lost star
             float light = 0.55f + 0.15f * stars;
-            Ball.color = new Color(GoldColor.r * light, GoldColor.g * light, GoldColor.b * light, 1f);
+            _ballColor = new Color(GoldColor.r * light, GoldColor.g * light, GoldColor.b * light, 1f);
+            ApplyColors();
         }
 
-        _pulse = Mathf.MoveTowards(_pulse, 0f, Time.unscaledDeltaTime / Mathf.Max(PulseTime, 0.01f));
-        transform.localScale = Vector3.one * (1f + PulseSize * _pulse);
+        float dt = Time.unscaledDeltaTime;
+        _pulse = Mathf.MoveTowards(_pulse, 0f, dt / Mathf.Max(PulseTime, 0.01f));
+
+        // the bonus glow fades back to gold (colors are only rewritten while it fades: no per-frame work at rest)
+        if (_flash > 0f)
+        {
+            _flash = Mathf.MoveTowards(_flash, 0f, dt / BonusFlashTime);
+            _bonusPulse = _flash;
+            ApplyColors();
+        }
+
+        transform.localScale = Vector3.one * (1f + PulseSize * _pulse + BonusPulseSize * _bonusPulse);
+    }
+
+    private void ApplyColors()
+    {
+        // eased: the flash is strong at first, then melts into the gold
+        float t = _flash * _flash;
+        Ball.color = Color.Lerp(_ballColor, _flashColor, t);
+        EmptyRing.color = Color.Lerp(EmptyColor, _flashColor, t);
     }
 
     // 0 = this time window has not started, 1 = it is over
@@ -82,7 +127,7 @@ public class NeonStarCore : MonoBehaviour
             ? target
             : Mathf.MoveTowards(_shown[index], target, RefillSpeed * Time.unscaledDeltaTime);
 
-        Arcs[index].color = GoldColor;
+        Arcs[index].color = _flash > 0f ? Color.Lerp(GoldColor, _flashColor, _flash * _flash * BonusArcGlow) : GoldColor;
         Arcs[index].fillAmount = ArcFill * _shown[index];
     }
 }

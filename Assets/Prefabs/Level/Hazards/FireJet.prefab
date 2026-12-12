@@ -164,6 +164,9 @@ MonoBehaviour:
   OffTime: 1.6
   WarnTime: 0.4
   TimeOffset: 0
+  Height: 3
+  KillCoverage: 0.87
+  FlameVisualMatch: 1
   KillZone: {fileID: 104172028168758367}
   Flame: {fileID: 2900184742450543494}
   WarnEffect: {fileID: 8879175820331121355}
@@ -220,8 +223,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.7, y: 2.6, z: 0.8}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 0.7, y: 2.6100001, z: 0.8}
+  m_Center: {x: 0, y: 0.0050001144, z: 0}
 --- !u!114 &166471403901370412
 MonoBehaviour:
   m_ObjectHideFlags: 0
