@@ -125,8 +125,8 @@ not a menu. Phase 0 may adjust numbers within about 20 %, and logs why.
 - Secret E: on the ceiling side of the lobby, above the shop chip.
 
 ## 5. Collectibles
-- **20 diamonds** (shop currency): lobby + shop chip 2, Fire 4, Earth 4, Air 4, Water 4, Core 2. Most are behind
-  powers you only have on the way back (backtracking reward). Diamond `Id` 0 to 19, unique.
+- **30 diamonds** (shop currency, user decision 2026-12-12), placed on the spots marked by the Phase 5A fun pass. Most are
+  behind powers you only have on the way back (backtracking reward). Diamond `Id` 0 to 29, unique.
 - **3 atoms**: notes 28, 29, 30 (Secrets B, C, D).
 - **5 secret level portals**: `SecretPortal` + `StarGate`, cores required in unlock order: A 15, B 35, C 60,
   D 90, E 120. Secret level scenes do not exist yet: the portal shows its count and stops there. Do not create
@@ -172,7 +172,8 @@ not a menu. Phase 0 may adjust numbers within about 20 %, and logs why.
 | 2 | Access puzzles: gaps 1, 3 and 6 (gravity shafts), the 5 locks wired, dark/lit states, portals and HubArrival returns moved | build | Hub scripts, scene |
 | 3 | Fire + Earth interiors | build | builder table, scene |
 | 4 | Air + Water interiors | build | builder table, scene |
-| 5 | Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates | build | scene, 2 scripts |
-| 6 | Verify: Console clean, every gap vs reach numbers, every lock opens, every respawn works | audit | report |
+| 5 | FUN PASS: playful optional routes per chip and lobby (dash zones, barrels, pad chains...), Air lid opaque, 30 diamond spots | build | layout, scene |
+| 6 | Lobby details, gap 2, 30 diamonds, 3 atoms, 5 star gates | build | scene, 2 scripts |
+| 7 | Verify: Console clean, every gap vs reach numbers, every lock opens, every respawn works | audit | report |
 
 Stop at the end of each phase and report. Never start the next phase by yourself.
