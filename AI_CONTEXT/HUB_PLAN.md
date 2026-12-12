@@ -228,7 +228,9 @@ Y is up, the lobby centre is the origin, North is +Z.
 - [x] 4A Air + Water interiors, design + data (section 9)
   - [x] design with every gate checked by calculation; `CURRENT_TASK_4B.md` written
   - [x] `HubLayout.asset`: 93 entries added (188 -> 281), 2 resized (`Chip_Air`, `Air_Lid_South`); 0 duplicate names, all solid sizes whole numbers
-- [ ] 4B (Antigravity, `CURRENT_TASK_4B.md`) build the layout, hatches, lifts, fans, pads, ice, shafts
+- [x] 4B (Antigravity, `CURRENT_TASK_4B.md`) build the layout, hatches, lifts, fans, pads, ice, shafts
+  - Placed `Air_Interior` (2 hatches, 3 lifts, `OneWay_Air_Lid` with `AllowDropThrough=false`, 2 fans, 2 gusts, 2 spots), `Water_Interior` (2 canopies, 3 static ice, 2 moving ice with `IceSurface`, 4 Vapor pads, 4 Ice pads, 3 spots), and 4 `GravityShaft` instances under `GravityShafts`.
+  - Play Mode verified: `Lift_Lobby` carries player through `OneWay_Air_Lid` and leaves player standing on the lid (`y=0.01`); `Vapor_1_In` / `Ice_Pad_1_In` flip gravity and seam crossing `Canopy_1 -> Canopy_2` stays flipped; `FlipReady` is false on open Water chip floor & portal court and true inside all 4 new shafts; camera line-of-sight unblocked in Air tunnel (4.6 u), Water hall (4.6 u), and Secret D dome (3.1 u).
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
 - [ ] 6 Verify (Console clean, every gap against the reach table, every lock, every respawn)
 
