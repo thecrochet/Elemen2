@@ -97,7 +97,7 @@ Shader "Elemento/Props/NodeFlare"
                 float blink = lerp(saturate(_BlinkMin), 1.0, 0.5 + 0.5 * sin(_Time.y * _BlinkSpeed + i.phase));
 
                 float3 rgb = max(_Color.rgb, 0.0) * (star + halo) + max(_CoreColor.rgb, 0.0) * core;
-                rgb = min(rgb * blink, 1.4);
+                rgb = min(rgb * blink, 0.8);
 
                 float alpha = saturate(star + halo + core) * saturate(_Color.a) * blink;
                 return half4(rgb, alpha);

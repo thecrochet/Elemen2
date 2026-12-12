@@ -370,7 +370,6 @@ GameObject:
   m_Component:
   - component: {fileID: 9022755776297441105}
   - component: {fileID: 8652834017170744644}
-  - component: {fileID: 7076341104440987446}
   m_Layer: 9
   m_Name: BG_QFPChip
   m_TagString: Untagged
@@ -461,53 +460,10 @@ MonoBehaviour:
   - {fileID: 6873242480857533219}
   LineRenderers: []
   TracePulseRenderers: []
-  DepthTint: {fileID: 7076341104440987446}
---- !u!114 &7076341104440987446
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1247637946822893743}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 950571d6270637648b98eedb6f5af7e1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DepthTint
-  Palette: {fileID: 11400000, guid: 8e32581e3ea668147aa037e1ea3b4b63, type: 2}
-  World: 1
-  UseCustomFogColor: 0
-  CustomFogColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
-  Strength: 0.45
-  NearZ: 6
-  FarZ: 48
-  Renderers:
-  - {fileID: 4108663254696082963}
-  - {fileID: 7867224607250426022}
-  - {fileID: 8708969291190224597}
-  - {fileID: 4325620782668704151}
-  - {fileID: 2951530068825066264}
-  - {fileID: 6978764416956740950}
-  - {fileID: 6179523043728413223}
-  - {fileID: 4245638967590445024}
-  - {fileID: 707009921856332704}
-  - {fileID: 5082686154864672387}
-  - {fileID: 5579863359610222937}
-  - {fileID: 620997497797250525}
-  - {fileID: 3927430698763875195}
-  - {fileID: 4048963718184268277}
-  - {fileID: 78249107956569578}
-  - {fileID: 1516078193542558617}
-  - {fileID: 5434751810432657869}
-  - {fileID: 745714876004061523}
-  - {fileID: 2520879749823716785}
-  - {fileID: 2920663813423731809}
-  - {fileID: 196524653411266783}
-  - {fileID: 8014137056405343709}
-  - {fileID: 7742511167952413648}
-  - {fileID: 449794301999466835}
-  - {fileID: 2447632217810121732}
-  - {fileID: 6873242480857533219}
+  NodeFlareRenderers: []
+  HorizonGlowRenderers: []
+  GlowPoolRenderers: []
+  DepthTint: {fileID: 0}
 --- !u!1 &1395037873943969293
 GameObject:
   m_ObjectHideFlags: 0

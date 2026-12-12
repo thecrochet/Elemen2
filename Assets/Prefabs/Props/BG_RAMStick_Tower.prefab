@@ -190,7 +190,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1131919740217110726}
   - component: {fileID: 8337994628804233973}
-  - component: {fileID: 1185583599582112328}
   m_Layer: 9
   m_Name: BG_RAMStick_Tower
   m_TagString: Untagged
@@ -265,45 +264,10 @@ MonoBehaviour:
   - {fileID: 6042274883720019499}
   LineRenderers: []
   TracePulseRenderers: []
-  DepthTint: {fileID: 1185583599582112328}
---- !u!114 &1185583599582112328
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1713963405045500330}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 950571d6270637648b98eedb6f5af7e1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DepthTint
-  Palette: {fileID: 11400000, guid: 8e32581e3ea668147aa037e1ea3b4b63, type: 2}
-  World: 1
-  UseCustomFogColor: 0
-  CustomFogColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
-  Strength: 0.65
-  NearZ: 6
-  FarZ: 48
-  Renderers:
-  - {fileID: 1614316384861676609}
-  - {fileID: 2311090157688098283}
-  - {fileID: 7036794112608486252}
-  - {fileID: 8120638763502405232}
-  - {fileID: 4325799912441831544}
-  - {fileID: 7837383187337209776}
-  - {fileID: 5604737766897284277}
-  - {fileID: 8105214734878300006}
-  - {fileID: 7453985324686199293}
-  - {fileID: 7758672008768903192}
-  - {fileID: 5526563499270815028}
-  - {fileID: 4122103412625596113}
-  - {fileID: 924484003615591189}
-  - {fileID: 6869883833167120952}
-  - {fileID: 1016817838822935645}
-  - {fileID: 1330600354222255883}
-  - {fileID: 3612292311746252688}
-  - {fileID: 6042274883720019499}
+  NodeFlareRenderers: []
+  HorizonGlowRenderers: []
+  GlowPoolRenderers: []
+  DepthTint: {fileID: 0}
 --- !u!1 &2025280348456415170
 GameObject:
   m_ObjectHideFlags: 0

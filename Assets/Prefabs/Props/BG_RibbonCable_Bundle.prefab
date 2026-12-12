@@ -850,7 +850,6 @@ GameObject:
   m_Component:
   - component: {fileID: 2388207248972853378}
   - component: {fileID: 5443369097655842557}
-  - component: {fileID: 2509215161109724957}
   m_Layer: 9
   m_Name: BG_RibbonCable_Bundle
   m_TagString: Untagged
@@ -901,33 +900,10 @@ MonoBehaviour:
   TracePulseRenderers:
   - {fileID: 8939297961466549238}
   - {fileID: 2327061746597061832}
-  DepthTint: {fileID: 2509215161109724957}
---- !u!114 &2509215161109724957
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4602744596257109865}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 950571d6270637648b98eedb6f5af7e1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DepthTint
-  Palette: {fileID: 11400000, guid: 8e32581e3ea668147aa037e1ea3b4b63, type: 2}
-  World: 1
-  UseCustomFogColor: 0
-  CustomFogColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
-  Strength: 0.4
-  NearZ: 6
-  FarZ: 48
-  Renderers:
-  - {fileID: 965365822635402544}
-  - {fileID: 8939297961466549238}
-  - {fileID: 1764688223577682400}
-  - {fileID: 2327061746597061832}
-  - {fileID: 8908934026258097396}
-  - {fileID: 673291558549459735}
+  NodeFlareRenderers: []
+  HorizonGlowRenderers: []
+  GlowPoolRenderers: []
+  DepthTint: {fileID: 0}
 --- !u!1 &6995469224200010391
 GameObject:
   m_ObjectHideFlags: 0

@@ -14,7 +14,13 @@ Source of truth: `AI_CONTEXT/PROPS_BRIEF.md` (Section 3 overrides `LEVEL_MATERIA
   - `M_Level_Master`: `_EdgeWidth = 0.018`, `_CoreWhite = 0.85`, `_GlowWidth = 0.10`, `_GlowStrength = 0.40`, `_GridAmount = 0.10`.
   - `M_BG_Wireframe_Master`: `_GlowStrength = 0.15`.
   - `M_BG_Deep_Master`: `_GlowStrength = 0.08`.
-- **Glow rule:** props below `1.15` HDR; only tiny cores (`NodeFlare` dot, `TracePulse` dashes) up to `1.4`.
+- **Glow rule:** props below `1.15` HDR; only tiny cores (`NodeFlare` dot, `TracePulse` dashes) up to `1.4`. *(Superseded below.)*
+- **Contour-only terrain:** `Grid Strength = 0` on `M_Level_Master` and `M_Ledge_Master`, `Top Face Boost = 1.1`, `Soft Glow Strength = 0.25`. One-ways keep `Grid Strength = 0.25`.
+- **Props darker than gameplay (about 3x dimmer than platform edges):** BG masters set by the user:
+  - `M_BG_Wireframe_Master`: `Soft Glow = 0.05`, `Core White = 0`, `Back Faces = 0.2`, `Grid Strength = 0.05`, `Fade = 30–60`.
+  - `M_BG_Deep_Master`: `Soft Glow = 0.02`, `Fade = 40–85`.
+- **Bloom (set by the user):** `Threshold = 1`, `Intensity = 0.8`, `Scatter = 0.6`.
+- **New glow rule:** props max `0.6` HDR; tiny cores (`NodeFlare` dot, `TracePulse` dashes) max `0.8` HDR.
 - **Phase 4 additions (shared, world-coloured, at least 2 variants `_A` / `_B` per recipe):** `BG_PyramidCluster`, `BG_PyramidStack`, `BG_DataPyramid_L`, `BG_ServerTower_LED`, `BG_ServerTower_Cluster`, `BG_CircuitBoard_Panel`, `BG_NodeFlare`, `BG_ChipPedestal`, `BG_PCB_FloorTiles`, `BG_Conduit_Bundle`, `BG_ElementVein`, `BG_HorizonGlow`, `FX_GlowPool`.
 - **PropsTest verification:** add one prop using each of `LEDBlink`, `PropSpin`, `PropDrift`, `GlitchFlicker`, and `FX_SparkArc`; confirm 0 GC allocations per frame (Profiler); test Scatter brush once; report draw calls (Batches / SetPass) and frame time with all props visible before and after Phase 4.
 - **Performance rules (performance before looks):**
@@ -309,3 +315,7 @@ Source of truth: `AI_CONTEXT/PROPS_BRIEF.md` (Section 3 overrides `LEVEL_MATERIA
 2. **`M_DashZone_Boost` vs `M_Level_Fire` & `M_Wind` vs `M_Level_Air`:** Close hues; verify motion separates them clearly.
 3. **Aether edges vs Hazard magenta:** `(1.35, 0.18, 2.40)` sits near `(2.30, 0.10, 1.85)` in W5.
 4. **Tutorial ledges:** updated to `(0.95, 1.05, 1.25)` (was `(0.38, 0.44, 0.54)`); verify readability for a first-time player.
+
+---
+
+- [x] **Props task closed** *(2026-12-12: material variant overrides reverted, props darkened & capped, `FX_SparkArc` capped to ~2.5 HDR, SRP Batcher fixed to 346/349 `NeonGrid` prop draws compatible and SetPass 129 → 78, verified in `PropsTest` Play mode across all 6 palettes with 0 errors / 0 warnings.)*

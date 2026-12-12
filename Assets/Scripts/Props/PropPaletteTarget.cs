@@ -47,8 +47,14 @@ public class PropPaletteTarget : MonoBehaviour
         SwapArray(HorizonGlowRenderers, horizonMat);
         SwapArray(GlowPoolRenderers, glowPoolMat);
 
-        if (DepthTint != null)
+        if (DepthTint != null && DepthTint.isActiveAndEnabled)
             DepthTint.SetWorld(world, palette);
+
+        if (TryGetComponent<LEDBlink>(out var ledBlink))
+            ledBlink.RefreshLitMaterials();
+
+        if (TryGetComponent<GlitchFlicker>(out var glitchFlicker))
+            glitchFlicker.RefreshBaseMaterials();
     }
 
     private static void SwapArray(Renderer[] renderers, Material mat)

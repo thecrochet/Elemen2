@@ -4383,7 +4383,6 @@ GameObject:
   - component: {fileID: 1847697374}
   - component: {fileID: 1847697373}
   - component: {fileID: 1847697372}
-  - component: {fileID: 1847697371}
   m_Layer: 9
   m_Name: BG_FloorGrid_Preview
   m_TagString: Untagged
@@ -4406,27 +4405,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 218560119}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1847697371
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1847697369}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 950571d6270637648b98eedb6f5af7e1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DepthTint
-  Palette: {fileID: 11400000, guid: 8e32581e3ea668147aa037e1ea3b4b63, type: 2}
-  World: 1
-  UseCustomFogColor: 0
-  CustomFogColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
-  Strength: 0.65
-  NearZ: 6
-  FarZ: 48
-  Renderers:
-  - {fileID: 1847697373}
 --- !u!114 &1847697372
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4447,7 +4425,7 @@ MonoBehaviour:
   NodeFlareRenderers: []
   HorizonGlowRenderers: []
   GlowPoolRenderers: []
-  DepthTint: {fileID: 1847697371}
+  DepthTint: {fileID: 0}
 --- !u!23 &1847697373
 MeshRenderer:
   m_ObjectHideFlags: 0

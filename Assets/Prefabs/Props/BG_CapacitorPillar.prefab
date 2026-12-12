@@ -10,7 +10,6 @@ GameObject:
   m_Component:
   - component: {fileID: 3328946772763634872}
   - component: {fileID: 6158984670158273481}
-  - component: {fileID: 4146972837106879991}
   m_Layer: 9
   m_Name: BG_CapacitorPillar
   m_TagString: Untagged
@@ -77,41 +76,10 @@ MonoBehaviour:
   - {fileID: 1255129327582176302}
   - {fileID: 1304769669062319054}
   TracePulseRenderers: []
-  DepthTint: {fileID: 4146972837106879991}
---- !u!114 &4146972837106879991
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 590801440573705152}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 950571d6270637648b98eedb6f5af7e1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DepthTint
-  Palette: {fileID: 11400000, guid: 8e32581e3ea668147aa037e1ea3b4b63, type: 2}
-  World: 1
-  UseCustomFogColor: 0
-  CustomFogColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
-  Strength: 0.65
-  NearZ: 6
-  FarZ: 48
-  Renderers:
-  - {fileID: 5679179346271949664}
-  - {fileID: 3524939985575332172}
-  - {fileID: 952790236732147727}
-  - {fileID: 1517095225631727491}
-  - {fileID: 685209298091773090}
-  - {fileID: 3454929537530054300}
-  - {fileID: 8400832253068370267}
-  - {fileID: 8623735560294834696}
-  - {fileID: 1244153836035668803}
-  - {fileID: 6960379924768035012}
-  - {fileID: 2469815171326655078}
-  - {fileID: 5647945703776849729}
-  - {fileID: 1255129327582176302}
-  - {fileID: 1304769669062319054}
+  NodeFlareRenderers: []
+  HorizonGlowRenderers: []
+  GlowPoolRenderers: []
+  DepthTint: {fileID: 0}
 --- !u!1 &1518532333202391509
 GameObject:
   m_ObjectHideFlags: 0

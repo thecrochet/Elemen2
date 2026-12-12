@@ -173,6 +173,17 @@ public class ForegroundFade : MonoBehaviour
         _appliedFactor = factor;
         if (Renderers == null) return;
 
+        // When at full opacity, clear MaterialPropertyBlock so idle FG props stay SRP Batcher compatible.
+        if (factor >= 0.999f)
+        {
+            for (int i = 0; i < Renderers.Length; i++)
+            {
+                if (Renderers[i] != null)
+                    Renderers[i].SetPropertyBlock(null);
+            }
+            return;
+        }
+
         for (int i = 0; i < Renderers.Length; i++)
         {
             Renderer r = Renderers[i];

@@ -1,12 +1,9 @@
 using UnityEngine;
 
-// Rare far-prop position jitter and brightness flicker (especially for W5 Aether / Tutorial).
-// Zero allocations per frame; uses cached MaterialPropertyBlock.
+// Rare far-prop position jitter and visibility/material flicker (especially for W5 Aether / Tutorial).
+// SRP Batcher friendly: zero MaterialPropertyBlocks, zero material instances, zero allocations per frame.
 public class GlitchFlicker : MonoBehaviour
 {
-    private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-
     [Header("Timing")]
     [Tooltip("Minimum idle seconds between glitch bursts.")]
     [SerializeField] private float MinInterval = 4f;
@@ -21,23 +18,18 @@ public class GlitchFlicker : MonoBehaviour
     [Tooltip("Maximum local-space XY position jitter during a glitch burst.")]
     [SerializeField] private float PositionJitter = 0.18f;
 
-    [Tooltip("Minimum brightness multiplier during a flicker frame.")]
+    [Tooltip("Probability a renderer blinks off on a glitch frame when no FlickerMaterial is assigned.")]
     [Range(0f, 1f)]
-    [SerializeField] private float BrightnessMin = 0.15f;
+    [SerializeField] private float FlickerOffChance = 0.45f;
 
-    [Tooltip("Maximum brightness multiplier during a flicker frame.")]
-    [Range(0.5f, 1.5f)]
-    [SerializeField] private float BrightnessMax = 1.05f;
+    [Tooltip("Optional shared material swapped onto renderers during a glitch frame (stays SRP Batcher compatible).")]
+    [SerializeField] private Material FlickerMaterial;
 
     [Tooltip("Optional renderer list. Auto-populated from children in Awake if empty.")]
     [SerializeField] private Renderer[] Renderers;
 
     private Vector3 _baseLocalPos;
-    private MaterialPropertyBlock _mpb;
-    private bool[] _hasEdgeColor;
-    private bool[] _hasColor;
-    private Color[] _baseEdgeColor;
-    private Color[] _baseColor;
+    private Material[] _baseMaterials;
     private float _nextGlitchTime;
     private float _glitchEndTime;
     private bool _isGlitching;
@@ -45,37 +37,33 @@ public class GlitchFlicker : MonoBehaviour
     private void Awake()
     {
         _baseLocalPos = transform.localPosition;
-        _mpb = new MaterialPropertyBlock();
 
         if (Renderers == null || Renderers.Length == 0)
             Renderers = GetComponentsInChildren<Renderer>(true);
 
+        CacheBaseMaterials();
+        ScheduleNext();
+    }
+
+    public void RefreshBaseMaterials()
+    {
+        CacheBaseMaterials();
+    }
+
+    private void CacheBaseMaterials()
+    {
         int count = Renderers != null ? Renderers.Length : 0;
-        _hasEdgeColor = new bool[count];
-        _hasColor = new bool[count];
-        _baseEdgeColor = new Color[count];
-        _baseColor = new Color[count];
+        if (_baseMaterials == null || _baseMaterials.Length != count)
+            _baseMaterials = new Material[count];
 
         for (int i = 0; i < count; i++)
         {
             Renderer r = Renderers[i];
-            if (r == null || r.sharedMaterial == null) continue;
-            Material mat = r.sharedMaterial;
-
-            if (mat.HasProperty(EdgeColorId))
-            {
-                _hasEdgeColor[i] = true;
-                _baseEdgeColor[i] = mat.GetColor(EdgeColorId);
-            }
-
-            if (mat.HasProperty(ColorId))
-            {
-                _hasColor[i] = true;
-                _baseColor[i] = mat.GetColor(ColorId);
-            }
+            if (r == null) continue;
+            Material current = r.sharedMaterial;
+            if (current != null && current != FlickerMaterial)
+                _baseMaterials[i] = current;
         }
-
-        ScheduleNext();
     }
 
     private void Update()
@@ -96,7 +84,7 @@ public class GlitchFlicker : MonoBehaviour
         {
             _isGlitching = false;
             transform.localPosition = _baseLocalPos;
-            ApplyBrightness(1f);
+            RestoreRenderers();
             ScheduleNext();
             return;
         }
@@ -104,7 +92,7 @@ public class GlitchFlicker : MonoBehaviour
         float jx = Random.Range(-PositionJitter, PositionJitter);
         float jy = Random.Range(-PositionJitter, PositionJitter);
         transform.localPosition = new Vector3(_baseLocalPos.x + jx, _baseLocalPos.y + jy, _baseLocalPos.z);
-        ApplyBrightness(Random.Range(BrightnessMin, BrightnessMax));
+        ApplyGlitchFrame();
     }
 
     private void ScheduleNext()
@@ -114,7 +102,7 @@ public class GlitchFlicker : MonoBehaviour
         _nextGlitchTime = Time.time + Random.Range(minWait, maxWait);
     }
 
-    private void ApplyBrightness(float mult)
+    private void ApplyGlitchFrame()
     {
         if (Renderers == null) return;
         for (int i = 0; i < Renderers.Length; i++)
@@ -122,27 +110,34 @@ public class GlitchFlicker : MonoBehaviour
             Renderer r = Renderers[i];
             if (r == null) continue;
 
-            r.GetPropertyBlock(_mpb);
-
-            if (_hasEdgeColor[i])
+            bool glitchOn = Random.value < FlickerOffChance;
+            if (FlickerMaterial != null)
             {
-                Color c = _baseEdgeColor[i];
-                c.r *= mult;
-                c.g *= mult;
-                c.b *= mult;
-                _mpb.SetColor(EdgeColorId, c);
+                r.enabled = true;
+                Material target = glitchOn ? FlickerMaterial : _baseMaterials[i];
+                if (target != null && r.sharedMaterial != target)
+                    r.sharedMaterial = target;
             }
-
-            if (_hasColor[i])
+            else
             {
-                Color c = _baseColor[i];
-                c.r *= mult;
-                c.g *= mult;
-                c.b *= mult;
-                _mpb.SetColor(ColorId, c);
+                r.enabled = !glitchOn;
             }
+        }
+    }
 
-            r.SetPropertyBlock(_mpb);
+    private void RestoreRenderers()
+    {
+        if (Renderers == null) return;
+        for (int i = 0; i < Renderers.Length; i++)
+        {
+            Renderer r = Renderers[i];
+            if (r == null) continue;
+            r.enabled = true;
+            if (FlickerMaterial != null && _baseMaterials != null && i < _baseMaterials.Length && _baseMaterials[i] != null)
+            {
+                if (r.sharedMaterial != _baseMaterials[i])
+                    r.sharedMaterial = _baseMaterials[i];
+            }
         }
     }
 }
