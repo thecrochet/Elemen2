@@ -79,6 +79,13 @@ public class LEDBlink : MonoBehaviour
         ApplyStep();
     }
 
+    public void Configure(Renderer[] renderers, BlinkPattern pattern, float stepInterval = 0.45f)
+    {
+        Renderers = renderers;
+        Pattern = pattern;
+        StepInterval = stepInterval;
+    }
+
     private void Update()
     {
         if (Renderers == null || Renderers.Length == 0)

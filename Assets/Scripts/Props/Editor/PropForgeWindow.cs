@@ -35,6 +35,7 @@ public class PropForgeWindow : EditorWindow
     private float _maxRotY = 10f;
     private float _minRotZ = 0f;
     private float _maxRotZ = 0f;
+    private int _maxPerBand = 40;
     private readonly List<GameObject> _brushPrefabs = new List<GameObject>();
     private Vector2 _scatterScroll;
 
@@ -156,6 +157,13 @@ public class PropForgeWindow : EditorWindow
         if (_applyWorldOnPlace)
             _scatterWorld = (PropWorld)EditorGUILayout.EnumPopup("World", _scatterWorld);
 
+        _maxPerBand = Mathf.Max(1, EditorGUILayout.IntField("Max per band", _maxPerBand));
+        int currentBandCount = CountScatteredInBand(_scatterBand, _minZ, _maxZ);
+        Color prevCountColor = GUI.color;
+        GUI.color = currentBandCount >= _maxPerBand ? new Color(1f, 0.45f, 0.45f) : new Color(0.6f, 0.95f, 0.7f);
+        EditorGUILayout.LabelField($"Current in {_scatterBand} band: {currentBandCount} / {_maxPerBand}", EditorStyles.boldLabel);
+        GUI.color = prevCountColor;
+
         EditorGUILayout.Space(6f);
         using (new EditorGUILayout.HorizontalScope())
         {
@@ -213,6 +221,45 @@ public class PropForgeWindow : EditorWindow
 
     private void PlaceScatteredProp(GameObject prefab, Vector3 worldPos)
     {
+        float rotY = Random.Range(Mathf.Min(_minRotY, _maxRotY), Mathf.Max(_minRotY, _maxRotY));
+        float rotZ = Random.Range(Mathf.Min(_minRotZ, _maxRotZ), Mathf.Max(_minRotZ, _maxRotZ));
+        float scale = Random.Range(Mathf.Max(0.1f, Mathf.Min(_minScale, _maxScale)), Mathf.Max(0.1f, Mathf.Max(_minScale, _maxScale)));
+
+        PlaceScatteredProp(
+            prefab,
+            worldPos,
+            _scatterBand,
+            _scatterWorld,
+            _applyWorldOnPlace ? _palette : null,
+            _maxPerBand,
+            _minZ,
+            _maxZ,
+            Quaternion.Euler(0f, rotY, rotZ),
+            scale);
+        Repaint();
+    }
+
+    public static GameObject PlaceScatteredProp(
+        GameObject prefab,
+        Vector3 worldPos,
+        PropBand band,
+        PropWorld world,
+        PropWorldPalette palette,
+        int maxPerBand,
+        float bandMinZ,
+        float bandMaxZ,
+        Quaternion rotation,
+        float scale)
+    {
+        if (prefab == null) return null;
+
+        int currentCount = CountScatteredInBand(band, bandMinZ, bandMaxZ);
+        if (currentCount >= maxPerBand)
+        {
+            Debug.LogWarning($"[PropForge] Scatter limit reached for {band} band ({currentCount}/{maxPerBand}). Increase 'Max per band' or remove props.");
+            return null;
+        }
+
         GameObject root = GameObject.Find(ScatterRootName);
         if (root == null)
         {
@@ -221,25 +268,50 @@ public class PropForgeWindow : EditorWindow
         }
 
         GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-        if (instance == null) return;
+        if (instance == null) return null;
 
         Undo.RegisterCreatedObjectUndo(instance, "Scatter Prop");
         instance.transform.SetParent(root.transform, true);
         instance.transform.position = worldPos;
+        instance.transform.rotation = rotation;
+        instance.transform.localScale = Vector3.one * Mathf.Max(0.1f, scale);
 
-        float rotY = Random.Range(Mathf.Min(_minRotY, _maxRotY), Mathf.Max(_minRotY, _maxRotY));
-        float rotZ = Random.Range(Mathf.Min(_minRotZ, _maxRotZ), Mathf.Max(_minRotZ, _maxRotZ));
-        instance.transform.rotation = Quaternion.Euler(0f, rotY, rotZ);
-
-        float scale = Random.Range(Mathf.Max(0.1f, Mathf.Min(_minScale, _maxScale)), Mathf.Max(0.1f, Mathf.Max(_minScale, _maxScale)));
-        instance.transform.localScale = Vector3.one * scale;
-
-        if (_applyWorldOnPlace && _palette != null)
+        if (palette != null)
         {
             PropPaletteTarget target = instance.GetComponent<PropPaletteTarget>();
             if (target != null)
-                target.ApplyWorld(_scatterWorld, _palette);
+                target.ApplyWorld(world, palette);
         }
+
+        return instance;
+    }
+
+    public static int CountScatteredInBand(PropBand band, float minZ, float maxZ)
+    {
+        GameObject root = GameObject.Find(ScatterRootName);
+        if (root == null) return 0;
+
+        float lo = Mathf.Min(minZ, maxZ);
+        float hi = Mathf.Max(minZ, maxZ);
+        int count = 0;
+        Transform rootT = root.transform;
+        for (int i = 0; i < rootT.childCount; i++)
+        {
+            Transform child = rootT.GetChild(i);
+            PropPaletteTarget target = child.GetComponent<PropPaletteTarget>();
+            if (target != null)
+            {
+                if (target.Band == band)
+                    count++;
+            }
+            else
+            {
+                float z = child.position.z;
+                if (z >= lo && z <= hi)
+                    count++;
+            }
+        }
+        return count;
     }
 
     private void ForgeSelectedWithConfirm()

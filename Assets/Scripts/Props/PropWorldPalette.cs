@@ -22,6 +22,15 @@ public class PropWorldPalette : ScriptableObject
         [Tooltip("Material for scrolling data pulses on traces/cables (M_TracePulse_<World>).")]
         public Material TracePulseMaterial;
 
+        [Tooltip("Material for billboard 4-point star node flares (M_NodeFlare_<World>).")]
+        public Material NodeFlareMaterial;
+
+        [Tooltip("Material for far horizon gradient band (M_HorizonGlow_<World>).")]
+        public Material HorizonGlowMaterial;
+
+        [Tooltip("Material for soft floor glow pools under landmarks/hazards (M_GlowPool_<World>).")]
+        public Material GlowPoolMaterial;
+
         [Tooltip("World void/fog tint used by DepthTint on distant props.")]
         public Color FogColor;
     }
@@ -79,6 +88,21 @@ public class PropWorldPalette : ScriptableObject
     public Material GetTracePulseMaterial(PropWorld world)
     {
         return TryGetEntry(world, out WorldEntry entry) ? entry.TracePulseMaterial : null;
+    }
+
+    public Material GetNodeFlareMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry) ? entry.NodeFlareMaterial : null;
+    }
+
+    public Material GetHorizonGlowMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry) ? entry.HorizonGlowMaterial : null;
+    }
+
+    public Material GetGlowPoolMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry) ? entry.GlowPoolMaterial : null;
     }
 
     public Color GetFogColor(PropWorld world)

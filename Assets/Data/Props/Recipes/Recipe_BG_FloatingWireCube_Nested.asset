@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a7da0ebfc2f68141bcf4adaf77423df, type: 3}
+  m_Name: Recipe_BG_FloatingWireCube_Nested
+  m_EditorClassIdentifier: Assembly-CSharp::PropRecipe
+  PrefabName: BG_FloatingWireCube_Nested
+  ShapeType: 8
+  Band: 3
+  World: 1
+  IsSignature: 0
+  Size: {x: 4.8, y: 4.8, z: 4.8}
+  SecondarySize: {x: 0.25, y: 0.6, z: 0.25}
+  Radius: 1.6
+  Sides: 12
+  PrimaryCount: 10
+  SecondaryCount: 3
+  Spacing: 0.5
+  Sag: 2.4
+  LineWidth: 0.06
+  LineSegments: 16
+  AddDepthTint: 0
+  DepthTintStrength: 0.65
+  AddForegroundFade: 0
+  AddTracePulseOverlay: 0
+  AddPropSpin: 0
+  SpinAxis: {x: 0, y: 0, z: 1}
+  SpinSpeed: 15
+  AddPropDrift: 1
+  DriftAxis: {x: 0, y: 1, z: 0}
+  DriftRange: 0.8
+  DriftSpeed: 0.32
+  DriftMode: 0
+  AddLEDBlink: 0
+  LEDPattern: 1
+  AddGlitchFlicker: 0
+  HorizontalLayout: 0
+  OverrideSurfaceMaterial: {fileID: 0}
+  AccentSurfaceMaterial: {fileID: 0}
+  SparkPrefab: {fileID: 0}

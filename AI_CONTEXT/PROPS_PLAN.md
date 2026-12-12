@@ -10,6 +10,22 @@ Source of truth: `AI_CONTEXT/PROPS_BRIEF.md` (Section 3 overrides `LEVEL_MATERIA
 - **Bloom:** untouched until the user tunes it by hand.
 - **Layer:** `Props` = 9.
 - **Hand-switched prefab materials:** `BouncePad`, `IceSurface`, `IcePad`, `Block_1x1`, and `Block_Green Variant` are being switched by the user by hand.
+- **Darker, sharper look (master materials only):**
+  - `M_Level_Master`: `_EdgeWidth = 0.018`, `_CoreWhite = 0.85`, `_GlowWidth = 0.10`, `_GlowStrength = 0.40`, `_GridAmount = 0.10`.
+  - `M_BG_Wireframe_Master`: `_GlowStrength = 0.15`.
+  - `M_BG_Deep_Master`: `_GlowStrength = 0.08`.
+- **Glow rule:** props below `1.15` HDR; only tiny cores (`NodeFlare` dot, `TracePulse` dashes) up to `1.4`.
+- **Phase 4 additions (shared, world-coloured, at least 2 variants `_A` / `_B` per recipe):** `BG_PyramidCluster`, `BG_PyramidStack`, `BG_DataPyramid_L`, `BG_ServerTower_LED`, `BG_ServerTower_Cluster`, `BG_CircuitBoard_Panel`, `BG_NodeFlare`, `BG_ChipPedestal`, `BG_PCB_FloorTiles`, `BG_Conduit_Bundle`, `BG_ElementVein`, `BG_HorizonGlow`, `FX_GlowPool`.
+- **PropsTest verification:** add one prop using each of `LEDBlink`, `PropSpin`, `PropDrift`, `GlitchFlicker`, and `FX_SparkArc`; confirm 0 GC allocations per frame (Profiler); test Scatter brush once; report draw calls (Batches / SetPass) and frame time with all props visible before and after Phase 4.
+- **Performance rules (performance before looks):**
+  - No real reflections (no planar reflection, no second camera). `FX_GlowPool` only under hazards, portals, and landmark props, never on every prop.
+  - Do not add `DepthTint` by default (MaterialPropertyBlocks break SRP Batcher batching; shader fade already darkens far props). Keep as optional component; `ForegroundFade` only on FG props.
+  - No static batching on props (`Batching Static` must NEVER be set on prop prefabs or by `PropGenerator`; `NeonGrid` and `NeonShape` draw edges from object-space position and scale, so static batching breaks them in Play mode and builds; the SRP Batcher already keeps them cheap).
+  - Scatter brush: add `"Max per band"` field (default `40`) and show current count in the window.
+- **Do not edit:** `DestructibleObject.cs` and `CrackOverlay.shader` (user added crack stage 4).
+- **Shader loading rule:** for every new material, load the shader by asset path (`AssetDatabase.LoadAssetAtPath<Shader>`) and check its name after creating it (avoids `Shader.Find` duplicate-name collisions like `CrackOverlay`).
+- **Skip `PowerOnSequence`:** deferred to a separate task.
+- **Note for a later task (do not build now):** Tutorial starts almost pitch black and brightens very smoothly with the player's distance through the level, plus instant jumps when a switch is hit or a level is finished (like the hub lighting big areas when a world opens).
 
 ---
 
@@ -183,88 +199,108 @@ Source of truth: `AI_CONTEXT/PROPS_BRIEF.md` (Section 3 overrides `LEVEL_MATERIA
 
 ### 3C. Test Scene (`Assets/Scenes/Tests/PropsTest.unity`)
 - [x] Build `PropsTest.unity` with parallax bands (FG/Frame/Mid/Far/Floor), palette switcher for all 6 worlds, `DepthTint`, `ForegroundFade` around ball, and side-by-side comparison of `DashHold`, `FireJet`, `BouncePad`, active `CheckPoint`, and `DashWall_Cracked`
-- [ ] **User visual review & approval before Phase 4**
+- [x] **User visual review & approval before Phase 4** *(approved with changes — see Decisions from the user)*
 
 ---
 
-## Phase 4 — Remaining Shared Props (`Assets/Prefabs/Props/`, 25 Prefabs)
+## Phase 4 — Remaining Shared Props (`Assets/Prefabs/Props/`)
 
 ### Far (Z +20 to +48)
-- [ ] `BG_ChipMonolith`
-- [ ] `BG_CPUFan_Giant`
-- [ ] `BG_FloatingWireCube_S`
-- [ ] `BG_FloatingWireCube_M`
-- [ ] `BG_FloatingWireCube_L`
-- [ ] `BG_FloatingWireCube_Nested`
-- [ ] `BG_DataPyramid_S`
-- [ ] `BG_DataPyramid_M`
+- [x] `BG_ChipMonolith` (+ `_B`)
+- [x] `BG_CPUFan_Giant` (+ `_B`)
+- [x] `BG_FloatingWireCube_S`
+- [x] `BG_FloatingWireCube_M`
+- [x] `BG_FloatingWireCube_L`
+- [x] `BG_FloatingWireCube_Nested`
+- [x] `BG_DataPyramid_S`
+- [x] `BG_DataPyramid_M`
+- [x] `BG_DataPyramid_L` *(user addition)*
+- [x] `BG_PyramidCluster_A` / `_B` *(user addition)*
+- [x] `BG_PyramidStack_A` / `_B` *(user addition)*
+- [x] `BG_ServerTower_LED_A` / `_B` *(user addition)*
+- [x] `BG_ServerTower_Cluster_A` / `_B` *(user addition)*
+- [x] `BG_HorizonGlow_A` / `_B` *(user addition)*
 
 ### Floor (below KillY, Z +10 to +50)
-- [ ] `BG_DataGrid_FloorPlane`
+- [x] `BG_DataGrid_FloorPlane` (+ `_B`)
+- [x] `BG_PCB_FloorTiles_A` / `_B` *(user addition)*
+- [x] `FX_GlowPool_A` / `_B` *(user addition — landmark/hazard/portal fake reflection only)*
 
 ### Mid (Z +6 to +20)
-- [ ] `BG_ServerRack_Tall`
-- [ ] `BG_ServerRack_Wide`
-- [ ] `BG_Resistor`
-- [ ] `BG_InductorRing`
-- [ ] `BG_LEDRow`
-- [ ] `BG_CircuitTrace_Wall`
-- [ ] `BG_CircuitTrace_Floor`
+- [x] `BG_ServerRack_Tall`
+- [x] `BG_ServerRack_Wide`
+- [x] `BG_Resistor` (+ `_B`)
+- [x] `BG_InductorRing` (+ `_B`)
+- [x] `BG_LEDRow` (+ `_B`)
+- [x] `BG_CircuitTrace_Wall`
+- [x] `BG_CircuitTrace_Floor`
+- [x] `BG_CircuitBoard_Panel_A` / `_B` *(user addition)*
+- [x] `BG_NodeFlare_A` / `_B` *(user addition)*
+- [x] `BG_ChipPedestal_A` / `_B` *(user addition)*
+- [x] `BG_Conduit_Bundle_A` / `_B` *(user addition)*
+- [x] `BG_ElementVein_A` / `_B` *(user addition)*
 
 ### Frame (Z +3 to +6)
-- [ ] `BG_TrussPillar`
-- [ ] `BG_SupportBeam`
+- [x] `BG_TrussPillar` (+ `_B`)
+- [x] `BG_SupportBeam` (+ `_B`)
 
 ### Foreground (Z -4 to -10)
-- [ ] `FG_CornerBracket`
-- [ ] `FG_CabinetFrame`
-- [ ] `FG_CableSwoop`
-- [ ] `FG_CapacitorEdge`
-- [ ] `FG_HeatsinkCorner`
-- [ ] `FG_PinHeader` *(flag if it reads as spikes)*
+- [x] `FG_CornerBracket`
+- [x] `FG_CabinetFrame`
+- [x] `FG_CableSwoop` (+ `_B`)
+- [x] `FG_CapacitorEdge` (+ `_B`)
+- [x] `FG_HeatsinkCorner` (+ `_B`)
+- [x] `FG_PinHeader` (+ `_B`) *(flag if it reads as spikes)*
+
+### Phase 4 Verification
+- [x] Tune master materials (`M_Level_Master`, `M_BG_Wireframe_Master`, `M_BG_Deep_Master`)
+- [x] Update tools (no `DepthTint` by default, `Batching Static` on static props, Scatter brush `Max per band` = 40 + live count)
+- [x] Measure `PropsTest` draw calls (Batches / SetPass) & frame time before and after Phase 4
+- [x] Add one prop using each of `LEDBlink`, `PropSpin`, `PropDrift`, `GlitchFlicker`, `FX_SparkArc` to `PropsTest` & confirm 0 GC alloc/frame
+- [x] Test Scatter brush once in `PropsTest`
 
 ---
 
 ## Phase 5 — World Signature Props (`Assets/Prefabs/Props/<World>/`, 24 Prefabs)
 
 ### Tutorial (Dead PC)
-- [ ] `BG_DeadRack_Unlit`
-- [ ] `BG_BrokenBusLine`
-- [ ] `BG_LooseCable_Spark`
-- [ ] `BG_DistantGuideFrame`
+- [x] `BG_DeadRack_Unlit`
+- [x] `BG_BrokenBusLine`
+- [x] `BG_LooseCable_Spark`
+- [x] `BG_DistantGuideFrame`
 
 ### W1 Fire (`OVERHEAT.SYS`)
-- [ ] `BG_Heatsink_Fins`
-- [ ] `BG_ThermalPipe_Vertical`
-- [ ] `BG_HeatRise_Curtain`
-- [ ] `BG_WarningBar_Frame`
+- [x] `BG_Heatsink_Fins`
+- [x] `BG_ThermalPipe_Vertical`
+- [x] `BG_HeatRise_Curtain`
+- [x] `BG_WarningBar_Frame`
 
 ### W2 Earth (`DEFENDER.BIN`)
-- [ ] `BG_DrivePlatter_Ring`
-- [ ] `BG_HeavyMonolith_Stack`
-- [ ] `BG_SecurityGate_Frame`
-- [ ] `BG_Pillar_Cracked`
+- [x] `BG_DrivePlatter_Ring`
+- [x] `BG_HeavyMonolith_Stack`
+- [x] `BG_SecurityGate_Frame`
+- [x] `BG_Pillar_Cracked`
 
 ### W3 Air (`FAN.DRV`)
-- [ ] `BG_VentGrate_Slats`
-- [ ] `BG_CoolingFan_BladeHub`
-- [ ] `BG_AirflowStream`
-- [ ] `BG_FloatingRack_Open`
+- [x] `BG_VentGrate_Slats`
+- [x] `BG_CoolingFan_BladeHub`
+- [x] `BG_AirflowStream`
+- [x] `BG_FloatingRack_Open`
 
 ### W4 Water (`CACHE_PURGE.BAT`)
-- [ ] `BG_CoolantPipe_Bend`
-- [ ] `BG_CoolantTank_Column`
-- [ ] `BG_FrostCrystal_Slab`
-- [ ] `BG_Cascade_Strip`
+- [x] `BG_CoolantPipe_Bend`
+- [x] `BG_CoolantTank_Column`
+- [x] `BG_FrostCrystal_Slab`
+- [x] `BG_Cascade_Strip`
 
 ### W5 Aether (`BSOD.SYS`)
-- [ ] `BG_NestedHypercube`
-- [ ] `BG_CoreBus_Radiator`
-- [ ] `BG_GlitchFrame_Wire`
-- [ ] `BG_InvertedTower`
+- [x] `BG_NestedHypercube`
+- [x] `BG_CoreBus_Radiator`
+- [x] `BG_GlitchFrame_Wire`
+- [x] `BG_InvertedTower`
 
-### Optional (Last, if time allows)
-- [ ] `PowerOnSequence` (listens to Checkpoint for "Cold Boot" light-up)
+### Optional (Skipped per user decision)
+- [~] `PowerOnSequence` *(skipped — Tutorial dark-to-grey progression will be its own task)*
 
 ---
 

@@ -69,10 +69,12 @@ Shader "Elemento/Props/TracePulse"
                 float dashMask = head * tail;
 
                 float across = saturate(1.0 - abs(i.uv.y * 2.0 - 1.0));
-                float core = pow(across, 4.0) * _Core * dashMask;
-                float3 rgb = lerp(_Color.rgb, float3(1.4, 1.4, 1.4), core);
+                float a2 = across * across;
+                float core = (a2 * a2) * saturate(_Core) * dashMask;
+                float3 rgb = lerp(max(_Color.rgb, 0.0), float3(1.4, 1.4, 1.4), core);
+                rgb = min(rgb, 1.4);
 
-                float alpha = _Color.a * smoothstep(0.0, 0.6, across) * dashMask;
+                float alpha = saturate(_Color.a) * smoothstep(0.0, 0.6, across) * dashMask;
                 return half4(rgb, alpha);
             }
             ENDHLSL

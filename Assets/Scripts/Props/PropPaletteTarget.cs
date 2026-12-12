@@ -17,6 +17,15 @@ public class PropPaletteTarget : MonoBehaviour
     [Tooltip("LineRenderers receiving the world TracePulse material (M_TracePulse_<World>).")]
     public Renderer[] TracePulseRenderers;
 
+    [Tooltip("Quad renderers receiving the world NodeFlare material (M_NodeFlare_<World>).")]
+    public Renderer[] NodeFlareRenderers;
+
+    [Tooltip("Quad renderers receiving the world HorizonGlow material (M_HorizonGlow_<World>).")]
+    public Renderer[] HorizonGlowRenderers;
+
+    [Tooltip("Quad renderers receiving the world GlowPool material (M_GlowPool_<World>).")]
+    public Renderer[] GlowPoolRenderers;
+
     [Tooltip("Optional DepthTint component refreshed after material swap.")]
     public DepthTint DepthTint;
 
@@ -27,35 +36,28 @@ public class PropPaletteTarget : MonoBehaviour
         Material surfaceMat = palette.GetSurfaceMaterial(world, Band);
         Material lineMat = palette.GetLineMaterial(world, Band);
         Material pulseMat = palette.GetTracePulseMaterial(world);
+        Material flareMat = palette.GetNodeFlareMaterial(world);
+        Material horizonMat = palette.GetHorizonGlowMaterial(world);
+        Material glowPoolMat = palette.GetGlowPoolMaterial(world);
 
-        if (surfaceMat != null && SurfaceRenderers != null)
-        {
-            for (int i = 0; i < SurfaceRenderers.Length; i++)
-            {
-                if (SurfaceRenderers[i] != null)
-                    SurfaceRenderers[i].sharedMaterial = surfaceMat;
-            }
-        }
-
-        if (lineMat != null && LineRenderers != null)
-        {
-            for (int i = 0; i < LineRenderers.Length; i++)
-            {
-                if (LineRenderers[i] != null)
-                    LineRenderers[i].sharedMaterial = lineMat;
-            }
-        }
-
-        if (pulseMat != null && TracePulseRenderers != null)
-        {
-            for (int i = 0; i < TracePulseRenderers.Length; i++)
-            {
-                if (TracePulseRenderers[i] != null)
-                    TracePulseRenderers[i].sharedMaterial = pulseMat;
-            }
-        }
+        SwapArray(SurfaceRenderers, surfaceMat);
+        SwapArray(LineRenderers, lineMat);
+        SwapArray(TracePulseRenderers, pulseMat);
+        SwapArray(NodeFlareRenderers, flareMat);
+        SwapArray(HorizonGlowRenderers, horizonMat);
+        SwapArray(GlowPoolRenderers, glowPoolMat);
 
         if (DepthTint != null)
             DepthTint.SetWorld(world, palette);
+    }
+
+    private static void SwapArray(Renderer[] renderers, Material mat)
+    {
+        if (mat == null || renderers == null) return;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] != null)
+                renderers[i].sharedMaterial = mat;
+        }
     }
 }

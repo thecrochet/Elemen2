@@ -56,14 +56,14 @@ public class PropRecipe : ScriptableObject
     public int LineSegments = 16;
 
     [Header("Effects")]
-    [Tooltip("Attach DepthTint to blend toward world fog colour by Z.")]
-    public bool AddDepthTint = true;
+    [Tooltip("Optional DepthTint (off by default — MaterialPropertyBlocks break SRP Batcher batching).")]
+    public bool AddDepthTint = false;
 
     [Tooltip("Default DepthTint blend strength (0 = none, 1 = full fog at FarZ).")]
     [Range(0f, 1f)]
     public float DepthTintStrength = 0.65f;
 
-    [Tooltip("Attach ForegroundFade (for FG band props).")]
+    [Tooltip("Attach ForegroundFade (FG band props only).")]
     public bool AddForegroundFade = false;
 
     [Tooltip("Overlay scrolling TracePulse LineRenderers on cable/trace props.")]
@@ -90,9 +90,28 @@ public class PropRecipe : ScriptableObject
     [Tooltip("Drift speed for PropDrift.")]
     public float DriftSpeed = 0.45f;
 
+    [Tooltip("Drift mode for PropDrift (SineBob or UpwardWrap).")]
+    public PropDrift.DriftMode DriftMode = PropDrift.DriftMode.SineBob;
+
     [Tooltip("Attach LEDBlink to child indicator renderers.")]
     public bool AddLEDBlink = false;
 
+    [Tooltip("Blink pattern for LEDBlink.")]
+    public LEDBlink.BlinkPattern LEDPattern = LEDBlink.BlinkPattern.Chase;
+
     [Tooltip("Attach GlitchFlicker for occasional far-prop jitter/flicker.")]
     public bool AddGlitchFlicker = false;
+
+    [Header("Layout & Special Materials")]
+    [Tooltip("Horizontal orientation (e.g. CircuitTrace_Floor vs Wall).")]
+    public bool HorizontalLayout = false;
+
+    [Tooltip("Optional surface material override (for world-signature special shaders like DashZone/Coolant).")]
+    public Material OverrideSurfaceMaterial;
+
+    [Tooltip("Optional accent/secondary material (e.g. CrackOverlay, white stripe, coolant column core).")]
+    public Material AccentSurfaceMaterial;
+
+    [Tooltip("Optional spark prefab (e.g. FX_SparkArc for BG_LooseCable_Spark).")]
+    public GameObject SparkPrefab;
 }
