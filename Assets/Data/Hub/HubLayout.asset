@@ -836,7 +836,7 @@ MonoBehaviour:
   - Name: Water_TopLip
     Group: Water
     Kind: 3
-    Position: {x: 65.670, y: 18.6805, z: -65.670}
+    Position: {x: 65.67, y: 18.6805, z: -65.67}
     Rotation: {x: 345, y: 135, z: 0}
     Size: {x: 30, y: 3, z: 1}
     Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
@@ -945,3 +945,388 @@ MonoBehaviour:
     Rotation: {x: 0, y: 0, z: 0}
     Size: {x: 2, y: 20, z: 2}
     Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Fire_Kerb_W_S
+    Group: Fire
+    Kind: 3
+    Position: {x: -150, y: 0.5, z: 111.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 40, y: 1, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Kerb_W_N
+    Group: Fire
+    Kind: 3
+    Position: {x: -150, y: 0.5, z: 124.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 40, y: 1, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Kerb_W_End
+    Group: Fire
+    Kind: 3
+    Position: {x: -129.5, y: 0.5, z: 115.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 9}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Kerb_N_E
+    Group: Fire
+    Kind: 3
+    Position: {x: -113.5, y: 0.5, z: 155}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 30}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Kerb_N_W
+    Group: Fire
+    Kind: 3
+    Position: {x: -126.5, y: 0.5, z: 155}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 30}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Down_1
+    Group: Fire
+    Kind: 2
+    Position: {x: -152, y: 2, z: 146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 5, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Down_2
+    Group: Fire
+    Kind: 2
+    Position: {x: -152, y: 1, z: 150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 4, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_Down_3
+    Group: Fire
+    Kind: 2
+    Position: {x: -152, y: 0.5, z: 154}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 2, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_PitStep_1
+    Group: Fire
+    Kind: 2
+    Position: {x: -129.5, y: 0.5, z: 95}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 2, z: 3}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Fire_PitStep_2
+    Group: Fire
+    Kind: 2
+    Position: {x: -135.5, y: 0.5, z: 95}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 2, z: 3}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Step_1
+    Group: Fire
+    Kind: 2
+    Position: {x: -153, y: 2.6, z: 88}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Step_2
+    Group: Fire
+    Kind: 2
+    Position: {x: -158, y: 4.2, z: 90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Step_3
+    Group: Fire
+    Kind: 2
+    Position: {x: -157, y: 5.8, z: 96}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Step_4
+    Group: Fire
+    Kind: 2
+    Position: {x: -153, y: 7.4, z: 102}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Launch
+    Group: Fire
+    Kind: 2
+    Position: {x: -157, y: 9, z: 107}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 1, z: 4}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Cap_1
+    Group: Fire
+    Kind: 0
+    Position: {x: -165, y: 13.55, z: 99}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 7, y: 1, z: 7}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Cap_2
+    Group: Fire
+    Kind: 0
+    Position: {x: -165, y: 13.53, z: 99}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 9, y: 1, z: 5}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Cap_3
+    Group: Fire
+    Kind: 0
+    Position: {x: -165, y: 13.51, z: 99}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 5, y: 1, z: 9}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_1
+    Group: Fire
+    Kind: 3
+    Position: {x: -165, y: 12.471, z: 103.733}
+    Rotation: {x: 15, y: 0, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_2
+    Group: Fire
+    Kind: 3
+    Position: {x: -161.65326, y: 12.471, z: 102.34673}
+    Rotation: {x: 15, y: 45, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_3
+    Group: Fire
+    Kind: 3
+    Position: {x: -160.267, y: 12.471, z: 99}
+    Rotation: {x: 15, y: 90, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_4
+    Group: Fire
+    Kind: 3
+    Position: {x: -161.65326, y: 12.471, z: 95.65327}
+    Rotation: {x: 15, y: 135, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_5
+    Group: Fire
+    Kind: 3
+    Position: {x: -165, y: 12.471, z: 94.267}
+    Rotation: {x: 15, y: 180, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_6
+    Group: Fire
+    Kind: 3
+    Position: {x: -168.34674, y: 12.471, z: 95.65327}
+    Rotation: {x: 15, y: 225, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_7
+    Group: Fire
+    Kind: 3
+    Position: {x: -169.733, y: 12.471, z: 99}
+    Rotation: {x: 15, y: 270, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: SecretA_Lip_8
+    Group: Fire
+    Kind: 3
+    Position: {x: -168.34674, y: 12.471, z: 102.34673}
+    Rotation: {x: 15, y: 315, z: 0}
+    Size: {x: 4, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: FireStash_Back
+    Group: Fire
+    Kind: 3
+    Position: {x: -166.5, y: 1.5, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 6}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: FireStash_N
+    Group: Fire
+    Kind: 3
+    Position: {x: -163.5, y: 1.5, z: 82.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 5, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: FireStash_S
+    Group: Fire
+    Kind: 3
+    Position: {x: -163.5, y: 1.5, z: 77.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 5, y: 3, z: 1}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: FireStash_Roof
+    Group: Fire
+    Kind: 0
+    Position: {x: -164, y: 3.5, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 1, z: 6}
+    Colour: {r: 1, g: 0.22, b: 0.05, a: 0.9}
+  - Name: Earth_Isle_1
+    Group: Earth
+    Kind: 2
+    Position: {x: 142, y: 5, z: 120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 2, z: 6}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Isle_2
+    Group: Earth
+    Kind: 2
+    Position: {x: 152, y: 8, z: 124}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 2, z: 8}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Isle_3
+    Group: Earth
+    Kind: 2
+    Position: {x: 152, y: 10, z: 135}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 2, z: 8}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rampart_S
+    Group: Earth
+    Kind: 3
+    Position: {x: 155, y: 5, z: 146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 30, y: 12, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_Rampart_W
+    Group: Earth
+    Kind: 3
+    Position: {x: 144, y: 5, z: 159}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 12, z: 22}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_CourtStair_1
+    Group: Earth
+    Kind: 2
+    Position: {x: 168.5, y: 0.6, z: 150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 2, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_CourtStair_2
+    Group: Earth
+    Kind: 2
+    Position: {x: 165.5, y: 1.2, z: 150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 4, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_CourtStair_3
+    Group: Earth
+    Kind: 2
+    Position: {x: 162.5, y: 2.3000002, z: 150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 5, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_CourtStair_4
+    Group: Earth
+    Kind: 2
+    Position: {x: 159.5, y: 2.9, z: 150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 7, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_CourtStair_5
+    Group: Earth
+    Kind: 2
+    Position: {x: 156.5, y: 4, z: 150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 8, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: Earth_CourtStair_6
+    Group: Earth
+    Kind: 2
+    Position: {x: 153.5, y: 4.5, z: 150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 10, z: 4}
+    Colour: {r: 0.15, g: 1, b: 0.3, a: 0.9}
+  - Name: SecretB_Floor_W
+    Group: Earth
+    Kind: 0
+    Position: {x: 140.5, y: 11.5, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 1, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Floor_E
+    Group: Earth
+    Kind: 0
+    Position: {x: 157.5, y: 11.5, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 19, y: 1, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Floor_S
+    Group: Earth
+    Kind: 0
+    Position: {x: 145, y: 11.5, z: 75}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 1, z: 4}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Floor_N
+    Group: Earth
+    Kind: 0
+    Position: {x: 145, y: 11.5, z: 85}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 1, z: 4}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Roof
+    Group: Earth
+    Kind: 0
+    Position: {x: 153, y: 18.5, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 28, y: 1, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Wall_W
+    Group: Earth
+    Kind: 3
+    Position: {x: 139.5, y: 15, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 6, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Wall_E
+    Group: Earth
+    Kind: 3
+    Position: {x: 166.5, y: 15, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 6, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Wall_S
+    Group: Earth
+    Kind: 3
+    Position: {x: 153, y: 15, z: 73.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 26, y: 6, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Wall_N
+    Group: Earth
+    Kind: 3
+    Position: {x: 153, y: 15, z: 86.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 26, y: 6, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Divider
+    Group: Earth
+    Kind: 3
+    Position: {x: 152.5, y: 13.5, z: 80}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 12}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Hood_N
+    Group: Earth
+    Kind: 3
+    Position: {x: 145, y: 8.714, z: 84.13}
+    Rotation: {x: -15, y: 0, z: 0}
+    Size: {x: 10, y: 5, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Hood_S
+    Group: Earth
+    Kind: 3
+    Position: {x: 145, y: 8.714, z: 75.87}
+    Rotation: {x: 15, y: 0, z: 0}
+    Size: {x: 10, y: 5, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Hood_E
+    Group: Earth
+    Kind: 3
+    Position: {x: 149.13, y: 8.714, z: 80}
+    Rotation: {x: 0, y: 0, z: 15}
+    Size: {x: 1, y: 5, z: 10}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretB_Hood_W
+    Group: Earth
+    Kind: 3
+    Position: {x: 140.87, y: 8.714, z: 80}
+    Rotation: {x: 0, y: 0, z: -15}
+    Size: {x: 1, y: 5, z: 10}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}

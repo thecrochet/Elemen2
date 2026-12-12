@@ -218,7 +218,82 @@ Y is up, the lobby centre is the origin, North is +Z.
   - Only 3 shafts for now (main, Secret E, Core). Earth nook and Water canopy shafts come with their interiors (phases 3, 4).
   - **Open question:** Earth's pad needs ground pound, but ground pound is earned in the Earth world. See `CURRENT_TASK_2B.md`.
 - [x] 2B (Antigravity, `CURRENT_TASK_2B.md`) 5 locks wired; dark/lit states; CPU faces; shafts; portals and returns moved
-- [ ] 3 Fire + Earth interiors
+- [x] 3A Fire + Earth interiors, design + data (section 8)
+  - [x] design with every gate checked by calculation; `CURRENT_TASK_3B.md` written
+  - [x] 55 entries added to `HubLayout.asset` (133 -> 188) and `Lock_Air` prefab Id = `Air` (0 duplicate names, all solid sizes whole numbers)
+- [ ] 3B (Antigravity, `CURRENT_TASK_3B.md`) build the layout, lava, pads, stash door, Secret B shafts, 2B fixes
 - [ ] 4 Air + Water interiors
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
 - [ ] 6 Verify (Console clean, every gap against the reach table, every lock, every respawn)
+
+## 8. Phase 3 design: Fire and Earth interiors (3A, 2026-12-12)
+Heights are the TOP of a block. "Max" is the computed reach for that rise, walking / running.
+Exact boxes: `HubLayout.asset` (55 new entries, 188 in total). Placements: `CURRENT_TASK_3B.md`.
+
+**Wall-jump facts read in `CC_ELEMENTO` (they decide every gate below)**
+- One wall alone gives at most **6.01** (jump 3.15 + kick 2.86). The kick throws the ball 12 u/s away, so a second kick on
+  the same wall starts lower. Coming back at the top of the kick needs a dash.
+- **Facing walls less than about 8 u apart, or an inner corner, are an endless climb.** Never put one next to a gate.
+- A face tilted 15° is not a wall (the check accepts about 6°), so it cannot be kicked.
+- Jump + kick + dash (6.01) and double jump (6.3) are almost equal: height alone cannot separate them. A double-jump gate
+  needs lips that cannot be kicked.
+- `BouncePad` removes the Z part of a tilted launch: pads stay flat in the hub. Normal launch = 4.83 (+ 0.4 pad height).
+
+### Fire: main route (jump only; no dash on the first visit)
+Two lava rivers cut the portal corner off. Terrace C is the dry way over.
+
+| From -> to | Rise | Gap | Max gap | OK? |
+|---|---|---|---|---|
+| Floor 0 -> Terrace A 1.5 -> B 3 -> C 4.5 -> Ledge D 6 | 1.5 each | 0 | 5.3 / 7.7 | easy (rise <= 1.9) |
+| Ledge D 6 -> Down 1 (4.5) -> 2 (3) -> 3 (1.5) -> floor -> portal | -1.5 each | 0 | – | easy, and 1.5 each on the way back |
+| River W / River N (no crossing) | 0 | 12, 14 with kerbs | 6.1 / 8.9; with dash 13.1 | blocked on the first visit |
+| Side path over the pit: rim E -> 2 steps -> rim W (all 1.5) | 0 | 3 each | 6.1 / 8.9 | easy |
+
+### Fire: Secret A (needs double jump)
+| From -> to | Rise | Gap | Max gap | OK? |
+|---|---|---|---|---|
+| Pit rim W 1.5 -> Step 1 (3.1) -> 2 (4.7) -> 3 (6.3) -> 4 (7.9) -> Launch (9.5) | 1.6 each | 1, 1, 2, 2, 1 | 5.3 / 7.6 | easy |
+| **GATE** Launch 9.5 -> platform 14.05 | **4.55** | 2.9 | – | in 3.6 to 5.3; single jump stops 1.4 short |
+| Cheat: lip | – | – | – | 8 panels tilted 15° all around (octagon, no exposed ends): no kick |
+| Cheat: Tower_5 side, from Tower_4 top 8 | kick to 14.01 | – | – | the kick is under the platform (underside 13.05, lip bottom 10.9): the ball bumps its head |
+| Cheat: side of the launch slab | kick to 12.4 | – | – | under 14.05 |
+| Cheat: from Tower_3 (22) without Air | – | 20 | about 17.6 with run + dash | too far |
+
+### Fire: hidden stash (needs dash)
+Closed vault (walls, back, roof) in the SW corner at (-164, 80); the only opening (4 wide, 3 high, facing east) is the
+`DashWall_DashOnly` door. Empty diamond spot at (-164, 1, 80).
+
+### Earth: main route (bounce pads)
+A rampart (top 11) closes the portal corner. The way over it starts on Mesa B. The holes are the gaps between floating
+isles; the chip floor below is the safe floor.
+
+| From -> to | Rise | Pad centre to edge | Max walking / running | OK? |
+|---|---|---|---|---|
+| Floor 0 -> Mesa A 1.5 -> B 3 | 1.5 each | 0 | 5.3 / 7.7 | easy |
+| Pad 1 (B, 3) -> Isle 1 (6), hole 3 | 3 | 4.7 | 6.4 / 9.4 | 50 % running, 73 % walking |
+| Pad 2 -> Isle 2 (9), hole 3 | 3 | 4.7 | 6.4 / 9.4 | same |
+| Pad 3 -> Isle 3 (11), hole 3 | 2 | 4.7 | 6.9 / 10.0 | easy |
+| Isle 3 -> rampart (11), hole 5 | 0 | gap 5 | 6.1 / 8.9 | easy (<= 5.3) |
+| Court 0 -> 6 stairs (1.6 / 3.2 / 4.8 / 6.4 / 8 / 9.5) -> rampart 11 | 1.6 max | 0 | 5.3 / 7.6 | easy way back |
+| Shortcut: Mesa C 4.5 -> rampart 11 | 6.5 | – | 6.01 with kick + dash | closed. With Isle 3's side a skilled player may manage it: harmless, not a gate |
+
+### Earth: Secret B (needs gravity flip)
+A floating closed room in the SE corner, with one hole (6 x 6) on its underside and a hood hanging under the hole. Flip under
+the hood, fall up through the hole, walk the ceiling (y 18) over a divider to the end. Spots for Atom 28 and the portal at x 163.
+
+| Attempt without flip | Reaches | Needed | OK? |
+|---|---|---|---|
+| Double jump from the floor | 6.3 | 12 (room floor) | blocked |
+| Glide from the Crag / rampart, then double jump under the hood | enters below 5.2, then +3.15 = 8.3 | 12 | blocked |
+| Wall kicks inside the hood | – | – | panels tilted 15°, no pillar anywhere near: no kick |
+| Pad launch | – | – | nearest pad is over 40 u away |
+
+Both shafts overlap over the hole, and the second one covers the whole room, so the ceiling walk never leaves a shaft.
+
+### Decisions and open checks
+- Holes: the Earth chip is one slab, so real holes meant editing it. Raised isles keep 1C's rule (append only) and no deaths.
+- Nothing existing moved. Secret A's platform is centred on the portal (-165, 99).
+- The 3 platform slabs differ by 2 cm in height so their faces do not flicker.
+- The hood and the room of Secret B are purple, the hub's gravity colour.
+- Not play-tested: the camera in the Secret B room (12 x 26, 6 high) and behind the court walls; `NeonGrid` on the lava quad.
+- Not verified: whether the Earth debris can be passed around its ends (wall stick + the bridge edge). 3B tests it.
