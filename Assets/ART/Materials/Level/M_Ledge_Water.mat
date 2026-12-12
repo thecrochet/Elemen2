@@ -8,8 +8,8 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Ledge_Water
-  m_Shader: {fileID: 4800000, guid: 8dfff0dfd02d18c47a1bbdb30e2f1af8, type: 3}
-  m_Parent: {fileID: 2100000, guid: 956a988ca2ae2a84f9ffd09bb5b3bb6b, type: 2}
+  m_Shader: {fileID: 4800000, guid: 7a59ebab19b88254fb6311f31ea4bb93, type: 3}
+  m_Parent: {fileID: 2100000, guid: b226414b61c9e98418f05afcd0ec5789, type: 2}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords: []
@@ -25,9 +25,10 @@ Material:
     serializedVersion: 3
     m_TexEnvs: []
     m_Ints: []
-    m_Floats:
-    - _GridSize: 0.5
-    m_Colors: []
+    m_Floats: []
+    m_Colors:
+    - _EdgeColor: {r: 0.75, g: 1.75, b: 2.5, a: 1}
+    - _GridColor: {r: 0.06, g: 0.25, b: 0.72, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &2913930358210914590

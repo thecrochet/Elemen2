@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_BG_Wireframe_Aether
+  m_Shader: {fileID: 4800000, guid: 7a59ebab19b88254fb6311f31ea4bb93, type: 3}
+  m_Parent: {fileID: 2100000, guid: 691b5269fec945348b37f8f5ad207519, type: 2}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BackDim: 0.45
+    - _CoreWhite: 0.1
+    - _Cull: 0
+    - _DstBlend: 1
+    - _EdgeWidth: 0.014
+    - _FadeEnd: 72
+    - _FadeStart: 40
+    - _GlowStrength: 0.25
+    - _GlowWidth: 0.09
+    - _GridAmount: 0.15
+    - _GridWidth: 0.01
+    - _TopBoost: 1
+    m_Colors:
+    - _EdgeColor: {r: 0.26, g: 0.05, b: 0.45, a: 1}
+    - _FillColor: {r: 0.002, g: 0.002, b: 0.004, a: 1}
+    - _GridColor: {r: 0.13, g: 0.025, b: 0.225, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

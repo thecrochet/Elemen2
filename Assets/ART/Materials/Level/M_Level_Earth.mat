@@ -9,7 +9,7 @@ Material:
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Level_Earth
   m_Shader: {fileID: 4800000, guid: 7a59ebab19b88254fb6311f31ea4bb93, type: 3}
-  m_Parent: {fileID: 2100000, guid: 755a64b494b3fad45a6dd16f07ad0216, type: 2}
+  m_Parent: {fileID: 2100000, guid: f877187085194524c8c6c65f54f437e0, type: 2}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords: []
@@ -26,7 +26,9 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats: []
-    m_Colors: []
+    m_Colors:
+    - _EdgeColor: {r: 0.35, g: 1.95, b: 0.42, a: 1}
+    - _GridColor: {r: 0.14, g: 0.55, b: 0.18, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &6145589997612535813

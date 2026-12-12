@@ -9,7 +9,7 @@ Material:
   m_PrefabAsset: {fileID: 0}
   m_Name: M_Leak_Electric
   m_Shader: {fileID: 4800000, guid: 8dfff0dfd02d18c47a1bbdb30e2f1af8, type: 3}
-  m_Parent: {fileID: 0}
+  m_Parent: {fileID: 2100000, guid: e9fc7754c611ce0469b6cd1b7c3c3db5, type: 2}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords: []
@@ -25,20 +25,9 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _BackDim: 0.4
-    - _CoreWhite: 0.5
-    - _Cull: 0
-    - _EdgeWidth: 0.04
-    - _FadeEnd: 140
-    - _FadeStart: 60
-    - _FillAlpha: 0.2
-    - _GlowStrength: 0.8
-    - _GlowWidth: 0.25
-    - _PulseAmount: 0
-    - _PulseSpeed: 6
-    - _TopBoost: 1.5
+    - _PulseAmount: 0.45
+    - _PulseSpeed: 8
     m_Colors:
-    - _EdgeColor: {r: 3.4, g: 2.8, b: 0.2, a: 1}
-    - _FillColor: {r: 0.12, g: 0.09, b: 0, a: 1}
+    - _EdgeColor: {r: 2.6, g: 0.12, b: 0.75, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
