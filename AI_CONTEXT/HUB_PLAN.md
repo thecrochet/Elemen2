@@ -225,7 +225,10 @@ Y is up, the lobby centre is the origin, North is +Z.
   - Debris Scale X widened from 8.4 -> 24 on `Blocks`, `Blocks2`, `Blocks3` (pre-approved by user) after Play Mode test confirmed 8.4 could be bypassed around its ends with dash; retest confirmed 24 blocks the bypass.
   - Verified all 3 Fire lavas kill and respawn at `CP_Entrance_Fire` (`-74, 0.01, 74`), clear of `Rail_Fire_Far_L`/`R` (3.30 u away).
   - Verified `NeonGrid` lava reads clearly as bright orange-gold next to the dark red Fire floor, and Secret B camera stays inside the room (`y=13.84`, dist 10.36 u).
-- [ ] 4 Air + Water interiors
+- [x] 4A Air + Water interiors, design + data (section 9)
+  - [x] design with every gate checked by calculation; `CURRENT_TASK_4B.md` written
+  - [x] `HubLayout.asset`: 93 entries added (188 -> 281), 2 resized (`Chip_Air`, `Air_Lid_South`); 0 duplicate names, all solid sizes whole numbers
+- [ ] 4B (Antigravity, `CURRENT_TASK_4B.md`) build the layout, hatches, lifts, fans, pads, ice, shafts
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
 - [ ] 6 Verify (Console clean, every gap against the reach table, every lock, every respawn)
 
@@ -300,3 +303,95 @@ Both shafts overlap over the hole, and the second one covers the whole room, so 
 - The hood and the room of Secret B are purple, the hub's gravity colour.
 - Not play-tested: the camera in the Secret B room (12 x 26, 6 high) and behind the court walls; `NeonGrid` on the lava quad.
 - Not verified: whether the Earth debris can be passed around its ends (wall stick + the bridge edge). 3B tests it.
+
+## 9. Phase 4 design: Air and Water interiors (4A, 2026-12-12)
+Heights are the TOP of a block (ceilings: the UNDERSIDE). "Max" = computed reach, walking / running.
+Boxes: `HubLayout.asset` (93 new entries, 281 in total). Placements: `CURRENT_TASK_4B.md`.
+
+### Do the prefabs work in 3D? (read in code; not play-tested)
+| Prefab | 3D? | What to know |
+|---|---|---|
+| `MovingPlatform` | yes | Moves in any direction; runs without a `LevelManager` (the hub has none). A ball under a descending lift could be crushed: every lift stops 1.2 above the floor below |
+| `OneWayPlatform` | yes, with 1 change | Solid when the feet are above its top, open from below. In 3D, "down" is the stick pulled toward the camera, so stick back + jump would DROP through it: **Allow Drop Through must be off** |
+| `IceSurface` | yes | Also works on a ceiling, and on a `MovingPlatform` (add the component) |
+| `GravityPad` | yes | Only X (`Width`) can grow, Z is always 2. Width 8 fills the corridor, so a pad cannot be missed |
+| `UpdraftFan`, `GustLane` | **partly** | They ignore their own blue axis (local Z): the wind is an **endless wall of wind** in that direction, through walls and other rooms. Used only in Air layer 3, at heights where this does no harm |
+| `GravityShaft` | yes | Leaving the last shaft while flipped brings the ball down, even if a pad flipped it |
+
+### Air: main route (one ground pound, jump only)
+| From -> to | Rise | Gap | Max | OK? |
+|---|---|---|---|---|
+| Entrance (-76, -76) -> follow the white trace -> Hatch 1 (-125, -123), 4 posts | 0 | 0 | - | easy |
+| **GATE** Hatch 1 (6 x 6, pound only) -> tunnel -32 | -7 | - | - | not breakable by dash; nothing breakable below, so the slam stops here |
+| Tunnel trace west, then south -> step -31 -> Lift_Court -29.8 | 1, then 1.2 | 0.5 | 3.15 | easy |
+| Lift_Court -> portal court -25 -> AirPortal | +4.8 | 0 | - | lift stops flush |
+| Court -> Lift_Lobby -> lid 0 | +25 | 0 | - | drop onto it in its hole; it runs from -36.8 to 0 |
+
+The court walls go up to the lid, so the only ways in are the two lifts (and `Air_Return`).
+
+### Air: layer 3 (second ground pound, off the main route)
+Hatch 2 is at the north dead end of the tunnel (-125, -90). It drops on `Air_Deep_1` (-39), with its own checkpoint. Islands over the void:
+a fall there is a death, back to that checkpoint.
+
+| From -> to | Rise | Gap | Max gap | OK? |
+|---|---|---|---|---|
+| Deep_1 -> Deep_2; Deep_3 -> 4 -> 5 -> Dock | 0 | 4 each | 6.1 / 8.9 | easy |
+| Deep_2 -> Mover_Deep -> Deep_3 | 0 | 0.5 each side | 6.1 / 8.9 | easy (15 without the platform: too far even with dash, 13.1) |
+| Dock -> step -38 -> Lift_Lobby -36.8 | 1, then 1.2 | 0.5 | 3.15 | easy; also passes the portal court |
+| Deep_1 -> fan island | 0 | 4 | 6.1 / 8.9 | easy; shows the wind, useless without glide |
+
+### Air: Secret C (needs glide = Air power)
+| From -> to | Gap | Reach without Air | OK? |
+|---|---|---|---|
+| **GATE** Deep_1 or fan island -> Secret C island (-110, -132), top -39 | 28 / 29 | 13.1 (run + jump + dash) | blocked |
+| Cheat: running drop through the lift hole from the court | 46 | about 21 | blocked |
+| Cheat: Dock -> island | 42 | 13.1 | blocked |
+| Cheat: climb the pit corner to -26, hop along the south wall | 30 from that wall | about 16 | blocked |
+| With Air: fan (hover at -33) + gust lane south at 18 | - | - | release glide above the island |
+| Way back: second fan + lane west -> Dock -> Lift_Lobby | 42 | - | fan holds the height all the way |
+
+The endless direction of each wind only crosses layer 3 (ball centre below -32; the lowest ball in the tunnel is at -31.5).
+
+### Air: can anybody get in without ground pound?
+- Second lid hole (7 x 7 at -165.5, -151.5): covered by the one-way platform, solid from above, drop-through off. Lift_Lobby is 6 x 6:
+  the 0.5 ring stops the ball being pinched against the edge.
+- Under the pit walls (bottom -40, layer 3 is open below): a ball passing under is below -41 and nothing there lifts it. Closed
+  without Air, and Air is earned inside.
+
+### Water: main route (the gravity lesson, no power needed)
+Follow the trace to a glass hall on the east edge (inside 8 wide, floor 20, ceiling 30). It leads into the closed glass portal court.
+
+| Step | Detail | OK? |
+|---|---|---|
+| Vapor -> ceiling 1 (mild ice 40/20) over barrier 1 -> Ice pad -> floor | barrier top 28, slot of 2 | double jump stops at 26.3 |
+| Vapor -> ceiling 2 (very slippery 40/8) over barrier 2, jump a 1 high ridge upside down -> Ice pad | ridge 1 | max 3.15 |
+| Way back | a second pair of pads on the other side of each barrier | never stuck |
+
+**Barriers are a lesson, not a lock:** jump + wall kick + double jump (9.2) can pass one. That skips nothing but the lesson.
+Two shafts overlap over the hall, so both ceilings are inside. The court roof is outside on purpose: the ball comes down there.
+
+### Water: ice path (optional, jump only)
+Along the north edge, over the chip floor (a fall costs nothing).
+
+| From -> to | Rise | Gap | Max gap | OK? |
+|---|---|---|---|---|
+| Floor 20 -> Ice_1 21.5 -> Ice_2 23 (mild) | 1.5 each | 0, 3 | 5.4 / 7.8 | easy |
+| -> Ice_3 24.5 (mild, moving) -> Ice_4 26 (very slippery) | 1.5 each | 2 at the near end | 5.4 / 7.8 | easy |
+| -> Ice_5 27.5 (very slippery, moving) -> look-out 29 | 1.5 each | 2 at the near end | 5.4 / 7.8 | easy |
+
+### Water: Secret D (needs the flip power)
+A closed dome on its own canopy (floor 32, ceiling 38), hole at (84, -146), same hood as Secret B. Flip under the hood, rise to the dome
+ceiling, flip down past the hole, walk under the curtain, flip up over the kerb, flip down: you stand on top of the canopy.
+
+| Attempt without flip | Reaches | Needed | OK? |
+|---|---|---|---|
+| Double jump from the chip floor | 26.3 | 32 | blocked |
+| Glide from the tower or the tall pipe (40), double jump under the hood | 25.2 + 3.15 = 28.3 | 32 | blocked |
+| Wall kick in the hood | - | - | panels tilted 15° |
+| Pad flip, then walk over | comes down when it leaves the hall shafts | - | no pad near Secret D |
+
+### Decisions and open checks
+- Digging down needs real holes: `Chip_Air` and `Air_Lid_South` are resized and the rest of each slab is new entries. No other existing entry changes.
+- Hatches are green (ground pound = the Earth power).
+- Lift_Lobby comes out far from the bridge: about 8 s of running over the lid, the same distance as the other portals.
+- Not play-tested: the lift passing through the one-way platform, camera in the tunnel (8 x 6) and the hall (8 x 10), look of a wind wall with one arrow sheet.

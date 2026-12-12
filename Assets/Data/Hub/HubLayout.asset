@@ -164,9 +164,9 @@ MonoBehaviour:
   - Name: Chip_Air
     Group: Air
     Kind: 0
-    Position: {x: -120, y: -25.5, z: -120}
+    Position: {x: -120, y: -25.5, z: -95}
     Rotation: {x: 0, y: 0, z: 0}
-    Size: {x: 100, y: 1, z: 100}
+    Size: {x: 100, y: 1, z: 50}
     Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
   - Name: Bridge_Air
     Group: Air
@@ -185,9 +185,9 @@ MonoBehaviour:
   - Name: Air_Lid_South
     Group: Air
     Kind: 0
-    Position: {x: -120, y: -0.5, z: -125.5}
+    Position: {x: -120, y: -0.5, z: -114}
     Rotation: {x: 0, y: 0, z: 0}
-    Size: {x: 102, y: 1, z: 91}
+    Size: {x: 102, y: 1, z: 68}
     Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
   - Name: Air_Lid_West
     Group: Air
@@ -1327,6 +1327,657 @@ MonoBehaviour:
     Group: Earth
     Kind: 3
     Position: {x: 140.87, y: 8.714, z: 80}
+    Rotation: {x: 0, y: 0, z: -15}
+    Size: {x: 1, y: 5, z: 10}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: Air_Floor_2W
+    Group: Air
+    Kind: 0
+    Position: {x: -149, y: -25.5, z: -123}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 42, y: 1, z: 6}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Floor_2E
+    Group: Air
+    Kind: 0
+    Position: {x: -96, y: -25.5, z: -123}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 52, y: 1, z: 6}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Floor_3
+    Group: Air
+    Kind: 0
+    Position: {x: -120, y: -25.5, z: -137}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 100, y: 1, z: 22}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Floor_4W
+    Group: Air
+    Kind: 0
+    Position: {x: -169.5, y: -25.5, z: -151.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 7}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Floor_4M
+    Group: Air
+    Kind: 0
+    Position: {x: -158.5, y: -25.5, z: -151.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 7, y: 1, z: 7}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Floor_4E
+    Group: Air
+    Kind: 0
+    Position: {x: -109, y: -25.5, z: -151.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 78, y: 1, z: 7}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Floor_5
+    Group: Air
+    Kind: 0
+    Position: {x: -120, y: -25.5, z: -162.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 100, y: 1, z: 15}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Lid_South_2
+    Group: Air
+    Kind: 0
+    Position: {x: -120, y: -0.5, z: -163}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 102, y: 1, z: 16}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Lid_Lift_W
+    Group: Air
+    Kind: 0
+    Position: {x: -170, y: -0.5, z: -151.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 1, z: 7}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Lid_Lift_E
+    Group: Air
+    Kind: 0
+    Position: {x: -115.5, y: -0.5, z: -151.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 93, y: 1, z: 7}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Court_Wall_E
+    Group: Air
+    Kind: 3
+    Position: {x: -146.5, y: -13, z: -158.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 24, z: 23}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Court_Wall_N
+    Group: Air
+    Kind: 3
+    Position: {x: -158, y: -13, z: -146.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 24, y: 24, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Hatch1_Post_1
+    Group: Air
+    Kind: 3
+    Position: {x: -128.5, y: -23.5, z: -126.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 1}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Hatch1_Post_2
+    Group: Air
+    Kind: 3
+    Position: {x: -121.5, y: -23.5, z: -126.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 1}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Hatch1_Post_3
+    Group: Air
+    Kind: 3
+    Position: {x: -128.5, y: -23.5, z: -119.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 1}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Hatch1_Post_4
+    Group: Air
+    Kind: 3
+    Position: {x: -121.5, y: -23.5, z: -119.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 1}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Trace_1
+    Group: Air
+    Kind: 0
+    Position: {x: -80, y: -25.45, z: -101.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 42}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Trace_2
+    Group: Air
+    Kind: 0
+    Position: {x: -100.5, y: -25.45, z: -123}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 42, y: 1, z: 1}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Trace_3
+    Group: Air
+    Kind: 0
+    Position: {x: -136, y: -32.45, z: -123}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 29, y: 1, z: 1}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Trace_4
+    Group: Air
+    Kind: 0
+    Position: {x: -151, y: -32.45, z: -134.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 24}
+    Colour: {r: 1, g: 1, b: 1, a: 0.9}
+  - Name: Air_Tunnel_Floor_N1
+    Group: Air
+    Kind: 0
+    Position: {x: -125, y: -32.5, z: -110}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 34}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Tunnel_Floor_N2
+    Group: Air
+    Kind: 0
+    Position: {x: -128.5, y: -32.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 6}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Tunnel_Floor_N3
+    Group: Air
+    Kind: 0
+    Position: {x: -121.5, y: -32.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 6}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Tunnel_Floor_N4
+    Group: Air
+    Kind: 0
+    Position: {x: -125, y: -32.5, z: -86}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 2}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Tunnel_Floor_W
+    Group: Air
+    Kind: 0
+    Position: {x: -142, y: -32.5, z: -123}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 26, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Tunnel_Floor_S
+    Group: Air
+    Kind: 0
+    Position: {x: -151, y: -32.5, z: -141}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 28}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Tunnel_Wall_1
+    Group: Air
+    Kind: 3
+    Position: {x: -120.5, y: -29.5, z: -106}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 7, z: 44}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Wall_2
+    Group: Air
+    Kind: 3
+    Position: {x: -125, y: -29.5, z: -84.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 7, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Wall_3
+    Group: Air
+    Kind: 3
+    Position: {x: -129.5, y: -29.5, z: -101.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 7, z: 35}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Wall_4
+    Group: Air
+    Kind: 3
+    Position: {x: -143, y: -29.5, z: -118.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 26, y: 7, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Wall_5
+    Group: Air
+    Kind: 3
+    Position: {x: -155.5, y: -29.5, z: -137.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 7, z: 37}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Wall_6
+    Group: Air
+    Kind: 3
+    Position: {x: -150.5, y: -29.5, z: -155.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 9, y: 7, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Wall_7
+    Group: Air
+    Kind: 3
+    Position: {x: -146.5, y: -29.5, z: -141.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 7, z: 27}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Wall_8
+    Group: Air
+    Kind: 3
+    Position: {x: -134, y: -29.5, z: -127.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 26, y: 7, z: 1}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.3}
+  - Name: Air_Tunnel_Step
+    Group: Air
+    Kind: 2
+    Position: {x: -151, y: -31.5, z: -147}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 4, y: 1, z: 2}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_1
+    Group: Air
+    Kind: 0
+    Position: {x: -125, y: -39.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 1, z: 12}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_2
+    Group: Air
+    Kind: 0
+    Position: {x: -139, y: -39.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_3
+    Group: Air
+    Kind: 0
+    Position: {x: -164, y: -39.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 1, z: 12}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_4
+    Group: Air
+    Kind: 0
+    Position: {x: -164, y: -39.5, z: -104}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_5
+    Group: Air
+    Kind: 0
+    Position: {x: -164, y: -39.5, z: -116}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 8}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_Dock
+    Group: Air
+    Kind: 0
+    Position: {x: -164, y: -39.5, z: -142}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 1, z: 36}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_DockStep
+    Group: Air
+    Kind: 2
+    Position: {x: -160.5, y: -38.5, z: -151.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 1, z: 7}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: Air_Deep_FanIsland
+    Group: Air
+    Kind: 0
+    Position: {x: -110, y: -39.5, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 10, y: 1, z: 10}
+    Colour: {r: 0.75, g: 0.85, b: 1, a: 0.9}
+  - Name: SecretC_Island
+    Group: Air
+    Kind: 0
+    Position: {x: -110, y: -39.5, z: -132}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 12, y: 1, z: 16}
+    Colour: {r: 0.2, g: 1, b: 0.9, a: 0.9}
+  - Name: Air_FanGrate1_Bar_1
+    Group: Air
+    Kind: 0
+    Position: {x: -110, y: -39.45, z: -93}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.2, g: 1, b: 0.9, a: 0.9}
+  - Name: Air_FanGrate2_Bar_1
+    Group: Air
+    Kind: 0
+    Position: {x: -114, y: -39.45, z: -136}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 6}
+    Colour: {r: 0.2, g: 1, b: 0.9, a: 0.9}
+  - Name: Air_FanGrate1_Bar_2
+    Group: Air
+    Kind: 0
+    Position: {x: -110, y: -39.45, z: -91}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.2, g: 1, b: 0.9, a: 0.9}
+  - Name: Air_FanGrate2_Bar_2
+    Group: Air
+    Kind: 0
+    Position: {x: -112, y: -39.45, z: -136}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 6}
+    Colour: {r: 0.2, g: 1, b: 0.9, a: 0.9}
+  - Name: Air_FanGrate1_Bar_3
+    Group: Air
+    Kind: 0
+    Position: {x: -110, y: -39.45, z: -89}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.2, g: 1, b: 0.9, a: 0.9}
+  - Name: Air_FanGrate2_Bar_3
+    Group: Air
+    Kind: 0
+    Position: {x: -110, y: -39.45, z: -136}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 6}
+    Colour: {r: 0.2, g: 1, b: 0.9, a: 0.9}
+  - Name: CP_Air_Deep
+    Group: Air
+    Kind: 5
+    Position: {x: -125, y: -37, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 4, z: 8}
+    Colour: {r: 1, g: 1, b: 1, a: 1}
+  - Name: Water_Hall_Wall_W
+    Group: Water
+    Kind: 3
+    Position: {x: 160.5, y: 25, z: -120}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 10, z: 52}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.3}
+  - Name: Water_Hall_Wall_E
+    Group: Water
+    Kind: 3
+    Position: {x: 169.5, y: 25, z: -132}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 10, z: 76}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.3}
+  - Name: Water_Court_Wall_N
+    Group: Water
+    Kind: 3
+    Position: {x: 154.5, y: 25, z: -145.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 11, y: 10, z: 1}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.3}
+  - Name: Water_Court_Wall_W
+    Group: Water
+    Kind: 3
+    Position: {x: 149.5, y: 25, z: -157.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 10, z: 23}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.3}
+  - Name: Water_Court_Wall_S
+    Group: Water
+    Kind: 3
+    Position: {x: 159, y: 25, z: -169.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 20, y: 10, z: 1}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.3}
+  - Name: Water_Court_Roof
+    Group: Water
+    Kind: 0
+    Position: {x: 159.5, y: 30.5, z: -158}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 21, y: 1, z: 24}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.3}
+  - Name: Water_Hall_Barrier_1
+    Group: Water
+    Kind: 3
+    Position: {x: 165, y: 24, z: -106.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 8, z: 1}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Hall_Barrier_2
+    Group: Water
+    Kind: 3
+    Position: {x: 165, y: 24, z: -133.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 8, z: 1}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Hall_Ridge
+    Group: Water
+    Kind: 3
+    Position: {x: 165, y: 29.5, z: -136.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 1}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Trace_1
+    Group: Water
+    Kind: 0
+    Position: {x: 82, y: 19.55, z: -84.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 12}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Water_Trace_2
+    Group: Water
+    Kind: 0
+    Position: {x: 123.5, y: 19.55, z: -90}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 82, y: 1, z: 1}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Water_Trace_3
+    Group: Water
+    Kind: 0
+    Position: {x: 165, y: 19.55, z: -94.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 1, z: 10}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Water_Lookout
+    Group: Water
+    Kind: 0
+    Position: {x: 154, y: 28.5, z: -79}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 1, z: 6}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Lookout_Leg
+    Group: Water
+    Kind: 3
+    Position: {x: 154, y: 24, z: -79}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 8, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_River_1
+    Group: Water
+    Kind: 0
+    Position: {x: 127, y: 19.55, z: -140}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 1, z: 16}
+    Colour: {r: 0.2, g: 0.75, b: 1, a: 0.5}
+  - Name: Water_River_2
+    Group: Water
+    Kind: 0
+    Position: {x: 100, y: 19.55, z: -129}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 60, y: 1, z: 6}
+    Colour: {r: 0.2, g: 0.75, b: 1, a: 0.5}
+  - Name: Water_River_3
+    Group: Water
+    Kind: 0
+    Position: {x: 110, y: 19.55, z: -165}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 1, z: 10}
+    Colour: {r: 0.2, g: 0.75, b: 1, a: 0.5}
+  - Name: Water_Fall_Tower
+    Group: Water
+    Kind: 3
+    Position: {x: 127, y: 25, z: -148.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 10, z: 1}
+    Colour: {r: 0.2, g: 0.75, b: 1, a: 0.5}
+  - Name: Water_Fall_West
+    Group: Water
+    Kind: 3
+    Position: {x: 69.5, y: 5, z: -129}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 30, z: 6}
+    Colour: {r: 0.2, g: 0.75, b: 1, a: 0.5}
+  - Name: Water_Fall_South
+    Group: Water
+    Kind: 3
+    Position: {x: 110, y: 5, z: -170.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 8, y: 30, z: 1}
+    Colour: {r: 0.2, g: 0.75, b: 1, a: 0.5}
+  - Name: Water_Fall_East
+    Group: Water
+    Kind: 3
+    Position: {x: 170.5, y: 5, z: -107}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 30, z: 8}
+    Colour: {r: 0.2, g: 0.75, b: 1, a: 0.5}
+  - Name: Water_Neon_1
+    Group: Water
+    Kind: 3
+    Position: {x: 159, y: 26, z: -93}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 12, z: 2}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Water_Neon_2
+    Group: Water
+    Kind: 3
+    Position: {x: 169, y: 26, z: -93}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 12, z: 2}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Water_Neon_3
+    Group: Water
+    Kind: 3
+    Position: {x: 112, y: 27, z: -122}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 14, z: 2}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Water_Neon_4
+    Group: Water
+    Kind: 3
+    Position: {x: 112, y: 27, z: -136}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 14, z: 2}
+    Colour: {r: 0.6, g: 0.9, b: 1, a: 0.9}
+  - Name: Water_Pipe_Down_3
+    Group: Water
+    Kind: 3
+    Position: {x: 80, y: 9, z: -165}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 20, z: 2}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: Water_Pipe_H2
+    Group: Water
+    Kind: 3
+    Position: {x: 72, y: 20.5, z: -150}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 2, y: 2, z: 30}
+    Colour: {r: 0.05, g: 0.4, b: 1, a: 0.9}
+  - Name: SecretD_Floor_W
+    Group: Water
+    Kind: 0
+    Position: {x: 79.5, y: 31.5, z: -146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 3, y: 1, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Floor_E
+    Group: Water
+    Kind: 0
+    Position: {x: 96.5, y: 31.5, z: -146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 19, y: 1, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Floor_S
+    Group: Water
+    Kind: 0
+    Position: {x: 84, y: 31.5, z: -151}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 1, z: 4}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Floor_N
+    Group: Water
+    Kind: 0
+    Position: {x: 84, y: 31.5, z: -141}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 6, y: 1, z: 4}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Roof
+    Group: Water
+    Kind: 0
+    Position: {x: 92, y: 38.5, z: -146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 28, y: 1, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Wall_W
+    Group: Water
+    Kind: 3
+    Position: {x: 78.5, y: 35, z: -146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 6, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Wall_E
+    Group: Water
+    Kind: 3
+    Position: {x: 105.5, y: 35, z: -146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 6, z: 14}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Wall_S
+    Group: Water
+    Kind: 3
+    Position: {x: 92, y: 35, z: -152.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 26, y: 6, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Wall_N
+    Group: Water
+    Kind: 3
+    Position: {x: 92, y: 35, z: -139.5}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 26, y: 6, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Curtain
+    Group: Water
+    Kind: 3
+    Position: {x: 91.5, y: 36.5, z: -146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 12}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Kerb
+    Group: Water
+    Kind: 3
+    Position: {x: 97.5, y: 33.5, z: -146}
+    Rotation: {x: 0, y: 0, z: 0}
+    Size: {x: 1, y: 3, z: 12}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Hood_N
+    Group: Water
+    Kind: 3
+    Position: {x: 84, y: 28.714, z: -141.87}
+    Rotation: {x: -15, y: 0, z: 0}
+    Size: {x: 10, y: 5, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Hood_S
+    Group: Water
+    Kind: 3
+    Position: {x: 84, y: 28.714, z: -150.13}
+    Rotation: {x: 15, y: 0, z: 0}
+    Size: {x: 10, y: 5, z: 1}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Hood_E
+    Group: Water
+    Kind: 3
+    Position: {x: 88.13, y: 28.714, z: -146}
+    Rotation: {x: 0, y: 0, z: 15}
+    Size: {x: 1, y: 5, z: 10}
+    Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}
+  - Name: SecretD_Hood_W
+    Group: Water
+    Kind: 3
+    Position: {x: 79.87, y: 28.714, z: -146}
     Rotation: {x: 0, y: 0, z: -15}
     Size: {x: 1, y: 5, z: 10}
     Colour: {r: 0.6, g: 0.15, b: 1, a: 0.9}

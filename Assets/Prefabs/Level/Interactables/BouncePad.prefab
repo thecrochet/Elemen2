@@ -68,10 +68,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3354b40cbfb3fa44992fb31ebcdfaadc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BouncePad
+  Mode: 0
   LaunchStrength: 26
   GroundPoundLaunchStrength: 36.5
+  LaunchAlongPadUp: 1
+  SideSpeedKeepTime: 0.6
+  BreakOnSlam: 0
+  ReturnDelay: 2
+  BreakRoot: {fileID: 0}
+  Visual: {fileID: 0}
+  BobHeight: 0.12
+  BobSpeed: 0.6
   LaunchEffect: {fileID: 3893210452903853987}
   GroundPoundLaunchEffect: {fileID: 8744088847363414460}
+  DebrisEffect: {fileID: 0}
+  ReturnEffect: {fileID: 0}
+  LogContacts: 0
 --- !u!1 &8428633443259658232
 GameObject:
   m_ObjectHideFlags: 0
