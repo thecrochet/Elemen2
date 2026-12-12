@@ -221,7 +221,10 @@ Y is up, the lobby centre is the origin, North is +Z.
 - [x] 3A Fire + Earth interiors, design + data (section 8)
   - [x] design with every gate checked by calculation; `CURRENT_TASK_3B.md` written
   - [x] 55 entries added to `HubLayout.asset` (133 -> 188) and `Lock_Air` prefab Id = `Air` (0 duplicate names, all solid sizes whole numbers)
-- [ ] 3B (Antigravity, `CURRENT_TASK_3B.md`) build the layout, lava, pads, stash door, Secret B shafts, 2B fixes
+- [x] 3B (Antigravity, `CURRENT_TASK_3B.md`) build the layout, lava, pads, stash door, Secret B shafts, 2B fixes
+  - Debris Scale X widened from 8.4 -> 24 on `Blocks`, `Blocks2`, `Blocks3` (pre-approved by user) after Play Mode test confirmed 8.4 could be bypassed around its ends with dash; retest confirmed 24 blocks the bypass.
+  - Verified all 3 Fire lavas kill and respawn at `CP_Entrance_Fire` (`-74, 0.01, 74`), clear of `Rail_Fire_Far_L`/`R` (3.30 u away).
+  - Verified `NeonGrid` lava reads clearly as bright orange-gold next to the dark red Fire floor, and Secret B camera stays inside the room (`y=13.84`, dist 10.36 u).
 - [ ] 4 Air + Water interiors
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
 - [ ] 6 Verify (Console clean, every gap against the reach table, every lock, every respawn)
