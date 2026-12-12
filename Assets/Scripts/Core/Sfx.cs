@@ -48,7 +48,10 @@ public enum SfxType
 
     // added with the time orbs (always add new events at the END of this list)
     TimeOrbCollect,
-    TimeOrbMalus     // the red orb: time added to the clock
+    TimeOrbMalus,    // the red orb: time added to the clock
+
+    // added with the cache block (always add new events at the END of this list)
+    CacheFlush       // one cache block exploding (plays for every block of the ripple, use MinInterval to thin it)
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)

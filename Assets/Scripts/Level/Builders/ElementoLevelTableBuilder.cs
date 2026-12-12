@@ -63,6 +63,10 @@ using UnityEngine.SceneManagement;
 //             NeonShapeMesh.Radius=1.2 / NeonShapeMesh.Height=2 / NeonShapeMesh.WedgeSize=(4,4,2) resize Spike, Saw
 //             and Slope_45 without touching Scale; the shape is rebuilt right after the values are set.
 //   Notes     free text. On the LevelCore row it is the scene name.
+//
+// PROPS (prefabs in Assets/Prefabs/Props/): decoration only. They are the one exception to "Z = 0":
+//   give them the Z of their depth band (FG -4..-10, Frame +3..+6, Mid +6..+20, Far +20..+48, Floor below KillY).
+//   An empty Parent puts them in "PROPS" (not Environment). A prop left at Z = 0 gets a warning.
 //   Count, DX, DY   optional: repeat an object Count times, moving DX, DY each time.
 //
 // FOR OTHER TOOLS
@@ -71,6 +75,7 @@ public class ElementoLevelTableBuilder : EditorWindow
 {
     private const string TemplatePath = "Assets/Scenes/Templates/LEVEL_TEMPLATE.unity";
     private const string DefaultParent = "Environment";
+    private const string PropsParent = "PROPS";
     private const string PrefKey = "Elemento.LevelTable.LastFolder";
     private const string UnitsKey = "Elemento.LevelTable.SizeInUnits";
     private const string AutoBoxesKey = "Elemento.LevelTable.SketcherBoxes";
@@ -114,6 +119,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         public Vector3 Cells;       // final number of boxes per axis (-1 = keep the prefab's), filled by Check
         public float CellOverride;  // 0 = keep the prefab's CellSize, otherwise set it on the block
         public bool Existing;
+        public bool ParentGiven;    // the table wrote a Parent (false = the default was used)
         public string AssetPath;
         public GameObject Asset;
     }
@@ -723,9 +729,13 @@ public class ElementoLevelTableBuilder : EditorWindow
         List<string> paths = _index.Values.SelectMany(v => v).Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(p => p.IndexOf("/Level/", StringComparison.OrdinalIgnoreCase) >= 0 ||
                         p.IndexOf("/Managers/", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        p.IndexOf("/UI/ControlPrompt", StringComparison.OrdinalIgnoreCase) >= 0)
+                        p.IndexOf("/UI/ControlPrompt", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        IsPropPath(p))
             .Where(p => p.IndexOf("/VFX/", StringComparison.OrdinalIgnoreCase) < 0)
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+
+        List<string> props = paths.Where(IsPropPath).ToList();
+        paths = paths.Where(p => !IsPropPath(p)).ToList();
 
         foreach (string p in paths)
         {
@@ -754,8 +764,25 @@ public class ElementoLevelTableBuilder : EditorWindow
             sb.AppendLine(name + " | " + folder + " |" + fields);
         }
 
+        if (props.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("PROPS (decoration only: no collider, no gameplay). Parent PROPS. They are the only prefabs NOT at Z = 0.");
+            sb.AppendLine("Z by band: FG -4..-10 (big dark shapes, never in front of a precision jump), Frame +3..+6 (just behind platforms),");
+            sb.AppendLine("Mid +6..+20, Far +20..+48, Floor below KillY. Names starting FG_ are foreground; the band of each BG_ prop is in PREFAB_PATHS.");
+            sb.AppendLine("Props in a world folder (Tutorial, Fire, Earth, Air, Water, Aether) are only for that world. FX_GlowPool only under hazards, portals, landmarks.");
+            sb.AppendLine("Format: Prefab | folder | size W x H x D (world units, scale 1), pivot offset to the centre");
+            foreach (string p in props)
+            {
+                GameObject go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+                if (go == null) continue;
+                string folder = Path.GetDirectoryName(p).Replace('\\', '/').Replace("Assets/", "");
+                sb.AppendLine(Path.GetFileNameWithoutExtension(p) + " | " + folder + " | " + MeshSizeText(go));
+            }
+        }
+
         GUIUtility.systemCopyBuffer = sb.ToString();
-        EditorUtility.DisplayDialog("Copied", paths.Count + " prefabs copied to the clipboard. Paste them into Gemini.", "OK");
+        EditorUtility.DisplayDialog("Copied", paths.Count + " level prefabs and " + props.Count + " props copied to the clipboard. Paste them into Gemini.", "OK");
     }
 
 
@@ -779,6 +806,39 @@ public class ElementoLevelTableBuilder : EditorWindow
                 return "=(" + w.x.ToString("0.##", CultureInfo.InvariantCulture) + "," + w.y.ToString("0.##", CultureInfo.InvariantCulture) + ")";
             default: return "";
         }
+    }
+
+    // True for decoration prefabs in Assets/Prefabs/Props/ (and its world subfolders)
+    private static bool IsPropPath(string path)
+    {
+        return (path ?? "").Replace('\\', '/').IndexOf("/Props/", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    // Size of a prefab from its meshes, in the prefab's own space (scale 1). Lines and particles are not counted.
+    private static string MeshSizeText(GameObject go)
+    {
+        Matrix4x4 toRoot = go.transform.worldToLocalMatrix;
+        bool any = false;
+        Bounds b = new Bounds();
+        foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf.sharedMesh == null) continue;
+            Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
+            Bounds mb = mf.sharedMesh.bounds;
+            Vector3 c = mb.center, e = mb.extents;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = c + Vector3.Scale(e, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 p = m.MultiplyPoint3x4(corner);
+                if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                else b.Encapsulate(p);
+            }
+        }
+        if (!any) return "size ?";
+        Vector3 s = b.size;
+        return "size " + s.x.ToString("0.#", CultureInfo.InvariantCulture) + " x " + s.y.ToString("0.#", CultureInfo.InvariantCulture) +
+               " x " + s.z.ToString("0.#", CultureInfo.InvariantCulture) + ", pivot to centre (" +
+               b.center.x.ToString("0.#", CultureInfo.InvariantCulture) + "," + b.center.y.ToString("0.#", CultureInfo.InvariantCulture) + ")";
     }
 
     // ---------- prefab index ----------
@@ -1057,6 +1117,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                         Label = finalName,
                         Prefab = prefabCell,
                         Parent = get("parent").Length > 0 ? get("parent") : DefaultParent,
+                        ParentGiven = get("parent").Length > 0,
                         Material = get("material"),
                         Set = get("set"),
                         Pos = basePos + step * c,
@@ -1398,7 +1459,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         {
             string who = "Line " + it.Line + " " + it.Label;
 
-            if (Mathf.Abs(it.Pos.z) > 0.001f)
+            if (it.Existing && Mathf.Abs(it.Pos.z) > 0.001f)
                 report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
 
             if (it.Existing)
@@ -1428,6 +1489,17 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (asset == null) continue;
             it.Asset = asset;
             it.AssetPath = AssetDatabase.GetAssetPath(asset);
+
+            // Props sit in front of or behind the play plane, so Z = 0 is the odd case for them
+            bool isProp = IsPropPath(it.AssetPath);
+            if (isProp)
+            {
+                if (!it.ParentGiven) it.Parent = PropsParent;
+                if (Mathf.Abs(it.Pos.z) < 0.001f)
+                    report.Add(new Msg { Level = 1, Text = who + ": " + it.Prefab + " is a prop at Z = 0 (the play plane). Give it the Z of its band (FG -4..-10, Mid +6..+20, Far +20..+48)." });
+            }
+            else if (Mathf.Abs(it.Pos.z) > 0.001f)
+                report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
 
             string parentKey = it.Parent + "/" + it.Label;
             if (!seenNames.Add(parentKey))

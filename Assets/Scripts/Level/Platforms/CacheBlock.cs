@@ -1,0 +1,593 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// ------------------------------------------------------------------
+// CACHE BLOCK (the volatile glass block)
+// ------------------------------------------------------------------
+// One rule, from every side: TOUCHING a cache block arms it, LEAVING it flushes it.
+//   - land on it, roll on it, jump off   -> it explodes the moment you leave
+//   - bump it with your head (Mario)     -> you touch it, fall away, it explodes
+//   - roll against its side, then leave  -> same
+//   - dash into it / ground pound on it  -> it explodes right away (see the toggles)
+//
+// CHAIN: when one block explodes, every CACHE BLOCK touching it explodes too, one ring after the
+// other (Chain Delay apart), in ALL directions, starting from the block you left last.
+// It never breaks other kinds of blocks, and other blocks never break it.
+//
+// CLUSTER: blocks that touch each other form one cluster (found by the script, nothing to link).
+// With "Whole Cluster Is One Platform" on, you can roll across the whole cluster; it flushes
+// when you touch NONE of its blocks any more.
+//
+// HIDDEN ITEMS: a collectible or a hazard placed INSIDE a cache block stays visible through the glass
+// but cannot be touched until the block explodes (Lock Items Inside).
+//
+// It does not hurt, kill or collect anything. It comes back when the player respawns,
+// unless the player reached a checkpoint after it exploded (same rule as the DashWall).
+//
+// SETUP (all on ONE object, the root):
+//   - a NeonBlock (Size 1,1,1 - Anchor Center) with its Visual child (no collider on the Visual)
+//   - a solid Box Collider (NOT a trigger)
+//   - a SECOND Box Collider with "Is Trigger" on (this script sizes it: a bit bigger on every side)
+//   - this script
+//   - optional: a child Particle System "Shards" (Play On Awake OFF) in Break Effect
+[DisallowMultipleComponent]
+public class CacheBlock : MonoBehaviour, IResettable
+{
+    [Header("Touch")]
+    [Tooltip("On = the cluster flushes only when you touch NONE of its blocks. Off = it flushes as soon as you leave ANY block (the ripple then catches the block you are on)")]
+    public bool WholeClusterIsOnePlatform = true;
+
+    [Tooltip("Seconds between leaving and the explosion. 0 = instant (timerunner)")]
+    public float LeaveDelay = 0f;
+
+    [Tooltip("A dash that touches the block explodes it right away")]
+    public bool ExplodeOnDash = true;
+
+    [Tooltip("A ground pound slam that touches the block explodes it right away (the ball drops through)")]
+    public bool ExplodeOnSlam = true;
+
+    [Tooltip("How much bigger than the block the touch trigger is, on every side (world units)")]
+    public float TriggerPadding = 0.08f;
+
+    [Tooltip("On = the trigger is resized from the solid collider when the game starts (and with the right click menu)")]
+    public bool AutoFitTrigger = true;
+
+    [Header("Chain reaction")]
+    [Tooltip("Seconds between one ring of the chain and the next (0.05 = a fast ripple)")]
+    public float ChainDelay = 0.05f;
+
+    [Tooltip("A small gap between two cache blocks still counts as touching (world units)")]
+    public float ChainReach = 0.15f;
+
+    [Tooltip("Off = only blocks touching by a FACE chain. On = blocks touching only by a corner chain too")]
+    public bool ChainDiagonal = false;
+
+    [Header("Armed look (optional)")]
+    [Tooltip("While the player touches the cluster, its blocks pulse faster: the 'fuse is lit' hint, with no delay")]
+    public bool ArmedPulse = true;
+
+    [Range(0f, 1f)] public float ArmedPulseAmount = 0.85f;
+    public float ArmedPulseSpeed = 22f;
+
+    [Header("Hidden items")]
+    [Tooltip("A collectible or hazard whose center is inside this block can't be touched until the block explodes")]
+    public bool LockItemsInside = true;
+
+    [Header("Effects")]
+    [Tooltip("Optional: a CHILD Particle System (Play On Awake OFF, Looping OFF) played when this block explodes")]
+    public ParticleSystem BreakEffect;
+
+    [Tooltip("Sound of one block exploding. To thin out a long ripple, raise Min Interval on this sound in the Sfx object")]
+    public SfxType BreakSound = SfxType.CacheFlush;
+
+    // ------------------------------------------------------------------
+    // The cluster: the blocks that touch each other share ONE of these (built the first time it is needed)
+    // ------------------------------------------------------------------
+    private class Cluster
+    {
+        public readonly List<CacheBlock> Blocks = new List<CacheBlock>();
+        public int Touches;              // how many blocks of the cluster the player touches right now
+        public bool Armed;               // the player touched the cluster since the last reset
+        public bool Flushing;            // the chain is running
+        public float LeaveTimer = -1f;   // > = 0: counting down to the explosion
+        public CacheBlock LastLeft;      // where the ripple starts
+        public float IgnoreLeaveUntil;   // right after a respawn, leaving does not count
+    }
+
+    private static readonly int PulseAmountId = Shader.PropertyToID("_PulseAmount");
+    private static readonly int PulseSpeedId = Shader.PropertyToID("_PulseSpeed");
+
+    private Cluster _cluster;
+    private readonly List<CacheBlock> _neighbors = new List<CacheBlock>(6);
+    private bool _neighborsFound;
+
+    private int _touches;               // the player touches THIS block
+    private bool _isBroken;
+    private bool _committedBroken;
+    private float _explodeTimer = -1f;  // > = 0: this block explodes when it reaches 0 (its turn in the chain)
+
+    private Collider[] _colliders;
+    private Renderer[] _renderers;
+    private BoxCollider _solid;
+    private MaterialPropertyBlock _pulseBlock;
+    private bool _pulseShown;
+
+    // hidden items (see LockItemsInside)
+    private readonly List<Collider> _lockedItems = new List<Collider>(2);
+    private Collider[] _playerColliders;
+    private bool _relockPending;
+
+    // reused, so nothing is created while playing
+    private static readonly Collider[] _overlapHits = new Collider[32];
+    private static readonly Queue<CacheBlock> _queue = new Queue<CacheBlock>(32);
+    private static readonly Dictionary<CacheBlock, int> _depth = new Dictionary<CacheBlock, int>(32);
+
+    public bool IsBroken => _isBroken;
+
+    private void Start()
+    {
+        FitTrigger();
+
+        _colliders = GetComponents<Collider>();
+
+        List<Renderer> found = new List<Renderer>();
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+        {
+            if (!(r is ParticleSystemRenderer))
+                found.Add(r);
+        }
+        _renderers = found.ToArray();
+
+        FindLockedItems();
+        SetItemsLocked(true);
+
+        if (RespawnManager.Instance != null)
+            RespawnManager.Instance.Register(this);
+    }
+
+    private void OnDestroy()
+    {
+        if (RespawnManager.Instance != null)
+            RespawnManager.Instance.Unregister(this);
+    }
+
+    // Right click the component title > "Fit Trigger" to see the trigger in the Scene view without pressing Play.
+    [ContextMenu("Fit Trigger")]
+    public void FitTrigger()
+    {
+        BoxCollider trigger = null;
+        _solid = null;
+
+        foreach (BoxCollider box in GetComponents<BoxCollider>())
+        {
+            if (box.isTrigger)
+            {
+                if (trigger == null) trigger = box;
+            }
+            else if (_solid == null)
+            {
+                _solid = box;
+            }
+        }
+
+        if (_solid == null)
+        {
+            Debug.LogWarning("CacheBlock '" + name + "': no solid Box Collider found.", this);
+            return;
+        }
+
+        if (trigger == null)
+        {
+            Debug.LogWarning("CacheBlock '" + name + "': add a second Box Collider with Is Trigger on.", this);
+            return;
+        }
+
+        if (!AutoFitTrigger) return;
+
+        // the padding is in world units, the collider size is local: divide by the scale
+        Vector3 scale = transform.lossyScale;
+        Vector3 pad = new Vector3(
+            TriggerPadding * 2f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f),
+            TriggerPadding * 2f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f),
+            TriggerPadding * 2f / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
+
+        trigger.center = _solid.center;
+        trigger.size = _solid.size + pad;
+    }
+
+    // ------------------------------------------------------------------
+    // TOUCH
+    // ------------------------------------------------------------------
+    private void OnTriggerEnter(Collider other)
+    {
+        if (_isBroken) return;
+        if (!other.TryGetComponent(out CC_ELEMENTO player)) return;
+
+        Cluster cluster = GetCluster();
+        if (cluster.Flushing) return;
+
+        _touches++;
+        cluster.Touches++;
+        cluster.Armed = true;
+        cluster.LeaveTimer = -1f;   // back on the cluster before the delay ran out: wait again
+        SetClusterPulse(cluster, true);
+
+        // a dash or a slam does not wait for the player to leave
+        bool dashing = ExplodeOnDash && player.CurrentState == CharacterState.Dashing;
+        bool slamming = ExplodeOnSlam && player.IsSlamming;
+
+        if (dashing || slamming)
+            StartFlush(cluster, this);
+    }
+
+    private void OnTriggerExit(Collider other)
+    {
+        if (!other.TryGetComponent(out CC_ELEMENTO player)) return;
+
+        Cluster cluster = GetCluster();
+
+        _touches = Mathf.Max(0, _touches - 1);
+        cluster.Touches = Mathf.Max(0, cluster.Touches - 1);
+
+        if (_isBroken || cluster.Flushing || !cluster.Armed) return;
+
+        // a respawn teleport or a death is not "leaving"
+        if (Time.time < cluster.IgnoreLeaveUntil) return;
+        if (player.CurrentState == CharacterState.Dead || player.CurrentState == CharacterState.Finished) return;
+
+        bool left = WholeClusterIsOnePlatform ? cluster.Touches == 0 : _touches == 0;
+        if (!left) return;
+
+        cluster.LastLeft = this;
+        cluster.LeaveTimer = Mathf.Max(0f, LeaveDelay);
+
+        if (cluster.LeaveTimer <= 0f)
+            StartFlush(cluster, this);
+    }
+
+    private void Update()
+    {
+        // after a respawn, lock the hidden items again (one frame later, once every object has reset itself)
+        if (_relockPending)
+        {
+            _relockPending = false;
+            SetItemsLocked(!_isBroken);
+        }
+
+        if (_cluster == null) return;
+
+        // the first block of the cluster counts the leave delay for everyone
+        if (_cluster.Blocks.Count > 0 && _cluster.Blocks[0] == this
+            && _cluster.LeaveTimer >= 0f && !_cluster.Flushing)
+        {
+            _cluster.LeaveTimer -= Time.deltaTime;
+
+            if (_cluster.LeaveTimer <= 0f)
+                StartFlush(_cluster, _cluster.LastLeft != null ? _cluster.LastLeft : this);
+        }
+
+        // this block waits for its turn in the chain
+        if (_explodeTimer >= 0f)
+        {
+            _explodeTimer -= Time.deltaTime;
+
+            if (_explodeTimer <= 0f)
+            {
+                _explodeTimer = -1f;
+                Explode();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // CHAIN
+    // ------------------------------------------------------------------
+    // Every block of the cluster gets its turn: rings around the first block, Chain Delay apart.
+    private void StartFlush(Cluster cluster, CacheBlock first)
+    {
+        if (cluster.Flushing) return;
+
+        cluster.Flushing = true;
+        cluster.LeaveTimer = -1f;
+
+        _queue.Clear();
+        _depth.Clear();
+
+        _queue.Enqueue(first);
+        _depth[first] = 0;
+
+        while (_queue.Count > 0)
+        {
+            CacheBlock block = _queue.Dequeue();
+            int depth = _depth[block];
+
+            if (!block._isBroken)
+            {
+                // ring 0 explodes in this frame (a tiny positive timer = next Update)
+                block._explodeTimer = Mathf.Max(0.0001f, depth * block.ChainDelay);
+            }
+
+            block.FindNeighbors();
+
+            for (int i = 0; i < block._neighbors.Count; i++)
+            {
+                CacheBlock next = block._neighbors[i];
+                if (next == null || _depth.ContainsKey(next)) continue;
+
+                _depth[next] = depth + 1;
+                _queue.Enqueue(next);
+            }
+        }
+
+        _queue.Clear();
+        _depth.Clear();
+    }
+
+    private void Explode()
+    {
+        if (_isBroken) return;
+
+        _isBroken = true;
+        SetVisibleAndSolid(false);
+        ShowPulse(false);
+
+        SetItemsLocked(false);
+
+        if (BreakEffect != null)
+            BreakEffect.Play();
+
+        Sfx.PlayAt(BreakSound, transform.position);
+    }
+
+    // ------------------------------------------------------------------
+    // HIDDEN ITEMS
+    // ------------------------------------------------------------------
+    // The triggers (collectibles, hazards) whose center is inside this block. Found once.
+    private void FindLockedItems()
+    {
+        _lockedItems.Clear();
+        if (!LockItemsInside || _solid == null) return;
+
+        Bounds mine = _solid.bounds;
+        int count = Physics.OverlapBoxNonAlloc(mine.center, mine.extents, _overlapHits,
+                                               Quaternion.identity, ~0, QueryTriggerInteraction.Collide);
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider c = _overlapHits[i];
+            if (c == null || !c.isTrigger) continue;
+            if (c.GetComponentInParent<CacheBlock>() != null) continue;      // our own trigger, or another cache block
+            if (c.GetComponentInParent<CC_ELEMENTO>() != null) continue;     // the player
+            if (!mine.Contains(c.bounds.center)) continue;
+
+            _lockedItems.Add(c);
+        }
+
+        if (_lockedItems.Count > 0)
+        {
+            CC_ELEMENTO player = FindAnyObjectByType<CC_ELEMENTO>();
+            if (player != null)
+                _playerColliders = player.GetComponentsInChildren<Collider>(true);
+        }
+    }
+
+    // Locked = the player's colliders ignore the hidden items (nothing is switched off, so the
+    // items keep their own logic: a diamond still hides itself when it is collected)
+    private void SetItemsLocked(bool locked)
+    {
+        if (_lockedItems.Count == 0 || _playerColliders == null) return;
+
+        for (int i = 0; i < _lockedItems.Count; i++)
+        {
+            Collider item = _lockedItems[i];
+
+            // Unity refuses (and logs an error) when a collider is switched off: skip it, the relock catches it later
+            if (item == null || !item.enabled || !item.gameObject.activeInHierarchy) continue;
+
+            for (int j = 0; j < _playerColliders.Length; j++)
+            {
+                Collider body = _playerColliders[j];
+                if (body != null && body.enabled && body.gameObject.activeInHierarchy)
+                    Physics.IgnoreCollision(body, item, locked);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // CLUSTER (found once, the first time a block of it is touched)
+    // ------------------------------------------------------------------
+    private Cluster GetCluster()
+    {
+        if (_cluster != null) return _cluster;
+
+        Cluster cluster = new Cluster();
+
+        _queue.Clear();
+        _queue.Enqueue(this);
+        _cluster = cluster;
+        cluster.Blocks.Add(this);
+
+        while (_queue.Count > 0)
+        {
+            CacheBlock block = _queue.Dequeue();
+            block.FindNeighbors();
+
+            for (int i = 0; i < block._neighbors.Count; i++)
+            {
+                CacheBlock next = block._neighbors[i];
+                if (next == null || next._cluster != null) continue;
+
+                next._cluster = cluster;
+                cluster.Blocks.Add(next);
+                _queue.Enqueue(next);
+            }
+        }
+
+        _queue.Clear();
+        return cluster;
+    }
+
+    // The cache blocks touching this one (by a face, or a corner too with Chain Diagonal)
+    private void FindNeighbors()
+    {
+        if (_neighborsFound) return;
+        _neighborsFound = true;
+
+        if (_solid == null) FitTrigger();
+        if (_solid == null) return;
+
+        Bounds mine = _solid.bounds;
+        Bounds search = mine;
+        search.Expand(ChainReach * 2f);
+
+        int count = Physics.OverlapBoxNonAlloc(search.center, search.extents, _overlapHits,
+                                               Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < count; i++)
+        {
+            CacheBlock other = _overlapHits[i].GetComponentInParent<CacheBlock>();
+            if (other == null || other == this || _neighbors.Contains(other)) continue;
+            if (other._solid == null) other.FitTrigger();
+            if (other._solid == null) continue;
+
+            if (Touches(mine, other._solid.bounds))
+                _neighbors.Add(other);
+        }
+    }
+
+    private bool Touches(Bounds a, Bounds b)
+    {
+        int overlapAxes = 0;
+
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float overlap = Mathf.Min(a.max[axis], b.max[axis]) - Mathf.Max(a.min[axis], b.min[axis]);
+
+            // a gap bigger than the reach on any axis = not touching
+            if (overlap < -ChainReach) return false;
+
+            // the two boxes really share some length on this axis
+            if (overlap > 0.05f) overlapAxes++;
+        }
+
+        // face to face: they share length on 2 axes (the 3rd is the side where they touch)
+        return ChainDiagonal || overlapAxes >= 2;
+    }
+
+    // ------------------------------------------------------------------
+    // ARMED PULSE (uses the Pulse fields of the Elemento/NeonGrid material)
+    // ------------------------------------------------------------------
+    private void SetClusterPulse(Cluster cluster, bool on)
+    {
+        for (int i = 0; i < cluster.Blocks.Count; i++)
+        {
+            CacheBlock block = cluster.Blocks[i];
+            if (block != null && !block._isBroken)
+                block.ShowPulse(on);
+        }
+    }
+
+    private void ShowPulse(bool on)
+    {
+        if (!ArmedPulse || _renderers == null) return;
+        if (on == _pulseShown) return;
+        _pulseShown = on;
+
+        if (_pulseBlock == null)
+            _pulseBlock = new MaterialPropertyBlock();
+
+        for (int i = 0; i < _renderers.Length; i++)
+        {
+            if (on)
+            {
+                _renderers[i].GetPropertyBlock(_pulseBlock);
+                _pulseBlock.SetFloat(PulseAmountId, ArmedPulseAmount);
+                _pulseBlock.SetFloat(PulseSpeedId, ArmedPulseSpeed);
+                _renderers[i].SetPropertyBlock(_pulseBlock);
+            }
+            else
+            {
+                // back to the material's own pulse
+                _renderers[i].SetPropertyBlock(null);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // RESPAWN
+    // ------------------------------------------------------------------
+    public void CommitState()
+    {
+        _committedBroken = _isBroken;
+    }
+
+    public void ResetObject()
+    {
+        _isBroken = _committedBroken;
+        _explodeTimer = -1f;
+        _touches = 0;
+
+        SetVisibleAndSolid(!_isBroken);
+        ShowPulse(false);
+
+        // Unity forgets an "ignore" when a collider is switched off and on (a diamond does that on reset),
+        // so the lock is applied again on the next frame
+        SetItemsLocked(!_isBroken);
+        _relockPending = true;
+
+        if (BreakEffect != null)
+            BreakEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        if (_cluster != null)
+        {
+            _cluster.Touches = 0;
+            _cluster.Armed = false;
+            _cluster.Flushing = false;
+            _cluster.LeaveTimer = -1f;
+            _cluster.LastLeft = null;
+            _cluster.IgnoreLeaveUntil = Time.time + 0.1f;
+        }
+    }
+
+    private void SetVisibleAndSolid(bool value)
+    {
+        if (_renderers != null)
+            for (int i = 0; i < _renderers.Length; i++)
+                _renderers[i].enabled = value;
+
+        if (_colliders != null)
+            for (int i = 0; i < _colliders.Length; i++)
+                _colliders[i].enabled = value;
+    }
+
+#if UNITY_EDITOR
+    // Selected in the Scene view: a yellow line to every cache block this one would chain to
+    private void OnDrawGizmosSelected()
+    {
+        if (Application.isPlaying) return;
+
+        BoxCollider solid = null;
+        foreach (BoxCollider box in GetComponents<BoxCollider>())
+            if (!box.isTrigger) { solid = box; break; }
+        if (solid == null) return;
+
+        Bounds search = solid.bounds;
+        search.Expand(ChainReach * 2f);
+        Collider[] hits = Physics.OverlapBox(search.center, search.extents, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+
+        Gizmos.color = Color.yellow;
+        foreach (Collider hit in hits)
+        {
+            CacheBlock other = hit.GetComponentInParent<CacheBlock>();
+            if (other == null || other == this) continue;
+
+            BoxCollider otherSolid = null;
+            foreach (BoxCollider box in other.GetComponents<BoxCollider>())
+                if (!box.isTrigger) { otherSolid = box; break; }
+
+            if (otherSolid != null && Touches(solid.bounds, otherSolid.bounds))
+                Gizmos.DrawLine(solid.bounds.center, otherSolid.bounds.center);
+        }
+    }
+#endif
+}

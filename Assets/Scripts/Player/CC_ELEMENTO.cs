@@ -185,6 +185,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // A floor counts as a slope when it is tilted at least this many degrees (the 45 degree slope = 45)
     public float ClimbSlopeMinAngle = 20f;
 
+    // On (default) = only slopes that have the ClimbSlope component send you up the wall (give them their own color).
+    // Off = every slope does it, like before. Only matters while Climb Needs Slope is on.
+    public bool ClimbOnlyFromClimbSlopes = true;
+
     // How long (seconds) after leaving a slope the wall still counts as 'reached from a slope'
     public float ClimbSlopeMemory = 0.3f;
 
@@ -338,6 +342,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private Vector3 _preMoveVelocity;       // the velocity we asked for this step, before the wall stopped us
 
     private float _slopeContactTimer;      // > 0 = we were on a slope a moment ago
+    private Collider _lastSlopeCollider;    // the slope we checked last (so we only look for ClimbSlope when it changes)
+    private ClimbSlope _lastClimbSlope;     // its ClimbSlope component (null = a normal slope)
 
     // read by BallVisuals / debug
     public bool IsClimbing => _climbing;
@@ -580,7 +586,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 {
                     // remember that we are on a slope (the climb needs it)
                     if (_kinematicMotor.GroundingStatus.IsStableOnGround
-                        && Vector3.Angle(_kinematicMotor.GroundingStatus.GroundNormal, _kinematicMotor.CharacterUp) >= ClimbSlopeMinAngle)
+                        && Vector3.Angle(_kinematicMotor.GroundingStatus.GroundNormal, _kinematicMotor.CharacterUp) >= ClimbSlopeMinAngle
+                        && SlopeAllowsClimb(_kinematicMotor.GroundingStatus.GroundCollider))
                     {
                         _slopeContactTimer = ClimbSlopeMemory;
                     }
@@ -1466,6 +1473,22 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // the boost is used up by the climb, and no free ground jump in the air afterwards
         _boostMomentumTimer = 0f;
         _coyoteTimer = 0f;
+    }
+
+    // Is this slope allowed to start a climb? (ClimbSlope component, see ClimbOnlyFromClimbSlopes)
+    private bool SlopeAllowsClimb(Collider slope)
+    {
+        if (!ClimbOnlyFromClimbSlopes) return true;
+        if (slope == null) return false;
+
+        // only look for the component again when we stand on a different slope
+        if (slope != _lastSlopeCollider)
+        {
+            _lastSlopeCollider = slope;
+            _lastClimbSlope = slope.GetComponentInParent<ClimbSlope>();
+        }
+
+        return _lastClimbSlope != null && _lastClimbSlope.isActiveAndEnabled && _lastClimbSlope.AllowClimb;
     }
 
     // Velocity while climbing: straight up the wall, fading out.
