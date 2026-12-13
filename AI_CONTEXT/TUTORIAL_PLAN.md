@@ -200,6 +200,59 @@ Screenshots: `Recordings/T2b/` (not in git). Intro (5.4) and music (5.7) moved t
 **Problem found, not fixed (shared prefab)**
 - In `LevelCore.prefab`, `Player > MeshRoot > Sphere` is at height 0, but the middle of the capsule is at 0.51. So the ball is DRAWN half inside the floor, in every level with that prefab. Likely fix: `MeshRoot` local Y = 0.5. The ceremony already centers the ball you see, before or after that fix.
 
+## FIX1 Ball sinks + camera loses the ball (2026-12-13)
+Measured in Play mode, every rendered frame, with a virtual gamepad.
+
+**A. Ball in the floor: cause**
+- It IS a constant offset. On flat floors the ball is drawn 0.490 u inside the floor, all the time, even standing still (W1_L01 start block, W0_Tutorial pad). Up to 0.35 u on the 45 degree slopes.
+- Why: the middle of the capsule is 0.505 above the feet, but `MeshRoot` is at 0. It was at 0.505 until commit `93be145` (4 Dec), which changed `Player.prefab` to 0. The parachute (0.32) is still placed for 0.505.
+- Why it looks like "sometimes" (explanation, not measured): the bottom half is only hidden where the front of a block is drawn over it.
+- Not the cause: `B1_SlopeSkin` and `S2_SlopeSkin` match their colliders exactly (gap 0.0000). Not touched.
+
+**B. Camera loses the ball: cause**
+- Tutorial route before the fix: middle of the ball off-screen in **958 of 11355 frames**, down to 19 % of the screen height below the bottom edge.
+
+| Part of the route | Cut by the edge | Middle off-screen |
+|---|---|---|
+| B1, running down | 279 | 271 |
+| B1, turning back up (to B2) | 105 | 97 |
+| S2, running up | 271 | 188 |
+| S2, running down | 274 | 267 |
+| S2, turning back up (to D5) | 112 | 104 |
+| Drop into the well | 52 | 31 |
+
+- **Cause 1 (downhill and falls):** Cinemachine's Hard Limits protect the OFFSET point, not the ball. In the two slope zones the offset is (4, 5, 0), so the ball sits about 6 u below the protected point.
+- It is made worse by the lens: the camera is physical with Gate Fit Horizontal, so Cinemachine believes the view is 16 u high at distance 32, but the screen shows 12.3 u. `CameraBoundsClamp` used the same wrong height.
+- **Cause 2 (S2 uphill, ball stuck near the left edge):** `Lookahead.Time` is 1 in the scenes, 0.1 in the prefab. The camera runs up to 12.9 u ahead. Same route with 0.1: 787 frames off-screen instead of 958, S2 uphill 188 -> 0, downhill unchanged.
+- The camera shake fix is probably commit `742dc8a` (12 Dec): brain Smart -> Late Update, look-ahead 0.25 / 8 -> 0.1 / 15 in the prefab, `CameraBoundsClamp` added, and the scenes saved with `Lookahead.Time` = 1. Cause 1 is older than that commit.
+
+**Fix**
+- `CameraBoundsClamp.cs`: uses the height the screen really shows, and has a new option `KeepBallOnScreen` (OFF by default, so HUB does not change). When ON, the camera moves with the ball if the ball would pass `ScreenMargin` (10 % left / right, 15 % bottom / top).
+- Why code and not the Inspector: Hard Limits can only protect the offset point, and each Camera Zone has another offset. No single value works for all of them.
+- `BallVisuals.cs`: the small "pop" of a skin change now grows up from the floor. It pushed the ball 0.055 u into the floor (limit 0.05). Only when `IsSideScroller` is on.
+- `LevelCore.prefab`, two values: `Player > MeshRoot` Y = 0.505, and `Cinemachine Camera > Camera Bounds Clamp > Keep Ball On Screen` = ON. **NOT SAVED YET: without them both bugs are still there.** The tests below used these values in Play mode only.
+
+**Check after the fix (one run per level)**
+
+| Level | Frames | Middle off-screen | Ball cut by the edge | Deepest in the floor |
+|---|---|---|---|---|
+| W1_L01 | 2258 | 0 | 0 | none (0.004 above) |
+| W1_L04 | 5261 | 0 | 0 | none (0.006 above) |
+| W1_L11 | 3562 | 0 | 0 | none (0.015 above) |
+| W0_Tutorial | 11089 | 0 | 0 | none (0.004 above) |
+
+- Quick left / right taps in the three W1 levels: 0 back-and-forth camera moves. Includes a temporary `CrumblingBlock` in W1_L11.
+- The upper parts of the W1 levels and the well climb were flown along a path by script, not played with jumps.
+
+**Not verified**
+- Ball on a `MovingPlatform`: in the test the ball missed the platform.
+- 0 memory per frame: the measurement was spoiled by the test tool (16 KB per frame). The new code creates nothing per frame by reading it.
+
+**Still open**
+- `Lookahead.Time` = 1 is saved in W0_Tutorial, W1_L01, L02, L03, L04, L05, L08, `LEVEL_TEMPLATE` and 3 test scenes. The ball no longer leaves the screen, but when running right it stays 10 % from the left edge, and the camera still swings far when turning. Right-click > Revert on that field gives 0.1. Those scenes were not in the allowed files.
+- `W1_L20` has its own `MeshRoot` Y = 0 saved in the scene: its ball will still sink until that value is reverted.
+- HUB uses `Player.prefab` directly, where `MeshRoot` is still 0. Not touched, not checked.
+
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
 2. **Base gate light boost (+0.10):** Subtle enough? (Check in T2a.)

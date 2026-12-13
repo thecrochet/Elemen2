@@ -98,6 +98,7 @@ public class BallVisuals : MonoBehaviour
     private PowerUpType _shownPower;
     private bool _wasDead;
     private Vector3 _baseScale;
+    private Vector3 _basePosition;
 
     // morph
     private Transform _shellTransform;
@@ -128,6 +129,7 @@ public class BallVisuals : MonoBehaviour
         _lastPosition = transform.position;
         _rollRotation = BallMesh.rotation;
         _baseScale = BallMesh.localScale;
+        _basePosition = BallMesh.localPosition;
 
         if (MorphShell != null)
         {
@@ -229,7 +231,13 @@ public class BallVisuals : MonoBehaviour
 
         Vector3 scale = _baseScale * factor;
         if (BallMesh.localScale != scale)
+        {
             BallMesh.localScale = scale;
+
+            // 2.5D levels: the ball grows UP from the floor, not from its middle, so a pop never pushes it into the floor
+            if (Player.IsSideScroller)
+                BallMesh.localPosition = _basePosition + Vector3.up * (BallRadius * (factor - 1f));
+        }
     }
 
     private void StartPop()
