@@ -932,6 +932,170 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1255388832}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &34773664
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 34773667}
+  - component: {fileID: 34773666}
+  - component: {fileID: 34773665}
+  m_Layer: 0
+  m_Name: Music
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &34773665
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 34773664}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4bf80f8864e56344845cdf0a25f14a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Elemento.Audio.ElementoMusicEngine
+  Track: {fileID: 11400000, guid: 50690a8cef237e74abd05bb6999f7620, type: 2}
+  PlayOnStart: 1
+  MasterVolume: 0.8
+  FollowMusicOption: 1
+  PlayerTransform: {fileID: 533558154}
+  WalkSpeedRef: 11
+  RunSpeedRef: 16
+  FlowRiseRate: 1.6
+  FlowDecayRate: 0.42
+  OverrideFlowManually: 0
+  ManualFlowSlider: 0.5
+  MuffleOnTimeScaleZero: 1
+  PauseMuffleSpeed: 8
+  DeathDipDuration: 0.22
+  BroadcastBeatPulseShader: 1
+  BeatPulseDecay: 7.5
+  _currentBar: 0
+  _currentBeat: 0
+  _effectiveBpm: 0
+  _flowEnergy: 0
+  _beatPulse: 0
+  _unlockedLayerCount: 0
+--- !u!82 &34773666
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 34773664}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 1
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!4 &34773667
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 34773664}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &40208054
 GameObject:
   m_ObjectHideFlags: 0
@@ -3529,6 +3693,7 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
@@ -10745,6 +10910,7 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
@@ -14884,6 +15050,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 82ee40e5b2fdea74ebd80e377ecefc10, type: 3}
+--- !u!4 &533558154 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3547035173553985148, guid: 82ee40e5b2fdea74ebd80e377ecefc10, type: 3}
+  m_PrefabInstance: {fileID: 533558153}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &534694051
 GameObject:
   m_ObjectHideFlags: 0
@@ -16352,6 +16523,107 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 12, y: 2, z: 20}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1001 &593402526
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 3684495328517012901, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_Name
+      value: HubFadeIn_White
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_Pivot.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_Pivot.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_AnchorMin.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7830599764038019467, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8861054757997861380, guid: d551e717451203a469b2ea45df5318d2, type: 3}
+      propertyPath: AlwaysPlay
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: d551e717451203a469b2ea45df5318d2, type: 3}
 --- !u!1 &594047682
 GameObject:
   m_ObjectHideFlags: 0
@@ -29153,6 +29425,7 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
@@ -30584,6 +30857,7 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
@@ -38948,6 +39222,7 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
@@ -48051,6 +48326,7 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
@@ -58440,3 +58716,5 @@ SceneRoots:
   - {fileID: 659686261}
   - {fileID: 307853491}
   - {fileID: 76192414}
+  - {fileID: 593402526}
+  - {fileID: 34773667}

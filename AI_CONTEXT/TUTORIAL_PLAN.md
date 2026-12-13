@@ -15,7 +15,7 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
 - [x] **T2d — INTRO & MUSIC** (Claude Code, `build`): details in the "T2d" section below.
   - [x] 5.4 Intro v2 (`INTRO_LOGO.mp4` -> isometric 3D cube pixel-match -> dolly zoom -> shatter with persistent shards)
   - [x] 5.7 Reactive music (`ElementoMusicEngine` per-layer hit events, `MusicFlash`, cross-scene persistence) + write `CURRENT_TASK_T3.md`
-- [ ] **T3 — DRESSING & WIRING** (Antigravity, `level`): Background/midground/foreground props (cold grey tutorial palette), `BG_DistantGuideFrame`, `BG_DataGrid_FloorPlane_B`, music layer triggers, hub fade-in component in `HUB.unity`.
+- [x] **T3 — DRESSING & WIRING** (Antigravity, `level`): 49 props placed under `Environment` (`Props_B1`, `Props_B2_Parkour`, `Props_S2`, `Props_Well`, `Props_Finale`, `Props_Floor`), cold-grey Tutorial palette, `BG_DistantGuideFrame`, `BG_DataGrid_FloorPlane_B`, `HubFadeIn_White` + root `Music` (`ElementoMusicEngine`) in `HUB.unity`. Details in "T3" section below.
 - [ ] **T4 — AUDIT & PERF** (Claude Code, `audit`): Review against brief, Profiler check (0 GC/frame, Batches/SetPass), fix list.
 
 ---
@@ -293,6 +293,28 @@ Measured in Play mode, every rendered frame, with a virtual gamepad.
 - `Lookahead.Time` = 1 is saved in W0_Tutorial, W1_L01, L02, L03, L04, L05, L08, `LEVEL_TEMPLATE` and 3 test scenes. The ball no longer leaves the screen, but when running right it stays 10 % from the left edge, and the camera still swings far when turning. Right-click > Revert on that field gives 0.1. Those scenes were not in the allowed files.
 - `W1_L20` has its own `MeshRoot` Y = 0 saved in the scene: its ball will still sink until that value is reverted.
 - HUB uses `Player.prefab` directly, where `MeshRoot` is still 0. Not touched, not checked.
+
+## T3 Dressing & HUB Results (2026-12-13)
+- **Props in `W0_Tutorial.unity` (49 total under `Environment`):**
+  - `Props_B1` (7): `BG_DeadRack_Unlit`, `BG_ChipMonolith`, `BG_RAMStick_Tower`, `BG_BrokenBusLine`, `BG_ServerRack_Tall`, `BG_QFPChip`, `BG_HeatsinkWall` (none in conduit `X 14..44` or start pad `X -10..14`).
+  - `Props_B2_Parkour` (15): Far skyline (`BG_CapacitorPillar`, `BG_DeadRack_Unlit`, `BG_ChipMonolith`, `BG_RAMStick_Tower`, `BG_HeatsinkWall`), Mid (`BG_BrokenBusLine`, `BG_LooseCable_Spark`, `BG_ServerRack_Tall`, `BG_QFPChip`), FG (`FG_ChassisPost` at `(88, -2, -5.5)` on flat B2; `FG_CableSwoop` at `(130, 12.5, -6)` switched OFF after Play mode check).
+  - `Props_S2` (4): `BG_QFPChip`, `BG_CapacitorPillar`, `BG_BrokenBusLine`, `BG_RAMStick_Tower` positioned behind the two 3 u shaft windows (`X ~ 205` and `X ~ 216`).
+  - `Props_Well` (9): `BG_DeadRack_Unlit`, `FG_ChassisPost` at `(236, 30, -5.5)`, 3x `BG_ElementVein_A`, `BG_ServerRack_Tall`, `BG_LooseCable_Spark`, `BG_ChipMonolith`, `BG_HeatsinkWall`.
+  - `Props_Finale` (10): `BG_QFPChip` (x2), `BG_RAMStick_Tower`, `BG_BrokenBusLine`, `BG_CapacitorPillar`, `BG_ServerRack_Tall`, `FG_CableSwoop` at `(326, 49.5, -6)` (switched OFF), `BG_DeadRack_Unlit`, `BG_DistantGuideFrame` at `(350, 48, 28)` scale `(1.4, 1.4, 1)` (top `Y 54.2 < 60`), `BG_HeatsinkWall`.
+  - `Props_Floor` (4): `BG_DataGrid_FloorPlane_B` at `(50, -82, 26)`, `(150, -82, 26)`, `(250, -12, 26)`, `(350, -12, 26)`.
+- **Scene-instance overrides (no prefab or shared material edited, no static batching):**
+  - Swapped Far/Floor props to `M_BG_Deep_Tutorial`, Mid props to `M_BG_Wireframe_Tutorial` (`Elemento/NeonGrid`, `_LightGroup = 1`).
+  - Disabled non-`NeonGrid` accent parts: `BG_CapacitorPillar` (`VentCross_X`, `VentCross_Z`, `PolarityStripe`) and `BG_ElementVein_A` (`ElementVein_Pulse`).
+  - Disabled all `LineRenderer`-based props/parts that bloomed into white blobs under `M_BG_Wireframe_Tutorial` in Play mode: all 5 `BG_BrokenBusLine` instances disabled, all 3 `BG_ElementVein_A` instances disabled, and `LooseCable` disabled on all 3 `BG_LooseCable_Spark` instances (keeping their `FX_SparkArc` spark bursts active). Verified in Play mode (`TestWave()`) via Game View screenshots at `X 60`, `X 120`, `X 250` (well), and `X 330`: zero white glow blobs.
+  - Kept default `M_FG_Silhouette` / `M_FG_Line` on FG props (`ForegroundFade` compatibility). In Play mode dark checks, `FG_CableSwoop` (`M_FG_Line`, `NeonLine` shader) stayed visibly lit in the dark -> switched both `FG_CableSwoop` instances OFF. `FG_ChassisPost` (`M_FG_Silhouette`) stayed dark except a subtle silhouette inside the ball halo -> kept ON.
+- **Play mode & validator checks (`W0_Tutorial.unity`):**
+  - `MusicFlash` auto-discovered **492** prop renderers (`_LightGroup = 1`).
+  - `Environment` looping `ParticleSystem`s: **0** (spark bursts are non-looping).
+  - Title view `(350, 73.5, -7.5)` looking at `(350, 73.5, 20)` verified 100% empty even when fully lit by `TestWave()`.
+  - `Elemento > Validate Current Level`: **0 errors, 0 warnings**; Console: **0 errors, 0 warnings**.
+- **`HUB.unity`:**
+  - Added root `HubFadeIn_White` (`Assets/Prefabs/Tutorial/HubFadeIn_White.prefab`). Tested in Play mode with `AlwaysPlay = true` (faded in and cleaned up), then reset `AlwaysPlay = false` and saved.
+  - Added root `Music` with `ElementoMusicEngine` (`Track = 01_Hub_Motherboard_5Quadrants_80bpm`, `PlayOnStart = true`, `PlayerTransform = Player`). Verified `AudioSource.isPlaying == true` in Play mode.
 
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
