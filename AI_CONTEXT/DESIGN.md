@@ -41,6 +41,13 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 - **Atoms:** narrative explanation pieces. 30 in total, each gives one story note and one piece of a large atom; collecting them also unlocks rewards. Mostly in levels (saved on finish), a few in the hub (saved on pickup), none in boss levels.
 - **World 1 (Fire) Structure:** Tutorial + 20 levels (`1–7` teach, `8–13` test, `14–19` master, `20` boss). Dash is introduced at `1-6`.
 
+## Hub exceptions (`HUB.unity` only)
+- The hub is 3D: the Player has `IsSideScroller = false`; movement follows the orbit camera.
+- Many checkpoints are allowed (the 1-checkpoint rule is for levels).
+- Wall jump is a base power (Electricity), not part of Water: assume the player always has it.
+- Gravity flip works only inside a purple **gravity shaft**; leaving a shaft upside down brings you back down. `GravityPad`s work everywhere.
+- Locks: chips are dim until their access puzzle is solved (saved on this computer).
+
 ## Level Objects
 - **Built (`[BUILT]`):** `Hazard`, `RotatingSaw` (`Saw_Slow`, `Saw_Fast`), `SpinArm`, `StompBlock`, `Cannon`, `FireJet`, `LavaLeaper`, `BouncePad`, `EarthHoverPad`, `DestructibleObject` (`CrackedBlock`), `DashWall` (`DashWall_DashOnly`, `DashWall_Tough`, `DashWall_ChainRow`), `CrumblingBlock`, `MovingPlatform`, `OneWayPlatform`, `IceSurface`, `DashZone` (`Hint`, `Boost`, `Lane`, `Charge`, `SuperDash`), `ElementGate` (`Fire`, `Earth`, `Water`, `Air`, `Aether`, `Base`), `RechargeOrb`, `Checkpoint`, `CameraZone`, `Diamond`, `Atom`, `StartPortal`, `End_Portal`, `TutorialSIgn_*`.
 - **Visual Rule:** No idle particles on static level objects; short event bursts only (`FireJet` and `LavaLeaper` may show warning effects).

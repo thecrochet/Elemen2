@@ -1,27 +1,34 @@
 using Unity.Cinemachine;
 using UnityEngine;
 
-// When the ball walks on the ceiling, the hub camera moves below it and looks up.
-// Put this on CM_Hub. The values already on the camera are the "normal" ones.
-[RequireComponent(typeof(CinemachineFollow))]
+// When the ball walks on the ceiling, the hub orbit camera moves below it and looks up.
+// Put this on the hub's CinemachineCamera (the one with CinemachineOrbitalFollow, Orbit Style = Three Ring).
+// It mirrors the HEIGHT of the three rings; the radius and the mouse/stick control stay the same.
+// The ring values set in the Inspector are the "normal" ones.
 public class HubCameraFlip : MonoBehaviour
 {
     public CC_ELEMENTO Player;
 
-    public Vector3 FlippedOffset = new Vector3(0f, -6f, -16f);
-    public float FlippedPitch = -20f;   // negative = looking up
+    // how low the camera goes while flipped: 1 = an exact mirror of the normal rings
+    [Min(0f)] public float FlippedHeightScale = 1f;
     [Min(0.1f)] public float BlendSpeed = 4f;
 
-    private CinemachineFollow _follow;
-    private Vector3 _normalOffset;
-    private float _normalPitch;
+    private CinemachineOrbitalFollow _orbit;
+    private Cinemachine3OrbitRig.Settings _normal;
     private float _blend;
 
     private void Awake()
     {
-        _follow = GetComponent<CinemachineFollow>();
-        _normalOffset = _follow.FollowOffset;
-        _normalPitch = Mathf.DeltaAngle(0f, transform.eulerAngles.x);
+        _orbit = GetComponent<CinemachineOrbitalFollow>();
+
+        if (_orbit == null || _orbit.OrbitStyle != CinemachineOrbitalFollow.OrbitStyles.ThreeRing)
+        {
+            Debug.LogWarning("HubCameraFlip needs a CinemachineOrbitalFollow with Orbit Style = Three Ring.", this);
+            enabled = false;
+            return;
+        }
+
+        _normal = _orbit.Orbits;
     }
 
     private void Update()
@@ -30,11 +37,13 @@ public class HubCameraFlip : MonoBehaviour
 
         float target = Player.IsGravityFlipped ? 1f : 0f;
         _blend = Mathf.MoveTowards(_blend, target, BlendSpeed * 0.5f * Time.deltaTime);
-        float eased = Mathf.SmoothStep(0f, 1f, _blend);
 
-        _follow.FollowOffset = Vector3.Lerp(_normalOffset, FlippedOffset, eased);
+        float scale = Mathf.Lerp(1f, -FlippedHeightScale, Mathf.SmoothStep(0f, 1f, _blend));
 
-        Vector3 angles = transform.eulerAngles;
-        transform.rotation = Quaternion.Euler(Mathf.Lerp(_normalPitch, FlippedPitch, eased), angles.y, 0f);
+        Cinemachine3OrbitRig.Settings orbits = _normal;
+        orbits.Top.Height *= scale;
+        orbits.Center.Height *= scale;
+        orbits.Bottom.Height *= scale;
+        _orbit.Orbits = orbits;
     }
 }
