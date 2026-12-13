@@ -114,6 +114,35 @@ Shader "Elemento/NeonGrid"
             float4 _ElementoDarkFlashPos[8];      // xyz = where, w = radius
             float4 _ElementoDarkFlashPower[8];    // x = strength
 
+            // Globals, set by PowerOnWave (the light wave of a celebration). _ElementoWaveLook.x never set = 0 = none of this runs.
+            float4 _ElementoWave;                 // xyz = where the wave starts, w = how far it is now
+            float4 _ElementoWaveLook;             // x = on, y = length of the bright front, z = strength of the front, w = 1: lit parts ignore the distance fade
+            float4 _ElementoWaveTint;             // rgb = color of the front, a = how late a prop can wake up (world units)
+
+            // x = powered on (0 or 1), y = the bright front of the wave
+            float2 PowerOnWave(float3 posWS)
+            {
+                // terrain: a line of light that runs along the surface
+                float behind = _ElementoWave.w - distance(posWS, _ElementoWave.xyz);
+                float lit = saturate(behind * 0.5);
+
+                // props: the whole object wakes up at once, a bit late (each its own delay), and flickers like an old neon tube
+                if (_LightGroup > 0.5)
+                {
+                    float4x4 m = GetObjectToWorldMatrix();
+                    float3 middle = float3(m._m03, m._m13, m._m23);
+                    float random = frac(sin(dot(middle, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+
+                    behind = _ElementoWave.w - distance(middle, _ElementoWave.xyz) - random * _ElementoWaveTint.a;
+                    float steady = saturate(behind / 24.0);
+                    float flicker = frac(sin(floor(behind * 0.4) * 91.7 + random * 57.3) * 4375.85);
+                    lit = step(0.0, behind) * step(flicker, steady * 1.4 + 0.1);
+                }
+
+                float front = lit * exp(-max(behind, 0.0) / max(_ElementoWaveLook.y, 0.01));
+                return float2(lit, front);
+            }
+
             // How much light this point of the world gets in the tutorial
             float TutorialLight(float3 posWS)
             {
@@ -247,6 +276,14 @@ Shader "Elemento/NeonGrid"
                 // 11) Far objects melt into the black void
                 float fade = saturate((_FadeEnd - IN.camDist) / max(_FadeEnd - _FadeStart, 0.001));
                 fade *= fade;
+
+                // the light wave: what it has powered on stays visible from very far (the camera pulls back over the whole level)
+                float2 wave = float2(0.0, 0.0);
+                if (_ElementoWaveLook.x > 0.5)
+                {
+                    wave = PowerOnWave(IN.posWS);
+                    fade = max(fade, wave.x * _ElementoWaveLook.w);
+                }
                 col *= fade;
 
                 // alpha is only used by the Glass blend (SrcAlpha / OneMinusSrcAlpha)
@@ -260,9 +297,13 @@ Shader "Elemento/NeonGrid"
                 // the tutorial's darkness (skipped in every other level)
                 if (_ElementoDark > 0.5)
                 {
-                    col *= TutorialLight(IN.posWS);
-                    col *= lerp(float3(1, 1, 1), _ElementoDarkTint.rgb, _ElementoDarkTint.a);
+                    col *= max(TutorialLight(IN.posWS), wave.x);
+                    col *= lerp(float3(1, 1, 1), _ElementoDarkTint.rgb, max(_ElementoDarkTint.a, wave.x));
                 }
+
+                // the front of the wave: brighter lines + a soft flash of the whole face
+                if (wave.y > 0.0)
+                    col += (col * _ElementoWaveLook.z + 0.05 * depthDim * reveal * fade) * _ElementoWaveTint.rgb * wave.y;
 
                 return half4(col, alpha);
             }

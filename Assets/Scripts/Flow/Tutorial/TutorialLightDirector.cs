@@ -67,6 +67,8 @@ public class TutorialLightDirector : MonoBehaviour
     [ColorUsage(false, true)] public Color ClimaxTint = new Color(0.75f, 1f, 1.15f, 1f);
     [Tooltip("The lit world is also this much brighter than a normal level. 1 = like a normal level.")]
     [Range(1f, 4f)] public float ClimaxBrightness = 2f;
+    [Tooltip("Optional. On = the climax lights the world with this wave, from the portal outward, instead of everywhere at once.")]
+    public PowerOnWave Wave;
 
     // the world light right now (0 to 1)
     public float WorldLight { get; private set; }
@@ -145,11 +147,20 @@ public class TutorialLightDirector : MonoBehaviour
         _climaxStarted = true;
     }
 
+    // To look at the wave alone, without playing the ceremony
+    [ContextMenu("Test in Play mode: Climax with the wave, from the ball")]
+    private void TestWave()
+    {
+        Climax();
+        if (Wave != null) Wave.Play(_ball.position);
+    }
+
 #if UNITY_EDITOR
     // Grey out the test lines in Edit mode (the light only runs in Play mode, so a click did nothing there)
     [ContextMenu("Test in Play mode: Base Gate Crossed", true)]
     [ContextMenu("Test in Play mode: Climax", true)]
     [ContextMenu("Test in Play mode: Flash 10 units ahead", true)]
+    [ContextMenu("Test in Play mode: Climax with the wave, from the ball", true)]
     private bool CanTest()
     {
         return Application.isPlaying && isActiveAndEnabled;
@@ -200,12 +211,17 @@ public class TutorialLightDirector : MonoBehaviour
         _reached = Mathf.Max(_reached, LightByX.Evaluate(RouteX(ball)));
         WorldLight = Mathf.Lerp(Mathf.Clamp01(_reached + BaseGateBoost * gate), 1f, climax);
 
+        // with a wave, the wave itself lights what it passes: the rest must stay dark until it arrives
+        float before = Mathf.Clamp01(_reached + BaseGateBoost * gate);
+        float spread = Wave != null ? 0f : climax;
+        float terrainLight = Mathf.Lerp(before, 1f, spread);
+
         // the props wait for the climax: before it, only a flash shows them
-        float propLight = Mathf.Lerp(WorldLight * PropsFollowWorldLight, 1f, climax);
-        Shader.SetGlobalVector(WorldId, new Vector4(WorldLight, FaintOutline, PropFaintOutline, propLight));
+        float propLight = Mathf.Lerp(before * PropsFollowWorldLight, 1f, spread);
+        Shader.SetGlobalVector(WorldId, new Vector4(terrainLight, FaintOutline, PropFaintOutline, propLight));
 
         Color tint = ClimaxTint * ClimaxBrightness;
-        Shader.SetGlobalVector(TintId, new Vector4(tint.r, tint.g, tint.b, climax));
+        Shader.SetGlobalVector(TintId, new Vector4(tint.r, tint.g, tint.b, spread));
         Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, HaloStrength));
 
         float inner = Mathf.Lerp(HaloInner, GoldHaloInner, gate);

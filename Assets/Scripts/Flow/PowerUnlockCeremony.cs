@@ -1,6 +1,7 @@
 using System.Collections;
 using Unity.Cinemachine;
 using UnityEngine;
+using UnityEngine.Events;
 
 // A reusable "you discovered a power" celebration. One of these per portal:
 //   Base (electricity) = Gold Halo      Fire  = Crystal Ring     Earth = Hex Gate (recolored)
@@ -19,7 +20,15 @@ using UnityEngine;
 // "Hub Lock To Open" can open a hub lock (HubLock Id, for example "Fire") for the world it unlocks.
 // Nothing is saved in Free mode (LevelLoadout).
 //
+// THE BIG VERSION (tutorial, and later every boss): drag a CeremonyProfile into "Profile". Steps 3 to 5 become:
+//   rise (the portal wakes up) -> charge (arcs, faster and faster pulse) -> the broken shell shatters, flash, shockwave
+//   -> OnClimax -> optional Wave (the level powers on from the portal outward) -> optional Reveal (the camera pulls far back)
+//   -> optional Title (title card, white screen, next level). No Title = the normal exit.
+//   Profile empty = the old, simple version, exactly as before.
+//
 // SETUP: this object needs a Box Collider (Is Trigger). It is a scene object, so its links to scene objects are safe.
+// (Execution order 100: its LateUpdate runs after BallVisuals, so the pulse of the charge is not overwritten)
+[DefaultExecutionOrder(100)]
 [RequireComponent(typeof(BoxCollider))]
 public class PowerUnlockCeremony : MonoBehaviour
 {
@@ -65,8 +74,72 @@ public class PowerUnlockCeremony : MonoBehaviour
     public CanvasGroup FlashGroup;
     public float FlashTime = 0.6f;
 
+    [Header("The big version (needs a Profile)")]
+    [Tooltip("Colors, rhythm and effects of this power. Empty = the old simple ceremony, and nothing below is used.")]
+    public CeremonyProfile Profile;
+
+    [Tooltip("Fires at the climax, when the shell breaks (the light director and the music listen to it).")]
+    public UnityEvent OnClimax;
+
+    [Tooltip("Optional: another portal that shrinks away while this one wakes up (the End Portal, when there is no dive into it).")]
+    public Transform PortalToHide;
+
+    [Tooltip("How close the camera comes to the ball during the charge (world units).")]
+    [Min(2f)] public float CloseDistance = 15f;
+
+    [Header("Light wave (optional)")]
+    public PowerOnWave Wave;
+    [Tooltip("Seconds between the break and the start of the wave.")]
+    [Min(0f)] public float WaveDelay = 0.35f;
+
+    [Header("Reveal: the camera pulls far back (optional)")]
+    [Tooltip("An empty object placed and turned like the far camera. Empty = the camera stays on the ball.")]
+    public Transform RevealView;
+    [Tooltip("Same number as the Field Of View of the Cinemachine camera.")]
+    [Range(5f, 90f)] public float RevealFieldOfView = 35f;
+    [Tooltip("Seconds between the break and the start of the pull-back.")]
+    [Min(0f)] public float RevealDelay = 0.7f;
+    [Min(0.1f)] public float RevealMoveTime = 3f;
+    [Tooltip("Seconds on the whole level.")]
+    [Min(0f)] public float RevealHoldTime = 1.2f;
+
+    [Header("Title (optional, replaces the portal dive)")]
+    public TitleCard Title;
+    [Tooltip("An empty object placed and turned like the camera that looks at the title.")]
+    public Transform TitleView;
+    [Range(5f, 90f)] public float TitleFieldOfView = 28f;
+    [Min(0.1f)] public float TitleMoveTime = 2.2f;
+    [Tooltip("The title starts to light up this long before the camera arrives.")]
+    [Min(0f)] public float TitleEarly = 0.7f;
+    [Min(0f)] public float TitleHoldTime = 2.5f;
+    [Tooltip("The screen turns white in this time, then the next level loads.")]
+    [Min(0.05f)] public float WhiteOutTime = 0.5f;
+
     private bool _started;
     private Vector3 _portalScale = Vector3.one;
+
+    // the big version
+    private static readonly int ElectricId = Shader.PropertyToID("_Electric");
+    private static readonly int SputterOnId = Shader.PropertyToID("_SputterOn");
+    private static readonly int SputterSpeedId = Shader.PropertyToID("_SputterSpeed");
+    private static readonly int CrackWidthId = Shader.PropertyToID("_CrackWidth");
+    private static readonly int CrackColorId = Shader.PropertyToID("_CrackColor");
+    private static readonly int CoreStrengthId = Shader.PropertyToID("_CoreStrength");
+
+    private CeremonyEffects _effects;
+    private CC_ELEMENTO _player;
+    private BallVisuals _ball;
+    private Vector3 _ballOffset;            // from the middle of the ball we SEE to the middle the controller uses
+    private Material _shell;                // our own copy of the broken ball's material, for the charge
+    private bool _floating;                 // true = Update keeps the ball at _floatPoint
+    private Vector3 _floatPoint;
+    private float _ballScale = 1f;
+    private float _flash;                   // strength of the flash right now
+    private bool _whiteOut;                 // the last white: the flash no longer fades
+
+    private CinemachineCamera _camera;      // null = no camera, or not taken over yet
+    private Vector3 _cameraPosition;        // where the camera is, without the shake
+    private float _shakeLeft;
 
     private void Reset()
     {
@@ -83,6 +156,18 @@ public class PowerUnlockCeremony : MonoBehaviour
 
         if (FlashGroup != null)
             FlashGroup.alpha = 0f;
+
+        // the effects are created now, so nothing is created during the ceremony
+        if (Profile != null && Profile.EffectsPrefab != null)
+        {
+            _effects = Instantiate(Profile.EffectsPrefab, transform.parent);
+            _effects.SetColor(Profile.PowerColor);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (_shell != null) Destroy(_shell);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -103,8 +188,357 @@ public class PowerUnlockCeremony : MonoBehaviour
         }
 
         _started = true;
-        StartCoroutine(Run(player));
+        StartCoroutine(Profile != null ? RunBig(player) : Run(player));
     }
+
+    // ------------------------------------------------------------------
+    // THE BIG VERSION
+    // ------------------------------------------------------------------
+    private IEnumerator RunBig(CC_ELEMENTO player)
+    {
+        LevelManager level = LevelManager.Instance;
+
+        if (!level.CompleteLevel())
+        {
+            _started = false;   // dead or already finished: try again next time
+            yield break;
+        }
+
+        bool reveal = RevealView != null && player.PlayerCamera != null;
+        bool title = Title != null;
+
+        // the next level waits for all of it (the exit sequence adds its own time later)
+        float afterBreak = Mathf.Max(ClimaxTime + HoldTime, reveal ? RevealDelay + RevealMoveTime + RevealHoldTime : 0f);
+        float total = GlideTime + AwakenTime + Profile.ChargeTime + Profile.BreathTime + afterBreak;
+        if (title) total += TitleMoveTime + TitleHoldTime + WhiteOutTime;
+        level.HoldFinishPanel = true;
+        level.DelayNextLevel(total + 0.25f);
+
+        _player = player;
+        _ball = player.GetComponentInChildren<BallVisuals>();
+        player.BeginScriptedExit();
+
+        Transform center = PortalCenter != null ? PortalCenter : (PortalRoot != null ? PortalRoot.transform : transform);
+        // both positions are measured from the same transform: while the ball moves, the drawn ball is a bit behind the physics
+        Vector3 ballStart = player.BallCenterPosition;
+        if (_ball != null && _ball.BallMesh != null && player.TryGetComponent(out CapsuleCollider capsule))
+        {
+            Transform body = player.transform;
+            ballStart = _ball.BallMesh.position;
+            _ballOffset = body.rotation * capsule.center - (ballStart - body.position);
+        }
+
+        Vector3 ballTarget = new Vector3(center.position.x + HoverOffset.x, center.position.y + HoverOffset.y, ballStart.z);
+        Vector3 portalStart = PortalRoot != null ? PortalRoot.transform.position : center.position;
+        Vector3 rise = Vector3.up * Profile.ChargeRise;
+        Vector3 hideScale = PortalToHide != null ? PortalToHide.localScale : Vector3.one;
+
+        // the camera is ours from now on
+        TakeCamera(player.PlayerCamera);
+        Vector3 gameView = _cameraPosition;
+        Quaternion gameRotation = _camera != null ? _camera.transform.rotation : Quaternion.identity;
+        float gameFov = _camera != null ? _camera.Lens.FieldOfView : 0f;
+        Vector3 closeView = ballTarget + rise - gameRotation * Vector3.forward * CloseDistance;
+
+        // ---------------- 1) RISE: glide to the portal, the portal wakes up ----------------
+        bool awakened = false;
+        float closeTime = GlideTime + AwakenTime + Profile.ChargeTime;
+
+        for (float t = 0f; t < GlideTime + AwakenTime; t += Time.deltaTime)
+        {
+            PlaceBall(Vector3.Lerp(ballStart, ballTarget, Smooth(t / Mathf.Max(GlideTime, 0.01f))));
+
+            if (t >= GlideTime && !awakened)
+            {
+                awakened = true;
+                if (PortalRoot != null) PortalRoot.SetActive(true);
+                Sfx.Play(SfxType.GateCross);
+            }
+
+            float wake = awakened ? Smooth((t - GlideTime) / Mathf.Max(AwakenTime, 0.01f)) : 0f;
+
+            if (awakened && PortalRoot != null)
+                PortalRoot.transform.localScale = _portalScale * Mathf.Max(wake, 0.01f);
+
+            if (PortalToHide != null)
+                PortalToHide.localScale = hideScale * Mathf.Max(1f - wake, 0.01f);
+
+            MoveCamera(Vector3.Lerp(gameView, closeView, Smooth(t / closeTime)), gameRotation, gameFov);
+            yield return null;
+        }
+
+        if (PortalRoot != null)
+        {
+            PortalRoot.SetActive(true);
+            PortalRoot.transform.localScale = _portalScale;
+        }
+
+        if (PortalToHide != null) PortalToHide.gameObject.SetActive(false);
+
+        // ---------------- 2) CHARGE: arcs, the cracks fill with light, the pulse speeds up ----------------
+        BeginShellCharge();
+        float pulse = 0f;
+
+        for (float t = 0f; t < Profile.ChargeTime; t += Time.deltaTime)
+        {
+            float k = t / Profile.ChargeTime;
+            Vector3 up = rise * Smooth(k);
+            Vector3 tremble = new Vector3(Mathf.Sin(t * 71f), Mathf.Sin(t * 83f + 1f), 0f) * (Profile.Tremble * k * k);
+            Vector3 ball = ballTarget + up + tremble;
+
+            PlaceBall(ball);
+            if (PortalRoot != null) PortalRoot.transform.position = portalStart + up;
+
+            // a beat: quick up, slow down, like a heart. Faster and stronger toward the end.
+            pulse += Time.deltaTime * Mathf.Lerp(Profile.PulseStart, Profile.PulseEnd, k * k);
+            float beat = 1f - Mathf.Repeat(pulse, 1f);
+            _ballScale = 1f + Profile.PulseAmount * beat * beat * (0.4f + 0.6f * k);
+
+            SetShellCharge(k, beat);
+            if (_effects != null)
+            {
+                _effects.MoveTo(ball);
+                _effects.SetCharge(Mathf.Max(0.02f, k * (0.75f + 0.25f * beat)));
+            }
+
+            MoveCamera(Vector3.Lerp(gameView, closeView, Smooth((GlideTime + AwakenTime + t) / closeTime)), gameRotation, gameFov);
+            yield return null;
+        }
+
+        Vector3 breakPoint = ballTarget + rise;
+        PlaceBall(breakPoint);
+
+        // the held breath: silence, the ball shrinks
+        if (_effects != null) _effects.SetCharge(0f);
+
+        for (float t = 0f; t < Profile.BreathTime; t += Time.deltaTime)
+        {
+            _ballScale = Mathf.Lerp(1f, 0.72f, Smooth(t / Profile.BreathTime));
+            MoveCamera(closeView, gameRotation, gameFov);
+            yield return null;
+        }
+
+        // ---------------- 3) BREAK FREE ----------------
+        _floatPoint = breakPoint;
+        _floating = true;
+        BreakFree(player, breakPoint);
+
+        // ---------------- 4) THE MACHINE WAKES UP + 5) REVEAL ----------------
+        bool waved = Wave == null;
+        float birth = 0f;
+
+        for (float t = 0f; t < afterBreak; t += Time.deltaTime)
+        {
+            if (!waved && t >= WaveDelay)
+            {
+                waved = true;
+                Wave.Play(breakPoint);
+            }
+
+            // the new ball appears too big, then settles
+            birth = Mathf.Clamp01(t / 0.5f);
+            _ballScale = 1f + Profile.BirthPop * (1f - birth) * (1f - birth);
+
+            if (reveal)
+                Travel(closeView, gameRotation, gameFov, RevealView, RevealFieldOfView, breakPoint, (t - RevealDelay) / RevealMoveTime);
+            else
+                MoveCamera(closeView, gameRotation, gameFov);
+
+            yield return null;
+        }
+
+        _ballScale = 1f;
+        if (!waved) Wave.Play(breakPoint);
+
+        // ---------------- 6) THE TITLE, the white screen, the next level ----------------
+        if (title)
+        {
+            Vector3 from = _cameraPosition;
+            Quaternion fromRotation = _camera != null ? _camera.transform.rotation : Quaternion.identity;
+            float fromFov = _camera != null ? _camera.Lens.FieldOfView : 0f;
+            bool shown = false;
+
+            for (float t = 0f; t < TitleMoveTime + TitleHoldTime; t += Time.deltaTime)
+            {
+                if (!shown && t >= TitleMoveTime - TitleEarly)
+                {
+                    shown = true;
+                    Title.Show();
+                }
+
+                if (TitleView != null)
+                    Travel(from, fromRotation, fromFov, TitleView, TitleFieldOfView, Title.transform.position, t / TitleMoveTime);
+
+                yield return null;
+            }
+
+            _whiteOut = true;
+            HubFadeIn.PlayInNextScene();
+
+            for (float t = 0f; t < WhiteOutTime; t += Time.deltaTime)
+            {
+                if (FlashGroup != null) FlashGroup.alpha = Smooth(t / WhiteOutTime);
+                yield return null;
+            }
+
+            if (FlashGroup != null) FlashGroup.alpha = 1f;
+            yield break;   // LevelManager loads the next level now
+        }
+
+        // no title: the normal exit. The camera comes back to the ball first if it went far away.
+        if (reveal)
+        {
+            const float backTime = 1f;
+            level.DelayNextLevel(backTime + 0.5f);
+            Vector3 from = _cameraPosition;
+            Quaternion fromRotation = _camera.transform.rotation;
+            float fromFov = _camera.Lens.FieldOfView;
+
+            for (float t = 0f; t < backTime; t += Time.deltaTime)
+            {
+                float k = Smooth(t / backTime);
+                MoveCamera(Vector3.Lerp(from, closeView, k), Quaternion.Slerp(fromRotation, gameRotation, k), Mathf.Lerp(fromFov, gameFov, k));
+                yield return null;
+            }
+        }
+
+        _floating = false;
+        _camera = null;
+
+        if (ExitSequence != null)
+            ExitSequence.Play(player);
+        else
+            level.HoldFinishPanel = false;
+    }
+
+    // The climax: the shell flies off, the true ball appears, the power is saved
+    private void BreakFree(CC_ELEMENTO player, Vector3 point)
+    {
+        if (_ball != null)
+        {
+            if (Profile.BallMaterial != null) _ball.NoPowerMaterial = Profile.BallMaterial;
+        }
+
+        if (_effects != null) _effects.Break(point);
+        Sfx.Play(SfxType.BlockBreak);
+
+        if (GameSettings.Flashes) _flash = Profile.Flash;
+        _shakeLeft = Profile.ShakeTime;
+
+        Climax(player, point);                       // sound, burst, message, SAVE, and the element look if it is ticked
+        if (_ball != null) _ball.RefreshSkin();      // always: this also takes the charge material off the ball
+
+        OnClimax?.Invoke();
+    }
+
+    // The charge changes a COPY of the ball's material, only if the ball wears the broken shell
+    private void BeginShellCharge()
+    {
+        if (_ball == null || _ball.BallRenderer == null) return;
+
+        Material worn = _ball.BallRenderer.sharedMaterial;
+        if (worn == null || !worn.HasProperty(ElectricId) || !worn.HasProperty(CrackWidthId)) return;
+
+        _shell = new Material(worn);
+        _shellStart = new Vector4(worn.GetFloat(ElectricId), worn.GetFloat(SputterOnId), worn.GetFloat(SputterSpeedId), worn.GetFloat(CrackWidthId));
+        _shellCrack = worn.GetColor(CrackColorId);
+        _shellCore = worn.GetFloat(CoreStrengthId);
+        _ball.BallRenderer.sharedMaterial = _shell;
+    }
+
+    private Vector4 _shellStart;   // electricity, share of the time with power, sputter speed, crack width
+    private Color _shellCrack;
+    private float _shellCore;
+
+    private void SetShellCharge(float k, float beat)
+    {
+        if (_shell == null) return;
+
+        float full = k * k;
+        _shell.SetFloat(ElectricId, Mathf.Lerp(_shellStart.x, 1f, k));
+        _shell.SetFloat(SputterOnId, Mathf.Lerp(_shellStart.y, 1f, k));
+        _shell.SetFloat(SputterSpeedId, Mathf.Lerp(_shellStart.z, 24f, k));
+        _shell.SetFloat(CrackWidthId, Mathf.Lerp(_shellStart.w, Profile.CrackWidth, full));
+        _shell.SetFloat(CoreStrengthId, Mathf.Lerp(_shellCore, 1f, k));
+        _shell.SetColor(CrackColorId, Color.Lerp(_shellCrack, Profile.CrackColor, full * (0.6f + 0.4f * beat)));
+    }
+
+    // ------------------------------------------------------------------
+    // THE BIG VERSION: every frame
+    // ------------------------------------------------------------------
+    private void Update()
+    {
+        if (_floating)
+            PlaceBall(_floatPoint + Vector3.up * (Mathf.Sin(Time.time * 2.5f) * 0.12f));
+
+        if (_flash > 0f && !_whiteOut)
+        {
+            _flash = Mathf.MoveTowards(_flash, 0f, Profile.Flash * Time.deltaTime / Mathf.Max(FlashTime, 0.01f));
+            if (FlashGroup != null) FlashGroup.alpha = _flash;
+        }
+    }
+
+    // Puts the middle of the VISIBLE ball at a point
+    private void PlaceBall(Vector3 point)
+    {
+        _player.MoveBallCenterTo(point + _ballOffset);
+    }
+
+    // after BallVisuals, which puts the normal size back every frame
+    private void LateUpdate()
+    {
+        if (_ballScale != 1f && _ball != null)
+            _ball.BallMesh.localScale *= _ballScale;
+    }
+
+    // ------------------------------------------------------------------
+    // THE BIG VERSION: camera
+    // ------------------------------------------------------------------
+    private void TakeCamera(CinemachineCamera gameCamera)
+    {
+        _camera = gameCamera;
+        if (_camera == null) return;
+
+        // no target = Cinemachine uses the position we give it
+        _camera.Follow = null;
+        _camera.LookAt = null;
+        _cameraPosition = _camera.transform.position;
+    }
+
+    private void MoveCamera(Vector3 position, Quaternion rotation, float fieldOfView)
+    {
+        if (_camera == null) return;
+
+        _cameraPosition = position;
+
+        if (_shakeLeft > 0f)
+        {
+            _shakeLeft -= Time.deltaTime;
+            float k = Mathf.Clamp01(_shakeLeft / Profile.ShakeTime);
+            float power = Profile.Shake * k * k;
+            position += rotation * new Vector3(Mathf.PerlinNoise(Time.time * 28f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 28f) - 0.5f, 0f) * (2f * power);
+        }
+
+        _camera.transform.SetPositionAndRotation(position, rotation);
+        _camera.Lens.FieldOfView = fieldOfView;
+    }
+
+    // A long move that FEELS steady: each second the view grows by the same factor (not by the same distance),
+    // otherwise a pull-back from 15 to 300 units would jump away at once.
+    private void Travel(Vector3 from, Quaternion fromRotation, float fromFov, Transform view, float viewFov, Vector3 focus, float progress)
+    {
+        float k = Smooth(progress);
+        Vector3 to = view.position;
+
+        float ratio = Mathf.Max(Vector3.Distance(to, focus), 0.1f) / Mathf.Max(Vector3.Distance(from, focus), 0.1f);
+        float move = Mathf.Abs(ratio - 1f) < 0.05f ? k : (Mathf.Pow(ratio, k) - 1f) / (ratio - 1f);
+
+        MoveCamera(Vector3.Lerp(from, to, move), Quaternion.Slerp(fromRotation, view.rotation, k), Mathf.Lerp(fromFov, viewFov, k));
+    }
+
+    // ------------------------------------------------------------------
+    // THE SIMPLE VERSION (no Profile)
+    // ------------------------------------------------------------------
 
     private IEnumerator Run(CC_ELEMENTO player)
     {
@@ -215,7 +649,7 @@ public class PowerUnlockCeremony : MonoBehaviour
         if (!string.IsNullOrEmpty(Message))
             CabinetMenu.Toast(Message);
 
-        if (FlashGroup != null && GameSettings.Flashes)
+        if (FlashGroup != null && GameSettings.Flashes && Profile == null)   // the big version flashes by itself
             FlashGroup.alpha = 1f;
 
         // save it (nothing is saved in Free mode)
@@ -260,5 +694,26 @@ public class PowerUnlockCeremony : MonoBehaviour
             Gizmos.color = Color.yellow;
             Gizmos.DrawWireSphere(c.position + (Vector3)HoverOffset, 0.5f);
         }
+    }
+
+    // select the ceremony to see what the two far cameras see
+    private void OnDrawGizmosSelected()
+    {
+        DrawView(RevealView, RevealFieldOfView, Color.cyan, 60f);
+        DrawView(TitleView, TitleFieldOfView, Color.white, 60f);
+    }
+
+    private static void DrawView(Transform view, float fieldOfView, Color color, float length)
+    {
+        if (view == null) return;
+
+        // the Player Camera is a "physical" camera: its field of view is the height of a 21.95 x 16 sensor, fitted on the WIDTH of the screen
+        float halfWidth = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad) * 21.95f / 16f;
+        float seen = 2f * Mathf.Atan(halfWidth * 9f / 16f) * Mathf.Rad2Deg;
+
+        Gizmos.matrix = Matrix4x4.TRS(view.position, view.rotation, Vector3.one);
+        Gizmos.color = color;
+        Gizmos.DrawFrustum(Vector3.zero, seen, length, 1f, 16f / 9f);
+        Gizmos.matrix = Matrix4x4.identity;
     }
 }

@@ -11,10 +11,9 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
   - [x] 5.3 Hesitation prompts (`HesitationHint` driving the 3 inactive `TutorialSign`s; HUD toggle off in tutorial scene)
 - [x] **T1c — SHAFT REVISION** (Antigravity, `level`): Kept `A`..`C3`; deleted old `D1_CatchFloor`, `D2_Floor`, `D3_StepUp`, `D4_CatchFloor`; built `D1_StepUp` (`180..195, +4.5`), `S2_Slope` (`195..225, +4.5 -> +34.5`, 45° `NeonShapeMesh` Wedge `30x30x2`, `MeshRenderer` off + `S2_SlopeSkin` dark look-alike + `S2_SlopeBase`), and 3-segment sloped `S2c` ceiling 6 u above S2 with 2 windows (~3 u around X 205 and X 216); shifted everything from D5 onward by `(-20, +28.5, 0)`; added `CameraZone_Climb_S2`; updated `TutorialLightDirector.LightByX` and shifted `Hint_WallJump`/`Hint_Run`. Verified full route in Play Mode and validator (0 errors, 0 warnings).
 - [x] **T2c — PITCH BLACK, SIGNS, BROKEN BALL** (Claude Code, `build`): near-black defaults, climax test fixed, device-aware signs, `Ball_Broken.shader` + 2 materials wired in `W0_Tutorial` only. Details: "T2c" section below.
-- [ ] **T2b — INTRO, CELEBRATION, TITLE & MUSIC** (Claude Code, `build`):
+- [x] **T2b — CELEBRATION & TITLE** (Claude Code, `build`): step 0 (`UseSavedPowers` off), 5.5 celebration v3, 5.6 title card + white flash -> `HUB`, hub fade-in component (not placed). Details: "T2b" section below.
+- [ ] **T2d — INTRO & MUSIC** (Claude Code, `build`): task in `AI_CONTEXT/CURRENT_TASK_T2D.md`.
   - [ ] 5.4 Intro v2 (`INTRO_LOGO.mp4` -> isometric 3D cube pixel-match -> dolly zoom -> shatter with persistent shards)
-  - [ ] 5.5 Celebration v2 (extended `PowerUnlockCeremony` charge phase + power profiles + `OnClimax`)
-  - [ ] 5.6 World-space title card "EKA-87" at `TitleCard_Anchor` + white flash -> `HUB` fade-in
   - [ ] 5.7 Reactive music (`ElementoMusicEngine` per-layer hit events, `MusicFlash`, cross-scene persistence) + write `CURRENT_TASK_T3.md`
 - [ ] **T3 — DRESSING & WIRING** (Antigravity, `level`): Background/midground/foreground props (cold grey tutorial palette), `BG_DistantGuideFrame`, `BG_DataGrid_FloorPlane_B`, music layer triggers, hub fade-in component in `HUB.unity`.
 - [ ] **T4 — AUDIT & PERF** (Claude Code, `audit`): Review against brief, Profiler check (0 GC/frame, Batches/SetPass), fix list.
@@ -165,8 +164,44 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
 - 0 B per frame from game code (368 B = Cinemachine's Editor-only OnGUI). SRP Batcher code 0 for both shaders. Console 0 / 0.
 - **Not tested: the well without the wall jump.** The dev save already owns it (an earlier run reached the ceremony), so the well can be climbed before the gate on this PC. `Elemento > Clear Saved Powers` gives a new player's start, but it clears ALL saved powers.
 
+## T2b Decisions, Hooks & Results (2026-12-13)
+Screenshots: `Recordings/T2b/` (not in git). Intro (5.4) and music (5.7) moved to T2d: `AI_CONTEXT/CURRENT_TASK_T2D.md`.
+
+**How it is built**
+- `PowerUnlockCeremony` has a new slot `Profile` (a `CeremonyProfile` asset). Empty = the old simple ceremony, untouched. Filled = rise, charge, break free, wave, reveal, title.
+- `Assets/Data/Ceremony/`: `Ceremony_Base` (finished), `Ceremony_Fire / Earth / Water / Air` (placeholders: own color, own charge and burst particles). Their effects are the prefabs `Assets/Prefabs/Tutorial/CeremonyFX_*`, created when the scene loads.
+- `PowerOnWave` (`Flow/PowerOnWave`): the light wave. Shader globals `_ElementoWave` (xyz start, w radius), `_ElementoWaveLook` (on, front length, front strength, seen from far), `_ElementoWaveTint` (rgb, a = prop delay). Never set = 0 = nothing runs, so other levels are unchanged.
+- The distance fade (60 to 140 u) is ignored only by what the wave has lit: that is how the machine stays visible from 300 u. No material was changed.
+- `TutorialLightDirector.Wave`: when filled, the climax does not light everything at once, the wave does it. `WorldLight` still goes to 1 (for the music).
+- `ShellShatter`: the sphere is cut into 26 pieces once at load; the shader moves them. One draw call.
+- `HubFadeIn` + prefab `HubFadeIn_White`: drop it in `HUB.unity` in T3, nothing to wire. It plays only when coming from the title card (`AlwaysPlay` to test it).
+
+**Hooks for T2d / T3**
+- `PowerUnlockCeremony.OnClimax` (UnityEvent, at the break): already calls `TutorialLightDirector.Climax`. Add the music to the same list.
+- Seconds from the trigger: portal wakes 0.8, charge 2.0, break and SAVE 4.8, wave 5.2 to 10.0, camera leaves 5.5 and arrives 8.3, title move 10.2, title lit about 12.7, white 14.9, HUB loads 15.7.
+- Props wake up as one object, each up to 25 u late (`PropDelay`), only if their material is `NeonGrid` with `_LightGroup` = 1. Seen with 24 temporary props: parts with another shader (a cable and a small light) stay lit in the dark. T3 must check those.
+
+**Decisions**
+- Step 0: `CC_ELEMENTO.UseSavedPowers` = false (scene override). The ceremony still saves the wall jump.
+- The reveal is a low 3/4 view (`CeremonyView_Reveal`: (411.5, -13, -198.4), rot (-6, -40, 0), FOV 42), not flat: the machine rises as a diagonal and fills the screen. The title view keeps the ball and the lit floor in frame (`CeremonyView_Title`: (345, 45, -62), rot (-10, 2, 0), FOV 46). Select the ceremony to see both frustums.
+- The green `End_Portal` shrinks away when the gold halo wakes up (`PortalToHide`): no dive here, and green killed the gold. It is still the beacon before that.
+- `GoldHalo` uses a copy of its material (`M_Ceremony_GoldHalo`), scale 2.5 -> 6.4: the ring was hidden behind the ball and the glow was cut in a square.
+- The Player Camera is a "physical" camera: FOV is the height of a 21.95 x 16 sensor fitted on the screen WIDTH. Half width seen = tan(FOV / 2) x 1.3715 x distance.
+- The white flash follows the menu option Flashes; the last white screen does not (it hides the loading).
+- Title font: no font file in the project, so the default TMP font (LiberationSans) is used.
+
+**Measured (Play mode, virtual gamepad)**
+- Well without the gate: top 28.38 (needs 34.5), trapped, with a save that owns the wall jump. After the gate: climbed out in 3.8 s.
+- Save erased just before, then played: wall jump saved at the break, ball = `M_Ball_BaseSpark`, HUB loaded, wave and dark globals back to 0 there.
+- Simple version (no Profile): saves and exits to HUB as before.
+- 0 B per frame from our code during charge, wave and title; one small one-off allocation (about 600 B) at the break. Median frame 7 to 9 ms in the Editor, worst single frame 54 ms around the break.
+- SRP Batcher code 0 for `NeonGrid` and the 4 new shaders. Validator 0 / 0, Console 0 / 0.
+
+**Problem found, not fixed (shared prefab)**
+- In `LevelCore.prefab`, `Player > MeshRoot > Sphere` is at height 0, but the middle of the capsule is at 0.51. So the ball is DRAWN half inside the floor, in every level with that prefab. Likely fix: `MeshRoot` local Y = 0.5. The ceremony already centers the ball you see, before or after that fix.
+
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
 2. **Base gate light boost (+0.10):** Subtle enough? (Check in T2a.)
-3. **Title font:** Needs a serif font file from the user (T2b).
+3. **Title font:** Needs the TeX Gyre Adventor (or licensed ITC Avant Garde) file from the user in `Assets/Fonts/`. Default TMP font until then.
 4. **Hesitation timings (8 s, 2 fails):** Tune after first playtests (T2a).
