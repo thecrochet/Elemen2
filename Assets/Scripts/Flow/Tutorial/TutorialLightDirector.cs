@@ -12,6 +12,8 @@ using UnityEngine;
 //
 // Steps: BaseGateCrossed() = a small boost and a bigger halo. Climax() = the whole world lights up.
 // Both can be called from a UnityEvent in the Inspector.
+//
+// TO TEST: press Play first, then right-click the title of this component. The "Test in Play mode" lines are grey in Edit mode.
 [DisallowMultipleComponent]
 public class TutorialLightDirector : MonoBehaviour
 {
@@ -23,15 +25,18 @@ public class TutorialLightDirector : MonoBehaviour
 
     [Header("In the dark (world light = 0)")]
     [Tooltip("Brightness of the terrain outlines in the dark. 1 = the normal look.")]
-    [Range(0f, 1f)] public float FaintOutline = 0.06f;
+    [Range(0f, 1f)] public float FaintOutline = 0.015f;
 
     [Tooltip("The same for the props: materials with 'Light Group' = 1.")]
-    [Range(0f, 1f)] public float PropFaintOutline = 0.02f;
+    [Range(0f, 1f)] public float PropFaintOutline = 0f;
+
+    [Tooltip("How much the props follow the world light BEFORE the climax. 0 = only a flash (or the halo) shows them, 1 = they light up like the terrain.")]
+    [Range(0f, 1f)] public float PropsFollowWorldLight = 0f;
 
     [Header("World light along the route")]
     [Tooltip("Left to right = the X of the ball. Up = the world light, 0 to 1.")]
     public AnimationCurve LightByX = new AnimationCurve(
-        new Keyframe(14f, 0f, 0f, 0f), new Keyframe(44f, 0.02f), new Keyframe(74f, 0.06f), new Keyframe(245f, 0.14f), new Keyframe(366f, 0.2f, 0f, 0f));
+        new Keyframe(14f, 0f, 0f, 0f), new Keyframe(44f, 0.004f), new Keyframe(74f, 0.012f), new Keyframe(225f, 0.04f), new Keyframe(346f, 0.06f, 0f, 0f));
 
     [Tooltip("On = inside the slope (From X, To X below) the light follows the HEIGHT of the ball, not its X.")]
     public bool UseHeightOnSlope = true;
@@ -42,10 +47,10 @@ public class TutorialLightDirector : MonoBehaviour
 
     [Header("Halo around the ball (world units)")]
     [Tooltip("Fully lit up to this distance.")]
-    [Min(0f)] public float HaloInner = 3f;
+    [Min(0f)] public float HaloInner = 2f;
     [Tooltip("No halo light after this distance.")]
-    [Min(0.1f)] public float HaloOuter = 7f;
-    [Range(0f, 2f)] public float HaloStrength = 1f;
+    [Min(0.1f)] public float HaloOuter = 5f;
+    [Range(0f, 2f)] public float HaloStrength = 0.6f;
     [Tooltip("Height of the middle of the ball above its feet.")]
     public float BallCenterHeight = 0.5f;
 
@@ -53,13 +58,15 @@ public class TutorialLightDirector : MonoBehaviour
     [Tooltip("Added to the world light, once.")]
     [Range(0f, 1f)] public float BaseGateBoost = 0.1f;
     [Min(0.01f)] public float BaseGateTime = 1.5f;
-    [Min(0f)] public float GoldHaloInner = 4f;
-    [Min(0.1f)] public float GoldHaloOuter = 9f;
+    [Min(0f)] public float GoldHaloInner = 2.5f;
+    [Min(0.1f)] public float GoldHaloOuter = 6.5f;
 
     [Header("Climax (the world lights up)")]
     [Min(0.01f)] public float ClimaxTime = 3f;
     [Tooltip("The lit world is multiplied by this color. Cold white-cyan.")]
     [ColorUsage(false, true)] public Color ClimaxTint = new Color(0.75f, 1f, 1.15f, 1f);
+    [Tooltip("The lit world is also this much brighter than a normal level. 1 = like a normal level.")]
+    [Range(1f, 4f)] public float ClimaxBrightness = 2f;
 
     // the world light right now (0 to 1)
     public float WorldLight { get; private set; }
@@ -138,6 +145,17 @@ public class TutorialLightDirector : MonoBehaviour
         _climaxStarted = true;
     }
 
+#if UNITY_EDITOR
+    // Grey out the test lines in Edit mode (the light only runs in Play mode, so a click did nothing there)
+    [ContextMenu("Test in Play mode: Base Gate Crossed", true)]
+    [ContextMenu("Test in Play mode: Climax", true)]
+    [ContextMenu("Test in Play mode: Flash 10 units ahead", true)]
+    private bool CanTest()
+    {
+        return Application.isPlaying && isActiveAndEnabled;
+    }
+#endif
+
     // A short light at a point of the world: full at once, then it fades out in "seconds".
     // With 8 already running, the one closest to its end is replaced.
     public void Flash(Vector3 position, float radius, float strength, float seconds)
@@ -182,8 +200,12 @@ public class TutorialLightDirector : MonoBehaviour
         _reached = Mathf.Max(_reached, LightByX.Evaluate(RouteX(ball)));
         WorldLight = Mathf.Lerp(Mathf.Clamp01(_reached + BaseGateBoost * gate), 1f, climax);
 
-        Shader.SetGlobalVector(WorldId, new Vector4(WorldLight, FaintOutline, PropFaintOutline, 0f));
-        Shader.SetGlobalVector(TintId, new Vector4(ClimaxTint.r, ClimaxTint.g, ClimaxTint.b, climax));
+        // the props wait for the climax: before it, only a flash shows them
+        float propLight = Mathf.Lerp(WorldLight * PropsFollowWorldLight, 1f, climax);
+        Shader.SetGlobalVector(WorldId, new Vector4(WorldLight, FaintOutline, PropFaintOutline, propLight));
+
+        Color tint = ClimaxTint * ClimaxBrightness;
+        Shader.SetGlobalVector(TintId, new Vector4(tint.r, tint.g, tint.b, climax));
         Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, HaloStrength));
 
         float inner = Mathf.Lerp(HaloInner, GoldHaloInner, gate);

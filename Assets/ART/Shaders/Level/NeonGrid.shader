@@ -107,7 +107,7 @@ Shader "Elemento/NeonGrid"
 
             // Globals, set by TutorialLightDirector. _ElementoDark never set = 0 = none of this runs (other levels are untouched).
             float _ElementoDark;
-            float4 _ElementoDarkWorld;            // x = world light (0 to 1), y = faint terrain, z = faint props
+            float4 _ElementoDarkWorld;            // x = world light of the terrain (0 to 1), y = faint terrain, z = faint props, w = world light of the props
             float4 _ElementoDarkTint;             // rgb = color of the lit world, a = how much of it
             float4 _ElementoDarkHalo;             // xyz = the ball, w = strength
             float4 _ElementoDarkHaloSize;         // x = inner radius, y = outer radius
@@ -118,7 +118,8 @@ Shader "Elemento/NeonGrid"
             float TutorialLight(float3 posWS)
             {
                 float faint = lerp(_ElementoDarkWorld.y, _ElementoDarkWorld.z, _LightGroup);
-                float light = lerp(faint, 1.0, _ElementoDarkWorld.x);
+                float world = lerp(_ElementoDarkWorld.x, _ElementoDarkWorld.w, _LightGroup);
+                float light = lerp(faint, 1.0, world);
 
                 // the halo of the ball
                 float toBall = distance(posWS, _ElementoDarkHalo.xyz);

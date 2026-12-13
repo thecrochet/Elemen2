@@ -9,6 +9,8 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
   - [x] 5.1 Wall jump from base gate (`ElementGate.GrantsWallJump`, `CC_ELEMENTO` `runElectricity`)
   - [x] 5.2 Darkness and light (`NeonGrid.shader` tutorial light model, `TutorialLightDirector`, master prop material group property)
   - [x] 5.3 Hesitation prompts (`HesitationHint` driving the 3 inactive `TutorialSign`s; HUD toggle off in tutorial scene)
+- [x] **T1c — SHAFT REVISION** (Antigravity, `level`): Kept `A`..`C3`; deleted old `D1_CatchFloor`, `D2_Floor`, `D3_StepUp`, `D4_CatchFloor`; built `D1_StepUp` (`180..195, +4.5`), `S2_Slope` (`195..225, +4.5 -> +34.5`, 45° `NeonShapeMesh` Wedge `30x30x2`, `MeshRenderer` off + `S2_SlopeSkin` dark look-alike + `S2_SlopeBase`), and 3-segment sloped `S2c` ceiling 6 u above S2 with 2 windows (~3 u around X 205 and X 216); shifted everything from D5 onward by `(-20, +28.5, 0)`; added `CameraZone_Climb_S2`; updated `TutorialLightDirector.LightByX` and shifted `Hint_WallJump`/`Hint_Run`. Verified full route in Play Mode and validator (0 errors, 0 warnings).
+- [x] **T2c — PITCH BLACK, SIGNS, BROKEN BALL** (Claude Code, `build`): near-black defaults, climax test fixed, device-aware signs, `Ball_Broken.shader` + 2 materials wired in `W0_Tutorial` only. Details: "T2c" section below.
 - [ ] **T2b — INTRO, CELEBRATION, TITLE & MUSIC** (Claude Code, `build`):
   - [ ] 5.4 Intro v2 (`INTRO_LOGO.mp4` -> isometric 3D cube pixel-match -> dolly zoom -> shatter with persistent shards)
   - [ ] 5.5 Celebration v2 (extended `PowerUnlockCeremony` charge phase + power profiles + `OnClimax`)
@@ -101,6 +103,67 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
 - Jump hint after waiting at the ledge, run hint on the 2nd fall, both gone for good after the pass. Running jump clears the gap, walking jump falls on the catch floor.
 - Memory: 0 B per frame from game code. The Editor still shows 368 B per frame from Cinemachine's own Editor-only OnGUI (not in a build).
 - `NeonGrid`: SRP Batcher code 0 (compatible). `W1_L01` and `HUB`: before / after images differ only by the normal noise between two identical renders.
+
+## T1c Shaft Revision Coordinates & Verification (2026-12-13)
+- **Kept unchanged:** `Boundary_Left`, `A_IntroPad`, `B1_Slope`, `B1_SlopeBase`, `B1_SlopeSkin`, `B1c_ConduitCeiling`, `B2_TopFloor`, `C1_FirstLedge`, `C2_CatchFloor`, `C3_Floor`, `CameraZone_Climb_Slope`, `CameraZone_Wide_B2`, `TutorialSIgn_Jump`, `Hint_Jump`.
+- **Deleted:** `D1_CatchFloor`, `D2_Floor`, `D3_StepUp`, `D4_CatchFloor`.
+- **New D1 & S2 Shaft:**
+  - `D1_StepUp` (`Ground_20x1`, `Size = (15, 8, 2)`): pos `(180, 4.5, 0)` -> `X: 180..195, Y: +4.5` (jump 3, 1.5 step).
+  - `S2_Slope` (`Slope_45`, `NeonShapeMesh` `WedgeSize = (30, 30, 2)`, `MeshRenderer` OFF): pos `(210, 4.5, 0)` -> `X: 195..225, Y: +4.5 -> +34.5`.
+  - `S2_SlopeBase` (`Ground_20x1`, `Size = (30, 8, 2)`): pos `(195, 4.5, 0)` (solid underneath `S2_Slope`).
+  - `S2_SlopeSkin` (plain cube, no collider, same dark `NeonGrid` terrain material as `B1_SlopeSkin`): pos `(211.41, 18.09, 0)`, rot `(0, 0, 45)`, scale `(42.43, 4, 2)`.
+  - `S2c` sloped shaft ceiling (`Ceiling_20x1`, `rot = (0, 0, 45)`, `scale = (1, 1, 1)`, bottom face 6 u vertically above S2):
+    - `S2c_Ceiling_1`: pos `(193.59, 11.91, 0)`, `Size = (12, 2, 2)` -> bottom `X: 195.00..203.49`
+    - **Window 1:** `X: 203.49..206.50` (`3.01 u` wide, center `205.00`)
+    - `S2c_Ceiling_2`: pos `(205.09, 23.41, 0)`, `Size = (11, 2, 2)` -> bottom `X: 206.50..214.28`
+    - **Window 2:** `X: 214.28..217.30` (`3.02 u` wide, center `215.79`)
+    - `S2c_Ceiling_3`: pos `(215.89, 34.21, 0)`, `Size = (11, 2, 2)` -> bottom `X: 217.30..225.08`
+  - `CameraZone_Climb_S2`: pos `(210, 22.5, 0)`, size `(34, 42, 10)`, `CameraDistance = 36`, `TargetOffset = (4, 5, 0)`, `BlendTime = 0.8`.
+- **Shifted D5–G3 (`-20` in X, `+28.5` in Y):**
+  - `D5_Floor_WellLeftWall`: `(225, 34.5, 0)` (`225..250, +34.5`)
+  - `E1_WellFloor`: `(250, 25.5, 0)` (`250..254, +25.5`); `E2_HangingLeftWall`: `(249, 41.5, 0)` (`+36.5..+41.5`); `E4_E5_TunnelGateFloor`: `(254, 25.5, 0)`
+  - `E3_Tower_AboveCrawl`: `(254, 38.5, 0)`; `E3_Tower_AboveGateRoom`: `(266, 38.5, 0)`; `E5_GateRoom_BackWall`: `(276, 38.5, 0)`
+  - `F1_RunUpPlatform`: `(280, 38.5, 0)`; `F3_ReturnStep`: `(300, 36.5, 0)`; `F2_CatchFloor`: `(302, 34.5, 0)`; `G1_FinaleFloor`: `(307.5, 38.5, 0)`; `Boundary_Right`: `(360, 52.5, 0)`
+  - `ElementGate_Base`: `(271, 27.1, 0)`; `End_Portal`: `(350, 40.8, 0)`; `GoldHalo`: `(350, 40.8, -0.2)`; `PowerUnlockCeremony_Trigger`: `(346, 40.5, 0)`; `TitleCard_Anchor`: `(350, 73.5, 20)`
+  - `CameraZone_Climb_Well`: `(263, 34.5, 0)`; `CameraZone_Wide_Finale`: `(333.75, 44.5, 0)`
+  - `TutorialSign_WallJump`: `(252, 28.5, 0)`; `TutorialSign_Run`: `(302, 39.0, 0)`
+  - `Hint_WallJump`: `Zone (252, 32.0, 0)`, `Pass (259.3, 41.0, 0)`
+  - `Hint_Run`: `Zone (296.75, 39.0, 0)`, `Pass (312.05, 41.5, 0)`, `Fail_CatchFloor (304.75, 35.1, 0)`
+  - `TutorialLightDirector.LightByX`: `(14 -> 0.00), (44 -> 0.02), (74 -> 0.06), (225 -> 0.14), (346 -> 0.20)`.
+- **T1c Play Mode Verification (virtual gamepad, `CheatElectricity = false`):**
+  - Full route from pad `(0, -58.5)` to ceremony `(350, 40.34)` played cleanly: B1 walk (`10.90 s`), Jump 1 `C1` (`Hint_Jump` appeared on wait, hid on pass), Jump 2 `C2 -> C3`, Jump 3 `D1`.
+  - **S2 (`195..225`, no jump):** walked up in **4.68 s** with zero slide-back (`maxBackX = 0.0000`, `maxBackY = 0.0000`), settling on `D5` at `Y = 34.51`.
+  - **D5 -> Tower top:** running jump peaked at `maxY = 35.48` (`< 38.5`, not jumpable).
+  - **Well trap:** single jump without gate peaked at `maxY = 28.92` (`< 34.5`), `TutorialSign_WallJump` stayed inactive.
+  - **Base gate (`X = 271`):** crossed with `CheatElectricity = false`, light boosted (`0.148 -> 0.208+`), `Hint_WallJump` appeared in well after waiting, wall-jump climb reached `F1` (`Y = 38.51`, `maxY = 40.55`) and hid `TutorialSign_WallJump`.
+  - **Running gap 7.5 (`300..307.5`):** walking jump fell onto `F2_CatchFloor` (`Y = 34.51`); 2nd fall showed `TutorialSign_Run`; return via `F3` (`+36.5`) -> `F1` (`+38.5`) worked; running jump cleared onto `G1` (`319.13, 38.51`) and hid `TutorialSign_Run`.
+  - **Ceremony (`X = 346`):** `GoldHalo` activated (`false -> true`), ball glided to `(350.00, 40.34, 0.00)`, `WorldLight = 0.300`.
+  - **Validator & Console:** `0 errors, 0 warnings`.
+
+## T2c Decisions, Hooks & Results (2026-12-13)
+**Hooks for T2b**
+- `Player > BallVisuals` (scene override): `AetherMaterial` = `M_Ball_BrokenAether`, `NoPowerMaterial` = `M_Ball_BrokenSpark`. The ceremony must put `NoPowerMaterial` back to `Assets/ART/Materials/Ball/M_Ball_BaseSpark.mat`, then call `RefreshSkin()`.
+- `Elemento/Ball/Broken` (one shader, two materials): `_Electric` 0..1 = dead to electrified, `_SputterOn` 0..1 = share of the time with power. The "charge" step can raise both.
+- `TutorialLightDirector.Climax()` is still not wired to the ceremony (needs `OnClimax`).
+- `NeonGrid` fades out between 60 and 140 u from the camera: the far pull-back of 5.5 step 5 must deal with it.
+
+**Why the climax test showed nothing**
+- The code ran (world light 0 -> 1), but the old "dark" (outline 0.06 of an HDR color + bloom) was already easy to see, the halo around the ball was already at 100 %, and the lit state was only a normal level with a tint. In Edit mode a click did nothing, silently.
+- Fix: darker start, new `ClimaxBrightness` (2) on top of `ClimaxTint`, and the three "Test in Play mode" lines are grey outside Play mode.
+
+**Values**
+- `FaintOutline` 0.015, `PropFaintOutline` 0, halo 2 / 5 u x 0.6, gold halo 2.5 / 6.5 u.
+- New `PropsFollowWorldLight` (0): props stay black until the climax, except in a flash or in the ball's halo. Shader: the unused `w` of `_ElementoDarkWorld`.
+- `LightByX`: 0 at X 14, 0.002 at 44, 0.006 at 74, 0.02 at 225, 0.03 at 346. Gate boost still +0.10.
+- `Player Camera` background (scene override): navy -> (0.002, 0.003, 0.007). On navy, the black blocks showed as silhouettes.
+- Signs: `TutorialSign.Button` (an action) replaces `{button}` in `Message`. Empty = the sign works as before. `ButtonPrompt` (static) follows the last device used; the mouse does not count.
+
+**Measured (Play mode, virtual devices)**
+- Route from the pad to G1 played: walk, 3 jumps, S2, well, gate, wall-jump climb (2.4 s), running gap. World light 0.023 in the well, 0.125 after the gate.
+- Signs: "Press Space / A to Jump", "Press Space / A on a Wall", "Hold Shift / RT to Run", swapped live.
+- B1 lit pixels: 1.4 % dark -> 24.9 % at the climax. HUB and W1_L01 before / after: only render noise.
+- 0 B per frame from game code (368 B = Cinemachine's Editor-only OnGUI). SRP Batcher code 0 for both shaders. Console 0 / 0.
+- **Not tested: the well without the wall jump.** The dev save already owns it (an earlier run reached the ceremony), so the well can be climbed before the gate on this PC. `Elemento > Clear Saved Powers` gives a new player's start, but it clears ALL saved powers.
 
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.

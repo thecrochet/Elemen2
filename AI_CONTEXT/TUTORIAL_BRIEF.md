@@ -113,7 +113,7 @@ Inspector first: before writing code, check if a field already does it. Every nu
 - **Loadout:** set this scene's `LevelLoadout` to allow no element power and confirm it beats a save that owns Air/Fire/Earth/Water (test with the CC_ELEMENTO "Own all four" toggle on: still no double jump, dash, pound or flip).
 
 ### 5.4 Intro v2: logo to real cube (T2b)
-- `INTRO_LOGO.mp4` (the user drops it into `Assets/Video/`) plays first. Its last frame is the white cube mark, centred.
+- `Assets/Video/INTRO_LOGO.mp4` (in the project) plays first. Its last frame is the white cube mark, centred.
 - The 3D cube must land on the **exact pixels** of the mark. The mark is an isometric drawing, so:
   - start with a perspective camera far away with a very narrow field of view (almost orthographic), on the isometric angle (yaw 45°, pitch about 35.26°);
   - the cube is built in Unity: white faces with the mark's dark cut lines (procedural mesh or a hand-written shader; no imported model);
@@ -141,7 +141,8 @@ User 2026-12-13: "this is where you get the base skin for real". About 8-10 s. E
 ### 5.6 Title card and hub (T2b)
 - After the climax the camera tilts up over the now-lit grid to a **world-space** title: "EKA-87" in the style of the marketing slate
   (cyan neon frame like a periodic-table cell, small "87" top-left, thin ruler ticks). Built in Unity: TextMeshPro + neon line frame.
-  Font: a serif like the slate. If the user has not imported one yet, use the default TMP font and list it under "Inspector slots".
+  Font (user 2026-12-13): **ITC Avant Garde Gothic** style (geometric sans). ITC Avant Garde is a paid Monotype font: use it only if the user owns a licence;
+  otherwise use the free look-alike **TeX Gyre Adventor** (file in `Assets/Fonts/`). Make a TMP SDF font asset from it in Unity. Missing = default TMP font, listed under "Inspector slots".
 - Hold about 2.5 s, white flash, load `HUB`. The hub fades in from white (one small fade component; placed in `HUB.unity` only in T3, after the
   hub work is committed).
 
@@ -155,7 +156,8 @@ Inspector first: the tutorial can set these as scene overrides on `BallVisuals` 
 so no other level changes. The ceremony then restores the true base material. Shop skins stay off in this scene (T2a decision).
 
 ### 5.7 Music, reactive (T2b): use the user's ElementoMusicEngine
-The user built a real-time synth in Unity (`ElementoMusicEngine` + `ElementoSynthDsp` + `MusicTrackAsset`, namespace `Elemento.Audio`).
+The user built a real-time synth in Unity (`ElementoMusicEngine` + `ElementoSynthDsp` + `MusicTrackAsset`, namespace `Elemento.Audio`),
+scripts in `Assets/Scripts/Audio/`, tracks in `Assets/Audio/MusicTracks/00_Tutorial_And_Hub/`.
 Track: `00_Tutorial_The_Void_64bpm.asset` (converted from the Strudel sketch; layer index 0-1 hum, 2 data-bus ticks (rim),
 3 lonely notes (follows the flow filter), 4 gold swell). No WAV files, no stems. Inspector first: most of it works with no code.
 
