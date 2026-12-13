@@ -771,13 +771,16 @@ public class ElementoLevelTableBuilder : EditorWindow
             sb.AppendLine("Z by band: FG -4..-10 (big dark shapes, never in front of a precision jump), Frame +3..+6 (just behind platforms),");
             sb.AppendLine("Mid +6..+20, Far +20..+48, Floor below KillY. Names starting FG_ are foreground; the band of each BG_ prop is in PREFAB_PATHS.");
             sb.AppendLine("Props in a world folder (Tutorial, Fire, Earth, Air, Water, Aether) are only for that world. FX_GlowPool only under hazards, portals, landmarks.");
-            sb.AppendLine("Format: Prefab | folder | size W x H x D (world units, scale 1), pivot offset to the centre");
+            sb.AppendLine("Format: Prefab | world | band (default Z) | resize | size W x H x D (world units, scale 1), pivot offset to the centre | fields");
+            sb.AppendLine("Leave Material empty for props (their world material is already on the prefab). Leave Parent empty (= PROPS).");
             foreach (string p in props)
             {
                 GameObject go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
                 if (go == null) continue;
-                string folder = Path.GetDirectoryName(p).Replace('\\', '/').Replace("Assets/", "");
-                sb.AppendLine(Path.GetFileNameWithoutExtension(p) + " | " + folder + " | " + MeshSizeText(go));
+                string name = Path.GetFileNameWithoutExtension(p);
+                sb.AppendLine(name + " | " + PropWorld(p) + " | " + PropBand(go, name) + " | " +
+                              (go.GetComponentInChildren<NeonBlock>(true) != null ? "NeonBlock Size" : "Scale only (keep it uniform)") +
+                              " | " + MeshSizeText(go) + " |" + FieldsText(go));
             }
         }
 
@@ -785,6 +788,60 @@ public class ElementoLevelTableBuilder : EditorWindow
         EditorUtility.DisplayDialog("Copied", paths.Count + " level prefabs and " + props.Count + " props copied to the clipboard. Paste them into Gemini.", "OK");
     }
 
+
+    // Component fields of a prefab, same format as the level prefab list (used for props)
+    private static string FieldsText(GameObject go)
+    {
+        StringBuilder fields = new StringBuilder();
+        foreach (Component c in go.GetComponentsInChildren<Component>(true))
+        {
+            if (c == null) continue;
+            Type t = c.GetType();
+            if (t.Namespace != null && t.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal)) continue;
+            List<string> names = new List<string>();
+            SerializedObject so = new SerializedObject(c);
+            SerializedProperty it = so.GetIterator();
+            bool enter = true;
+            while (it.NextVisible(enter))
+            {
+                enter = false;
+                if (it.name == "m_Script" || it.propertyType == SerializedPropertyType.ObjectReference) continue;
+                names.Add(it.name + ValueText(it));
+            }
+            if (names.Count > 0) fields.Append(" " + t.Name + ": " + string.Join(", ", names) + ".");
+        }
+        return fields.Length > 0 ? fields.ToString() : " -";
+    }
+
+    // World of a prop = its subfolder under Props/ (no subfolder = Universal)
+    private static string PropWorld(string path)
+    {
+        string dir = Path.GetDirectoryName(path).Replace('\\', '/');
+        string last = dir.Substring(dir.LastIndexOf('/') + 1);
+        return string.Equals(last, "Props", StringComparison.OrdinalIgnoreCase) ? "Universal" : last;
+    }
+
+    // Depth band of a prop, read from its name and the material on it. Default Z = the middle of the band.
+    private static string PropBand(GameObject go, string name)
+    {
+        string n = name.ToLowerInvariant();
+        if (n.StartsWith("fg_", StringComparison.Ordinal)) return "FG (Z -6, range -4..-10)";
+        if (n.StartsWith("fx_", StringComparison.Ordinal)) return "FX (same Z as the object it sits under)";
+        if (n.Contains("floor")) return "Floor (below KillY, Z +24, range +10..+50)";
+        if (n.Contains("trusspillar") || n.Contains("supportbeam")) return "Frame (Z +4, range +3..+6)";
+        if (n.Contains("horizonglow")) return "Far (Z +45, one per level, far back)";
+
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            Material m = r.sharedMaterial;
+            if (m == null) continue;
+            string mn = m.name;
+            if (mn.StartsWith("M_BG_Deep", StringComparison.OrdinalIgnoreCase)) return "Far (Z +24, range +20..+48)";
+            if (mn.StartsWith("M_FG_", StringComparison.OrdinalIgnoreCase)) return "FG (Z -6, range -4..-10)";
+            if (mn.StartsWith("M_BG_Wireframe", StringComparison.OrdinalIgnoreCase)) return "Mid (Z +8, range +6..+20)";
+        }
+        return "Mid (Z +8, range +6..+20)";
+    }
 
     // " = default" text for the prefab list, so Gemini sees sensible starting values and the enum options
     private static string ValueText(SerializedProperty p)

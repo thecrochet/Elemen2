@@ -269,22 +269,38 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MusicFlash
   Engine: {fileID: 309705381}
   Lights: {fileID: 609983533}
-  Music: {fileID: 10626512}
   Sparks: {fileID: 1102381894}
-  TickLayer: 2
-  TickRadius: 7
-  TickStrength: 1
-  TickTime: 0.45
-  TickDistance: {x: 3, y: 16}
-  SparkChance: 0.35
   NoteLayer: 3
-  NoteRadius: 18
-  NoteStrength: 0.5
-  NoteTime: 2.6
-  NoteDistance: {x: 12, y: 34}
-  SpotsAtStart: 1
-  SpotsAtEnd: 3
-  SoftStrength: 0.35
+  NoteStrength: 1
+  NotePulses: {x: 2, y: 3}
+  PulseTime: 0.045
+  PulseGap: 0.035
+  NoteTime: 0.35
+  AfterGlow: 0.2
+  NoteDelay: 0
+  NoteDistance: {x: 12, y: 40}
+  TickLayer: 2
+  TickStrength: 0.7
+  TickTime: 0.06
+  TickDistance: {x: 3, y: 20}
+  SparkCount: {x: 5, y: 9}
+  SparkChance: 0.35
+  ShineChance: 0.35
+  ShineStrength: 0.7
+  ShineTime: {x: 0.3, y: 0.6}
+  ShineBuzz: 0.1
+  ShineMinHeight: 10
+  ShineMinDepth: 20
+  PropRadius: 1.05
+  MinVisible: 0.6
+  MaxPropSize: 40
+  FloorRadius: 5
+  MaxPulsesPerSecond: 3
+  MaxScreenShare: 0.25
+  DimGlimmer: 0.1
+  SoftStrength: 0.3
+  SoftTime: 1.4
+  _lastOffsetMs: 0
 --- !u!114 &10626512
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1905,6 +1921,7 @@ MonoBehaviour:
   DeathDipDuration: 0.22
   BroadcastBeatPulseShader: 1
   BeatPulseDecay: 7.5
+  ExtraLatencyMs: 0
   _currentBar: 0
   _currentBeat: 0
   _effectiveBpm: 0
@@ -3598,7 +3615,9 @@ MonoBehaviour:
   BaseGateBoost: 0.1
   BaseGateTime: 1.5
   GoldHaloInner: 2.5
-  GoldHaloOuter: 6.5
+  GoldHaloOuter: 6
+  FlickerColor: {r: 2.6, g: 3.6, b: 4.2, a: 1}
+  FlickerFaces: 0.02
   ClimaxTime: 3
   ClimaxTint: {r: 0.75, g: 1, b: 1.15, a: 1}
   ClimaxBrightness: 2

@@ -978,6 +978,7 @@ MonoBehaviour:
   DeathDipDuration: 0.22
   BroadcastBeatPulseShader: 1
   BeatPulseDecay: 7.5
+  ExtraLatencyMs: 0
   _currentBar: 0
   _currentBeat: 0
   _effectiveBpm: 0
@@ -16053,6 +16054,10 @@ PrefabInstance:
     - target: {fileID: 1911120865218976969, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 45
+      objectReference: {fileID: 0}
+    - target: {fileID: 4451627318799314682, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
+      propertyPath: KeepBallOnScreen
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4519400417537064934, guid: 33fd3ca504f425842bf70889b20d0392, type: 3}
       propertyPath: Lens.FieldOfView

@@ -112,7 +112,8 @@ Shader "Elemento/NeonGrid"
             float4 _ElementoDarkHalo;             // xyz = the ball, w = strength
             float4 _ElementoDarkHaloSize;         // x = inner radius, y = outer radius
             float4 _ElementoDarkFlashPos[8];      // xyz = where, w = radius
-            float4 _ElementoDarkFlashPower[8];    // x = strength
+            float4 _ElementoDarkFlashPower[8];    // x = strength, yzw = half the size of the prop to light (0 = a round light, not a prop)
+            float4 _ElementoDarkFlashTint;        // a prop in a flash: rgb = color of its lines (HDR), a = light on its faces
 
             // Globals, set by PowerOnWave (the light wave of a celebration). _ElementoWaveLook.x never set = 0 = none of this runs.
             float4 _ElementoWave;                 // xyz = where the wave starts, w = how far it is now
@@ -164,6 +165,21 @@ Shader "Elemento/NeonGrid"
 
                 // the strongest light wins (adding them would over-brighten the neon)
                 return max(light, max(halo, flash));
+            }
+
+            // An electric flicker lights ONE whole prop, with its own light: the prop materials are almost black
+            // and they fade out with the distance, so multiplying them (TutorialLight) can never make them shine.
+            float PropFlash(float3 posWS)
+            {
+                float flash = 0.0;
+                for (int i = 0; i < 8; i++)
+                {
+                    float3 halfSize = _ElementoDarkFlashPower[i].yzw;
+                    float3 outside = abs(posWS - _ElementoDarkFlashPos[i].xyz) - halfSize;
+                    float inside = saturate(1.0 - max(outside.x, max(outside.y, outside.z)) * 4.0);   // full in the box, gone 0.25 u outside
+                    flash = max(flash, inside * step(0.001, halfSize.x) * _ElementoDarkFlashPower[i].x);
+                }
+                return flash;
             }
 
             struct Attributes
@@ -299,6 +315,13 @@ Shader "Elemento/NeonGrid"
                 {
                     col *= max(TutorialLight(IN.posWS), wave.x);
                     col *= lerp(float3(1, 1, 1), _ElementoDarkTint.rgb, max(_ElementoDarkTint.a, wave.x));
+
+                    if (_LightGroup > 0.5)
+                    {
+                        float glow = exp(-edgeDist * 5.0) * 0.12;
+                        float shape = core + glow + grid * _GridAmount + _ElementoDarkFlashTint.a;
+                        col += _ElementoDarkFlashTint.rgb * shape * depthDim * reveal * PropFlash(IN.posWS);
+                    }
                 }
 
                 // the front of the wave: brighter lines + a soft flash of the whole face

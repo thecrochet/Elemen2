@@ -294,6 +294,30 @@ Measured in Play mode, every rendered frame, with a virtual gamepad.
 - `W1_L20` has its own `MeshRoot` Y = 0 saved in the scene: its ball will still sink until that value is reverted.
 - HUB uses `Player.prefab` directly, where `MeshRoot` is still 0. Not touched, not checked.
 
+## FIX2 Electric flickers on the beat (2026-12-13)
+Screenshots: `Recordings/FIX2/` (not in git).
+
+**Why it did not work**
+- **Props invisible:** the old flash MULTIPLIED the prop material (line color 0.02 to 0.07) by 0.5, then by the distance fade. Result: about 0.001 of light.
+- **Not on the beat:** the old flash fired when the sound was COMPUTED. It is heard about 140 ms later, so the light was early, not late.
+- The `FX_SparkArc` of the loose cables ran on their own random timer (3.5 to 9 s), never with the music.
+
+**How it works now**
+- `ElementoSynthDsp` dates every hit to the sample. `ElementoMusicEngine.OnLayerHeard(layer, heardAt)` and `OnBarHeard(heardAt)` fire on the frame closest to the moment it is heard. `OnLayerHit` is unchanged.
+- `TutorialLightDirector`: `ReserveFlash()` + `SetFlash()` = a light driven every frame. `FlickerColor` / `FlickerFaces` = the light itself, sent to `NeonGrid` as `_ElementoDarkFlashTint`. The shader ADDS it to the one prop inside the box, without the distance fade. Skipped when `_ElementoDark` is 0.
+- `MusicFlash`: note = `Neon`, tick = `Crackle`, some bars = `Shine`. It groups the pieces by `PropPaletteTarget`, and switches the random timer of the cables off while playing.
+- Safety: 3 bright pulses in any second, a quarter of the screen. A hit over the limit is a dim glimmer (`DimGlimmer`). So a tick less than 1 s after a 3-pulse note is dim. Flashes OFF = one soft fade of 1.4 s, no sparks.
+
+**Measured**
+- Real sound (Windows loopback) against the light, 60 s at X 120: ticks within 2 ms. Notes: the light is 15 to 49 ms before the note gets loud, because the note swells over 0.25 s. `NoteDelay` (0) moves it.
+- Sound delay = 138 ms on this PC, in the Editor (1024 x 4 blocks). The recorder has its own delay of 155 ms, found with a test click and the clock of the sound card, and removed from the results.
+- X 66, 96, 100, 120, 330: every note lights a prop that is on the screen, never the same twice in a row. Dark between events.
+- 0 allocations (5000 frames, 1000 notes, 1000 ticks). SRP Batcher code 0. Console 0 / 0. HUB: music plays, dark mode off.
+
+**Not verified**
+- The sound delay in a build, or on another PC. If the lights feel early: `Music` > `ElementoMusicEngine` > `ExtraLatencyMs`.
+- The well (X 250), and the route really played.
+
 ## T3 Dressing & HUB Results (2026-12-13)
 - **Props in `W0_Tutorial.unity` (49 total under `Environment`):**
   - `Props_B1` (7): `BG_DeadRack_Unlit`, `BG_ChipMonolith`, `BG_RAMStick_Tower`, `BG_BrokenBusLine`, `BG_ServerRack_Tall`, `BG_QFPChip`, `BG_HeatsinkWall` (none in conduit `X 14..44` or start pad `X -10..14`).

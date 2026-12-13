@@ -242,6 +242,56 @@ namespace Elemento.Audio
         private int _kickPulseCounter;
         private readonly int[] _layerHitCounters = new int[MaxTrackedLayers];   // one counter per layer: every note or drum hit it starts
 
+        // The exact moment of every hit, as a small waiting line: the audio thread writes, the main thread reads.
+        // No lock needed: each side only moves its own number. Full = the newest hit is dropped.
+        public const int DownbeatLayer = -1;         // "layer" of the hit written at the start of every bar
+        private const int HitLineSize = 512;
+        private readonly int[] _hitLayers = new int[HitLineSize];
+        private readonly double[] _hitTimes = new double[HitLineSize];
+        private int _hitsWritten;
+        private int _hitsRead;
+        private double _blockTime;                   // AudioSettings.dspTime of the first sample of this block
+        private int _frameInBlock;
+
+        private void WriteHit(int layerIndex)
+        {
+            int written = _hitsWritten;
+            if (written - Volatile.Read(ref _hitsRead) >= HitLineSize) return;
+
+            int slot = written & (HitLineSize - 1);
+            _hitLayers[slot] = layerIndex;
+            _hitTimes[slot] = _blockTime + _frameInBlock * (double)_invSampleRate;
+            Volatile.Write(ref _hitsWritten, written + 1);
+        }
+
+        // Main thread: the oldest hit that was not read yet. dspTime = the moment of its first sample (not heard yet).
+        public bool PeekHit(out int layerIndex, out double dspTime)
+        {
+            int read = _hitsRead;
+            if (read == Volatile.Read(ref _hitsWritten))
+            {
+                layerIndex = 0;
+                dspTime = 0.0;
+                return false;
+            }
+
+            int slot = read & (HitLineSize - 1);
+            layerIndex = _hitLayers[slot];
+            dspTime = _hitTimes[slot];
+            return true;
+        }
+
+        public void RemoveHit()
+        {
+            Volatile.Write(ref _hitsRead, _hitsRead + 1);
+        }
+
+        // Forget the hits of the old track
+        public void ClearHits()
+        {
+            Volatile.Write(ref _hitsRead, Volatile.Read(ref _hitsWritten));
+        }
+
         public ElementoSynthDsp(int sampleRate)
         {
             _sampleRate = sampleRate > 8000 ? sampleRate : 48000f;
@@ -417,8 +467,10 @@ namespace Elemento.Audio
             return System.Threading.Interlocked.Exchange(ref _layerHitCounters[layerIndex], 0);
         }
 
-        public void ProcessBlock(float[] data, int channels)
+        // blockTime = AudioSettings.dspTime of this block (only used to date the hits)
+        public void ProcessBlock(float[] data, int channels, double blockTime = 0.0)
         {
+            _blockTime = blockTime;
             if (channels < 1) return;
             int frames = data.Length / channels;
 
@@ -455,6 +507,7 @@ namespace Elemento.Audio
 
             for (int f = 0; f < frames; f++)
             {
+                _frameInBlock = f;
                 _smoothFlowCutoff += (targetFlowCutoff - _smoothFlowCutoff) * smoothAlpha;
                 _smoothMasterLpf += (targetMasterLpf - _smoothMasterLpf) * smoothAlpha;
                 _smoothMasterGain += (targetMasterGain - _smoothMasterGain) * smoothAlpha;
@@ -512,6 +565,7 @@ namespace Elemento.Audio
                         }
                     }
                     TriggerEventsInRange(track, newBar, 0.0, nextBarPos - Math.Floor(nextBarPos), effBpm);
+                    WriteHit(DownbeatLayer);   // after the notes of this beat
                     CurrentBarIndex = newBar;
                 }
                 else
@@ -636,6 +690,7 @@ namespace Elemento.Audio
                     if (t >= startFrac && t < endFrac)
                     {
                         if (li < MaxTrackedLayers) System.Threading.Interlocked.Increment(ref _layerHitCounters[li]);
+                        if (li < MaxTrackedLayers) WriteHit(li);
 
                         if (layer.Waveform == SynthWaveform.DrumKit || ev.DrumMask != DrumHitFlags.None)
                         {

@@ -40,6 +40,10 @@ namespace Elemento.Audio
         public bool BroadcastBeatPulseShader = true;
         public float BeatPulseDecay = 7.5f;
 
+        [Header("Light on the beat (OnLayerHeard, OnBarHeard)")]
+        [Tooltip("Extra wait in milliseconds. 0 = wired headphones / speakers. Bluetooth headphones are late: try 150.")]
+        [Range(-50f, 300f)] public float ExtraLatencyMs = 0f;
+
         [Header("Live Runtime Readout (Read-Only)")]
         [SerializeField] private int _currentBar;
         [SerializeField] private int _currentBeat;
@@ -53,6 +57,21 @@ namespace Elemento.Audio
 
         /// <summary>Fired on the main thread when a layer starts a note or a drum hit: (layerIndex). At most once per layer per frame.</summary>
         public event Action<int> OnLayerHit;
+
+        /// <summary>
+        /// Like OnLayerHit, but on the frame where the hit comes OUT OF THE SPEAKERS (OnLayerHit comes earlier, when the sound is computed).
+        /// (layerIndex, heardAt): heardAt is on the AudioClock.
+        /// </summary>
+        public event Action<int, double> OnLayerHeard;
+
+        /// <summary>The first beat of a bar comes out of the speakers: (heardAt).</summary>
+        public event Action<double> OnBarHeard;
+
+        /// <summary>AudioSettings.dspTime, but smooth: the real one only moves once per audio block (21 ms).</summary>
+        public double AudioClock => Time.realtimeSinceStartupAsDouble + _clockOffset;
+
+        /// <summary>Seconds between "the sound is computed" and "the sound is heard".</summary>
+        public double OutputLatency { get; private set; }
 
         public float FlowEnergy => _flowEnergy;
         public float BeatPulse => _beatPulse;
@@ -79,6 +98,8 @@ namespace Elemento.Audio
         private float _fadeSpeed;
         private bool _carrying;              // true between CarryIntoNextScene() and the arrival in that scene
         private float _nextPlayerSearch;
+        private double _clockOffset;         // dspTime minus the clock of the computer
+        private bool _clockReady;
 
         private void Awake()
         {
@@ -185,6 +206,8 @@ namespace Elemento.Audio
             if (track == null || _dsp == null) return;
 
             _compiled = ElementoSynthDsp.Compile(track);
+            _dsp.ClearHits();
+            MeasureLatency();
             _unlockedLayerCount = 0;
 
             int count = track.Layers != null ? track.Layers.Length : 0;
@@ -362,6 +385,9 @@ namespace Elemento.Audio
                     OnLayerHit?.Invoke(i);
             }
 
+            UpdateClock();
+            SendHeardHits();
+
             // Kick-driven _BeatPulse for NeonGrid / NeonShape shaders
             int kicks = _dsp.ConsumeKickPulses();
             if (kicks > 0)
@@ -371,6 +397,51 @@ namespace Elemento.Audio
 
             if (BroadcastBeatPulseShader)
                 Shader.SetGlobalFloat(BeatPulseShaderId, _beatPulse);
+        }
+
+        // Unity computes the sound a few blocks ahead, and they wait in two lines before the speakers:
+        //   the line of the sound engine, on average (number of blocks - 1.5), then the line of Windows, as long again.
+        // Measured on the PC (Editor, 1024 x 4 blocks at 48 kHz): 138 ms. This formula gives 139 ms.
+        private void MeasureLatency()
+        {
+            AudioSettings.GetDSPBufferSize(out int blockSize, out int blocks);
+            OutputLatency = blockSize * Math.Max(blocks * 2 - 1.5, 0.5) / AudioSettings.outputSampleRate;
+            _clockReady = false;
+        }
+
+        // dspTime jumps once per block and then stands still. Right after a jump it is exact, later it is too old:
+        // so the biggest "dspTime - computer clock" is the true one. It is let down very slowly, in case the two clocks drift apart.
+        private void UpdateClock()
+        {
+            double offset = AudioSettings.dspTime - Time.realtimeSinceStartupAsDouble;
+
+            if (!_clockReady || Math.Abs(offset - _clockOffset) > 0.2)   // start, or the sound stopped for a moment
+            {
+                _clockOffset = offset;
+                _clockReady = true;
+                return;
+            }
+
+            _clockOffset = Math.Max(offset, _clockOffset - 0.001 * Time.unscaledDeltaTime);
+        }
+
+        // A frame computed now is on the screen about one frame later: each hit goes to the frame that is SHOWN closest to it.
+        private void SendHeardHits()
+        {
+            double wait = OutputLatency + ExtraLatencyMs * 0.001;
+            double limit = AudioClock + 1.5 * Math.Min(Time.unscaledDeltaTime, 0.034f);
+
+            while (_dsp.PeekHit(out int layer, out double time))
+            {
+                double heardAt = time + wait;
+                if (heardAt > limit) return;   // not yet: look again next frame
+
+                _dsp.RemoveHit();
+                if (limit - heardAt > 0.25) continue;   // the game was frozen: too late for a light
+
+                if (layer == ElementoSynthDsp.DownbeatLayer) OnBarHeard?.Invoke(heardAt);
+                else OnLayerHeard?.Invoke(layer, heardAt);
+            }
         }
 
         private float OutputVolume()
@@ -422,7 +493,7 @@ namespace Elemento.Audio
         private void OnAudioFilterRead(float[] data, int channels)
         {
             if (_dsp != null)
-                _dsp.ProcessBlock(data, channels);
+                _dsp.ProcessBlock(data, channels, AudioSettings.dspTime);
         }
     }
 }

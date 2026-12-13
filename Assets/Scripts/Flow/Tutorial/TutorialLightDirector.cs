@@ -8,7 +8,8 @@ using UnityEngine;
 //   1) the WORLD LIGHT (0 = only faint outlines, 1 = everything at full strength). It follows how far the ball went,
 //      plus the steps below. It only ever goes UP: walking back or restarting never makes the world darker.
 //   2) the HALO: what is close to the ball is always fully visible.
-//   3) the FLASH POINTS: up to 8 short lights anywhere in the world (call Flash). The music will use them.
+//   3) the FLASH POINTS: up to 8 short lights anywhere in the world. Flash() = it fades out by itself.
+//      ReserveFlash() + SetFlash() = another script drives the light every frame (MusicFlash does it).
 //
 // Steps: BaseGateCrossed() = a small boost and a bigger halo. Climax() = the whole world lights up.
 // Both can be called from a UnityEvent in the Inspector.
@@ -61,6 +62,12 @@ public class TutorialLightDirector : MonoBehaviour
     [Min(0f)] public float GoldHaloInner = 2.5f;
     [Min(0.1f)] public float GoldHaloOuter = 6.5f;
 
+    [Header("Electric flickers on the props (MusicFlash)")]
+    [Tooltip("Color of the lines of a prop at full power. Above 1 = it blooms.")]
+    [ColorUsage(false, true)] public Color FlickerColor = new Color(2.6f, 3.6f, 4.2f, 1f);
+    [Tooltip("Light on the faces of the prop, compared to its lines.")]
+    [Range(0f, 0.2f)] public float FlickerFaces = 0.02f;
+
     [Header("Climax (the world lights up)")]
     [Min(0.01f)] public float ClimaxTime = 3f;
     [Tooltip("The lit world is multiplied by this color. Cold white-cyan.")]
@@ -80,6 +87,7 @@ public class TutorialLightDirector : MonoBehaviour
     private static readonly int HaloSizeId = Shader.PropertyToID("_ElementoDarkHaloSize");
     private static readonly int FlashPosId = Shader.PropertyToID("_ElementoDarkFlashPos");
     private static readonly int FlashPowerId = Shader.PropertyToID("_ElementoDarkFlashPower");
+    private static readonly int FlashTintId = Shader.PropertyToID("_ElementoDarkFlashTint");
 
     private Transform _ball;
     private float _reached;       // the best light of the route so far
@@ -90,11 +98,13 @@ public class TutorialLightDirector : MonoBehaviour
 
     // created once and reused, so a flash never creates garbage
     private readonly Vector4[] _flashPos = new Vector4[FlashCount];      // xyz = where, w = radius
-    private readonly Vector4[] _flashPower = new Vector4[FlashCount];    // x = strength right now
+    private readonly Vector4[] _flashPower = new Vector4[FlashCount];    // x = strength right now, yzw = half the size of the prop (0 = round light)
     private readonly float[] _flashStrength = new float[FlashCount];
     private readonly float[] _flashTime = new float[FlashCount];
     private readonly float[] _flashLeft = new float[FlashCount];
     private bool _flashing;
+    private int _reserved;        // the last places of the arrays belong to the scripts that asked for them
+    private bool _reservedChanged;
 
     // Shader globals survive "Enter Play Mode without domain reload": always start with the normal look
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -172,18 +182,40 @@ public class TutorialLightDirector : MonoBehaviour
     public void Flash(Vector3 position, float radius, float strength, float seconds)
     {
         int slot = 0;
-        for (int i = 1; i < FlashCount; i++)
+        for (int i = 1; i < FlashCount - _reserved; i++)
         {
             if (_flashLeft[i] < _flashLeft[slot]) slot = i;
         }
 
         _flashPos[slot] = new Vector4(position.x, position.y, position.z, Mathf.Max(radius, 0.01f));
+        _flashPower[slot] = Vector4.zero;
         _flashStrength[slot] = strength;
         _flashTime[slot] = Mathf.Max(seconds, 0.01f);
         _flashLeft[slot] = _flashTime[slot];
         _flashing = true;
 
         Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
+    }
+
+    // Keeps one flash point for the caller. It returns its number, for SetFlash. 4 at most: Flash() needs the others.
+    public int ReserveFlash()
+    {
+        if (_reserved >= FlashCount / 2) return -1;
+
+        _reserved++;
+        return FlashCount - _reserved;
+    }
+
+    // Call it before the end of LateUpdate. power 0 = off.
+    // halfSize = half the size of the prop to light (the whole prop, nothing else). Zero = a round light of this radius, on the floor too.
+    public void SetFlash(int slot, Vector3 position, float radius, Vector3 halfSize, float power)
+    {
+        if (slot < FlashCount - _reserved || slot >= FlashCount) return;
+
+        bool prop = halfSize.x > 0f;
+        _flashPos[slot] = new Vector4(position.x, position.y, position.z, prop ? 0.01f : Mathf.Max(radius, 0.01f));
+        _flashPower[slot] = new Vector4(power, halfSize.x, halfSize.y, halfSize.z);
+        _reservedChanged = true;
     }
 
     [ContextMenu("Test in Play mode: Flash 10 units ahead")]
@@ -228,7 +260,9 @@ public class TutorialLightDirector : MonoBehaviour
         float outer = Mathf.Lerp(HaloOuter, GoldHaloOuter, gate);
         Shader.SetGlobalVector(HaloSizeId, new Vector4(inner, Mathf.Max(outer, inner + 0.01f), 0f, 0f));
 
-        if (_flashing) UpdateFlashes(dt);
+        Shader.SetGlobalVector(FlashTintId, new Vector4(FlickerColor.r, FlickerColor.g, FlickerColor.b, FlickerFaces));
+
+        if (_flashing || _reservedChanged) UpdateFlashes(dt);
     }
 
     // Where the ball is on the route, as an X. On the slope the height decides, so a jump or a step back counts correctly.
@@ -244,7 +278,7 @@ public class TutorialLightDirector : MonoBehaviour
     {
         _flashing = false;
 
-        for (int i = 0; i < FlashCount; i++)
+        for (int i = 0; i < FlashCount - _reserved; i++)
         {
             _flashLeft[i] = Mathf.Max(0f, _flashLeft[i] - dt);
 
@@ -254,6 +288,8 @@ public class TutorialLightDirector : MonoBehaviour
             if (_flashLeft[i] > 0f) _flashing = true;
         }
 
+        if (_reservedChanged) Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
+        _reservedChanged = false;
         Shader.SetGlobalVectorArray(FlashPowerId, _flashPower);
     }
 }
