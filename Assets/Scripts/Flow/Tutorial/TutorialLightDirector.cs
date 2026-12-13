@@ -1,0 +1,221 @@
+using UnityEngine;
+
+// TutorialLightDirector: makes the tutorial dark, and brings the light back little by little. One per scene.
+// Put it ONLY in the tutorial: it switches the dark mode of the NeonGrid shader on, and off again when the scene closes,
+// so every other level looks exactly as before.
+//
+// What lights the world:
+//   1) the WORLD LIGHT (0 = only faint outlines, 1 = everything at full strength). It follows how far the ball went,
+//      plus the steps below. It only ever goes UP: walking back or restarting never makes the world darker.
+//   2) the HALO: what is close to the ball is always fully visible.
+//   3) the FLASH POINTS: up to 8 short lights anywhere in the world (call Flash). The music will use them.
+//
+// Steps: BaseGateCrossed() = a small boost and a bigger halo. Climax() = the whole world lights up.
+// Both can be called from a UnityEvent in the Inspector.
+[DisallowMultipleComponent]
+public class TutorialLightDirector : MonoBehaviour
+{
+    // the size of the arrays in NeonGrid.shader: change both or none
+    private const int FlashCount = 8;
+
+    [Tooltip("The ball. Found by itself if empty.")]
+    public CC_ELEMENTO Player;
+
+    [Header("In the dark (world light = 0)")]
+    [Tooltip("Brightness of the terrain outlines in the dark. 1 = the normal look.")]
+    [Range(0f, 1f)] public float FaintOutline = 0.06f;
+
+    [Tooltip("The same for the props: materials with 'Light Group' = 1.")]
+    [Range(0f, 1f)] public float PropFaintOutline = 0.02f;
+
+    [Header("World light along the route")]
+    [Tooltip("Left to right = the X of the ball. Up = the world light, 0 to 1.")]
+    public AnimationCurve LightByX = new AnimationCurve(
+        new Keyframe(14f, 0f, 0f, 0f), new Keyframe(44f, 0.02f), new Keyframe(74f, 0.06f), new Keyframe(245f, 0.14f), new Keyframe(366f, 0.2f, 0f, 0f));
+
+    [Tooltip("On = inside the slope (From X, To X below) the light follows the HEIGHT of the ball, not its X.")]
+    public bool UseHeightOnSlope = true;
+    public float SlopeFromX = 14f;
+    public float SlopeToX = 74f;
+    public float SlopeBottomY = -58.5f;
+    public float SlopeTopY = 1.5f;
+
+    [Header("Halo around the ball (world units)")]
+    [Tooltip("Fully lit up to this distance.")]
+    [Min(0f)] public float HaloInner = 3f;
+    [Tooltip("No halo light after this distance.")]
+    [Min(0.1f)] public float HaloOuter = 7f;
+    [Range(0f, 2f)] public float HaloStrength = 1f;
+    [Tooltip("Height of the middle of the ball above its feet.")]
+    public float BallCenterHeight = 0.5f;
+
+    [Header("Base gate (gold ball)")]
+    [Tooltip("Added to the world light, once.")]
+    [Range(0f, 1f)] public float BaseGateBoost = 0.1f;
+    [Min(0.01f)] public float BaseGateTime = 1.5f;
+    [Min(0f)] public float GoldHaloInner = 4f;
+    [Min(0.1f)] public float GoldHaloOuter = 9f;
+
+    [Header("Climax (the world lights up)")]
+    [Min(0.01f)] public float ClimaxTime = 3f;
+    [Tooltip("The lit world is multiplied by this color. Cold white-cyan.")]
+    [ColorUsage(false, true)] public Color ClimaxTint = new Color(0.75f, 1f, 1.15f, 1f);
+
+    // the world light right now (0 to 1)
+    public float WorldLight { get; private set; }
+
+    private static readonly int OnId = Shader.PropertyToID("_ElementoDark");
+    private static readonly int WorldId = Shader.PropertyToID("_ElementoDarkWorld");
+    private static readonly int TintId = Shader.PropertyToID("_ElementoDarkTint");
+    private static readonly int HaloId = Shader.PropertyToID("_ElementoDarkHalo");
+    private static readonly int HaloSizeId = Shader.PropertyToID("_ElementoDarkHaloSize");
+    private static readonly int FlashPosId = Shader.PropertyToID("_ElementoDarkFlashPos");
+    private static readonly int FlashPowerId = Shader.PropertyToID("_ElementoDarkFlashPower");
+
+    private Transform _ball;
+    private float _reached;       // the best light of the route so far
+    private bool _gateCrossed;
+    private bool _climaxStarted;
+    private float _gate;          // 0 to 1: how far the base gate boost is
+    private float _climax;        // 0 to 1: how far the climax is
+
+    // created once and reused, so a flash never creates garbage
+    private readonly Vector4[] _flashPos = new Vector4[FlashCount];      // xyz = where, w = radius
+    private readonly Vector4[] _flashPower = new Vector4[FlashCount];    // x = strength right now
+    private readonly float[] _flashStrength = new float[FlashCount];
+    private readonly float[] _flashTime = new float[FlashCount];
+    private readonly float[] _flashLeft = new float[FlashCount];
+    private bool _flashing;
+
+    // Shader globals survive "Enter Play Mode without domain reload": always start with the normal look
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetGlobals()
+    {
+        Shader.SetGlobalFloat(OnId, 0f);
+    }
+
+    private void Awake()
+    {
+        if (Player == null)
+            Player = FindFirstObjectByType<CC_ELEMENTO>();
+
+        if (Player == null)
+        {
+            Debug.LogWarning("TutorialLightDirector: no CC_ELEMENTO found, the level stays fully lit.", this);
+            enabled = false;
+            return;
+        }
+
+        _ball = Player.transform;
+    }
+
+    private void OnEnable()
+    {
+        if (_ball == null) return;
+
+        Shader.SetGlobalFloat(OnId, 1f);
+        Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
+        Shader.SetGlobalVectorArray(FlashPowerId, _flashPower);
+    }
+
+    private void OnDisable()
+    {
+        Shader.SetGlobalFloat(OnId, 0f);
+    }
+
+    // ------------------------------------------------------------------
+    // STEPS (call them from a UnityEvent or another script)
+    // ------------------------------------------------------------------
+    [ContextMenu("Test in Play mode: Base Gate Crossed")]
+    public void BaseGateCrossed()
+    {
+        _gateCrossed = true;
+    }
+
+    [ContextMenu("Test in Play mode: Climax")]
+    public void Climax()
+    {
+        _climaxStarted = true;
+    }
+
+    // A short light at a point of the world: full at once, then it fades out in "seconds".
+    // With 8 already running, the one closest to its end is replaced.
+    public void Flash(Vector3 position, float radius, float strength, float seconds)
+    {
+        int slot = 0;
+        for (int i = 1; i < FlashCount; i++)
+        {
+            if (_flashLeft[i] < _flashLeft[slot]) slot = i;
+        }
+
+        _flashPos[slot] = new Vector4(position.x, position.y, position.z, Mathf.Max(radius, 0.01f));
+        _flashStrength[slot] = strength;
+        _flashTime[slot] = Mathf.Max(seconds, 0.01f);
+        _flashLeft[slot] = _flashTime[slot];
+        _flashing = true;
+
+        Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
+    }
+
+    [ContextMenu("Test in Play mode: Flash 10 units ahead")]
+    private void TestFlash()
+    {
+        if (_ball != null)
+            Flash(_ball.position + new Vector3(10f, 0f, 0f), 8f, 1f, 1f);
+    }
+
+    // ------------------------------------------------------------------
+    // EVERY FRAME (after the ball moved)
+    // ------------------------------------------------------------------
+    private void LateUpdate()
+    {
+        float dt = Time.deltaTime;
+        Vector3 ball = _ball.position + _ball.up * BallCenterHeight;
+
+        if (_gateCrossed) _gate = Mathf.MoveTowards(_gate, 1f, dt / BaseGateTime);
+        if (_climaxStarted) _climax = Mathf.MoveTowards(_climax, 1f, dt / ClimaxTime);
+
+        float gate = Mathf.SmoothStep(0f, 1f, _gate);
+        float climax = Mathf.SmoothStep(0f, 1f, _climax);
+
+        // the route never gives back light: keep the best value
+        _reached = Mathf.Max(_reached, LightByX.Evaluate(RouteX(ball)));
+        WorldLight = Mathf.Lerp(Mathf.Clamp01(_reached + BaseGateBoost * gate), 1f, climax);
+
+        Shader.SetGlobalVector(WorldId, new Vector4(WorldLight, FaintOutline, PropFaintOutline, 0f));
+        Shader.SetGlobalVector(TintId, new Vector4(ClimaxTint.r, ClimaxTint.g, ClimaxTint.b, climax));
+        Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, HaloStrength));
+
+        float inner = Mathf.Lerp(HaloInner, GoldHaloInner, gate);
+        float outer = Mathf.Lerp(HaloOuter, GoldHaloOuter, gate);
+        Shader.SetGlobalVector(HaloSizeId, new Vector4(inner, Mathf.Max(outer, inner + 0.01f), 0f, 0f));
+
+        if (_flashing) UpdateFlashes(dt);
+    }
+
+    // Where the ball is on the route, as an X. On the slope the height decides, so a jump or a step back counts correctly.
+    private float RouteX(Vector3 ball)
+    {
+        if (!UseHeightOnSlope || ball.x < SlopeFromX || ball.x > SlopeToX) return ball.x;
+
+        float feet = ball.y - BallCenterHeight;
+        return Mathf.Lerp(SlopeFromX, SlopeToX, Mathf.InverseLerp(SlopeBottomY, SlopeTopY, feet));
+    }
+
+    private void UpdateFlashes(float dt)
+    {
+        _flashing = false;
+
+        for (int i = 0; i < FlashCount; i++)
+        {
+            _flashLeft[i] = Mathf.Max(0f, _flashLeft[i] - dt);
+
+            float k = _flashTime[i] > 0f ? _flashLeft[i] / _flashTime[i] : 0f;
+            _flashPower[i].x = _flashStrength[i] * k * k;   // fast at first, then a slow fade
+
+            if (_flashLeft[i] > 0f) _flashing = true;
+        }
+
+        Shader.SetGlobalVectorArray(FlashPowerId, _flashPower);
+    }
+}

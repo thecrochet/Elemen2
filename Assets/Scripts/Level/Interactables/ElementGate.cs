@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Events;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -11,6 +12,8 @@ using UnityEditor;
 //   - The gate never disappears and has nothing to save: the checkpoint already remembers the ball's color,
 //     so after a death you come back with the color you had at the checkpoint.
 //   - The base gate (Element = None) puts the ball back to its plain base look.
+//   - "Grants Wall Jump" (OFF by default, only used by the tutorial's base gate): the ball can also wall jump until the
+//     end of the run. Like the color, it goes back to the checkpoint's state after a respawn.
 //
 // SETUP (the menu GameObject > Elemento > Interactables > Element Gate does all of this):
 //   root object = this script + a Box Collider (Is Trigger)  (about 1.2 wide, 3.2 tall, 1.5 deep)
@@ -19,10 +22,16 @@ using UnityEditor;
 // In the Editor, changing "Element" picks the material named M_Gate_<Element> by itself
 // (Element "None" = the Base gate = M_Gate_Base).
 [DisallowMultipleComponent]
-public class ElementGate : MonoBehaviour
+public class ElementGate : MonoBehaviour, IResettable
 {
     [Header("Power")]
     public PowerUpType Element = PowerUpType.Fire;
+
+    [Tooltip("On = crossing this gate also lends the WALL JUMP for the rest of the run (nothing is saved). Off = the gate works as it always did.")]
+    public bool GrantsWallJump = false;
+
+    [Tooltip("Called when the gate really changed something: a new color, or the wall jump. Crossing it again calls nothing. Example: TutorialLightDirector.BaseGateCrossed.")]
+    public UnityEvent OnPowerGiven;
 
     [Header("Feedback (all optional)")]
     // The gate itself flashes brighter for a moment when crossed
@@ -46,6 +55,8 @@ public class ElementGate : MonoBehaviour
 
     private MaterialPropertyBlock _block;
     private float _flashTimer;
+    private CC_ELEMENTO _player;        // only used when Grants Wall Jump is on
+    private bool _savedWallJump;        // the "save": did the ball have the lent wall jump at the last checkpoint?
 
     private void Awake()
     {
@@ -53,6 +64,35 @@ public class ElementGate : MonoBehaviour
             GateRenderer = GetComponentInChildren<Renderer>();
 
         _block = new MaterialPropertyBlock();
+    }
+
+    // ------------------------------------------------------------------
+    // RESPAWN (same "save / load" idea as pickups). Only a gate that lends the wall jump has something to remember.
+    // ------------------------------------------------------------------
+    private void Start()
+    {
+        if (!GrantsWallJump || RespawnManager.Instance == null) return;
+
+        _player = RespawnManager.Instance.Player;
+        RespawnManager.Instance.Register(this);
+    }
+
+    private void OnDestroy()
+    {
+        if (GrantsWallJump && RespawnManager.Instance != null)
+            RespawnManager.Instance.Unregister(this);
+    }
+
+    public void CommitState()
+    {
+        if (_player != null)
+            _savedWallJump = _player.HasRunElectricity;
+    }
+
+    public void ResetObject()
+    {
+        if (_player != null)
+            _player.SetRunElectricity(_savedWallJump);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -68,6 +108,15 @@ public class ElementGate : MonoBehaviour
             player.SetPower(Element);
             Sfx.Play(SfxType.GateCross);
         }
+
+        if (GrantsWallJump && !player.HasRunElectricity)
+        {
+            player.SetRunElectricity(true);
+            changed = true;
+        }
+
+        if (changed && OnPowerGiven != null)
+            OnPowerGiven.Invoke();
 
         if (PlayCollectBurst)
             Vfx.PlayTinted(VfxType.PowerUpCollect, other.transform.position, Quaternion.identity, Element);

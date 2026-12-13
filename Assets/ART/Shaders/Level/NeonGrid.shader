@@ -51,6 +51,10 @@ Shader "Elemento/NeonGrid"
 
         [Header(Mesh type)]
         [Toggle(_UV_MODE)] _UVMode ("Use mesh UVs instead of cube bounds", Float) = 0
+
+        [Header(Tutorial darkness)]
+        // Only used in a scene with a TutorialLightDirector. Every other level ignores it.
+        _LightGroup ("Light Group (0 = terrain, 1 = prop)", Range(0, 1)) = 0
     }
 
     SubShader
@@ -95,10 +99,42 @@ Shader "Elemento/NeonGrid"
                 float _FillAlpha;
                 float _Cull;
                 float _UVMode;
+                float _LightGroup;
             CBUFFER_END
 
             // Global, set by GridReveal. 1 = grid hidden, 0 = normal. Never set = 0, so other levels are untouched.
             float _ElementoGridHide;
+
+            // Globals, set by TutorialLightDirector. _ElementoDark never set = 0 = none of this runs (other levels are untouched).
+            float _ElementoDark;
+            float4 _ElementoDarkWorld;            // x = world light (0 to 1), y = faint terrain, z = faint props
+            float4 _ElementoDarkTint;             // rgb = color of the lit world, a = how much of it
+            float4 _ElementoDarkHalo;             // xyz = the ball, w = strength
+            float4 _ElementoDarkHaloSize;         // x = inner radius, y = outer radius
+            float4 _ElementoDarkFlashPos[8];      // xyz = where, w = radius
+            float4 _ElementoDarkFlashPower[8];    // x = strength
+
+            // How much light this point of the world gets in the tutorial
+            float TutorialLight(float3 posWS)
+            {
+                float faint = lerp(_ElementoDarkWorld.y, _ElementoDarkWorld.z, _LightGroup);
+                float light = lerp(faint, 1.0, _ElementoDarkWorld.x);
+
+                // the halo of the ball
+                float toBall = distance(posWS, _ElementoDarkHalo.xyz);
+                float halo = (1.0 - smoothstep(_ElementoDarkHaloSize.x, _ElementoDarkHaloSize.y, toBall)) * _ElementoDarkHalo.w;
+
+                // the short flashes
+                float flash = 0.0;
+                for (int i = 0; i < 8; i++)
+                {
+                    float k = saturate(1.0 - distance(posWS, _ElementoDarkFlashPos[i].xyz) / max(_ElementoDarkFlashPos[i].w, 0.01));
+                    flash += k * k * _ElementoDarkFlashPower[i].x;
+                }
+
+                // the strongest light wins (adding them would over-brighten the neon)
+                return max(light, max(halo, flash));
+            }
 
             struct Attributes
             {
@@ -116,6 +152,7 @@ Shader "Elemento/NeonGrid"
                 float2 uv         : TEXCOORD3;
                 float3 scale      : TEXCOORD4;   // size of the object in world units
                 float  camDist    : TEXCOORD5;   // distance to the camera
+                float3 posWS      : TEXCOORD6;   // position in the world (tutorial light)
             };
 
             Varyings vert(Attributes IN)
@@ -134,6 +171,7 @@ Shader "Elemento/NeonGrid"
                 OUT.scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
 
                 OUT.camDist = distance(GetCameraPositionWS(), pos.positionWS);
+                OUT.posWS = pos.positionWS;
                 return OUT;
             }
 
@@ -217,6 +255,13 @@ Shader "Elemento/NeonGrid"
                 float reveal = 1.0 - _ElementoGridHide;
                 col *= reveal;
                 alpha *= reveal;
+
+                // the tutorial's darkness (skipped in every other level)
+                if (_ElementoDark > 0.5)
+                {
+                    col *= TutorialLight(IN.posWS);
+                    col *= lerp(float3(1, 1, 1), _ElementoDarkTint.rgb, _ElementoDarkTint.a);
+                }
 
                 return half4(col, alpha);
             }
