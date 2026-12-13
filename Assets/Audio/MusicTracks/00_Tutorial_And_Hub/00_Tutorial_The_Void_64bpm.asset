@@ -108,8 +108,8 @@ MonoBehaviour:
         DrumMask: 0
   - Name: '2. Dark Hardware: Faint, sporadic data-bus ticks surrounded by silence'
     Role: 1
-    StartActive: 1
-    UnlockOrder: 0
+    StartActive: 0
+    UnlockOrder: 1
     QuadrantIndex: -1
     Waveform: 4
     Gain: 0.14
@@ -170,8 +170,8 @@ MonoBehaviour:
   - Name: '3. Uncertainty: Lonely muffled notes with long silences between them (8-bar
       = 30s)'
     Role: 0
-    StartActive: 1
-    UnlockOrder: 0
+    StartActive: 0
+    UnlockOrder: 2
     QuadrantIndex: -1
     Waveform: 1
     Gain: 0.32
@@ -232,7 +232,7 @@ MonoBehaviour:
   - Name: '4. Optional (delete "_" to test): Warm gold swell when crossing Gate_Base'
     Role: 2
     StartActive: 0
-    UnlockOrder: 0
+    UnlockOrder: 3
     QuadrantIndex: -1
     Waveform: 3
     Gain: 0.22

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Elemento.Audio
 {
@@ -17,6 +18,8 @@ namespace Elemento.Audio
         public MusicTrackAsset Track;
         public bool PlayOnStart = true;
         [Range(0f, 1.5f)] public float MasterVolume = 0.8f;
+        [Tooltip("On = the MUSIC option of the pause menu changes the volume.")]
+        public bool FollowMusicOption = true;
 
         [Header("Reactive Momentum (Flow)")]
         [Tooltip("Optional player Transform. If left empty, auto-finds GameObject tagged 'Player' or named 'Player'.")]
@@ -48,6 +51,9 @@ namespace Elemento.Audio
         /// <summary>Fired on the main thread on every quarter-note beat: (barIndex, beatInBar 0..3).</summary>
         public event Action<int, int> OnBeat;
 
+        /// <summary>Fired on the main thread when a layer starts a note or a drum hit: (layerIndex). At most once per layer per frame.</summary>
+        public event Action<int> OnLayerHit;
+
         public float FlowEnergy => _flowEnergy;
         public float BeatPulse => _beatPulse;
         public int CurrentBar => _currentBar;
@@ -68,11 +74,20 @@ namespace Elemento.Audio
         private int _lastReportedBar = -1;
         private int _lastReportedBeat = -1;
 
+        private float _fade = 1f;            // multiplies the volume (FadeTo)
+        private float _fadeTarget = 1f;
+        private float _fadeSpeed;
+        private bool _carrying;              // true between CarryIntoNextScene() and the arrival in that scene
+        private float _nextPlayerSearch;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
             {
-                Destroy(gameObject);
+                // Music is already playing (carried from the last scene): give it our track, then leave.
+                // Only this component goes: the object may hold other things.
+                Instance.TakeOver(this);
+                Destroy(this);
                 return;
             }
             Instance = this;
@@ -103,12 +118,64 @@ namespace Elemento.Audio
 
         private void OnDestroy()
         {
-            if (Instance == this)
-                Instance = null;
-            if (BroadcastBeatPulseShader)
-                Shader.SetGlobalFloat(BeatPulseShaderId, 0f);
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+
             if (_silentCarrierClip != null)
                 Destroy(_silentCarrierClip);
+
+            // a duplicate must not stop the beat light of the real engine
+            if (Instance != this) return;
+
+            Instance = null;
+            if (BroadcastBeatPulseShader)
+                Shader.SetGlobalFloat(BeatPulseShaderId, 0f);
+        }
+
+        /// <summary>Volume fade, on top of MasterVolume. 0 = silent, 1 = normal.</summary>
+        public void FadeTo(float volume, float seconds)
+        {
+            _fadeTarget = Mathf.Max(0f, volume);
+            if (seconds <= 0f) _fade = _fadeTarget;
+            _fadeSpeed = Mathf.Abs(_fadeTarget - _fade) / Mathf.Max(seconds, 0.01f);
+        }
+
+        /// <summary>True when the last FadeTo is finished.</summary>
+        public bool FadeDone => Mathf.Approximately(_fade, _fadeTarget);
+
+        /// <summary>
+        /// The music keeps playing while the next scene loads, then belongs to that scene (it stops when that scene closes).
+        /// Needs its own object: everything on this GameObject travels with it.
+        /// </summary>
+        public void CarryIntoNextScene()
+        {
+            if (_carrying) return;
+
+            _carrying = true;
+            transform.SetParent(null);
+            DontDestroyOnLoad(gameObject);
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (mode != LoadSceneMode.Single) return;
+
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            _carrying = false;
+            SceneManager.MoveGameObjectToScene(gameObject, scene);
+
+            // the old player is gone
+            PlayerTransform = null;
+            _hasPlayerPos = false;
+            FindPlayerIfNeeded();
+        }
+
+        // Another engine woke up while this one plays: continue with its track. The same track just keeps going.
+        private void TakeOver(ElementoMusicEngine other)
+        {
+            MasterVolume = other.MasterVolume;
+            if (other.Track != null && other.PlayOnStart && other.Track != Track)
+                LoadTrack(other.Track, true);
         }
 
         /// <summary>Loads and starts a MusicTrackAsset with zero runtime audio-thread allocations.</summary>
@@ -130,7 +197,7 @@ namespace Elemento.Audio
             _flowEnergy = Mathf.Clamp01((track.FlowCutoffDefault - track.FlowCutoffMin) / denom);
 
             _dsp.SetTrack(_compiled, initialActive, resetClock);
-            _dsp.MasterVolume = MasterVolume;
+            _dsp.MasterVolume = OutputVolume();
             _dsp.TargetFlowEnergy = _flowEnergy;
             _dsp.IsPlaying = true;
 
@@ -266,8 +333,10 @@ namespace Elemento.Audio
                 }
             }
 
+            _fade = Mathf.MoveTowards(_fade, _fadeTarget, _fadeSpeed * dt);
+
             // Push thread-safe targets to DSP
-            _dsp.MasterVolume = MasterVolume;
+            _dsp.MasterVolume = OutputVolume();
             _dsp.TargetFlowEnergy = _flowEnergy;
             _dsp.TargetPauseMuffle = _pauseMuffle;
             _dsp.TargetDeathDip = deathDip;
@@ -285,6 +354,14 @@ namespace Elemento.Audio
                 OnBeat?.Invoke(_currentBar, _currentBeat);
             }
 
+            // Per-layer hits. The counters are always emptied, so a late listener never gets old hits.
+            int layers = _compiled != null ? Mathf.Min(_compiled.Layers.Length, ElementoSynthDsp.MaxTrackedLayers) : 0;
+            for (int i = 0; i < layers; i++)
+            {
+                if (_dsp.ConsumeLayerHits(i) > 0)
+                    OnLayerHit?.Invoke(i);
+            }
+
             // Kick-driven _BeatPulse for NeonGrid / NeonShape shaders
             int kicks = _dsp.ConsumeKickPulses();
             if (kicks > 0)
@@ -296,11 +373,22 @@ namespace Elemento.Audio
                 Shader.SetGlobalFloat(BeatPulseShaderId, _beatPulse);
         }
 
+        private float OutputVolume()
+        {
+            float option = FollowMusicOption ? (float)GameSettings.Music / GameSettings.MaxVolume : 1f;
+            return MasterVolume * _fade * option;
+        }
+
         private float SamplePlayerSpeed(float gameDt)
         {
             if (PlayerTransform == null)
             {
-                FindPlayerIfNeeded();
+                // searching the scene is slow: try once per second, not every frame
+                if (Time.unscaledTime >= _nextPlayerSearch)
+                {
+                    _nextPlayerSearch = Time.unscaledTime + 1f;
+                    FindPlayerIfNeeded();
+                }
                 return 0f;
             }
 

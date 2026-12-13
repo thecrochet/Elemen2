@@ -1,0 +1,417 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// IntroCube: the logo cube of the intro, as a real object. The ball breaks it into solid pieces that fall on the floor and STAY there.
+// The whole cube and its pieces are in one mesh: the cube is cut once, in Awake. Then the script only writes one number,
+// the "Age" (seconds since the break), and the shader (IntroCube.shader) moves every piece. One draw call, no physics, no garbage.
+//
+// The middle of the cube = this object. The floor = the bottom of the cube.
+// IntroSequence calls Break() at the impact, or Settle() when the intro is skipped or was already seen.
+[RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+public class IntroCube : MonoBehaviour
+{
+    [Tooltip("Length of one side (world units).")]
+    [Min(0.1f)] public float Size = 2f;
+
+    [Header("Pieces")]
+    [Range(4, 60)] public int Pieces = 26;
+    [Tooltip("Another number = other pieces.")]
+    public int Seed = 87;
+
+    [Header("Where they land (from the middle of the cube)")]
+    [Tooltip("The pieces spread this far to the left and to the right.")]
+    [Min(0f)] public float Spread = 7f;
+    [Tooltip("How irregular the places are (world units). 0 = a regular row.")]
+    [Min(0f)] public float Disorder = 0.9f;
+    [Tooltip("Half the depth of the floor: no piece lands past its edge.")]
+    [Min(0.1f)] public float FloorHalfDepth = 1f;
+
+    [Header("Movement")]
+    [Tooltip("Slowest and fastest jump of a piece (units per second, upward).")]
+    public Vector2 JumpSpeed = new Vector2(2f, 9f);
+    [Min(1f)] public float Gravity = 30f;
+    [Tooltip("Most full turns a piece makes before it lands.")]
+    [Range(0, 4)] public int MaxTurns = 2;
+
+    private const float Bounce = 0.28f;      // the same number is in IntroCube.shader
+    private const float AfterGlow = 4f;      // seconds for the pieces to go dim, once they lie on the floor
+
+    private static readonly int AgeId = Shader.PropertyToID("_Age");
+    private static readonly int ShadeId = Shader.PropertyToID("_Shade");
+    private static readonly int GravityId = Shader.PropertyToID("_Gravity");
+    private static readonly int FloorId = Shader.PropertyToID("_Floor");
+
+    private Material _material;    // our own copy, so the asset never changes
+    private Mesh _mesh;
+    private float _age;
+    private float _end;            // when the last piece has stopped and is dim
+
+    // one flat side of a piece
+    private class Side
+    {
+        public readonly List<Vector3> Points = new List<Vector3>(8);
+        public Vector3 Normal;
+        public bool Outer;         // true = a part of the cube we saw, false = a cut
+    }
+
+    public bool IsBroken { get; private set; }
+
+    private void Awake()
+    {
+        var body = GetComponent<MeshRenderer>();
+        if (body.sharedMaterial == null)
+        {
+            Debug.LogWarning("IntroCube: no material, the cube will not be seen.", this);
+            enabled = false;
+            return;
+        }
+
+        _material = body.material;
+        _material.SetFloat(AgeId, 0f);
+        _material.SetFloat(GravityId, Gravity);
+        _material.SetFloat(FloorId, -Size * 0.5f);
+
+        _mesh = BuildMesh();
+        GetComponent<MeshFilter>().sharedMesh = _mesh;
+        enabled = false;   // nothing to do until the break
+    }
+
+    private void OnDestroy()
+    {
+        if (_material != null) Destroy(_material);
+        if (_mesh != null) Destroy(_mesh);
+    }
+
+    // 0 = flat white like the logo, 1 = a solid object with lighter and darker sides
+    public void SetShade(float shade)
+    {
+        if (_material != null) _material.SetFloat(ShadeId, shade);
+    }
+
+    public void Break()
+    {
+        if (_material == null || IsBroken) return;
+
+        IsBroken = true;
+        SetShade(1f);
+        _age = 0f;
+        enabled = true;
+    }
+
+    // Straight to the end: the pieces already lie on the floor
+    public void Settle()
+    {
+        if (_material == null) return;
+
+        IsBroken = true;
+        SetShade(1f);
+        _age = _end;
+        _material.SetFloat(AgeId, _age);
+        enabled = false;
+    }
+
+    private void Update()
+    {
+        _age = Mathf.Min(_age + Time.deltaTime, _end);
+        _material.SetFloat(AgeId, _age);
+        if (_age >= _end) enabled = false;   // frozen for good, no cost
+    }
+
+    // ------------------------------------------------------------------
+    // THE MESH (built once, in Awake)
+    // ------------------------------------------------------------------
+    private Mesh BuildMesh()
+    {
+        var random = new System.Random(Seed);
+        float half = Size * 0.5f;
+
+        Vector3[] middles = PickMiddles(random, half);
+        var positions = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var face = new List<Vector4>();      // x, y = place on the side of the cube (0 to 1), z = 1 on the outside, w = random
+        var center = new List<Vector4>();    // xyz = middle of the piece, w = jump speed
+        var turn = new List<Vector4>();      // xyz = axis, w = angle until it lies flat
+        var rest = new List<Vector4>();      // x, y = move along X and Z, z = height of the middle on the floor, w = time of the landing
+        var triangles = new List<int>();
+        _end = 0f;
+
+        // left pieces land on the left, right pieces on the right, at regular steps so they do not pile up
+        var order = new int[middles.Length];
+        var keys = new float[middles.Length];
+        for (int i = 0; i < order.Length; i++)
+        {
+            order[i] = i;
+            keys[i] = middles[i].x;
+        }
+        System.Array.Sort(keys, order);
+
+        for (int rank = 0; rank < order.Length; rank++)
+        {
+            List<Side> piece = CutPiece(middles, order[rank], half);
+            if (piece.Count < 4) continue;
+
+            // the middle of the piece, and its biggest side: it will lie on that one
+            Vector3 middle = Vector3.zero;
+            int count = 0;
+            Side bottom = null;
+            float biggest = 0f;
+
+            foreach (Side side in piece)
+            {
+                foreach (Vector3 p in side.Points)
+                {
+                    middle += p;
+                    count++;
+                }
+
+                float area = Area(side);
+                if (area <= biggest) continue;
+                biggest = area;
+                bottom = side;
+            }
+            middle /= count;
+            if (bottom == null) continue;
+
+            Quaternion flat = Quaternion.AngleAxis(Next(random, 0f, 360f), Vector3.up) * Quaternion.FromToRotation(bottom.Normal, Vector3.down);
+            float height = Vector3.Dot(bottom.Points[0] - middle, bottom.Normal);
+
+            // how much room it takes along the depth of the floor, once it lies there
+            float near = 0f, far = 0f;
+            foreach (Side side in piece)
+            {
+                foreach (Vector3 p in side.Points)
+                {
+                    float z = (flat * (p - middle)).z;
+                    near = Mathf.Min(near, z);
+                    far = Mathf.Max(far, z);
+                }
+            }
+
+            // most pieces land behind the line of the ball, so they do not hide it
+            float place = (rank + 0.5f) / order.Length * 2f - 1f;
+            float targetX = Mathf.Sign(place) * Mathf.Pow(Mathf.Abs(place), 1.3f) * Spread + Next(random, -Disorder, Disorder);
+            float targetZ = random.NextDouble() < 0.72 ? FloorHalfDepth : -FloorHalfDepth;
+            float zMin = -FloorHalfDepth - near, zMax = FloorHalfDepth - far;
+            targetZ = zMin < zMax ? Mathf.Clamp(targetZ, zMin, zMax) : 0f;
+
+            float jump = Next(random, JumpSpeed.x, JumpSpeed.y);
+            float restY = -half + height;
+            float land = (jump + Mathf.Sqrt(Mathf.Max(0f, jump * jump + 2f * Gravity * (middle.y - restY)))) / Gravity;
+            float bounceTime = 2f * Bounce * (Gravity * land - jump) / Gravity;
+            _end = Mathf.Max(_end, land + bounceTime + AfterGlow);
+
+            flat.ToAngleAxis(out float degrees, out Vector3 axis);
+            if (degrees > 180f)
+            {
+                degrees = 360f - degrees;
+                axis = -axis;
+            }
+            float angle = degrees * Mathf.Deg2Rad + random.Next(0, MaxTurns + 1) * Mathf.PI * 2f;
+
+            var centerData = new Vector4(middle.x, middle.y, middle.z, jump);
+            var turnData = new Vector4(axis.x, axis.y, axis.z, angle);
+            var restData = new Vector4(targetX - middle.x, targetZ - middle.z, restY, land);
+            float tone = (float)random.NextDouble();
+
+            foreach (Side side in piece)
+            {
+                int first = positions.Count;
+                foreach (Vector3 p in side.Points)
+                {
+                    Vector2 onFace = side.Outer ? OnFace(p, side.Normal, half) : Vector2.zero;
+                    positions.Add(p);
+                    normals.Add(side.Normal);
+                    face.Add(new Vector4(onFace.x, onFace.y, side.Outer ? 1f : 0f, tone));
+                    center.Add(centerData);
+                    turn.Add(turnData);
+                    rest.Add(restData);
+                }
+
+                for (int i = 2; i < side.Points.Count; i++)
+                {
+                    triangles.Add(first);
+                    triangles.Add(first + i - 1);
+                    triangles.Add(first + i);
+                }
+            }
+        }
+
+        // the whole cube, without any cut: the shader shows it until the break (between the pieces, thin cracks would sparkle)
+        foreach (Side side in WholeCube(half))
+        {
+            int first = positions.Count;
+            foreach (Vector3 p in side.Points)
+            {
+                Vector2 onFace = OnFace(p, side.Normal, half);
+                positions.Add(p);
+                normals.Add(side.Normal);
+                face.Add(new Vector4(onFace.x, onFace.y, 1f, 0f));
+                center.Add(Vector4.zero);
+                turn.Add(new Vector4(0f, 1f, 0f, 0f));
+                rest.Add(Vector4.zero);   // landing time 0 = "I am the whole cube"
+            }
+            triangles.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+        }
+
+        var mesh = new Mesh { name = "IntroCube (built)", hideFlags = HideFlags.DontSave };
+        mesh.SetVertices(positions);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, face);
+        mesh.SetUVs(1, center);
+        mesh.SetUVs(2, turn);
+        mesh.SetUVs(3, rest);
+        mesh.SetTriangles(triangles, 0);
+
+        // the shader moves the pieces: a box that always holds them, so Unity never hides them too early
+        mesh.bounds = new Bounds(Vector3.zero, new Vector3((Spread + Disorder) * 2f + Size * 2f, Size * 6f, Size * 2f));
+        mesh.UploadMeshData(true);
+        return mesh;
+    }
+
+    // One point per piece. Each new point is the best of 12 tries (the farthest from the others), so the pieces have similar sizes.
+    private Vector3[] PickMiddles(System.Random random, float half)
+    {
+        var middles = new Vector3[Pieces];
+        for (int i = 0; i < Pieces; i++)
+        {
+            float best = -1f;
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                Vector3 p = new Vector3(Next(random, -half, half), Next(random, -half, half), Next(random, -half, half));
+                float closest = float.MaxValue;
+                for (int j = 0; j < i; j++) closest = Mathf.Min(closest, (p - middles[j]).sqrMagnitude);
+
+                if (closest <= best) continue;
+                best = closest;
+                middles[i] = p;
+            }
+        }
+        return middles;
+    }
+
+    private static List<Side> WholeCube(float half)
+    {
+        var sides = new List<Side>(12);
+        Vector3[] directions = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+
+        foreach (Vector3 n in directions)
+        {
+            Vector3 u = new Vector3(Mathf.Abs(n.y), Mathf.Abs(n.z), Mathf.Abs(n.x));
+            Vector3 v = Vector3.Cross(n, u);
+            var side = new Side { Normal = n, Outer = true };
+            AddSorted(side, new List<Vector3> { (n + u + v) * half, (n + u - v) * half, (n - u - v) * half, (n - u + v) * half });
+            sides.Add(side);
+        }
+        return sides;
+    }
+
+    // The part of the cube that is closer to this point than to any other one. Always a solid shape without holes.
+    private static List<Side> CutPiece(Vector3[] middles, int index, float half)
+    {
+        List<Side> sides = WholeCube(half);
+        var corners = new List<Vector3>();
+
+        for (int other = 0; other < middles.Length; other++)
+        {
+            if (other == index) continue;
+
+            Vector3 away = (middles[other] - middles[index]).normalized;
+            Vector3 onPlane = (middles[other] + middles[index]) * 0.5f;
+            corners.Clear();
+
+            for (int s = sides.Count - 1; s >= 0; s--)
+            {
+                List<Vector3> points = sides[s].Points;
+                var kept = new Side { Normal = sides[s].Normal, Outer = sides[s].Outer };
+
+                for (int i = 0; i < points.Count; i++)
+                {
+                    Vector3 p = points[i];
+                    Vector3 q = points[(i + 1) % points.Count];
+                    float dp = Vector3.Dot(p - onPlane, away);
+                    float dq = Vector3.Dot(q - onPlane, away);
+
+                    if (dp <= 0f) kept.Points.Add(p);
+                    if ((dp < 0f && dq > 0f) || (dp > 0f && dq < 0f))
+                    {
+                        Vector3 cut = Vector3.Lerp(p, q, dp / (dp - dq));
+                        kept.Points.Add(cut);
+                        AddOnce(corners, cut);
+                    }
+                }
+
+                if (kept.Points.Count >= 3) sides[s] = kept;
+                else sides.RemoveAt(s);
+            }
+
+            if (corners.Count < 3) continue;
+
+            // close the cut with a new side
+            var cap = new Side { Normal = away, Outer = false };
+            AddSorted(cap, corners);
+            sides.Add(cap);
+        }
+
+        return sides;
+    }
+
+    private static void AddOnce(List<Vector3> points, Vector3 p)
+    {
+        for (int i = 0; i < points.Count; i++)
+        {
+            if ((points[i] - p).sqrMagnitude < 1e-8f) return;
+        }
+        points.Add(p);
+    }
+
+    // Puts the corners of a side in order around its middle (clockwise seen from outside, like Unity wants)
+    private static void AddSorted(Side side, List<Vector3> corners)
+    {
+        Vector3 middle = Vector3.zero;
+        foreach (Vector3 p in corners) middle += p;
+        middle /= corners.Count;
+
+        Vector3 u = (corners[0] - middle).normalized;
+        Vector3 v = Vector3.Cross(side.Normal, u);
+
+        side.Points.AddRange(corners);
+        side.Points.Sort((p, q) =>
+            Mathf.Atan2(Vector3.Dot(p - middle, v), Vector3.Dot(p - middle, u))
+                .CompareTo(Mathf.Atan2(Vector3.Dot(q - middle, v), Vector3.Dot(q - middle, u))));
+    }
+
+    private static float Area(Side side)
+    {
+        Vector3 sum = Vector3.zero;
+        for (int i = 2; i < side.Points.Count; i++)
+            sum += Vector3.Cross(side.Points[i - 1] - side.Points[0], side.Points[i] - side.Points[0]);
+        return sum.magnitude * 0.5f;
+    }
+
+    // The logo has the same drawing on its 3 visible sides, measured from the corner where they meet (left, top, front).
+    // The 3 hidden sides use the opposite corner.
+    private static Vector2 OnFace(Vector3 p, Vector3 normal, float half)
+    {
+        bool visible = normal.y > 0.5f || normal.x < -0.5f || normal.z < -0.5f;
+        Vector3 corner = new Vector3(-half, half, -half) * (visible ? 1f : -1f);
+        Vector3 d = new Vector3(Mathf.Abs(p.x - corner.x), Mathf.Abs(p.y - corner.y), Mathf.Abs(p.z - corner.z)) / (2f * half);
+
+        if (Mathf.Abs(normal.x) > 0.5f) return new Vector2(d.y, d.z);
+        if (Mathf.Abs(normal.y) > 0.5f) return new Vector2(d.x, d.z);
+        return new Vector2(d.x, d.y);
+    }
+
+    private static float Next(System.Random random, float min, float max)
+    {
+        return min + (max - min) * (float)random.NextDouble();
+    }
+
+    // the mesh only exists in Play mode: show where the cube and its pieces will be
+    private void OnDrawGizmos()
+    {
+        Gizmos.color = Color.white;
+        Gizmos.DrawWireCube(transform.position, Vector3.one * Size);
+        Gizmos.color = new Color(1f, 1f, 1f, 0.4f);
+        Gizmos.DrawWireCube(transform.position + Vector3.down * Size * 0.5f, new Vector3(Spread * 2f, 0.02f, FloorHalfDepth * 2f));
+    }
+}

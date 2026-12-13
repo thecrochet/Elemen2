@@ -78,6 +78,9 @@ public class PowerUnlockCeremony : MonoBehaviour
     [Tooltip("Colors, rhythm and effects of this power. Empty = the old simple ceremony, and nothing below is used.")]
     public CeremonyProfile Profile;
 
+    [Tooltip("Fires when the ball starts to rise (the music starts to swell).")]
+    public UnityEvent OnCeremonyStart;
+
     [Tooltip("Fires at the climax, when the shell breaks (the light director and the music listen to it).")]
     public UnityEvent OnClimax;
 
@@ -203,6 +206,8 @@ public class PowerUnlockCeremony : MonoBehaviour
             _started = false;   // dead or already finished: try again next time
             yield break;
         }
+
+        OnCeremonyStart?.Invoke();
 
         bool reveal = RevealView != null && player.PlayerCamera != null;
         bool title = Title != null;

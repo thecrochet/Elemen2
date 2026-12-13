@@ -23,6 +23,16 @@ public class TitleCard : MonoBehaviour
     [Tooltip("Color of the texts (HDR: above 1 = glow).")]
     [ColorUsage(false, true)] public Color TextColor = new Color(2.4f, 2.7f, 3f, 1f);
 
+    [Header("Fill the screen (optional)")]
+    [Tooltip("The ceremony whose Title View looks at this title. Filled = the frame goes from edge to edge of the screen, on any screen shape. Empty = the size of the prefab.")]
+    public PowerUnlockCeremony FillViewOf;
+    [Tooltip("Space between the bright line and the edge of the screen (world units).")]
+    [Min(0f)] public float EdgeSpace = 0.8f;
+    [Tooltip("Optional: this text stays at the same place from the top left corner of the frame (the small number).")]
+    public Transform CornerText;
+
+    private static readonly int SizeId = Shader.PropertyToID("_Size");
+    private static readonly int MarginId = Shader.PropertyToID("_Margin");
     private static readonly int DrawId = Shader.PropertyToID("_Draw");
     private static readonly int FaceId = Shader.PropertyToID("_FaceColor");
 
@@ -61,9 +71,33 @@ public class TitleCard : MonoBehaviour
 
         _time = 0f;
         _length = ShowTime;
+        if (FillViewOf != null && FillViewOf.TitleView != null) FillScreen();
         Apply();
         SetVisible(true);
         enabled = true;
+    }
+
+    // Gives the frame the size of what the camera sees at the end of its move
+    private void FillScreen()
+    {
+        if (_frameMaterial == null) return;
+
+        Camera camera = CameraView.GameCamera();
+        Transform view = FillViewOf.TitleView;
+        float distance = Vector3.Dot(transform.position - view.position, view.forward);
+        float width = 2f * distance * CameraView.HalfWidth(camera, FillViewOf.TitleFieldOfView);
+        float height = width / (camera != null ? camera.aspect : 16f / 9f);
+
+        float margin = _frameMaterial.GetFloat(MarginId);
+        Vector2 before = _frameMaterial.GetVector(SizeId);
+        Vector2 size = new Vector2(width, height) + Vector2.one * (2f * (margin - EdgeSpace));
+
+        _frameMaterial.SetVector(SizeId, size);
+        Frame.transform.localScale = new Vector3(size.x, size.y, 1f);
+
+        // the corner of the frame moved: the small number follows it
+        if (CornerText != null)
+            CornerText.localPosition += new Vector3(before.x - size.x, size.y - before.y, 0f) * 0.5f;
     }
 
     private void Update()

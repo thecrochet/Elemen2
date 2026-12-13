@@ -12,9 +12,9 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
 - [x] **T1c — SHAFT REVISION** (Antigravity, `level`): Kept `A`..`C3`; deleted old `D1_CatchFloor`, `D2_Floor`, `D3_StepUp`, `D4_CatchFloor`; built `D1_StepUp` (`180..195, +4.5`), `S2_Slope` (`195..225, +4.5 -> +34.5`, 45° `NeonShapeMesh` Wedge `30x30x2`, `MeshRenderer` off + `S2_SlopeSkin` dark look-alike + `S2_SlopeBase`), and 3-segment sloped `S2c` ceiling 6 u above S2 with 2 windows (~3 u around X 205 and X 216); shifted everything from D5 onward by `(-20, +28.5, 0)`; added `CameraZone_Climb_S2`; updated `TutorialLightDirector.LightByX` and shifted `Hint_WallJump`/`Hint_Run`. Verified full route in Play Mode and validator (0 errors, 0 warnings).
 - [x] **T2c — PITCH BLACK, SIGNS, BROKEN BALL** (Claude Code, `build`): near-black defaults, climax test fixed, device-aware signs, `Ball_Broken.shader` + 2 materials wired in `W0_Tutorial` only. Details: "T2c" section below.
 - [x] **T2b — CELEBRATION & TITLE** (Claude Code, `build`): step 0 (`UseSavedPowers` off), 5.5 celebration v3, 5.6 title card + white flash -> `HUB`, hub fade-in component (not placed). Details: "T2b" section below.
-- [ ] **T2d — INTRO & MUSIC** (Claude Code, `build`): task in `AI_CONTEXT/CURRENT_TASK_T2D.md`.
-  - [ ] 5.4 Intro v2 (`INTRO_LOGO.mp4` -> isometric 3D cube pixel-match -> dolly zoom -> shatter with persistent shards)
-  - [ ] 5.7 Reactive music (`ElementoMusicEngine` per-layer hit events, `MusicFlash`, cross-scene persistence) + write `CURRENT_TASK_T3.md`
+- [x] **T2d — INTRO & MUSIC** (Claude Code, `build`): details in the "T2d" section below.
+  - [x] 5.4 Intro v2 (`INTRO_LOGO.mp4` -> isometric 3D cube pixel-match -> dolly zoom -> shatter with persistent shards)
+  - [x] 5.7 Reactive music (`ElementoMusicEngine` per-layer hit events, `MusicFlash`, cross-scene persistence) + write `CURRENT_TASK_T3.md`
 - [ ] **T3 — DRESSING & WIRING** (Antigravity, `level`): Background/midground/foreground props (cold grey tutorial palette), `BG_DistantGuideFrame`, `BG_DataGrid_FloorPlane_B`, music layer triggers, hub fade-in component in `HUB.unity`.
 - [ ] **T4 — AUDIT & PERF** (Claude Code, `audit`): Review against brief, Profiler check (0 GC/frame, Batches/SetPass), fix list.
 
@@ -200,6 +200,47 @@ Screenshots: `Recordings/T2b/` (not in git). Intro (5.4) and music (5.7) moved t
 **Problem found, not fixed (shared prefab)**
 - In `LevelCore.prefab`, `Player > MeshRoot > Sphere` is at height 0, but the middle of the capsule is at 0.51. So the ball is DRAWN half inside the floor, in every level with that prefab. Likely fix: `MeshRoot` local Y = 0.5. The ceremony already centers the ball you see, before or after that fix.
 
+## T2d Decisions, Hooks & Results (2026-12-13)
+Screenshots: `Recordings/T2d/` (not in git).
+
+**How it is built**
+- `Flow/Intro`: `IntroSequence` + `IntroCube` + `LandingPoint` + `IntroCamera` + `IntroVideo` (black image and video over the screen). Everything new in `IntroSequence` is off by default.
+- `IntroCube`: the cube is cut into 26 solid pieces once, at load. `IntroCube.shader` moves them from one number (`_Age`). One draw call, no physics. Landed pieces never move again; they dim to 10 % and light up near the ball or in a flash.
+- The logo is a true isometric cube with the same drawing on its 3 sides, so the shader draws it by math (no texture, no model).
+- Cube side = 2 u: the pad is only 2 u deep, and a 2 u cube is as wide in the gameplay view (175 px) as the logo (176 px). So it keeps its size during the dolly zoom.
+- `Music` (root object): `ElementoMusicEngine`, Play On Start OFF. `Flow/TutorialMusic`: start, flow, layers by X, swell, climax, hub track. `MusicFlash` (same object): ticks and notes to flash points.
+- Title: `TitleCard.FillViewOf` = the ceremony. The frame takes the size of the screen when it appears, on any screen shape. `CeremonyView_Title` now looks straight at it: (350, 73.5, -7.5), no rotation.
+- `CameraView`: shared helper. The game camera has no `MainCamera` tag: `Camera.main` is null in the levels.
+
+**Hooks**
+- `IntroSequence.OnLogoGone` -> `TutorialMusic.StartMusic` (also fires when the intro is skipped or already seen).
+- `ElementGate_Base.OnPowerGiven` -> `engine.UnlockNextLayer`. `OnCeremonyStart` (new) -> `TutorialMusic.CeremonyStart`. `OnClimax` -> `TutorialMusic.Climax`.
+- `ElementoMusicEngine`: `OnLayerHit(layer)`, `FadeTo(volume, seconds)`, `CarryIntoNextScene()`, `FollowMusicOption`.
+- `MusicFlash` finds the props by itself at the start: every active MeshRenderer whose material has `_LightGroup` = 1. No prop nearby = it lights the floor.
+
+**Decisions**
+- `CarryIntoNextScene()` instead of a `PersistAcrossScenes` tick: the music travels once, then belongs to the hub and stops with it. A permanent one would play over every level.
+- No trigger volumes: `TutorialMusic.LayerAtX` = 44 and 110.
+- Title sizes: one font file was needed out of the four, Bold.
+- The video is shown at 211/255 white, because the game cannot draw a brighter white (see "Found").
+
+**Measured (Play mode)**
+- Cube against the last picture of the video, 1920 x 1080: 640 pixels differ, 12 by more than 1 px, 1 by more than 2 px (2.24, the tip of a corner).
+- Impact: bottom of the drawn ball at -56.500 = top of the cube, with `MeshRoot` at 0.505. Camera step when the gameplay camera takes over: 0.0000.
+- Ticks on at X 44, notes at X 110, gold at the gate, each on the next bar. HUB: the same engine plays the hub track, longest silence 0.10 s.
+- Allocations: 0 in every new Update and on the audio thread (3000 blocks, all layers); 1 in 1000 ticks. Sound: 1.2 ms per 21 ms block in the Editor.
+- `Old_Tutorial` plays as before. `W1_L04` has no `IntroSequence`. SRP Batcher code 0, validator 0 / 0.
+
+**Not verified**
+- The video at normal speed. Unity pauses videos while its window is in the background, so it was stepped picture by picture. Its sound was not heard.
+- The route was done by teleport, not played. Nobody has listened to the mix yet.
+- `AudioSampleProvider buffer overflow` (1 warning) came while a video was blocked like this. Check that it does not come back in a normal run.
+
+**Found, not changed**
+- **White is capped at 211/255 in the whole game:** Neutral tonemapping + color grading in Low Dynamic Range (`PC_RPAsset`). Grading Mode = High Dynamic Range would give real whites and stronger neon, but it changes the look of every level. If it is changed: set `Intro/IntroVideo/Video` color to white and check the swap again.
+- The music engine had: the duplicate destroying its whole object, the reset of `_BeatPulse`, the MUSIC option ignored, a scene search every frame without a player. All fixed. `LoadTrack` still creates garbage (used only at the start and behind the white screen).
+- Going back to the hub from a level: no music, HUB has no engine of its own (see T3).
+
 ## FIX1 Ball sinks + camera loses the ball (2026-12-13)
 Measured in Play mode, every rendered frame, with a virtual gamepad.
 
@@ -256,5 +297,5 @@ Measured in Play mode, every rendered frame, with a virtual gamepad.
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
 2. **Base gate light boost (+0.10):** Subtle enough? (Check in T2a.)
-3. **Title font:** Needs the TeX Gyre Adventor (or licensed ITC Avant Garde) file from the user in `Assets/Fonts/`. Default TMP font until then.
+3. **Title font (DONE, T2d):** TeX Gyre Adventor Bold.
 4. **Hesitation timings (8 s, 2 fails):** Tune after first playtests (T2a).

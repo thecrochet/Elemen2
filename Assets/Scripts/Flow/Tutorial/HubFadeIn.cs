@@ -23,12 +23,17 @@ public class HubFadeIn : MonoBehaviour
     private static void ResetStatics()
     {
         s_ComingFromWhite = false;
+        WhiteOutStarted = null;
     }
+
+    // Called when the screen starts to turn white (the music changes its track behind it)
+    public static event System.Action WhiteOutStarted;
 
     // The next scene that has a HubFadeIn will start white
     public static void PlayInNextScene()
     {
         s_ComingFromWhite = true;
+        WhiteOutStarted?.Invoke();
     }
 
     private void Awake()

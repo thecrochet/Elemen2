@@ -240,6 +240,7 @@ namespace Elemento.Audio
         public volatile int CurrentBeatInBar;
         public volatile float EffectiveBpm;
         private int _kickPulseCounter;
+        private readonly int[] _layerHitCounters = new int[MaxTrackedLayers];   // one counter per layer: every note or drum hit it starts
 
         public ElementoSynthDsp(int sampleRate)
         {
@@ -407,6 +408,13 @@ namespace Elemento.Audio
         public int ConsumeKickPulses()
         {
             return System.Threading.Interlocked.Exchange(ref _kickPulseCounter, 0);
+        }
+
+        // How many hits this layer started since the last call (read by the engine, on the main thread)
+        public int ConsumeLayerHits(int layerIndex)
+        {
+            if (layerIndex < 0 || layerIndex >= MaxTrackedLayers) return 0;
+            return System.Threading.Interlocked.Exchange(ref _layerHitCounters[layerIndex], 0);
         }
 
         public void ProcessBlock(float[] data, int channels)
@@ -627,6 +635,8 @@ namespace Elemento.Audio
                     double t = ev.NormalizedTime;
                     if (t >= startFrac && t < endFrac)
                     {
+                        if (li < MaxTrackedLayers) System.Threading.Interlocked.Increment(ref _layerHitCounters[li]);
+
                         if (layer.Waveform == SynthWaveform.DrumKit || ev.DrumMask != DrumHitFlags.None)
                         {
                             TriggerDrumEvent(li, layer, ev.DrumMask);
