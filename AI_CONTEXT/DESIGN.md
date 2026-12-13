@@ -13,11 +13,12 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 - **Power Order (`PowerUpType`):** `Fire = 0`, `Air = 1`, `Earth = 2`, `Water = 3`, `None = 4`, `Aether = 5` (never reorder). `[LOCKED]`
 - **Elemental Verbs:**
   - **Base Spark (`None`):** Neutral gold ball with electric arcs; resting state between moves. `[LOCKED][BUILT]`
+  - **Wall Jump = base Electricity:** earned at the end of the tutorial (saved forever by `PowerUnlockCeremony`, Power = None). Not an element power. `[LOCKED][BUILT]`
   - **Dark Aether (`Aether`):** Dormant dark seed in the tutorial; returns as the hidden final power. `[LOCKED][BUILT]`
   - **Fire:** Horizontal Dash (`28 u/s`, `0.15 s`, `4.2 u` reach; breaks `DashWall` / `CrackedBlock`). `[LOCKED][BUILT]`
   - **Earth:** Ground Pound (`40 u/s` slam; breaks stacked blocks; super-launches off `BouncePad` and `EarthHoverPad`). `[LOCKED][BUILT]`
   - **Air:** Double Jump + Glide (`3 u/s` max fall speed). `[LOCKED][BUILT]`
-  - **Water:** Wall Jump + Gravity Flip. `[LOCKED][BUILT]`
+  - **Water:** Gravity Flip (wall jump is no longer Water: see Electricity above). `[LOCKED][BUILT]`
 - **Progression & Gates:** Bosses permanently unlock powers (`Unlocked_Powers`); per-level `LevelLoadout` sets `AllowedPowers`. Crossing an `ElementGate` grants that element for the current run (resets to checkpoint/start state on death). `[LOCKED][BUILT]`
 - **Ball Morph & Cues:** Ball rests in gold Base Spark, morphs into the active element shader during moves, dims when mid-air charges are spent, and flashes when recharged (landing or `RechargeOrb`). `[LOCKED][BUILT]`
 - **Optional Sprint:** Toggleable Run button (`16 u/s` vs `11 u/s` walk) with subtle trail. `[BUILT]`
@@ -28,7 +29,7 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 - **Fire Dash:** horizontal `4.2 u` (`28 u/s` for `0.15 s`); Jump + Apex Dash reaches `10.3 u` (walk) / `13.0 u` (run).
 - **Earth Ground Pound & Bounce Pad:** Normal pad height `4.8 u` (`7.5 u` walk / `11.0 u` run); Ground-Pound pad height `11.4 u` (`11.6 u` walk / `16.9 u` run).
 - **Air Double Jump & Glide:** Double jump height `6.3 u` (`10.5 u` walk / `15.3 u` run); Glide fall rate `3 u/s` (`14.9 u` walk / `21.6 u` run from jump apex).
-- **Water Wall Jump:** Optimal shaft width `3 to 5 u` (`2.4 to 2.8 u` vertical gain per hop).
+- **Wall Jump (base Electricity):** Optimal shaft width `3 to 5 u` (`2.4 to 2.8 u` vertical gain per hop).
 
 ## Level Rules & Pacing [LOCKED]
 - One continuous space, one new concept per level.
@@ -40,6 +41,12 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 - **Diamonds:** currency for ball skins in the Hub shop. Hidden or hard to reach, only in some levels. Saved when the level is finished.
 - **Atoms:** narrative explanation pieces. 30 in total, each gives one story note and one piece of a large atom; collecting them also unlocks rewards. Mostly in levels (saved on finish), a few in the hub (saved on pickup), none in boss levels.
 - **World 1 (Fire) Structure:** Tutorial + 20 levels (`1–7` teach, `8–13` test, `14–19` master, `20` boss). Dash is introduced at `1-6`.
+
+## Tutorial exceptions (`Tutorial/W0_Tutorial.unity` only) [LOCKED 2026-12-12]
+- Nobody can die: no hazards, no kill pits; every gap has a catch floor with a way back up.
+- No timer, no stars, no HUD, no checkpoint. Prompts appear only when the player waits long or fails several times.
+- Starts dark (Aether ball); the base gate gives the gold look and the wall jump for the run; the celebration portal saves it forever.
+- Full spec: `AI_CONTEXT/TUTORIAL_BRIEF.md`.
 
 ## Hub exceptions (`HUB.unity` only)
 - The hub is 3D: the Player has `IsSideScroller = false`; movement follows the orbit camera.

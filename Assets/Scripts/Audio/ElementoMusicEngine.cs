@@ -1,0 +1,340 @@
+using System;
+using UnityEngine;
+
+namespace Elemento.Audio
+{
+    /// <summary>
+    /// Standalone Phase 1 real-time procedural music engine for Elemento.
+    /// Drop onto LevelCore (or any scene GameObject), assign any imported MusicTrackAsset, and press Play.
+    /// Zero GC allocations in Update() and OnAudioFilterRead(); safe for Pause Menu muffling (ignoreListenerPause = true).
+    /// </summary>
+    [RequireComponent(typeof(AudioSource))]
+    public class ElementoMusicEngine : MonoBehaviour
+    {
+        public static ElementoMusicEngine Instance { get; private set; }
+
+        [Header("Track")]
+        public MusicTrackAsset Track;
+        public bool PlayOnStart = true;
+        [Range(0f, 1.5f)] public float MasterVolume = 0.8f;
+
+        [Header("Reactive Momentum (Flow)")]
+        [Tooltip("Optional player Transform. If left empty, auto-finds GameObject tagged 'Player' or named 'Player'.")]
+        public Transform PlayerTransform;
+        public float WalkSpeedRef = 11f;
+        public float RunSpeedRef = 16f;
+        public float FlowRiseRate = 1.6f;
+        public float FlowDecayRate = 0.42f;
+        public bool OverrideFlowManually = false;
+        [Range(0f, 1f)] public float ManualFlowSlider = 0.5f;
+
+        [Header("Pause & Death Wink")]
+        public bool MuffleOnTimeScaleZero = true;
+        public float PauseMuffleSpeed = 8f;
+        public float DeathDipDuration = 0.22f;
+
+        [Header("Beat Pulse & Rhythm Hooks (Phase 2 & 3 Ready)")]
+        public bool BroadcastBeatPulseShader = true;
+        public float BeatPulseDecay = 7.5f;
+
+        [Header("Live Runtime Readout (Read-Only)")]
+        [SerializeField] private int _currentBar;
+        [SerializeField] private int _currentBeat;
+        [SerializeField] private float _effectiveBpm;
+        [SerializeField, Range(0f, 1f)] private float _flowEnergy;
+        [SerializeField, Range(0f, 1f)] private float _beatPulse;
+        [SerializeField] private int _unlockedLayerCount;
+
+        /// <summary>Fired on the main thread on every quarter-note beat: (barIndex, beatInBar 0..3).</summary>
+        public event Action<int, int> OnBeat;
+
+        public float FlowEnergy => _flowEnergy;
+        public float BeatPulse => _beatPulse;
+        public int CurrentBar => _currentBar;
+        public int CurrentBeat => _currentBeat;
+        public float EffectiveBpm => _effectiveBpm;
+
+        private static readonly int BeatPulseShaderId = Shader.PropertyToID("_BeatPulse");
+
+        private AudioSource _source;
+        private AudioClip _silentCarrierClip;
+        private ElementoSynthDsp _dsp;
+        private ElementoSynthDsp.CompiledTrack _compiled;
+
+        private Vector3 _lastPlayerPos;
+        private bool _hasPlayerPos;
+        private float _pauseMuffle;
+        private float _deathDipTimer;
+        private int _lastReportedBar = -1;
+        private int _lastReportedBeat = -1;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+
+            int sampleRate = AudioSettings.outputSampleRate;
+            if (sampleRate < 8000) sampleRate = 48000;
+            _dsp = new ElementoSynthDsp(sampleRate);
+
+            _source = GetComponent<AudioSource>();
+            _source.playOnAwake = false;
+            _source.loop = true;
+            _source.spatialBlend = 0f;
+            _source.volume = 1f;
+            _source.ignoreListenerPause = true; // Keep grooving muffled behind PauseMenu
+
+            // Tiny silent carrier clip guarantees OnAudioFilterRead stays alive in Unity 6 even when paused
+            _silentCarrierClip = AudioClip.Create("Elemento_MusicCarrier", 4096, 2, sampleRate, false);
+            _source.clip = _silentCarrierClip;
+
+            FindPlayerIfNeeded();
+        }
+
+        private void Start()
+        {
+            if (Track != null && PlayOnStart)
+                LoadTrack(Track, true);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
+            if (BroadcastBeatPulseShader)
+                Shader.SetGlobalFloat(BeatPulseShaderId, 0f);
+            if (_silentCarrierClip != null)
+                Destroy(_silentCarrierClip);
+        }
+
+        /// <summary>Loads and starts a MusicTrackAsset with zero runtime audio-thread allocations.</summary>
+        public void LoadTrack(MusicTrackAsset track, bool resetClock = true)
+        {
+            Track = track;
+            if (track == null || _dsp == null) return;
+
+            _compiled = ElementoSynthDsp.Compile(track);
+            _unlockedLayerCount = 0;
+
+            int count = track.Layers != null ? track.Layers.Length : 0;
+            bool[] initialActive = new bool[count];
+            for (int i = 0; i < count; i++)
+                initialActive[i] = track.Layers[i].StartActive;
+
+            // Initialize flow energy to match the Strudel slider's default position
+            float denom = Mathf.Max(1f, track.FlowCutoffMax - track.FlowCutoffMin);
+            _flowEnergy = Mathf.Clamp01((track.FlowCutoffDefault - track.FlowCutoffMin) / denom);
+
+            _dsp.SetTrack(_compiled, initialActive, resetClock);
+            _dsp.MasterVolume = MasterVolume;
+            _dsp.TargetFlowEnergy = _flowEnergy;
+            _dsp.IsPlaying = true;
+
+            if (!_source.isPlaying)
+                _source.Play();
+        }
+
+        /// <summary>Unlocks the next locked Gate/Checkpoint layer cleanly on the next bar boundary.</summary>
+        [ContextMenu("Test: Unlock Next Layer (Gate / Checkpoint)")]
+        public void UnlockNextLayer()
+        {
+            if (Track == null || Track.Layers == null || _dsp == null) return;
+
+            int count = Mathf.Min(Track.Layers.Length, ElementoSynthDsp.MaxTrackedLayers);
+            int bestIdx = -1;
+            int bestOrder = int.MaxValue;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (_dsp.IsLayerQueuedActive(i)) continue;
+                MusicLayerData layer = Track.Layers[i];
+                if (layer.Role == MusicLayerRole.Unlockable || !layer.StartActive)
+                {
+                    if (layer.UnlockOrder < bestOrder)
+                    {
+                        bestOrder = layer.UnlockOrder;
+                        bestIdx = i;
+                    }
+                }
+            }
+
+            if (bestIdx >= 0)
+            {
+                _dsp.SetLayerActive(bestIdx, true, false);
+                _unlockedLayerCount++;
+            }
+        }
+
+        /// <summary>Activates or mutes ALL layers belonging to a Hub Quadrant (0=Fire, 1=Earth, 2=Air, 3=Water, 4=Core).</summary>
+        public void SetQuadrantActive(int quadrantIndex, bool active, bool immediate = false)
+        {
+            if (Track == null || Track.Layers == null || _dsp == null) return;
+
+            int count = Mathf.Min(Track.Layers.Length, ElementoSynthDsp.MaxTrackedLayers);
+            for (int i = 0; i < count; i++)
+            {
+                MusicLayerData layer = Track.Layers[i];
+                if (layer.Role == MusicLayerRole.HubQuadrant && layer.QuadrantIndex == quadrantIndex)
+                    _dsp.SetLayerActive(i, active, immediate);
+            }
+        }
+
+        /// <summary>Adds an immediate momentum burst (Dash, BouncePad, WallJump, BlockBreak, Orb).</summary>
+        public void AddFlowBurst(float amount = 0.25f)
+        {
+            _flowEnergy = Mathf.Clamp01(_flowEnergy + amount);
+        }
+
+        /// <summary>Subtle 0.22s low-pass dip on death without ever breaking or restarting the beat.</summary>
+        [ContextMenu("Test: Death Dip Wink")]
+        public void TriggerDeathDip()
+        {
+            _deathDipTimer = DeathDipDuration;
+        }
+
+        [ContextMenu("Test: Add Flow Burst (+0.3)")]
+        private void TestFlowBurst() => AddFlowBurst(0.3f);
+
+        [ContextMenu("Test: Hub — Enable Fire Quadrant (0)")]
+        private void TestQuad0() => SetQuadrantActive(0, true, false);
+
+        [ContextMenu("Test: Hub — Enable Earth Quadrant (1)")]
+        private void TestQuad1() => SetQuadrantActive(1, true, false);
+
+        [ContextMenu("Test: Hub — Enable Air Quadrant (2)")]
+        private void TestQuad2() => SetQuadrantActive(2, true, false);
+
+        [ContextMenu("Test: Hub — Enable Water Quadrant (3)")]
+        private void TestQuad3() => SetQuadrantActive(3, true, false);
+
+        [ContextMenu("Test: Hub — Enable Core Quadrant (4)")]
+        private void TestQuad4() => SetQuadrantActive(4, true, false);
+
+        [ContextMenu("Test: Unlock All Layers Now")]
+        public void UnlockAllLayersImmediate()
+        {
+            if (Track == null || Track.Layers == null || _dsp == null) return;
+            int count = Mathf.Min(Track.Layers.Length, ElementoSynthDsp.MaxTrackedLayers);
+            for (int i = 0; i < count; i++)
+                _dsp.SetLayerActive(i, true, true);
+        }
+
+        [ContextMenu("Test: Reload Current Track")]
+        private void TestReloadTrack() => LoadTrack(Track, true);
+
+        private void Update()
+        {
+            if (_dsp == null) return;
+
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0f || dt > 0.25f) dt = 0.016f;
+
+            // 1. Pause Menu Muffling (works while Time.timeScale == 0)
+            bool isPaused = MuffleOnTimeScaleZero && Time.timeScale < 0.01f;
+            float targetPause = isPaused ? 1f : 0f;
+            _pauseMuffle = Mathf.MoveTowards(_pauseMuffle, targetPause, dt * PauseMuffleSpeed);
+
+            // 2. Subtle Death Dip decay
+            float deathDip = 0f;
+            if (_deathDipTimer > 0f)
+            {
+                _deathDipTimer -= dt;
+                if (_deathDipTimer < 0f) _deathDipTimer = 0f;
+                deathDip = Mathf.Clamp01(_deathDipTimer / Mathf.Max(0.05f, DeathDipDuration));
+            }
+
+            // 3. Flow Energy from Player speed (or manual Inspector test slider)
+            if (OverrideFlowManually)
+            {
+                _flowEnergy = ManualFlowSlider;
+            }
+            else if (!isPaused)
+            {
+                float speed = SamplePlayerSpeed(Time.deltaTime);
+                float speedNorm = Mathf.Clamp01(speed / Mathf.Max(1f, RunSpeedRef));
+                if (speedNorm > _flowEnergy)
+                {
+                    _flowEnergy = Mathf.MoveTowards(_flowEnergy, speedNorm, dt * FlowRiseRate);
+                }
+                else
+                {
+                    _flowEnergy = Mathf.MoveTowards(_flowEnergy, speedNorm, dt * FlowDecayRate);
+                }
+            }
+
+            // Push thread-safe targets to DSP
+            _dsp.MasterVolume = MasterVolume;
+            _dsp.TargetFlowEnergy = _flowEnergy;
+            _dsp.TargetPauseMuffle = _pauseMuffle;
+            _dsp.TargetDeathDip = deathDip;
+
+            // Pull telemetry from DSP
+            _currentBar = _dsp.CurrentBarIndex;
+            _currentBeat = _dsp.CurrentBeatInBar;
+            _effectiveBpm = _dsp.EffectiveBpm;
+
+            // Fire main-thread OnBeat event (for Phase 3 StompBlocks / FireJets)
+            if (_currentBar != _lastReportedBar || _currentBeat != _lastReportedBeat)
+            {
+                _lastReportedBar = _currentBar;
+                _lastReportedBeat = _currentBeat;
+                OnBeat?.Invoke(_currentBar, _currentBeat);
+            }
+
+            // Kick-driven _BeatPulse for NeonGrid / NeonShape shaders
+            int kicks = _dsp.ConsumeKickPulses();
+            if (kicks > 0)
+                _beatPulse = 1f;
+            else
+                _beatPulse = Mathf.MoveTowards(_beatPulse, 0f, dt * BeatPulseDecay);
+
+            if (BroadcastBeatPulseShader)
+                Shader.SetGlobalFloat(BeatPulseShaderId, _beatPulse);
+        }
+
+        private float SamplePlayerSpeed(float gameDt)
+        {
+            if (PlayerTransform == null)
+            {
+                FindPlayerIfNeeded();
+                return 0f;
+            }
+
+            Vector3 pos = PlayerTransform.position;
+            if (!_hasPlayerPos)
+            {
+                _lastPlayerPos = pos;
+                _hasPlayerPos = true;
+                return 0f;
+            }
+
+            float dist = Vector2.Distance(new Vector2(pos.x, pos.y), new Vector2(_lastPlayerPos.x, _lastPlayerPos.y));
+            _lastPlayerPos = pos;
+
+            // Ignore instant respawn teleports (> 6 units in a single frame)
+            if (gameDt <= 0.0001f || dist > 6f)
+                return 0f;
+
+            return dist / gameDt;
+        }
+
+        private void FindPlayerIfNeeded()
+        {
+            if (PlayerTransform != null) return;
+            GameObject tagged = GameObject.FindWithTag("Player");
+            if (tagged != null) { PlayerTransform = tagged.transform; return; }
+            GameObject named = GameObject.Find("Player");
+            if (named != null) PlayerTransform = named.transform;
+        }
+
+        private void OnAudioFilterRead(float[] data, int channels)
+        {
+            if (_dsp != null)
+                _dsp.ProcessBlock(data, channels);
+        }
+    }
+}
