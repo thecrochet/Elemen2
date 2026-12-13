@@ -9,6 +9,7 @@ using UnityEngine;
 //   - bump it with your head (Mario)     -> you touch it, fall away, it explodes
 //   - roll against its side, then leave  -> same
 //   - dash into it / ground pound on it  -> it explodes right away (see the toggles)
+//   - Explode On Touch ON                -> ANY touch explodes it right away (trap version)
 //
 // CHAIN: when one block explodes, every CACHE BLOCK touching it explodes too, one ring after the
 // other (Chain Delay apart), in ALL directions, starting from the block you left last.
@@ -39,6 +40,9 @@ public class CacheBlock : MonoBehaviour, IResettable
 
     [Tooltip("Seconds between leaving and the explosion. 0 = instant (timerunner)")]
     public float LeaveDelay = 0f;
+
+    [Tooltip("On = ANY touch explodes it right away (land, bump, roll against it): a trap block. Off = it explodes when you leave it")]
+    public bool ExplodeOnTouch = false;
 
     [Tooltip("A dash that touches the block explodes it right away")]
     public bool ExplodeOnDash = true;
@@ -216,7 +220,7 @@ public class CacheBlock : MonoBehaviour, IResettable
         bool dashing = ExplodeOnDash && player.CurrentState == CharacterState.Dashing;
         bool slamming = ExplodeOnSlam && player.IsSlamming;
 
-        if (dashing || slamming)
+        if (ExplodeOnTouch || dashing || slamming)
             StartFlush(cluster, this);
     }
 
