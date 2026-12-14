@@ -344,6 +344,36 @@ Screenshots: `Recordings/FIX3/` (not in git).
 **Not verified**
 - Arcs during the ceremony and the title card, the route really played, and a prop farther than 150 u (T3b).
 
+## FIX4 Dust plumes (2026-12-14)
+Screenshots: `Recordings/FIX4/` (not in git).
+
+**How it works**
+- `DustPlumes` (object `Flow/DustPlumes`) decides when, which prop, how many specks, what color, and sends ONE event per plume. `VFX_DustPlume.vfx` moves everything on the graphics card: event `OnPlume` -> Initialize -> Update -> two outputs (`Specks`, `Haze`). The event goes straight to Initialize (no Spawn block), so several plumes can start in the same frame.
+- `DustColumn.hlsl` / `DustLaunch.hlsl` = the two small Custom HLSL blocks. One file per block: each stage compiles the whole file and does not know the same attributes.
+- The numbers of the graph (`Life`, `SpeckSize`, `Height`...) are set by the script: tune them on `Flow/DustPlumes`, not on the Visual Effect.
+- Place: far props are often taller than the screen or half hidden, so a plume tries 6 heights on its prop and keeps the one we see best. Colliders with their own renderer off (the slopes) do not count as walls.
+- Draw order: `Transparent-1`, like the arcs, so the level blocks stay in front (`NeonGrid` writes no depth).
+- Shared: `MusicFlash.FindProps(maxSize)` is now public, `MusicFlash.FreeScreen()` also counts the plumes. Plumes use no pulse (they rise softly).
+- Flash points: still 8, shader not changed. `ReserveFlash()` can now give all 8 (3 + 4 + 1). So `Flash()` does nothing in the tutorial; no script calls it.
+
+**Decisions**
+- `FirstPlumeX` 20: the lonely notes only join the music at X 110, the ticks at X 44. Before that only the bars make plumes. The start pad stays dead.
+- `MaxPropSize` 70 (MusicFlash keeps 40): 7 of the 21 far props are taller than 40.
+- At the climax the 20000 specks are shared between all the far props, and they are 3 times bigger (`ClimaxSpeckScale`) because the camera is 300 u away.
+- `Haze` 0.015 = an extra, very faint soft cloud around the specks.
+
+**Measured (Play mode, 1920 x 1080, RTX 4070 Laptop)**
+- A plume from the music caught at X 30, 120, 210, 250, 330.
+- Plume against its sound (same clock as FIX2): -2 to +3.5 ms, 18 plumes. The specks exist one frame later, then light up softly.
+- GPU (profiler, VFX markers): about 0.06 ms with 1200 to 2800 specks, 0.25 ms with about 17000. One choice of prop = 0.26 ms of CPU, only on the frame of a plume.
+- 0 bytes: 3000 frames + 44 plumes, and 520 frames of the climax wave + 24 plumes. Same prop twice in a row: 0.
+- Flashes OFF: brightness 0.5, speed 0.5. Same plume: average light 27 -> 12.
+- Real ceremony: 51 of 51 props done before the title, 19005 specks reserved at most (14382 alive), 12 % of the screen. Title: brightness 0, no new plume, 0 alive.
+- Walk: 3120 specks and 19 % of the screen at most. Console 0 / 0. SRP Batcher code 0.
+
+**Not verified**
+- The route really played from start to end, a build, a weaker graphics card.
+
 ## T3 Dressing & HUB Results (2026-12-13)
 - **Props in `W0_Tutorial.unity` (49 total under `Environment`):**
   - `Props_B1` (7): `BG_DeadRack_Unlit`, `BG_ChipMonolith`, `BG_RAMStick_Tower`, `BG_BrokenBusLine`, `BG_ServerRack_Tall`, `BG_QFPChip`, `BG_HeatsinkWall` (none in conduit `X 14..44` or start pad `X -10..14`).

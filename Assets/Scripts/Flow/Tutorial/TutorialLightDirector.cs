@@ -9,7 +9,8 @@ using UnityEngine;
 //      plus the steps below. It only ever goes UP: walking back or restarting never makes the world darker.
 //   2) the HALO: what is close to the ball is always fully visible.
 //   3) the FLASH POINTS: up to 8 short lights anywhere in the world. Flash() = it fades out by itself.
-//      ReserveFlash() + SetFlash() = another script drives the light every frame (MusicFlash and ElectricArcs do it).
+//      ReserveFlash() + SetFlash() = another script drives the light every frame. In the tutorial all 8 are taken:
+//      MusicFlash 3, ElectricArcs 4, DustPlumes 1. So Flash() does nothing there (no script calls it today).
 //
 // Steps: BaseGateCrossed() = a small boost and a bigger halo. Climax() = the whole world lights up.
 // Both can be called from a UnityEvent in the Inspector.
@@ -186,9 +187,11 @@ public class TutorialLightDirector : MonoBehaviour
 #endif
 
     // A short light at a point of the world: full at once, then it fades out in "seconds".
-    // With 8 already running, the one closest to its end is replaced.
+    // With all of them already running, the one closest to its end is replaced. All of them reserved = nothing happens.
     public void Flash(Vector3 position, float radius, float strength, float seconds)
     {
+        if (_reserved >= FlashCount) return;
+
         int slot = 0;
         for (int i = 1; i < FlashCount - _reserved; i++)
         {
@@ -205,10 +208,10 @@ public class TutorialLightDirector : MonoBehaviour
         Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
     }
 
-    // Keeps one flash point for the caller. It returns its number, for SetFlash. One always stays free for Flash(). -1 = none left.
+    // Keeps one flash point for the caller. It returns its number, for SetFlash. -1 = none left.
     public int ReserveFlash()
     {
-        if (_reserved >= FlashCount - 1) return -1;
+        if (_reserved >= FlashCount) return -1;
 
         _reserved++;
         return FlashCount - _reserved;

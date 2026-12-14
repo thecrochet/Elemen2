@@ -12,6 +12,7 @@ using UnityEngine;
 // Menu option "Flashes" OFF = no pulses and no sparks at all, one soft fade instead.
 //
 // ElectricArcs (optional) asks this script for its props, its pulses and its part of the screen, so both stay under the SAME limits.
+// DustPlumes (optional, far props) shares the part of the screen too. It never pulses, so it uses no pulse.
 //
 // MORE / LESS: Strength and Shine Chance here, Flicker Color in TutorialLightDirector.
 [DefaultExecutionOrder(-10)]   // its LateUpdate runs before the one of TutorialLightDirector, which sends the light to the shader
@@ -24,6 +25,8 @@ public class MusicFlash : MonoBehaviour
     public ParticleSystem Sparks;
     [Tooltip("Optional: some ticks become an electric arc between two props instead of a crackle.")]
     public ElectricArcs Arcs;
+    [Tooltip("Optional: the plumes of specks on the far props. They count in the part of the screen.")]
+    public DustPlumes Plumes;
 
     [Header("Note = a failing neon tube")]
     [Tooltip("Number of the layer in the track (0 = the first one).")]
@@ -150,7 +153,7 @@ public class MusicFlash : MonoBehaviour
         _ball = Lights.Player.transform;
         for (int i = 0; i < _flickers.Length; i++) _flickers[i].Slot = Lights.ReserveFlash();
 
-        FindProps();
+        _props = FindProps(MaxPropSize);
         FindCables();
         _ready = true;
     }
@@ -182,7 +185,8 @@ public class MusicFlash : MonoBehaviour
     // WHAT CAN LIGHT UP (once, at the start)
     // ------------------------------------------------------------------
     // Every visible piece whose material has "Light Group" = 1, grouped by prop (the object with the PropPaletteTarget)
-    private void FindProps()
+    // Nothing bigger than maxSize. DustPlumes uses it too, for the far props.
+    public static Prop[] FindProps(float maxSize)
     {
         MeshRenderer[] all = FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
         var boxes = new System.Collections.Generic.Dictionary<Transform, Bounds>();
@@ -203,10 +207,10 @@ public class MusicFlash : MonoBehaviour
         var found = new System.Collections.Generic.List<Prop>();
         foreach (Bounds box in boxes.Values)
         {
-            if (Mathf.Max(box.size.x, box.size.y) <= MaxPropSize)
+            if (Mathf.Max(box.size.x, box.size.y) <= maxSize)
                 found.Add(new Prop { Middle = box.center, HalfSize = box.extents });
         }
-        _props = found.ToArray();
+        return found.ToArray();
     }
 
     // The loose cables have their own random timer: switched off here, so they only spark with the music
@@ -366,7 +370,9 @@ public class MusicFlash : MonoBehaviour
         {
             if (_flickers[i].On) free -= _flickers[i].Share;
         }
-        return Arcs != null ? free - Arcs.ScreenShare : free;
+        if (Arcs != null) free -= Arcs.ScreenShare;
+        if (Plumes != null) free -= Plumes.ScreenShare;
+        return free;
     }
 
     private bool PickPlace(int kind, ref Flicker flicker)
