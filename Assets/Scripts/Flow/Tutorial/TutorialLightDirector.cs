@@ -9,7 +9,7 @@ using UnityEngine;
 //      plus the steps below. It only ever goes UP: walking back or restarting never makes the world darker.
 //   2) the HALO: what is close to the ball is always fully visible.
 //   3) the FLASH POINTS: up to 8 short lights anywhere in the world. Flash() = it fades out by itself.
-//      ReserveFlash() + SetFlash() = another script drives the light every frame (MusicFlash does it).
+//      ReserveFlash() + SetFlash() = another script drives the light every frame (MusicFlash and ElectricArcs do it).
 //
 // Steps: BaseGateCrossed() = a small boost and a bigger halo. Climax() = the whole world lights up.
 // Both can be called from a UnityEvent in the Inspector.
@@ -26,12 +26,18 @@ public class TutorialLightDirector : MonoBehaviour
 
     [Header("In the dark (world light = 0)")]
     [Tooltip("Brightness of the terrain outlines in the dark. 1 = the normal look.")]
-    [Range(0f, 1f)] public float FaintOutline = 0.015f;
+    [Range(0f, 1f)] public float FaintOutline = 0.006f;
 
-    [Tooltip("The same for the props: materials with 'Light Group' = 1.")]
-    [Range(0f, 1f)] public float PropFaintOutline = 0f;
+    [Tooltip("The same for the props (materials with 'Light Group' = 1): strength of the color below, ADDED to their edges. 0 = black props, 0.006 = barely there, 0.02 = easy to see.")]
+    [Range(0f, 0.1f)] public float PropFaintOutline = 0.006f;
+    [Tooltip("Color of that faint glow. The line you see = this color x Prop Faint Outline.")]
+    [ColorUsage(false, true)] public Color PropGlowColor = new Color(1.6f, 3.4f, 4.2f, 1f);
+    [Tooltip("Distance from the camera where the faint glow of the props starts to fade. The terrain keeps its own fade (60 to 140).")]
+    [Min(0f)] public float PropFadeStart = 150f;
+    [Tooltip("The faint glow of the props is gone at this distance.")]
+    [Min(1f)] public float PropFadeEnd = 300f;
 
-    [Tooltip("How much the props follow the world light BEFORE the climax. 0 = only a flash (or the halo) shows them, 1 = they light up like the terrain.")]
+    [Tooltip("How much the props follow the world light BEFORE the climax. 0 = only the faint glow, a flash or the halo shows them, 1 = they light up like the terrain.")]
     [Range(0f, 1f)] public float PropsFollowWorldLight = 0f;
 
     [Header("World light along the route")]
@@ -88,6 +94,8 @@ public class TutorialLightDirector : MonoBehaviour
     private static readonly int FlashPosId = Shader.PropertyToID("_ElementoDarkFlashPos");
     private static readonly int FlashPowerId = Shader.PropertyToID("_ElementoDarkFlashPower");
     private static readonly int FlashTintId = Shader.PropertyToID("_ElementoDarkFlashTint");
+    private static readonly int PropGlowId = Shader.PropertyToID("_ElementoDarkPropGlow");
+    private static readonly int PropFadeId = Shader.PropertyToID("_ElementoDarkPropFade");
 
     private Transform _ball;
     private float _reached;       // the best light of the route so far
@@ -197,10 +205,10 @@ public class TutorialLightDirector : MonoBehaviour
         Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
     }
 
-    // Keeps one flash point for the caller. It returns its number, for SetFlash. 4 at most: Flash() needs the others.
+    // Keeps one flash point for the caller. It returns its number, for SetFlash. One always stays free for Flash(). -1 = none left.
     public int ReserveFlash()
     {
-        if (_reserved >= FlashCount / 2) return -1;
+        if (_reserved >= FlashCount - 1) return -1;
 
         _reserved++;
         return FlashCount - _reserved;
@@ -210,7 +218,7 @@ public class TutorialLightDirector : MonoBehaviour
     // halfSize = half the size of the prop to light (the whole prop, nothing else). Zero = a round light of this radius, on the floor too.
     public void SetFlash(int slot, Vector3 position, float radius, Vector3 halfSize, float power)
     {
-        if (slot < FlashCount - _reserved || slot >= FlashCount) return;
+        if (slot < 0 || slot < FlashCount - _reserved || slot >= FlashCount) return;
 
         bool prop = halfSize.x > 0f;
         _flashPos[slot] = new Vector4(position.x, position.y, position.z, prop ? 0.01f : Mathf.Max(radius, 0.01f));
@@ -248,7 +256,7 @@ public class TutorialLightDirector : MonoBehaviour
         float spread = Wave != null ? 0f : climax;
         float terrainLight = Mathf.Lerp(before, 1f, spread);
 
-        // the props wait for the climax: before it, only a flash shows them
+        // the props wait for the climax: before it, only their faint glow and the flashes show them
         float propLight = Mathf.Lerp(before * PropsFollowWorldLight, 1f, spread);
         Shader.SetGlobalVector(WorldId, new Vector4(terrainLight, FaintOutline, PropFaintOutline, propLight));
 
@@ -261,6 +269,9 @@ public class TutorialLightDirector : MonoBehaviour
         Shader.SetGlobalVector(HaloSizeId, new Vector4(inner, Mathf.Max(outer, inner + 0.01f), 0f, 0f));
 
         Shader.SetGlobalVector(FlashTintId, new Vector4(FlickerColor.r, FlickerColor.g, FlickerColor.b, FlickerFaces));
+
+        Shader.SetGlobalVector(PropGlowId, new Vector4(PropGlowColor.r, PropGlowColor.g, PropGlowColor.b, 0f));
+        Shader.SetGlobalVector(PropFadeId, new Vector4(PropFadeStart, Mathf.Max(PropFadeEnd, PropFadeStart + 0.01f), 0f, 0f));
 
         if (_flashing || _reservedChanged) UpdateFlashes(dt);
     }

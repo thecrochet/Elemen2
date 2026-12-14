@@ -107,13 +107,15 @@ Shader "Elemento/NeonGrid"
 
             // Globals, set by TutorialLightDirector. _ElementoDark never set = 0 = none of this runs (other levels are untouched).
             float _ElementoDark;
-            float4 _ElementoDarkWorld;            // x = world light of the terrain (0 to 1), y = faint terrain, z = faint props, w = world light of the props
+            float4 _ElementoDarkWorld;            // x = world light of the terrain (0 to 1), y = faint terrain, z = faint glow of the props (added, see below), w = world light of the props
             float4 _ElementoDarkTint;             // rgb = color of the lit world, a = how much of it
             float4 _ElementoDarkHalo;             // xyz = the ball, w = strength
             float4 _ElementoDarkHaloSize;         // x = inner radius, y = outer radius
             float4 _ElementoDarkFlashPos[8];      // xyz = where, w = radius
             float4 _ElementoDarkFlashPower[8];    // x = strength, yzw = half the size of the prop to light (0 = a round light, not a prop)
             float4 _ElementoDarkFlashTint;        // a prop in a flash: rgb = color of its lines (HDR), a = light on its faces
+            float4 _ElementoDarkPropGlow;         // the faint glow of the props: rgb = its own color (HDR)
+            float4 _ElementoDarkPropFade;         // x = the faint glow starts to fade at this distance, y = gone (props only)
 
             // Globals, set by PowerOnWave (the light wave of a celebration). _ElementoWaveLook.x never set = 0 = none of this runs.
             float4 _ElementoWave;                 // xyz = where the wave starts, w = how far it is now
@@ -147,7 +149,7 @@ Shader "Elemento/NeonGrid"
             // How much light this point of the world gets in the tutorial
             float TutorialLight(float3 posWS)
             {
-                float faint = lerp(_ElementoDarkWorld.y, _ElementoDarkWorld.z, _LightGroup);
+                float faint = lerp(_ElementoDarkWorld.y, 0.0, _LightGroup);   // props: their faint glow is ADDED in frag, not multiplied
                 float world = lerp(_ElementoDarkWorld.x, _ElementoDarkWorld.w, _LightGroup);
                 float light = lerp(faint, 1.0, world);
 
@@ -321,6 +323,12 @@ Shader "Elemento/NeonGrid"
                         float glow = exp(-edgeDist * 5.0) * 0.12;
                         float shape = core + glow + grid * _GridAmount + _ElementoDarkFlashTint.a;
                         col += _ElementoDarkFlashTint.rgb * shape * depthDim * reveal * PropFlash(IN.posWS);
+
+                        // always there: a barely visible edge, with its own color and its own distance fade.
+                        // (the prop materials are almost black and already gone at 60 to 85 u, so multiplying them showed nothing)
+                        float propFade = saturate((_ElementoDarkPropFade.y - IN.camDist) / max(_ElementoDarkPropFade.y - _ElementoDarkPropFade.x, 0.001));
+                        float outline = core + glow + grid * _GridAmount;
+                        col += _ElementoDarkPropGlow.rgb * outline * depthDim * reveal * _ElementoDarkWorld.z * propFade * propFade;
                     }
                 }
 

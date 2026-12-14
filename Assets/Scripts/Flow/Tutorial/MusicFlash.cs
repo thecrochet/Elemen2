@@ -11,6 +11,8 @@ using UnityEngine;
 // SAFETY (flashing lights): at most 3 bright pulses in any second and a quarter of the screen. A hit over the limit is only a dim glimmer.
 // Menu option "Flashes" OFF = no pulses and no sparks at all, one soft fade instead.
 //
+// ElectricArcs (optional) asks this script for its props, its pulses and its part of the screen, so both stay under the SAME limits.
+//
 // MORE / LESS: Strength and Shine Chance here, Flicker Color in TutorialLightDirector.
 [DefaultExecutionOrder(-10)]   // its LateUpdate runs before the one of TutorialLightDirector, which sends the light to the shader
 [DisallowMultipleComponent]
@@ -20,6 +22,8 @@ public class MusicFlash : MonoBehaviour
     public TutorialLightDirector Lights;
     [Tooltip("Optional: a spark effect (Looping OFF) that is moved to the prop of a tick, when no loose cable is on the screen.")]
     public ParticleSystem Sparks;
+    [Tooltip("Optional: some ticks become an electric arc between two props instead of a crackle.")]
+    public ElectricArcs Arcs;
 
     [Header("Note = a failing neon tube")]
     [Tooltip("Number of the layer in the track (0 = the first one).")]
@@ -90,7 +94,7 @@ public class MusicFlash : MonoBehaviour
     public float LastOffsetMs => _lastOffsetMs;
 
     // One object of the scene, whole: all its pieces together
-    private struct Prop
+    public struct Prop
     {
         public Vector3 Middle;
         public Vector3 HalfSize;
@@ -115,6 +119,10 @@ public class MusicFlash : MonoBehaviour
 
     private const int Note = 0, Tick = 1, Shine = 2;
 
+    // For ElectricArcs
+    public Prop[] Props => _props;                       // null until Start
+    public bool MachineAwake => _ready && _ticksStarted; // false until the first tick is heard
+
     private static readonly int LightGroupId = Shader.PropertyToID("_LightGroup");
 
     private Transform _ball;
@@ -127,7 +135,6 @@ public class MusicFlash : MonoBehaviour
 
     private readonly Flicker[] _flickers = new Flicker[3];
     private readonly float[] _pulses = { -10f, -10f, -10f };   // when the last 3 bright pulses were
-    private int _nextPulse;
 
     private void Start()
     {
@@ -231,7 +238,8 @@ public class MusicFlash : MonoBehaviour
         else if (layer == TickLayer)
         {
             _ticksStarted = true;
-            Play(Tick, heardAt);
+            if (Arcs != null && Arcs.TryTick()) SetOffset(heardAt);   // an arc INSTEAD of the crackle: one pulse, not two
+            else Play(Tick, heardAt);
         }
     }
 
@@ -297,10 +305,15 @@ public class MusicFlash : MonoBehaviour
         if (kind == Tick && !soft) ThrowSparks(flicker.Position);
 
         flicker.On = true;
+        SetOffset(heardAt);
+    }
+
+    private void SetOffset(double heardAt)
+    {
         _lastOffsetMs = (float)((Engine.AudioClock + Time.unscaledDeltaTime - heardAt) * 1000.0);   // this picture is seen one frame later
     }
 
-    private int PulsesLeft()
+    public int PulsesLeft()
     {
         int recent = 0;
         for (int i = 0; i < _pulses.Length; i++)
@@ -310,13 +323,18 @@ public class MusicFlash : MonoBehaviour
         return Mathf.Max(0, MaxPulsesPerSecond - recent);
     }
 
-    private void RememberPulse(float time)
+    // The oldest one is forgotten. (Not simply "the next place": the pulses of a note are written before they happen.)
+    public void RememberPulse(float time)
     {
-        _pulses[_nextPulse] = time;
-        _nextPulse = (_nextPulse + 1) % _pulses.Length;
+        int oldest = 0;
+        for (int i = 1; i < _pulses.Length; i++)
+        {
+            if (_pulses[i] < _pulses[oldest]) oldest = i;
+        }
+        _pulses[oldest] = time;
     }
 
-    private void ThrowSparks(Vector3 prop)
+    public void ThrowSparks(Vector3 prop)
     {
         int count = Random.Range(SparkCount.x, SparkCount.y + 1);
         bool cable = false;
@@ -340,13 +358,20 @@ public class MusicFlash : MonoBehaviour
     // ------------------------------------------------------------------
     // WHERE
     // ------------------------------------------------------------------
-    private bool PickPlace(int kind, ref Flicker flicker)
+    // The part of the screen that may still light up now
+    public float FreeScreen()
     {
         float free = MaxScreenShare;
         for (int i = 0; i < _flickers.Length; i++)
         {
             if (_flickers[i].On) free -= _flickers[i].Share;
         }
+        return Arcs != null ? free - Arcs.ScreenShare : free;
+    }
+
+    private bool PickPlace(int kind, ref Flicker flicker)
+    {
+        float free = FreeScreen();
 
         Vector2 range = kind == Note ? NoteDistance : TickDistance;
         int index = PickProp(kind, range.x, range.y, free, out float share);
@@ -395,7 +420,7 @@ public class MusicFlash : MonoBehaviour
                 if (distance < near || distance > far) continue;
             }
 
-            float size = ScreenShare(_props[i]);
+            float size = ScreenShare(_props[i], MinVisible);
             if (size <= 0f || size > freeScreen) continue;
 
             count++;
@@ -410,7 +435,7 @@ public class MusicFlash : MonoBehaviour
     }
 
     // The part of the screen this prop covers (0 to 1). 0 = not visible enough.
-    private float ScreenShare(in Prop prop)
+    public float ScreenShare(in Prop prop, float minVisible)
     {
         Vector3 half = prop.HalfSize;
         half.z = 0f;
@@ -421,7 +446,7 @@ public class MusicFlash : MonoBehaviour
         float whole = (b.x - a.x) * (b.y - a.y);
         float width = Mathf.Min(b.x, 1f) - Mathf.Max(a.x, 0f);
         float height = Mathf.Min(b.y, 1f) - Mathf.Max(a.y, 0f);
-        if (width <= 0f || height <= 0f || width * height < whole * MinVisible) return 0f;
+        if (width <= 0f || height <= 0f || width * height < whole * minVisible) return 0f;
 
         return width * height;
     }

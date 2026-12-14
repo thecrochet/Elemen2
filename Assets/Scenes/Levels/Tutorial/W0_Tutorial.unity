@@ -270,6 +270,7 @@ MonoBehaviour:
   Engine: {fileID: 309705381}
   Lights: {fileID: 609983533}
   Sparks: {fileID: 1102381894}
+  Arcs: {fileID: 310971589}
   NoteLayer: 3
   NoteStrength: 1
   NotePulses: {x: 2, y: 3}
@@ -2040,6 +2041,65 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &310971587
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 310971588}
+  - component: {fileID: 310971589}
+  m_Layer: 0
+  m_Name: ElectricArcs
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &310971588
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 310971587}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 736096126}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &310971589
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 310971587}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: feb20b57be3882d42b29e55509ed72af, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ElectricArcs
+  Flash: {fileID: 10626511}
+  Lights: {fileID: 609983533}
+  ArcMaterial: {fileID: 2100000, guid: 8a71168072135b64fa930f4ec6a23768, type: 2}
+  ArcOnTickChance: 0.35
+  IdleArcsPerMinute: 10
+  Distance: {x: 6, y: 25}
+  MinLengthOnScreen: 0.08
+  Life: {x: 0.08, y: 0.3}
+  ShapesPerSecond: 30
+  Brightness: 1
+  Width: 0.03
+  Jag: 0.12
+  Branches: {x: 1, y: 2}
+  BranchLength: 0.25
+  PropLight: 0.05
 --- !u!1 &324371467
 GameObject:
   m_ObjectHideFlags: 0
@@ -3549,8 +3609,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TutorialLightDirector
   Player: {fileID: 1473942857}
-  FaintOutline: 0.015
-  PropFaintOutline: 0
+  FaintOutline: 0.006
+  PropFaintOutline: 0.006
+  PropGlowColor: {r: 1.6, g: 3.4, b: 4.2, a: 1}
+  PropFadeStart: 150
+  PropFadeEnd: 300
   PropsFollowWorldLight: 0
   LightByX:
     serializedVersion: 2
@@ -4583,6 +4646,7 @@ Transform:
   - {fileID: 1386730074}
   - {fileID: 2068783956}
   - {fileID: 10626510}
+  - {fileID: 310971588}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &757683553

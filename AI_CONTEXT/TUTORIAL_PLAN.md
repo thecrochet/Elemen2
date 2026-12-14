@@ -318,6 +318,31 @@ Screenshots: `Recordings/FIX2/` (not in git).
 - The sound delay in a build, or on another PC. If the lights feel early: `Music` > `ElementoMusicEngine` > `ExtraLatencyMs`.
 - The well (X 250), and the route really played.
 
+## FIX3 Filaments + prop glow (2026-12-14)
+Screenshots: `Recordings/FIX3/` (not in git).
+
+**Why `PropFaintOutline` did nothing**
+- Same bug as the FIX2 flash: it MULTIPLIED a prop line color of 0.02 to 0.07. On top of that, the prop materials fade out much sooner than the terrain: `M_BG_Wireframe_Tutorial` 30 to 60 u, `M_BG_Deep_Tutorial` 40 to 85 u (not 60 to 140).
+
+**How it works now**
+- `NeonGrid`: the faint glow of a prop is ADDED (`PropGlowColor` x `PropFaintOutline`), with its own fade (`PropFadeStart` / `PropFadeEnd`, 150 / 300 u). Inside the `_ElementoDark` block, so other levels never run it. The fade is only for this glow: the halo, the climax and the wave on props are unchanged.
+- `ElectricArcs` (object `Flow/ElectricArcs`) + `ElectricArc.shader` + `M_Tutorial_ElectricArc`: 3 ribbons made once. Queue `Transparent-1`: the level blocks are opaque but drawn in the Transparent queue, so the arcs must be drawn just before them to stay behind.
+- A tick can become an arc INSTEAD of a crackle (one pulse, not two). Arcs on their own wait for the first tick of the music, so the start stays dead.
+- Pulses, screen share, list of props: all asked from `MusicFlash`. The screen share of an arc = its box + its two props.
+- `TutorialLightDirector.ReserveFlash()` now gives up to 7 of the 8 flash points (3 for `MusicFlash`, 4 for the arcs). `Flash()` keeps one. Nothing in the game calls `Flash()` today. A third arc at the same moment would not light its props.
+
+**Values**
+- Scene: `FaintOutline` 0.006 (user), `PropFaintOutline` 0.006. Arcs: `ArcOnTickChance` 0.35, `IdleArcsPerMinute` 10, `Distance` 6 to 25, `Life` 0.08 to 0.3, `Width` 0.03, `Jag` 0.12, `Brightness` 1, `PropLight` 0.05.
+- Halo BEFORE the gate = `HaloInner` 2, `HaloOuter` 5, `HaloStrength` 0.6. `GoldHaloInner` / `GoldHaloOuter` only count after the gate. `HaloStrength` is used for both.
+
+**Measured (Play mode)**
+- X 0 black. X 60, 120, 250, 330: faint outlines, 3 arcs caught at each, in 9 to 30 s (the well is the slowest: few props on the screen).
+- An arc tried on every frame for 12 s: never more than 3 pulses in a second, never over a quarter of the screen. Flashes OFF: a living arc stops at once, 0 new arcs in 10 s.
+- 0 allocations (1000 frames, 299 arcs). SRP Batcher code 0 for both shaders. Console 0 / 0. W1_L01 and HUB before / after: only render noise.
+
+**Not verified**
+- Arcs during the ceremony and the title card, the route really played, and a prop farther than 150 u (T3b).
+
 ## T3 Dressing & HUB Results (2026-12-13)
 - **Props in `W0_Tutorial.unity` (49 total under `Environment`):**
   - `Props_B1` (7): `BG_DeadRack_Unlit`, `BG_ChipMonolith`, `BG_RAMStick_Tower`, `BG_BrokenBusLine`, `BG_ServerRack_Tall`, `BG_QFPChip`, `BG_HeatsinkWall` (none in conduit `X 14..44` or start pad `X -10..14`).
