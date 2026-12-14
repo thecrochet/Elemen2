@@ -16,6 +16,7 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
   - [x] 5.4 Intro v2 (`INTRO_LOGO.mp4` -> isometric 3D cube pixel-match -> dolly zoom -> shatter with persistent shards)
   - [x] 5.7 Reactive music (`ElementoMusicEngine` per-layer hit events, `MusicFlash`, cross-scene persistence) + write `CURRENT_TASK_T3.md`
 - [x] **T3 — DRESSING & WIRING** (Antigravity, `level`): 49 props placed under `Environment` (`Props_B1`, `Props_B2_Parkour`, `Props_S2`, `Props_Well`, `Props_Finale`, `Props_Floor`), cold-grey Tutorial palette, `BG_DistantGuideFrame`, `BG_DataGrid_FloorPlane_B`, `HubFadeIn_White` + root `Music` (`ElementoMusicEngine`) in `HUB.unity`. Details in "T3" section below.
+- [x] **T3b — FAR LAYER** (Antigravity, `level`): 21 far background props placed under `Environment/Props_Far` (`Z = 68..138`, uniform scale `1.5..2.8`, `M_BG_Deep_Tutorial`, irregular heights/tilts/overlaps, zero `LineRenderer`/`FG_`/static flags). Verified in Play Mode at `X 0, 30, 120, 210, 250, 330` + Title View dark/climax (100% empty), validator 0/0, Console 0/0. Details in "T3b" section below.
 - [ ] **T4 — AUDIT & PERF** (Claude Code, `audit`): Review against brief, Profiler check (0 GC/frame, Batches/SetPass), fix list.
 
 ---
@@ -364,6 +365,21 @@ Screenshots: `Recordings/FIX3/` (not in git).
 - **`HUB.unity`:**
   - Added root `HubFadeIn_White` (`Assets/Prefabs/Tutorial/HubFadeIn_White.prefab`). Tested in Play mode with `AlwaysPlay = true` (faded in and cleaned up), then reset `AlwaysPlay = false` and saved.
   - Added root `Music` with `ElementoMusicEngine` (`Track = 01_Hub_Motherboard_5Quadrants_80bpm`, `PlayOnStart = true`, `PlayerTransform = Player`). Verified `AudioSource.isPlaying == true` in Play mode.
+
+## T3b Far Layer Results (2026-12-14)
+- **21 far props added under `Environment/Props_Far` in `W0_Tutorial.unity`:**
+  - All instances use `M_BG_Deep_Tutorial` (scene-instance override), uniform root scale `1.5..2.8`, `Z = 68..138`, irregular heights/tilts/overlaps, zero Static flags, zero active `LineRenderer`s, and `BG_CapacitorPillar` accent children (`VentCross_X`, `VentCross_Z`, `PolarityStripe`) disabled.
+  - **B1 slope (4):** `Far_B1_ChipMonolith` `(58, -56, 86)` scale `2.2`, `Far_B1_CapacitorPillar` `(62, -28, 72)` scale `1.6`, `Far_B1_HeatsinkWall` `(70, -48, 128)` scale `2.6`, `Far_B1_QFPChip` `(80, -18, 108)` scale `2.4`.
+  - **B2/C parkour (5):** `Far_B2_RAMTower` `(96, -24, 92)` scale `2.4`, `Far_B2_QFPChip` `(112, 18, 76)` scale `1.9`, `Far_B2_ChipMonolith` `(126, -34, 138)` scale `2.8`, `Far_B2_HeatsinkWall` `(152, -16, 110)` scale `2.1`, `Far_B2_DeadRack` `(176, -8, 68)` scale `1.8`.
+  - **S2 shaft (4):** `Far_S2_QFPChip` `(192, 28, 118)` scale `2.0`, `Far_S2_ChipMonolith` `(202, -4, 96)` scale `2.3`, `Far_S2_CapacitorPillar` `(214, 6, 74)` scale `1.9`, `Far_S2_HeatsinkWall` `(224, 14, 136)` scale `2.5`.
+  - **Well (4):** `Far_Well_RAMTower` `(242, 8, 84)` scale `2.3`, `Far_Well_ChipMonolith` `(256, 2, 124)` scale `2.6`, `Far_Well_QFPChip` `(266, 48, 72)` scale `1.8`, `Far_Well_ServerRack` `(272, 18, 96)` scale `2.2`.
+  - **Finale (4, adjusted for Title View clearance):** `Far_Finale_ChipMonolith` `(278, 18, 86)` scale `1.8` (shifted left from `X = 284`), `Far_Finale_HeatsinkWall` `(312, 18, 68)` scale `1.5` (lowered from `Y = 22`), `Far_Finale_RAMTower` `(336, 6, 76)` scale `2.0` (lowered from `Y = 10`), `Far_Finale_QFPChip` `(358, 34, 72)` scale `2.2`.
+- **Play Mode & validator verification:**
+  - Screenshots at `X 30, 120, 210, 250, 330` show faint far silhouettes behind near props with screens mostly black (`lit > 8`: `6.1%–14.8%`; `lit > 20`: `2.4%–8.6%`); `X 0` remains dark behind the start pad.
+  - `TutorialLightDirector`: `PropFadeStart = 150`, `PropFadeEnd = 300` left unchanged (farthest props at `Z = 138` remained clearly visible).
+  - Flickers/arcs: no far prop caught a flicker or arc (expected because `MusicFlash` picks props 12–40 u from the ball; `MusicFlash` and `ElectricArcs` were not changed).
+  - Title view `(350, 73.5, -7.5)` -> `(350, 73.5, 20)` at FOV `46°`: 0 frustum intersections (16:9 and 16:10 with 1.5 u margin) and `0.0%` lit pixels (`maxLum = 1`) in both dark and `Climax()` Play Mode captures.
+  - `Elemento > Validate Current Level`: `0 errors, 0 warnings`; Console: `0 errors, 0 warnings`.
 
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
