@@ -1,11 +1,18 @@
 using KinematicCharacterController;
 using UnityEngine;
 
-// A platform that goes back and forth. The character rides on it (the KCC asset carries him).
+// A platform that moves. The character rides on it (the KCC asset carries him).
+//
+// TWO MODES (pick in the Inspector):
+//   - Loop     : goes back and forth forever (the classic moving platform)
+//   - Elevator : waits at its start. When the ball STANDS on it, it shakes for "Start Delay",
+//                goes to the end once, then stays there or comes back when nobody is on it.
 //
 // SETUP: put the PhysicsMover component (from the KCC asset) AND this script on the platform.
 // The platform needs a normal (non-trigger) Collider. Do NOT put a Rigidbody yourself:
 // PhysicsMover adds it.
+// For the Elevator feedback, the mesh must be on a CHILD (assign it to "Visual") with NO collider:
+// only the mesh shakes and bumps, the collider never does, so the ride stays perfectly smooth.
 //
 // FAIRNESS: the platform follows the LEVEL CLOCK, like every other saved object:
 //   - it only moves while the level clock runs (so it waits for your first input after a respawn)
@@ -16,30 +23,109 @@ using UnityEngine;
 [RequireComponent(typeof(PhysicsMover))]
 public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
 {
+    public enum PlatformMode
+    {
+        Loop,       // back and forth forever
+        Elevator    // moves only when the ball stands on it
+    }
+
+    public enum ElevatorEndBehaviour
+    {
+        StayAtEnd,          // one trip, then it stays at the end (until a death resets it)
+        ReturnWhenEmpty     // comes back to the start once nobody has been on it for "Return Delay"
+    }
+
+    // Loop = always moving. Elevator = waits for the ball.
+    public PlatformMode Mode = PlatformMode.Loop;
+
     // Where the platform goes, relative to where you placed it (in world units)
     public Vector3 Travel = new Vector3(6f, 0f, 0f);
 
     // Speed in units per second
     public float Speed = 4f;
 
-    // Seconds spent waiting at each end
+    // Loop: seconds spent waiting at each end
     public float PauseAtEnds = 0.3f;
 
     // Slow down gently at the ends (off = constant speed, easier to read for precise jumps)
     public bool SmoothEnds = false;
 
-    // Shifts the platform in its cycle (use it to make two platforms go in turns), in seconds
+    // Loop: shifts the platform in its cycle (use it to make two platforms go in turns), in seconds
     public float TimeOffset = 0f;
+
+    [Header("Elevator (only used when Mode = Elevator)")]
+    // Seconds between landing on it and the departure (the mesh shakes during this time). 0 = leaves right away
+    public float StartDelay = 0.25f;
+
+    // What it does once it reaches the end
+    public ElevatorEndBehaviour AtEnd = ElevatorEndBehaviour.ReturnWhenEmpty;
+
+    // ReturnWhenEmpty: seconds with nobody on it before it goes back
+    public float ReturnDelay = 1f;
+
+    // Speed when coming back (0 = same as Speed)
+    public float ReturnSpeed = 0f;
+
+    [Header("Elevator feedback")]
+    // The mesh child (no collider on it). Empty = no shake and no bump, sounds still play.
+    public Transform Visual;
+
+    // How far the mesh shakes during the Start Delay, in units (0 = no shake)
+    public float StartShake = 0.06f;
+
+    // How far the mesh overshoots when it arrives (a little "clunk"), in units (0 = no bump)
+    public float ArriveBump = 0.12f;
+
+    // How long the arrival clunk lasts, in seconds
+    public float ArriveBumpTime = 0.2f;
+
+    // Bump also when it gets back to the start (ReturnWhenEmpty)
+    public bool BumpOnReturn = true;
+
+    // Off = the elevator is silent
+    public bool PlaySounds = true;
+
+    // Played when the ball lands on it and the countdown starts
+    public SfxType StartSound = SfxType.StompWarn;
+
+    // Played when it reaches the end
+    public SfxType ArriveSound = SfxType.StompImpact;
+
+    // Optional: ParticleSystems (Play On Awake OFF, Looping OFF), children of the platform
+    public ParticleSystem StartEffect;
+    public ParticleSystem ArriveEffect;
+
+    private enum ElevatorState
+    {
+        WaitingAtStart,
+        Departing,      // the ball is on it, counting the Start Delay
+        GoingOut,
+        AtEnd,
+        Returning
+    }
 
     private PhysicsMover _mover;
     private Vector3 _startPosition;
     private Quaternion _startRotation;
 
+    // Loop
     private float _time;            // the platform's own clock
     private float _committedTime;   // the "save": the clock at the last checkpoint
-
     private float _travelTime;      // seconds to go from one end to the other
     private float _period;          // seconds for a full round trip
+
+    // Elevator
+    private ElevatorState _state = ElevatorState.WaitingAtStart;
+    private float _progress;        // 0 = start, 1 = end
+    private float _timer;
+    private ElevatorState _committedState;
+    private float _committedProgress;
+    private float _committedTimer;
+
+    // Feedback (visual only, never saved)
+    private Vector3 _visualStart;
+    private float _bumpTimer;       // counts down during the arrival clunk
+    private Vector3 _bumpDirection; // the direction the platform was moving when it arrived
 
     private void Start()
     {
@@ -50,6 +136,9 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         float distance = Travel.magnitude;
         _travelTime = (Speed > 0.01f && distance > 0.001f) ? distance / Speed : 0f;
         _period = 2f * (_travelTime + PauseAtEnds);
+
+        if (Visual != null)
+            _visualStart = Visual.localPosition;
 
         // tell the mover that this script decides its movement
         _mover.MoverController = this;
@@ -72,27 +161,11 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
 
         // the platform only moves while the level clock runs (or after the finish)
         LevelManager level = LevelManager.Instance;
-        if (level == null || level.IsClockRunning || level.IsFinished)
-            _time += deltaTime;
+        bool clockRuns = level == null || level.IsClockRunning || level.IsFinished;
 
-        if (_period <= 0.0001f)
-        {
-            goalPosition = _startPosition;
-            return;
-        }
-
-        // where are we in the round trip?
-        float t = Mathf.Repeat(_time + TimeOffset, _period);
-        float progress;   // 0 = start, 1 = end
-
-        if (t < _travelTime)
-            progress = t / _travelTime;                                   // going to the end
-        else if (t < _travelTime + PauseAtEnds)
-            progress = 1f;                                                // waiting at the end
-        else if (t < 2f * _travelTime + PauseAtEnds)
-            progress = 1f - (t - _travelTime - PauseAtEnds) / _travelTime; // coming back
-        else
-            progress = 0f;                                                // waiting at the start
+        float progress = Mode == PlatformMode.Elevator
+            ? StepElevator(clockRuns ? deltaTime : 0f)
+            : StepLoop(clockRuns ? deltaTime : 0f);
 
         if (SmoothEnds)
             progress = Mathf.SmoothStep(0f, 1f, progress);
@@ -100,16 +173,213 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         goalPosition = _startPosition + Travel * progress;
     }
 
+    // ---------- LOOP ----------
+    private float StepLoop(float deltaTime)
+    {
+        _time += deltaTime;
+
+        if (_period <= 0.0001f)
+            return 0f;
+
+        // where are we in the round trip?
+        float t = Mathf.Repeat(_time + TimeOffset, _period);
+
+        if (t < _travelTime)
+            return t / _travelTime;                                     // going to the end
+        if (t < _travelTime + PauseAtEnds)
+            return 1f;                                                  // waiting at the end
+        if (t < 2f * _travelTime + PauseAtEnds)
+            return 1f - (t - _travelTime - PauseAtEnds) / _travelTime;  // coming back
+        return 0f;                                                      // waiting at the start
+    }
+
+    // ---------- ELEVATOR ----------
+    private float StepElevator(float deltaTime)
+    {
+        if (deltaTime <= 0f)
+            return _progress;
+
+        float distance = Travel.magnitude;
+        if (distance < 0.001f || Speed <= 0.01f)
+            return _progress;
+
+        bool ridden = IsRidden();
+        float outStep = Speed / distance * deltaTime;
+        float backSpeed = ReturnSpeed > 0.01f ? ReturnSpeed : Speed;
+        float backStep = backSpeed / distance * deltaTime;
+
+        switch (_state)
+        {
+            case ElevatorState.WaitingAtStart:
+                if (ridden)
+                {
+                    _state = ElevatorState.Departing;
+                    _timer = StartDelay;
+                    OnStart();
+                }
+                break;
+
+            case ElevatorState.Departing:
+                // the ball jumped off before the departure: wait again
+                if (!ridden)
+                {
+                    _state = ElevatorState.WaitingAtStart;
+                    break;
+                }
+
+                _timer -= deltaTime;
+                if (_timer <= 0f)
+                    _state = ElevatorState.GoingOut;
+                break;
+
+            case ElevatorState.GoingOut:
+                // once it leaves, it finishes the trip even if the ball jumps off
+                _progress += outStep;
+                if (_progress >= 1f)
+                {
+                    _progress = 1f;
+                    _state = ElevatorState.AtEnd;
+                    _timer = ReturnDelay;
+                    OnArrive(Travel, true);
+                }
+                break;
+
+            case ElevatorState.AtEnd:
+                if (AtEnd == ElevatorEndBehaviour.StayAtEnd)
+                    break;
+
+                // counts only while nobody is on it
+                if (ridden)
+                {
+                    _timer = ReturnDelay;
+                    break;
+                }
+
+                _timer -= deltaTime;
+                if (_timer <= 0f)
+                    _state = ElevatorState.Returning;
+                break;
+
+            case ElevatorState.Returning:
+                // the ball lands on it while it comes back: it turns around and goes out again
+                if (ridden)
+                {
+                    _state = ElevatorState.GoingOut;
+                    OnStart();
+                    break;
+                }
+
+                _progress -= backStep;
+                if (_progress <= 0f)
+                {
+                    _progress = 0f;
+                    _state = ElevatorState.WaitingAtStart;
+                    if (BumpOnReturn)
+                        OnArrive(-Travel, false);
+                }
+                break;
+        }
+
+        return _progress;
+    }
+
+    // True when a character is standing on this platform (the KCC tells us what it is attached to)
+    private bool IsRidden()
+    {
+        Rigidbody body = _mover.Rigidbody;
+        var motors = KinematicCharacterSystem.CharacterMotors;
+
+        for (int i = 0; i < motors.Count; i++)
+        {
+            if (motors[i].AttachedRigidbody == body)
+                return true;
+        }
+
+        return false;
+    }
+
+    // ---------- FEEDBACK ----------
+    // where the platform is right now (the transform can lag one step behind the mover)
+    private Vector3 CurrentPosition => _startPosition + Travel * _progress;
+
+    private void OnStart()
+    {
+        if (PlaySounds)
+            Sfx.PlayAt(StartSound, CurrentPosition);
+
+        if (StartEffect != null)
+            StartEffect.Play();
+    }
+
+    private void OnArrive(Vector3 direction, bool withSound)
+    {
+        _bumpTimer = ArriveBumpTime;
+        _bumpDirection = direction.normalized;
+
+        if (withSound && PlaySounds)
+            Sfx.PlayAt(ArriveSound, CurrentPosition);
+
+        if (withSound && ArriveEffect != null)
+            ArriveEffect.Play();
+    }
+
+    // Moves ONLY the mesh child, after everything else: the collider and the ride are never affected
+    private void LateUpdate()
+    {
+        if (Visual == null || Mode != PlatformMode.Elevator)
+            return;
+
+        // game paused: freeze the mesh where it is
+        if (Time.deltaTime <= 0f)
+            return;
+
+        Vector3 offset = Vector3.zero;
+
+        // SHAKE: grows stronger as the departure gets closer
+        if (_state == ElevatorState.Departing && StartShake > 0f)
+        {
+            float closeness = StartDelay > 0.01f ? 1f - Mathf.Clamp01(_timer / StartDelay) : 1f;
+            float amount = StartShake * Mathf.Lerp(0.4f, 1f, closeness);
+            offset += new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), 0f) * amount;
+        }
+
+        // CLUNK: a little overshoot past the end, then it settles back
+        if (_bumpTimer > 0f)
+        {
+            _bumpTimer -= Time.deltaTime;
+
+            if (ArriveBumpTime > 0.01f && ArriveBump > 0f)
+            {
+                float t = 1f - Mathf.Clamp01(_bumpTimer / ArriveBumpTime);   // 0 = just arrived, 1 = settled
+                float curve = Mathf.Sin(t * Mathf.PI) * (1f - t);
+                offset += transform.InverseTransformDirection(_bumpDirection) * (ArriveBump * curve * 2f);
+            }
+        }
+
+        Visual.localPosition = _visualStart + offset;
+    }
+
     // SAVE: at the level start and at each checkpoint
     public void CommitState()
     {
         _committedTime = _time;
+        _committedState = _state;
+        _committedProgress = _progress;
+        _committedTimer = _timer;
     }
 
     // LOAD: after a death, the platform goes back to its saved moment
     public void ResetObject()
     {
         _time = _committedTime;
+        _state = _committedState;
+        _progress = _committedProgress;
+        _timer = _committedTimer;
+
+        // the feedback is only visual: clear it
+        _bumpTimer = 0f;
+        if (Visual != null)
+            Visual.localPosition = _visualStart;
     }
 
 #if UNITY_EDITOR
@@ -119,7 +389,9 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         Vector3 start = Application.isPlaying ? _startPosition : transform.position;
         Vector3 end = start + Travel;
 
-        Gizmos.color = new Color(0.2f, 0.9f, 1f, 0.9f);
+        Gizmos.color = Mode == PlatformMode.Elevator
+            ? new Color(1f, 0.75f, 0.1f, 0.9f)      // orange = elevator
+            : new Color(0.2f, 0.9f, 1f, 0.9f);      // cyan = loop
         Gizmos.DrawLine(start, end);
         Gizmos.DrawWireSphere(start, 0.25f);
         Gizmos.DrawWireSphere(end, 0.25f);
@@ -131,8 +403,9 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
             Gizmos.DrawWireCube(body.bounds.center + (start - transform.position) + Travel, body.bounds.size);
 
         float trip = Speed > 0.01f ? Travel.magnitude / Speed : 0f;
-        UnityEditor.Handles.Label(end + Vector3.up * 0.6f,
-            "travel " + Travel.magnitude.ToString("0.0") + " u, " + trip.ToString("0.0") + " s one way");
+        string label = (Mode == PlatformMode.Elevator ? "ELEVATOR, " : "")
+            + "travel " + Travel.magnitude.ToString("0.0") + " u, " + trip.ToString("0.0") + " s one way";
+        UnityEditor.Handles.Label(end + Vector3.up * 0.6f, label);
     }
 #endif
 }
