@@ -17,7 +17,7 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
   - [x] 5.7 Reactive music (`ElementoMusicEngine` per-layer hit events, `MusicFlash`, cross-scene persistence) + write `CURRENT_TASK_T3.md`
 - [x] **T3 — DRESSING & WIRING** (Antigravity, `level`): 49 props placed under `Environment` (`Props_B1`, `Props_B2_Parkour`, `Props_S2`, `Props_Well`, `Props_Finale`, `Props_Floor`), cold-grey Tutorial palette, `BG_DistantGuideFrame`, `BG_DataGrid_FloorPlane_B`, `HubFadeIn_White` + root `Music` (`ElementoMusicEngine`) in `HUB.unity`. Details in "T3" section below.
 - [x] **T3b — FAR LAYER** (Antigravity, `level`): 21 far background props placed under `Environment/Props_Far` (`Z = 68..138`, uniform scale `1.5..2.8`, `M_BG_Deep_Tutorial`, irregular heights/tilts/overlaps, zero `LineRenderer`/`FG_`/static flags). Verified in Play Mode at `X 0, 30, 120, 210, 250, 330` + Title View dark/climax (100% empty), validator 0/0, Console 0/0. Details in "T3b" section below.
-- [ ] **T4 — AUDIT & PERF** (Claude Code, `audit`): Review against brief, Profiler check (0 GC/frame, Batches/SetPass), fix list.
+- [x] **T4 — AUDIT & PERF** (Claude Code, `audit`): 3 MUST fixes + nice-to-have list in the "T4 Audit" section below. Build measurements not done (stopped by the user).
 
 ---
 
@@ -410,6 +410,89 @@ Screenshots: `Recordings/FIX4/` (not in git).
   - Flickers/arcs: no far prop caught a flicker or arc (expected because `MusicFlash` picks props 12–40 u from the ball; `MusicFlash` and `ElectricArcs` were not changed).
   - Title view `(350, 73.5, -7.5)` -> `(350, 73.5, 20)` at FOV `46°`: 0 frustum intersections (16:9 and 16:10 with 1.5 u margin) and `0.0%` lit pixels (`maxLum = 1`) in both dark and `Climax()` Play Mode captures.
   - `Elemento > Validate Current Level`: `0 errors, 0 warnings`; Console: `0 errors, 0 warnings`.
+
+## T4 Audit (2026-12-14)
+Played in the Editor with a virtual gamepad from the intro to HUB, not teleported: once straight through, once with waiting, falls, running back down both slopes and Flashes OFF. Two short extra runs (event cost, ceremony) used a teleport.
+The build part was cut short by the user: only the stuck controls were studied there. Editor numbers are from a 980 x 551 Game view, RTX 4070 Laptop.
+
+### MUST fix before the capture
+1. **In a build the controls never work: the ball stays on the first pad after the intro.** Real game bug, not the test tool (same result with no test tool attached).
+   - File: `Assets/Scripts/Flow/Tutorial/ButtonPrompt.cs`, lines 23-24 (added in T2c, commit `70d160a`).
+   - Who switches the controls on: no script of the game does. Unity's Input System does it alone at start-up. `IntroSequence` only gives back what was on before it locked (`_wasEnabled`); in the build all 7 actions were already off.
+   - Cause: `ButtonPrompt.Init` runs at `SubsystemRegistration`, the earliest moment, and touches `InputSystem`. That wakes the Input System too early: it switches the actions on, then its own reset (`InputActionState.InitializeGlobalActionState`, just before the first scene) switches them all off. The package skips this reset in the Editor, so the Editor never shows the bug.
+   - Proof in the build: actions off, and the listener of `ButtonPrompt` erased too (0 left; 1 in the Editor). With the actions switched on by hand, the ball moved normally. So the signs would not follow the device in a build either.
+   - It should hit every level of any build made since that commit (read in the code, only W0_Tutorial was tried).
+   - Smallest fix (code, no Inspector field can do it): move the two `InputSystem.onActionChange` lines to a second method with `RuntimeInitializeLoadType.AfterSceneLoad`. Leave the two resets where they are. Fix NOT tested: make a build and walk.
+2. **Flashes OFF does not calm the ceremony or the title.** The walk is fine (no arc, soft fades only).
+   - Break (4.8 s after the trigger): the average light of the screen goes from 10 % to 87 %, almost all white. `FlashGroup` follows the option, the rest does not. File: `CeremonyEffects.cs`, `Break()` (shell, sparks, shockwave; which one makes the white was not isolated).
+   - Charge (3 to 4.5 s): more than 3 flashes in one second on 12 to 14 % of the screen (ball pulse, ring and arcs; part of it is movement). `Ceremony_Base` > `PulseEnd` = 7 per second.
+   - Title: the letters blink about 2 times in 0.6 s while they light up. `TitleCard.cs` line 123 never reads the option.
+   - Smallest fix (code, 3 small tests of `GameSettings.Flashes`): OFF = no shockwave and no burst in `Break()`, pulse limited to 2 per second, `light = k` in `TitleCard`.
+3. **The camera half of FIX1 is off again.** `Keep Ball On Screen` is OFF in W0_Tutorial, W1_L01, W1_L20 (checked).
+   - File: `Assets/Prefabs/Camera/CameraRig.prefab`. Commit `e7703e7` ("intro glow") put it back to 0 and also moved the camera in the prefab: it looks like an accidental Apply.
+   - Seen: at the bottom of S2 (X 195 to 205) the ball is cut by the left edge for about 0.6 s, in both runs. Its middle never left the screen (0 of 19819 frames).
+   - Smallest fix (Inspector): `CameraRig` prefab > `Cinemachine Camera` > `Camera Bounds Clamp` > `Keep Ball On Screen` = ON. HUB has its own OFF, it will not change. In W0_Tutorial also right-click > Revert on `Lookahead > Time` (1 -> 0.1).
+
+### Nice to have
+4. **Small hitch when the ceremony starts:** one frame of 50 ms and 970 KB of garbage, then one of 34 ms at the break. Cause not isolated. Look at `PowerUnlockCeremony.RunBig` and `LevelManager.CompleteLevel` with the Profiler first.
+5. **10 of the 70 props are switched off** (5 `BG_BrokenBusLine`, 3 `BG_ElementVein_A`, 2 `FG_CableSwoop`): 39 near + 21 far are really there. Delete them or give them a `NeonGrid` material.
+6. **Arcs are rare:** 6 in the whole walk (48 s without waiting). Inspector: `Flow/ElectricArcs` > `IdleArcsPerMinute` (10) or `ArcOnTickChance` (0.35).
+7. **Intro video:** the build log says "Unexpected timestamp values, H.264 not baseline". Export `INTRO_LOGO.mp4` again as H.264 Baseline.
+8. **V-Sync is off** (`PC` quality level): the build draws as fast as it can (heat, possible tearing in a capture). The user decides: Quality Settings.
+9. **4:3 screens only:** the top of `Far_Finale_HeatsinkWall` enters the title view. Nothing at 16:9, 16:10 or 21:9.
+10. `Lookahead.Time` = 1 is still saved in W0_Tutorial, W1_L01, L03, L04, L05, L066, L08, W2_L05, `LEVEL_TEMPLATE` and 3 test scenes. Revert each one, the template first.
+
+### Brief section 2, rule by rule
+| Rule | Result |
+|---|---|
+| Nobody can die | OK. 0 hazards, `KillY` -80, two falls in the gap, no death |
+| No UI | OK. HUD, `LevelHUD`, `DebugOverlay` off; only the title card on the title picture. Esc still opens the pause menu (T2a decision) |
+| No powers except the gate wall jump | OK. Loadout empty, `UseSavedPowers` off, cheats off |
+| No checkpoint | OK. 0 |
+| Hints only on hesitation | OK. None in the direct run; jump and wall jump after about 8 s, run on the 2nd fall |
+| Wall jump tried before the gate | OK. Wall jump = false, highest point 28.85 (34.5 needed). After the gate: out in 2.0 s |
+
+Fresh start: nothing was erased. This scene ignores the save, and the ball had no wall jump before the gate although this PC's save owns it. A copy of both saves was made first.
+
+### Performance in the Editor (milliseconds, median / worst)
+| Part | CPU | GPU | Batches | SetPass |
+|---|---|---|---|---|
+| Dark, X < 44 | 5.4 / 14.9 | 1.3 / 2.0 | 58 / 135 | 28 / 33 |
+| Walk, X 44 to 250 | 5.3 / 31.0 | 1.2 / 1.5 | 196 / 252 | 29 / 33 |
+| Well and gate | 5.4 / 13.7 | 1.2 / 1.5 | 238 / 260 | 30 / 39 |
+| At least two systems together | 5.2 / 8.9 | 1.3 / 1.5 | 152 / 207 | 30 / 33 |
+| Climax wave | 5.7 / 10.7 | 1.3 / 1.5 | 762 / 934 | 73 / 89 |
+| Title | 5.0 / 10.4 | 1.2 / 1.4 | 27 / 29 | 27 / 29 |
+
+- Direct walk: 2 frames of 8500 over 16.6 ms (31 ms at X 71, 21 ms at the ceremony).
+- **All three systems in the same frame never happened**, even when forced: a tick gives an arc OR a crackle, and they share the pulses and the screen.
+- Memory: 0 B per frame in the scripts checked (`MusicFlash`, `ElectricArcs`, `DustPlumes`, `TutorialLightDirector`, `ElementoMusicEngine`, `CC_ELEMENTO`, `BallVisuals`, Cinemachine), 249 frames. The 16 KB per frame seen in Play mode come from the Editor's own windows.
+- Cost of one event (average / worst): flicker 0.08 / 0.16 ms, arc 0.30 / 1.79 ms, plume 0.19 / 0.23 ms, an arc that finds no place 0.09 ms. Every frame, the three together: 0.04 ms.
+- Flash points: all 8 reserved (3 flickers, 4 arcs, 1 plumes). Nothing is starved: only a third arc at the same moment would stay without light, and there were 6 arcs in the whole walk.
+
+### Props
+All props use `NeonGrid` with `_LightGroup` 1, except 2 `FG_ChassisPost` (dark silhouette) and the 3 spark effects (short bursts). None lit by itself, none over a jump, no collider, no static flag, no active line.
+
+### Open items of this plan
+| Item | Now |
+|---|---|
+| `MeshRoot` Y 0.505 (prefab, W1_L20, HUB) | Done |
+| `Keep Ball On Screen` saved in the prefab | **Undone by `e7703e7`** (fix 3) |
+| `Lookahead.Time` = 1 in the scenes | Open (fix 10) |
+| HUB has its own music engine | Done |
+| The route really played, the well without the wall jump | Done |
+| Light on the sound, played | Done in the Editor: usually -3 to +4 ms, twice 12 and 23 ms |
+| Arcs during the title | Not looked at |
+| White capped at 211/255 | Open, the user decides |
+| Ball on a `MovingPlatform` | Open, not in this level |
+
+### Leftovers
+No test object, no missing script, `AlwaysPlay` off, cheats off. No Editor-only code outside `#if UNITY_EDITOR` (the build compiled with 0 errors). The Editor "auto tick" belongs to the Unity Pipeline tool: on by default, not in the project or in builds.
+
+### Not verified
+- In the build (stopped by the user): frame times, video, music into HUB, plumes, `AudioSampleProvider`, sound delay. So no advice on `ExtraLatencyMs`: keep 0.
+- The music level from the ceremony to HUB was recorded in the Editor and never went silent; nobody listened to it.
+- **`ProjectSettings.asset` shows one changed line (`preloadedAssets`).** Unity's Input System adds it during a build and removes it after, but the file kept it. Discard that change in Git, do not commit it.
 
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
