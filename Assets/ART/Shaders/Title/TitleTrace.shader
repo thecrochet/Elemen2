@@ -1,27 +1,32 @@
-// TitleTrace: the lines that run along the lit route, then straighten into the title frame (TitleTrace.cs builds the mesh ONCE).
-// Every short piece of line knows two places: where it lies on the route, and where it lies on the frame.
-// The shader moves it from one to the other with _Morph, so nothing is rebuilt on the CPU while it moves.
-//   uv3: x = side (-1 / +1), y = end of the piece (-1 start / +1 end), z = place along the line (0..1), w = 0 outer / 1 inner
-//   uv1: xy = position on the route, zw = position on the frame (0..1 of the screen)
-//   uv2: xy = direction on the route, zw = direction on the frame (in pixels, normalized)
-// Pure light, kept with "max" so crossing lines do not get brighter. Same tube look as TitleFrame (TitleCommon.hlsl).
+// TitleTrace: the lines of the world reveal, drawn ON like a pen (TitleTrace.cs builds the mesh ONCE).
+// Every piece is a straight line from A to B that starts growing at its own time and grows at a constant speed; its tip
+// carries a bright head while it grows. Only _TraceTime changes while it plays.
+//   uv0: xy = this pixel along the piece (from A) and across it (canvas units)
+//   uv1: x = length, y = start time, z = time to grow, w = style (0 outer, 1 inner, 2 faint, 3 tick, 4 dot)
+//   uv2: x = 1 for a lead-in line from the level, y = how far the light reaches (the edge of the quad)
+// The 5 styles are the same light as the TitleFrame shader (TitleCommon.hlsl), with its width, glow and colours
+// (TitleTrace.cs copies them from M_Title_Frame), so the HUB frame can take over without a jump.
+// Pure light, kept with "max" so the pieces meeting at a corner do not get brighter.
 Shader "Elemento/Title/TitleTrace"
 {
     Properties
     {
+        [PerRendererData] _MainTex ("Sprite (unused, the UI needs it)", 2D) = "white" {}
+        [Header(Copied from M_Title_Frame at run time)]
         _LineWidth ("Line width (canvas units)", Float) = 2
         _Glow ("Glow reach", Float) = 14
-        _GlowStrength ("Glow strength", Range(0, 2)) = 0.45
+        _GlowStrength ("Glow strength", Range(0, 2)) = 0.2
         _LineColor ("Neon colour", Color) = (0, 0.898, 1, 1)
         _CoreColor ("Hot core colour", Color) = (0.91, 1, 1, 1)
-        _Stagger ("Morph sweep (0 = all at once)", Range(0, 2)) = 0.6
-        _InnerDelay ("Inner line starts later by", Range(0, 0.5)) = 0.12
+        _AxisAlpha ("Crosshair strength", Range(0, 1)) = 0.22
+        _TickAlpha ("Ticks strength", Range(0, 1)) = 0.55
 
-        [Header(Animated by TitleTrace.cs)]
-        _Draw ("Drawn along the route (0..1)", Range(0, 1)) = 1
-        _Morph ("Route -> frame (0..1)", Range(0, 1)) = 0
+        [Header(Set by TitleTrace.cs)]
+        _HeadGlow ("Head glow", Range(0, 4)) = 1.5
+        _HeadSize ("Head size (canvas units)", Float) = 10
+        _TraceTime ("Trace clock (seconds)", Float) = 1000
         _Alpha ("Strength (0..1)", Range(0, 1)) = 1
-        _RectSize ("Graphic size (canvas units)", Vector) = (1920, 1080, 0, 0)
+        _LeadAlpha ("Lead-in lines strength (0..1)", Range(0, 1)) = 1
     }
 
     SubShader
@@ -48,18 +53,19 @@ Shader "Elemento/Title/TitleTrace"
                 float _GlowStrength;
                 half4 _LineColor;
                 half4 _CoreColor;
-                float _Stagger;
-                float _InnerDelay;
-                float _Draw;
-                float _Morph;
+                float _AxisAlpha;
+                float _TickAlpha;
+                float _HeadGlow;
+                float _HeadSize;
+                float _TraceTime;
                 float _Alpha;
-                float4 _RectSize;
+                float _LeadAlpha;
             CBUFFER_END
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float4 uv3 : TEXCOORD3;
+                float4 uv0 : TEXCOORD0;
                 float4 uv1 : TEXCOORD1;
                 float4 uv2 : TEXCOORD2;
             };
@@ -67,44 +73,76 @@ Shader "Elemento/Title/TitleTrace"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float across : TEXCOORD0;
-                float shown : TEXCOORD1;
-                float head : TEXCOORD2;
+                float2 local : TEXCOORD0;        // along, across
+                float drawn : TEXCOORD1;         // how much of the piece is drawn (canvas units)
+                float growing : TEXCOORD2;       // 1 while the tip moves
+                nointerpolation float style : TEXCOORD3;
+                float strength : TEXCOORD4;      // fades: lead-in, dot light-up, alpha
+                float reach : TEXCOORD5;
             };
 
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
-                float side = IN.uv3.x;
-                float along = IN.uv3.y;
-                float place = IN.uv3.z;
-                float loop = IN.uv3.w;
+                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
+                OUT.local = IN.uv0.xy;
 
-                // the left of the route straightens first, the line sweeps across the screen; the inner line follows
-                float m = saturate(_Morph * (1.0 + _Stagger + _InnerDelay) - place * _Stagger - loop * _InnerDelay);
-                float k = m * m * m * (m * (m * 6.0 - 15.0) + 10.0);
+                float pieceLength = IN.uv1.x;
+                float start = IN.uv1.y;
+                float duration = max(IN.uv1.z, 1e-4);
+                float k = saturate((_TraceTime - start) / duration);
+                float begun = step(start, _TraceTime);
 
-                float2 onScreen = lerp(IN.uv1.xy, IN.uv1.zw, k);
-                float2 local = (onScreen - 0.5) * _RectSize.xy;
-                float2 dir = lerp(IN.uv2.xy, IN.uv2.zw, k);
-                dir = dir / max(length(dir), 1e-4);
-                float2 normal = float2(-dir.y, dir.x);
+                OUT.drawn = pieceLength * k;
+                OUT.growing = begun * step(k, 0.999);
+                OUT.style = IN.uv1.w;
+                OUT.reach = IN.uv2.y;
 
-                float reach = _LineWidth * 0.5 + _Glow * 3.0;
-                local += normal * side * reach + dir * along * reach * 0.5;
-
-                OUT.positionCS = TransformObjectToHClip(float3(local, 0.0));
-                OUT.across = side * reach;
-                OUT.shown = saturate((_Draw - place) * 80.0);
-                OUT.head = exp(-max(_Draw - place, 0.0) * 25.0) * (1.0 - k) * step(_Draw, 0.999);
+                float strength = begun * _Alpha * lerp(1.0, _LeadAlpha, IN.uv2.x);
+                if (IN.uv1.w > 3.5) strength *= k;                  // a dot lights up
+                OUT.strength = strength;
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float d = abs(IN.across);
-                half3 light = NeonTube(d, _LineWidth * (1.0 + IN.head), _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength * (1.0 + IN.head * 2.0));
-                light *= IN.shown * _Alpha;
+                if (IN.strength <= 0.0) return half4(0, 0, 0, 0);
+
+                // distance to the drawn part of the piece (A .. tip)
+                float u = IN.local.x;
+                float v = IN.local.y;
+                float d = length(float2(max(max(-u, u - IN.drawn), 0.0), v));
+
+                int style = (int)round(IN.style);
+                half3 light;
+                float headScale = 1.0;
+                if (style == 0)
+                    light = NeonTube(d, _LineWidth, _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength);
+                else if (style == 1)
+                    light = NeonTube(d, _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * 0.8;
+                else if (style == 2)
+                {
+                    light = NeonTube(d, 1.0, _Glow * 0.35, _LineColor.rgb, _LineColor.rgb, 0.3) * _AxisAlpha;
+                    headScale = 0.5;
+                }
+                else if (style == 3)
+                {
+                    light = NeonTube(d, 1.1, 3.0, _LineColor.rgb, _LineColor.rgb, 0.25) * _TickAlpha;
+                    headScale = 0.3;
+                }
+                else
+                {
+                    light = _CoreColor.rgb * exp(-d / 4.0) * 0.9;
+                    headScale = 0.0;
+                }
+
+                // the bright head at the tip while it grows
+                float tip = length(float2(u - IN.drawn, v));
+                float head = IN.growing * _HeadGlow * headScale * exp(-tip / max(_HeadSize, 0.5));
+                light += (_CoreColor.rgb * 0.7 + _LineColor.rgb * 0.3) * head;
+
+                // the light ends at zero before the edge of the quad: no box shows
+                light *= (1.0 - smoothstep(IN.reach * 0.7, IN.reach, d)) * IN.strength;
                 return half4(light, 0.0);
             }
             ENDHLSL

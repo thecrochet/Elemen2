@@ -111,6 +111,7 @@ public class TitleScreen : MonoBehaviour
 
     private BallVisuals _ball;
     private float _ballScale = 1f;
+    private float _ballSize = 1f;     // the drawn size of the ball (read before hiding it)
     private Material _grid;
     private Material _shell;
     private CinemachineInputAxisController _axis;
@@ -152,10 +153,12 @@ public class TitleScreen : MonoBehaviour
 
         // the ball: hidden, controls off
         _ball = Player.GetComponentInChildren<BallVisuals>();
+        _ballSize = _ball != null && _ball.BallMesh != null ? _ball.BallMesh.lossyScale.x : 1f;   // before it is shrunk
         _ballScale = 0f;
         LockInput();
 
         // the cameras: ours on the title view; the gameplay one keeps computing its view but ignores the stick / mouse
+        TitleCamera.OutputChannel = GameplayCamera.OutputChannel;   // the brain only listens to the rig's channel
         TitleCamera.Lens = GameplayCamera.Lens;
         TitleCamera.Lens.FieldOfView = TitleFieldOfView;
         TitleCamera.transform.SetPositionAndRotation(TitleView.position, TitleView.rotation);
@@ -261,14 +264,17 @@ public class TitleScreen : MonoBehaviour
             Frame.SetBackground(1f, 1f, 0f);
         }
 
-        Frame.SetLines(1f, 0f, 1f);
         SetGrid(1f);
 
-        // ---- 2) crosshairs, ticks, then the title ----
-        for (float t = 0f; t < DetailTime; t += Time.deltaTime)
+        // ---- 2) crosshairs, ticks (the tutorial's reveal has drawn them already), then the title ----
+        if (!_waitForReveal)
         {
-            Frame.SetLines(1f, Smooth(t / DetailTime), 1f);
-            yield return null;
+            Frame.SetLines(1f, 0f, 1f);
+            for (float t = 0f; t < DetailTime; t += Time.deltaTime)
+            {
+                Frame.SetLines(1f, Smooth(t / DetailTime), 1f);
+                yield return null;
+            }
         }
         Frame.SetLines(1f, 1f, 1f);
 
@@ -315,9 +321,8 @@ public class TitleScreen : MonoBehaviour
         Vector3 center = _ball != null && _ball.BallMesh != null ? _ball.BallMesh.position : Player.BallCenterPosition;
         if (BallShell != null)
         {
-            float size = _ball != null && _ball.BallMesh != null ? _ball.BallMesh.lossyScale.x : 1f;
             BallShell.transform.SetPositionAndRotation(center, Quaternion.identity);
-            BallShell.transform.localScale = Vector3.one * (Mathf.Max(size, 0.01f) * ShellSize);
+            BallShell.transform.localScale = Vector3.one * (Mathf.Max(_ballSize, 0.01f) * ShellSize);
             SetShell(0f, 0f, 1f);
             BallShell.gameObject.SetActive(true);
         }
@@ -346,8 +351,9 @@ public class TitleScreen : MonoBehaviour
             TitleCamera.Lens.FieldOfView = Mathf.Lerp(fromFov, state.Lens.FieldOfView, k);
 
             // ---- the frame grows past the edges of the screen as we go through it, the charcoal goes away ----
-            Frame.SetPass(Mathf.Lerp(1f, PassScale, d * d));
-            Frame.SetLines(1f, 1f, 1f - Smooth((d - 0.45f) / 0.4f));
+            Frame.SetPass(Mathf.Lerp(1f, PassScale, d * d * d));   // slow at first: the frame stays on screen for the first half
+            // crosshairs and ticks go first (they would stay on screen alone), then the frame lines
+            Frame.SetLines(1f, 1f - Smooth(d / 0.3f), 1f - Smooth((d - 0.45f) / 0.4f));
             Frame.SetBackground(1f - Smooth(d / 0.55f), 1f - Smooth(d / 0.4f), 0f);
             float title = 1f - Smooth(d / 0.35f);
             Frame.SetTitle(titleStart * title, corner * title);

@@ -1,43 +1,54 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// TitleTrace: the glowing lines of the world reveal. They run along the outline of the lit route, then straighten into
-// the double title frame. Put it on a full-screen RectTransform (pivot in the middle) of a Screen Space Overlay canvas,
-// with the material M_Title_Trace (shader Elemento/Title/TitleTrace).
+// TitleTrace: the glowing lines of the world reveal, drawn ON like a pen: straight, horizontal or vertical pieces that
+// grow at a constant speed with a bright head. Put it on a full-screen RectTransform (pivot in the middle) of a Screen
+// Space Overlay canvas, with the material M_Title_Trace (shader Elemento/Title/TitleTrace).
 //
-// SetShape() gives the outline (top and bottom edge of the route, in screen shares) and the frame: the mesh is built
-// ONCE, each piece of line knowing both places. SetState() then only changes 3 numbers of the material: the shader
-// moves the lines, nothing is rebuilt and no garbage is made while it plays.
+// Begin() -> Line() / Dot() for every piece (each knows when it starts and how fast it grows) -> Build().
+// The mesh is built ONCE. While it plays only SetTime() changes (a few numbers of the material): no garbage per frame.
+// Points are in canvas units from the middle of the screen, like the TitleFrame shader, so the lines land on its frame.
+[RequireComponent(typeof(CanvasRenderer))]
 public class TitleTrace : MaskableGraphic
 {
-    [Tooltip("The inner frame line starts this far inside the route outline (screen heights), so the two lines do not overlap at the start.")]
-    [Min(0f)] public float InnerOffset = 0.006f;
+    // how a piece looks: the same 5 kinds of light as the TitleFrame shader
+    public enum Style { Outer = 0, Inner = 1, Faint = 2, Tick = 3, Dot = 4 }
 
-    private static readonly int DrawId = Shader.PropertyToID("_Draw");
-    private static readonly int MorphId = Shader.PropertyToID("_Morph");
+    private struct Piece
+    {
+        public Vector2 A, B;     // from A (where it starts growing) to B
+        public float Start;      // seconds on the trace clock
+        public float Duration;   // seconds to grow from A to B
+        public Style Style;
+        public bool Lead;        // a lead-in line from the level (fades away with the frozen picture)
+    }
+
+    private static readonly int TimeId = Shader.PropertyToID("_TraceTime");
     private static readonly int AlphaId = Shader.PropertyToID("_Alpha");
-    private static readonly int RectSizeId = Shader.PropertyToID("_RectSize");
+    private static readonly int LeadAlphaId = Shader.PropertyToID("_LeadAlpha");
+    private static readonly int HeadGlowId = Shader.PropertyToID("_HeadGlow");
+    private static readonly int HeadSizeId = Shader.PropertyToID("_HeadSize");
 
-    private Vector2[] _top;      // the top edge of the route, left to right (screen shares)
-    private Vector2[] _bottom;   // the bottom edge of the route, left to right
-    private Vector2[] _path;     // scratch: one half of a frame rectangle
-    private Rect _outer;
-    private Rect _inner;
-    private float _aspect = 16f / 9f;
-    private bool _hasShape;
+    // the look is copied from the frame material, so a traced line and a frame line are the same line
+    private static readonly string[] LookFloats = { "_LineWidth", "_Glow", "_GlowStrength", "_AxisAlpha", "_TickAlpha" };
+    private static readonly string[] LookColors = { "_LineColor", "_CoreColor" };
+
+    private readonly List<Piece> _pieces = new List<Piece>(512);
     private Material _copy;      // our own copy, so the asset never changes
-    private Vector2 _sentSize;
+    private float _lineWidth = 2f;
+    private float _glow = 14f;
+    private float _headSize = 10f;
 
     protected override void Awake()
     {
         base.Awake();
         raycastTarget = false;
 
-        // the shader reads 3 extra channels of the vertices
+        // the shader reads 2 extra channels of the vertices
         if (canvas != null)
             canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1
-                                               | AdditionalCanvasShaderChannels.TexCoord2
-                                               | AdditionalCanvasShaderChannels.TexCoord3;
+                                               | AdditionalCanvasShaderChannels.TexCoord2;
 
         if (Application.isPlaying && m_Material != null)
         {
@@ -52,118 +63,87 @@ public class TitleTrace : MaskableGraphic
         if (_copy != null) Destroy(_copy);
     }
 
-    // top / bottom: the same number of points (at least 2), left to right. outer / inner: the frame (screen shares).
-    public void SetShape(Vector2[] top, Vector2[] bottom, Rect outer, Rect inner, float aspect)
+    // Start a new drawing. look = the frame material (M_Title_Frame): width, glow and colours are taken from it.
+    public void Begin(Material look)
     {
-        if (top == null || bottom == null || top.Length < 2 || top.Length != bottom.Length) return;
+        _pieces.Clear();
+        if (_copy == null || look == null) return;
 
-        _top = top;
-        _bottom = bottom;
-        _outer = outer;
-        _inner = inner;
-        _aspect = Mathf.Max(aspect, 0.1f);
-        _path = new Vector2[top.Length];
-        _hasShape = true;
+        foreach (string name in LookFloats) _copy.SetFloat(name, look.GetFloat(name));
+        foreach (string name in LookColors) _copy.SetColor(name, look.GetColor(name));
+        _lineWidth = look.GetFloat("_LineWidth");
+        _glow = look.GetFloat("_Glow");
+    }
+
+    // A straight piece from a to b (keep it horizontal or vertical), starting at "start" seconds and growing at
+    // "speed" canvas units per second. Returns the time it is complete: the next piece of a path starts there.
+    public float Line(Vector2 a, Vector2 b, float start, float speed, Style style, bool lead = false)
+    {
+        float duration = Vector2.Distance(a, b) / Mathf.Max(speed, 1f);
+        _pieces.Add(new Piece { A = a, B = b, Start = start, Duration = duration, Style = style, Lead = lead });
+        return start + duration;
+    }
+
+    // A glow dot (where the crosshairs cross the frame), lighting up at "start"
+    public void Dot(Vector2 at, float start)
+    {
+        _pieces.Add(new Piece { A = at, B = at, Start = start, Duration = 0.15f, Style = Style.Dot });
+    }
+
+    // Build the mesh once all pieces are given
+    public void Build()
+    {
         SetVerticesDirty();
     }
 
-    // draw: how much of the route is traced (0..1), morph: route -> frame (0..1), alpha: strength (0..1)
-    public void SetState(float draw, float morph, float alpha)
+    // time: the trace clock (seconds). alpha: all lines. leadAlpha: the lead-in lines from the level.
+    public void SetTime(float time, float alpha, float leadAlpha)
     {
         if (_copy == null) return;
-        _copy.SetFloat(DrawId, draw);
-        _copy.SetFloat(MorphId, morph);
+        _copy.SetFloat(TimeId, time);
         _copy.SetFloat(AlphaId, alpha);
+        _copy.SetFloat(LeadAlphaId, leadAlpha);
     }
 
-    private void LateUpdate()
+    // glow: how bright the growing tip is (0 = none). size: how far its light reaches (canvas units).
+    public void SetHead(float glow, float size)
     {
+        _headSize = Mathf.Max(size, 0.5f);
         if (_copy == null) return;
-
-        Vector2 size = rectTransform.rect.size;
-        if (size == _sentSize) return;
-
-        _sentSize = size;
-        _copy.SetVector(RectSizeId, size);
+        _copy.SetFloat(HeadGlowId, glow);
+        _copy.SetFloat(HeadSizeId, _headSize);
     }
 
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
-        if (!_hasShape) return;
 
-        Vector2 size = rectTransform.rect.size;
-        AddHalf(vh, _top, 0f, _outer, true, 0f, size);
-        AddHalf(vh, _bottom, 0f, _outer, false, 0f, size);
-        AddHalf(vh, _top, -InnerOffset, _inner, true, 1f, size);
-        AddHalf(vh, _bottom, InnerOffset, _inner, false, 1f, size);
-    }
-
-    // One edge of the route -> one half of a frame rectangle (left middle -> corner -> corner -> right middle)
-    private void AddHalf(VertexHelper vh, Vector2[] route, float offsetY, Rect frame, bool top, float loop, Vector2 size)
-    {
-        int n = route.Length - 1;
-        FramePath(frame, top, _path);
-
-        for (int i = 0; i < n; i++)
+        foreach (Piece piece in _pieces)
         {
-            Vector2 r0 = route[i] + new Vector2(0f, offsetY);
-            Vector2 r1 = route[i + 1] + new Vector2(0f, offsetY);
-            Vector2 f0 = _path[i];
-            Vector2 f1 = _path[i + 1];
-            Vector2 routeDir = Direction(r0, r1);
-            Vector2 frameDir = Direction(f0, f1);
-            float place = i / (float)n;
+            Vector2 span = piece.B - piece.A;
+            float length = span.magnitude;
+            Vector2 along = length > 1e-4f ? span / length : Vector2.right;
+            Vector2 across = new Vector2(-along.y, along.x);
+
+            // how far the light of this piece reaches (the quad is that much larger than the line)
+            float reach = Mathf.Max(_lineWidth * 0.5f + _glow * 4f, _headSize * 4f, 16f);
+            float lead = piece.Lead ? 1f : 0f;
 
             int first = vh.currentVertCount;
-            AddVertex(vh, r0, f0, routeDir, frameDir, -1f, -1f, place, loop, size);
-            AddVertex(vh, r0, f0, routeDir, frameDir, 1f, -1f, place, loop, size);
-            AddVertex(vh, r1, f1, routeDir, frameDir, 1f, 1f, place, loop, size);
-            AddVertex(vh, r1, f1, routeDir, frameDir, -1f, 1f, place, loop, size);
+            for (int corner = 0; corner < 4; corner++)
+            {
+                float u = corner == 0 || corner == 3 ? -reach : length + reach;   // along the piece, from A
+                float v = corner < 2 ? -reach : reach;                            // across it
+                Vector2 p = piece.A + along * u + across * v;
+
+                vh.AddVert(new Vector3(p.x, p.y, 0f), Color.white,
+                    new Vector4(u, v, 0f, 0f),
+                    new Vector4(length, piece.Start, piece.Duration, (float)piece.Style),
+                    new Vector4(lead, reach, 0f, 0f),
+                    Vector4.zero, Vector3.back, Vector4.zero);
+            }
             vh.AddTriangle(first, first + 1, first + 2);
             vh.AddTriangle(first + 2, first + 3, first);
-        }
-    }
-
-    private static void AddVertex(VertexHelper vh, Vector2 route, Vector2 frame, Vector2 routeDir, Vector2 frameDir,
-                                  float side, float along, float place, float loop, Vector2 size)
-    {
-        Vector3 position = new Vector3((route.x - 0.5f) * size.x, (route.y - 0.5f) * size.y, 0f);   // only for the bounds
-        vh.AddVert(position, Color.white, Vector4.zero,
-            new Vector4(route.x, route.y, frame.x, frame.y),
-            new Vector4(routeDir.x, routeDir.y, frameDir.x, frameDir.y),
-            new Vector4(side, along, place, loop),
-            Vector3.back, Vector4.zero);
-    }
-
-    // direction of a piece of line, measured in pixels (a screen share across is wider than a screen share up)
-    private Vector2 Direction(Vector2 a, Vector2 b)
-    {
-        Vector2 d = new Vector2((b.x - a.x) * _aspect, b.y - a.y);
-        return d.sqrMagnitude > 1e-12f ? d.normalized : Vector2.right;
-    }
-
-    // The points of one half of the frame, spread evenly along it, with the 2 corners exactly on a point
-    private void FramePath(Rect r, bool top, Vector2[] into)
-    {
-        int n = into.Length - 1;
-        float y = top ? r.yMax : r.yMin;
-        Vector2 start = new Vector2(r.xMin, r.center.y);
-        Vector2 corner1 = new Vector2(r.xMin, y);
-        Vector2 corner2 = new Vector2(r.xMax, y);
-        Vector2 end = new Vector2(r.xMax, r.center.y);
-
-        float side = r.height * 0.5f;
-        float across = r.width * _aspect;
-        float total = 2f * side + across;
-        int c1 = Mathf.Clamp(Mathf.RoundToInt(n * side / total), 1, n - 2);
-        int c2 = Mathf.Clamp(Mathf.RoundToInt(n * (side + across) / total), c1 + 1, n - 1);
-
-        for (int i = 0; i <= n; i++)
-        {
-            if (i <= c1) into[i] = Vector2.Lerp(start, corner1, i / (float)c1);
-            else if (i <= c2) into[i] = Vector2.Lerp(corner1, corner2, (i - c1) / (float)(c2 - c1));
-            else into[i] = Vector2.Lerp(corner2, end, (i - c2) / (float)(n - c2));
         }
     }
 }

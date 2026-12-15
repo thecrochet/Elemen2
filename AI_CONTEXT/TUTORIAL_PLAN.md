@@ -602,16 +602,20 @@ Checklist (tick as done, resume here):
 Checklist (tick as done, resume here):
 - [x] Code: `Flow/Title/` (`TitleLayout`, `TitleTrace`, `TitleFrame`, `TitleReveal`, `TitleScreen`), `TitleCard.Reveal` (forwards Show), `HubFadeIn.AnnounceLeave`, `MainMenu` (pulse, enter-hub event, no fade-in option), `Boot` (TitleSceneName HUB + title request). Compiles 0/0.
 - [x] Shaders `Assets/ART/Shaders/Title/`: `TitleCommon.hlsl`, `TitleFrame`, `TitleTrace`, `TitleGrid`, `TitleBallGlitch`.
-- [ ] Builder `AgentScripts/BuildCine3.cs` (written, dry-run compiles; WAITING for the user OK), run: Cinzel SDF font, `M_Title_*` materials, HUB `TitleScreen` objects (+ restyled copy of the MainMenu pages), W0_Tutorial `TitleReveal` + `CeremonyView_Aerial` + ceremony title values, Boot `TitleSceneName`, build list (MainMenu out).
-- [ ] Tune: aerial view, title camera, frame layout, menu layout (screenshots `Recordings/CINE3/`).
-- [ ] Checks: 8 screenshots, tutorial -> HUB (no cut at switch / dive), Boot with save -> Continue, Options, Flashes OFF, GC 0 B/frame title + dive, Console 0/0.
-- [ ] One build, then STOP for the user.
+- [x] Builder `AgentScripts/BuildCine3.cs` run with the user OK (2026-12-15; corner "87" = Montserrat SemiBold SDF, the font was added): Cinzel SDF font, `M_Title_*` materials, HUB `TitleScreen` objects (+ restyled copy of the MainMenu pages), W0_Tutorial `TitleReveal` + `CeremonyView_Aerial` + ceremony title values, Boot `TitleSceneName`, build list (MainMenu out).
+- [x] Reveal redone as a DRAW-ON (user request 2026-12-15, replaces trace+morph): straight axis-aligned lines from `Flow/RevealAnchor_Start` (-10,-58.5,-1) and `Flow/RevealAnchor_End` (360,38.5,-1), outer frame -> inner frame -> crosshairs/overshoots/ticks -> title. Screenshots `Recordings/CINE3/d1b_leaving, d2_corners, d3_closed, d6_full, d7_title`.
+- [x] Title camera (0,3,-52) rot (-3.4,0,0) FOV 30 (`AgentScripts/Cine3TuneHub.cs`), frame look (`Cine3TuneMats.cs`). Aerial view kept (292.49,295.46,-552.74) rot (28,-12,0): the whole route reads in it.
+- [x] Tutorial -> HUB -> PRESS START -> dive -> control: measured, camera ends on the gameplay pose (0,4.5,-35) FOV 55, Console 0/0.
+- [x] Checks (Editor, 2026-12-15): Boot with save -> title -> Enter -> main page (Continue selected) -> Options: FLASHING EFFECTS toggles OFF and back -> Back -> Continue -> dive -> control at (0,4.51,-35) FOV 55. PRESS START alpha 0.30..1.00 with Flashes ON, 1.00..1.00 with Flashes OFF. GC: the Editor allocates 16.6 KB every frame in plain HUB gameplay too (no title code running); title and dive add nothing on top. True 0 B only measurable in the build (Profiler). Console 0/0. Screenshots `Recordings/CINE3/01..08`, `d1..d7`.
+- [ ] In the build (user): tutorial end -> HUB without a visible cut, Boot with save, Profiler GC Alloc 0 B on title + dive.
+- [x] One build: `Builds/CINE3/EKA87.exe` (2026-12-15, Succeeded, 0 errors, 153 MB, 40 scenes). STOPPED for the user.
 
 **How it works**
-- Tutorial: the ceremony's Title step travels (4 s) to `CeremonyView_Aerial`; `TitleCard.Show` forwards to `TitleReveal` (`Flow/Title`), which loads HUB in the background from the start of the pull-back, freezes the last image, traces the silhouette of the route (projected geometry of `RouteRoots`) and morphs it into the frame (0.5 s trace + 1.0 s morph). The HUB is activated at the start of the morph, under the frozen image; the frozen image fades to the HUB once its `TitleScreen` is ready. `TitleHoldTime` is long only as a fallback (LevelManager loads HUB if the reveal fails).
+- Tutorial: the ceremony's Title step travels (4 s) to `CeremonyView_Aerial`; `TitleCard.Show` forwards to `TitleReveal` (`Flow/Title`), which loads HUB in the background from the start of the pull-back, freezes the last image, draws the frame ON from the 2 anchors (Speed 1500 canvas units/s, StepDelay 0.15 s, HeadGlow 1.5, HeadSize 10: all in its Inspector). The HUB is activated when the outer frame closes, under the frozen image; the line clock waits for the HUB (hitch hidden), then the frozen image and the lead-in lines fade while the inner frame draws. The lines copy width/glow/colours from `M_Title_Frame`, so the HUB frame takes over with a 0.15 s cross-fade. `TitleHoldTime` is long only as a fallback (LevelManager loads HUB if the reveal fails).
 - HUB: `TitleScreen` runs only when asked (`TitleScreen.RequestTitle`, from Boot or the reveal; `TestInEditor` to try it with Play). Own Cinemachine camera (`TitleCamera`), ball hidden (scale 0) and input locked, `MainMenu` copy inside the frame. Dive = the title camera moves to the gameplay camera's own pose, then a cut to it (same pose).
 - Frame geometry lives in ONE material (`M_Title_Frame`: centre, half size, inset in screen heights) read by both scenes, so the lines of the reveal land exactly on the frame of the HUB.
 
 **Decisions**
-- Montserrat is not in `Assets/ART/Fonts/`: the corner "87" uses Rajdhani SemiBold until the font is added.
+- Corner "87" uses Montserrat SemiBold SDF (font added by the user before the builder ran).
+- The TitleCamera copies the gameplay camera OutputChannel (the brain listens to Channel01 only).
 - `PowerUnlockCeremony.cs` (outside the allowed folders) is not changed: only scene values of the ceremony.

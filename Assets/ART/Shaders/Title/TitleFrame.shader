@@ -12,7 +12,8 @@ Shader "Elemento/Title/TitleFrame"
 {
     Properties
     {
-        [Header(Frame geometry (screen heights))]
+        [PerRendererData] _MainTex ("Sprite (unused, the UI needs it)", 2D) = "white" {}
+        [Header(Frame geometry in screen heights)]
         _Center ("Centre (x, y)", Vector) = (0, 0, 0, 0)
         _HalfSize ("Half size of the outer frame (x, y)", Vector) = (0.64, 0.36, 0, 0)
         _Inset ("Inner frame inset", Float) = 0.022
@@ -21,10 +22,10 @@ Shader "Elemento/Title/TitleFrame"
         _TickStep ("Ruler tick step", Float) = 0.0085
         _TickLength ("Ruler minor tick length", Float) = 0.008
 
-        [Header(Lines (canvas units, 1 unit is 1 px at 1080p))]
+        [Header(Lines in canvas units  1 unit is 1 px at 1080p)]
         _LineWidth ("Line width", Float) = 2
         _Glow ("Glow reach", Float) = 14
-        _GlowStrength ("Glow strength", Range(0, 2)) = 0.45
+        _GlowStrength ("Glow strength", Range(0, 2)) = 0.2
         _LineColor ("Neon colour", Color) = (0, 0.898, 1, 1)
         _CoreColor ("Hot core colour", Color) = (0.91, 1, 1, 1)
         _AxisAlpha ("Crosshair strength", Range(0, 1)) = 0.22
@@ -34,7 +35,7 @@ Shader "Elemento/Title/TitleFrame"
         _BgCenter ("Charcoal, centre", Color) = (0.125, 0.141, 0.145, 1)
         _BgEdge ("Charcoal, edges", Color) = (0.063, 0.075, 0.078, 1)
         _Noise ("Paper noise (soft light)", Range(0, 1)) = 0.18
-        _Spill ("Cyan spill around the frame", Range(0, 1)) = 0.16
+        _Spill ("Cyan spill around the frame", Range(0, 1)) = 0.025
         _SpillReach ("Spill reach (screen heights)", Float) = 0.12
         _DimFrom ("Inside veil starts (0 = frame bottom, 1 = top)", Range(0, 1)) = 0.18
         _DimTo ("Inside veil is full at", Range(0, 1)) = 0.5
@@ -152,6 +153,7 @@ Shader "Elemento/Title/TitleFrame"
                 float dInner = RectLines(p, c, hs - inset, over * 0.6, _Draw);
                 half3 light = NeonTube(dOuter, _LineWidth, _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength);
                 light += NeonTube(dInner, _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * 0.8;
+                light *= step(0.0005, _Draw);   // not drawn yet: no dots at the middle of the sides
 
                 // ---- crosshairs, the faint extensions of the frame lines, glow dots ----
                 float ext = _AxisExtend * s * _Detail;
