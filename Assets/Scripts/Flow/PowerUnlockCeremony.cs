@@ -168,6 +168,30 @@ public class PowerUnlockCeremony : MonoBehaviour
         }
     }
 
+    // The sounds of the ceremony are read from the disk the first time they play (their "Preload Audio Data" is off):
+    // that took about 9 ms in the middle of the break. Read them now, while the level loads, instead.
+    private void Start()
+    {
+        PreloadSound(SfxType.GateCross);
+        PreloadSound(SfxType.BlockBreak);
+        PreloadSound(SfxType.PowerUp);
+    }
+
+    private static void PreloadSound(SfxType type)
+    {
+        if (Sfx.Instance == null || Sfx.Instance.Sounds == null) return;
+
+        foreach (SfxEntry entry in Sfx.Instance.Sounds)
+        {
+            if (entry == null || entry.Type != type || entry.Clips == null) continue;
+
+            foreach (AudioClip clip in entry.Clips)
+            {
+                if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+            }
+        }
+    }
+
     private void OnDestroy()
     {
         if (_shell != null) Destroy(_shell);

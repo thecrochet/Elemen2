@@ -13,13 +13,20 @@ public static class ButtonPrompt
     // Raised once each time the player goes from the keyboard to a gamepad, or back
     public static event System.Action DeviceChanged;
 
-    // Runs before the first scene loads (also when Unity skips the domain reload): start clean, then listen
+    // Runs before the first scene loads (also when Unity skips the domain reload): start clean.
+    // It must NOT touch InputSystem: at this early moment that wakes the Input System too soon, and in a
+    // build its own start-up reset then switches every action off (the ball could not move).
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Init()
     {
         UsingGamepad = false;
         DeviceChanged = null;
+    }
 
+    // Runs once the first scene is loaded, when the Input System is fully started: now we can listen
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Listen()
+    {
         InputSystem.onActionChange -= OnActionChange;
         InputSystem.onActionChange += OnActionChange;
     }

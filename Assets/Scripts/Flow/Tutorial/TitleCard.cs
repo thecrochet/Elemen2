@@ -40,6 +40,7 @@ public class TitleCard : MonoBehaviour
     private Material[] _textMaterials;
     private float _time;
     private float _length;
+    private bool _blink = true;   // menu option Flashes OFF = no blink, the letters light up in one smooth fade (read in Show)
 
     // how long the whole appearance takes
     public float ShowTime => Mathf.Max(FrameTime, TextDelay + TextStep * Mathf.Max(0, Texts.Length - 1) + TextTime);
@@ -71,6 +72,7 @@ public class TitleCard : MonoBehaviour
 
         _time = 0f;
         _length = ShowTime;
+        _blink = GameSettings.Flashes;
         if (FillViewOf != null && FillViewOf.TitleView != null) FillScreen();
         Apply();
         SetVisible(true);
@@ -120,7 +122,8 @@ public class TitleCard : MonoBehaviour
             float k = Mathf.Clamp01((_time - TextDelay - TextStep * i) / TextTime);
 
             // a neon tube: two quick blinks, then steady
-            float light = k >= 1f ? 1f : k * (Mathf.Sin(k * 22f) > -0.2f ? 1f : 0.15f);
+            float light = !_blink ? Mathf.SmoothStep(0f, 1f, k)
+                        : k >= 1f ? 1f : k * (Mathf.Sin(k * 22f) > -0.2f ? 1f : 0.15f);
 
             Color color = TextColor * light;
             color.a = light;

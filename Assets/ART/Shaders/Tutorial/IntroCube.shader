@@ -26,6 +26,8 @@ Shader "Elemento/Tutorial/IntroCube"
         _Age ("Age", Float) = 0
         _Gravity ("Gravity", Float) = 30
         _Floor ("Floor Height (from the middle)", Float) = -1
+        [HideInInspector] _PushTex ("Push (one pixel per piece: slide X, slide Z, turn)", 2D) = "black" {}
+        [HideInInspector] _PushCount ("Push Pixels", Float) = 1
     }
 
     SubShader
@@ -57,7 +59,12 @@ Shader "Elemento/Tutorial/IntroCube"
                 float _Age;
                 float _Gravity;
                 float _Floor;
+                float _PushCount;
             CBUFFER_END
+
+            // the pushes of the ball (IntroCube.cs): r, g = slide along X and Z, b = turn around the vertical. Black = not pushed.
+            TEXTURE2D(_PushTex);
+            SAMPLER(sampler_PushTex);
 
             // Globals of TutorialLightDirector (see NeonGrid.shader)
             float _ElementoDark;
@@ -74,6 +81,7 @@ Shader "Elemento/Tutorial/IntroCube"
                 float4 middle     : TEXCOORD1;   // xyz = middle of the piece, w = jump speed
                 float4 turn       : TEXCOORD2;   // xyz = axis, w = angle until it lies flat
                 float4 rest       : TEXCOORD3;   // xy = move along X and Z, z = height of the middle on the floor, w = time of the landing
+                float2 slot       : TEXCOORD4;   // x = number of the piece in the push texture, -1 = the whole cube
             };
 
             struct Varyings
@@ -115,12 +123,24 @@ Shader "Elemento/Tutorial/IntroCube"
                 middle.y = _Age < land ? fall : hop;
 
                 float angle = IN.turn.w * glide;
-                float3 posOS = middle + Turn(IN.positionOS.xyz - IN.middle.xyz, IN.turn.xyz, angle);
+                float3 offset = Turn(IN.positionOS.xyz - IN.middle.xyz, IN.turn.xyz, angle);
+                float3 normalOS = Turn(IN.normalOS, IN.turn.xyz, angle);
+
+                // pushed by the ball once it lies on the floor: it slides and turns around its own middle (0 until then)
+                if (IN.slot.x >= 0.0)
+                {
+                    float3 push = SAMPLE_TEXTURE2D_LOD(_PushTex, sampler_PushTex, float2((IN.slot.x + 0.5) / max(_PushCount, 1.0), 0.5), 0).rgb;
+                    middle.xz += push.xy;
+                    offset = Turn(offset, float3(0, 1, 0), push.z);
+                    normalOS = Turn(normalOS, float3(0, 1, 0), push.z);
+                }
+
+                float3 posOS = middle + offset;
                 posOS.y = max(posOS.y, _Floor);   // a corner never goes through the floor while the piece turns
 
                 OUT.posWS = TransformObjectToWorld(posOS);
                 OUT.positionCS = TransformWorldToHClip(OUT.posWS);
-                OUT.normalWS = TransformObjectToWorldDir(Turn(IN.normalOS, IN.turn.xyz, angle));
+                OUT.normalWS = TransformObjectToWorldDir(normalOS);
                 OUT.face = IN.face;
                 OUT.landed = smoothstep(stop, stop + 4.0, _Age);
 

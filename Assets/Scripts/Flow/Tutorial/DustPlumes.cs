@@ -52,6 +52,8 @@ public class DustPlumes : MonoBehaviour
     public Vector2 SpeckSize = new Vector2(0.03f, 0.12f);
     [Tooltip("How high the quiet columns (X) and the loud columns (Y) climb above the prop (world units).")]
     public Vector2 Height = new Vector2(6f, 24f);
+    [Tooltip("Width of the plume, as a part of the prop's width (left-right and front-back). 1 = as wide as the prop.")]
+    [Range(0.1f, 2f)] public float Width = 0.6f;
     [Tooltip("The specks leave one after the other during this time (seconds), so the plume grows.")]
     [Range(0f, 1.5f)] public float Spread = 0.5f;
     [Tooltip("The slow push on the specks: up (Y) and back (Z).")]
@@ -386,7 +388,7 @@ public class DustPlumes : MonoBehaviour
 
         SendLook();
         _event.SetVector3(PositionId, box.Middle + Vector3.down * box.HalfSize.y);   // its foot
-        _event.SetVector3(PropSizeId, prop.HalfSize * 2f);
+        _event.SetVector3(PropSizeId, new Vector3(prop.HalfSize.x * 2f * Width, prop.HalfSize.y * 2f, prop.HalfSize.z * 2f * Width));   // the graph spreads the specks over X and Z of this
         _event.SetVector3(ColorId, new Vector3(color.r, color.g, color.b));
         _event.SetFloat(StrengthId, 1f);
         _event.SetFloat(SeedId, Random.value);

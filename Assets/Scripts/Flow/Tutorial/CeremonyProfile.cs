@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 // CeremonyProfile: how the celebration LOOKS for one power (an asset: one for Base, Fire, Earth, Water, Air).
 // PowerUnlockCeremony plays the same steps for every power: rise, charge, break free, light wave, reveal.
@@ -24,7 +25,14 @@ public class CeremonyProfile : ScriptableObject
     public float ChargeRise = 1.5f;
     [Tooltip("Pulses per second at the start and at the end.")]
     public float PulseStart = 1.2f;
-    public float PulseEnd = 7f;
+    [FormerlySerializedAs("PulseEnd")]
+    [SerializeField] private float _pulseEnd = 7f;
+    [Tooltip("Menu option Flashes OFF: the pulse never goes faster than this many per second.")]
+    [Min(0.1f)] public float PulseMaxFlashesOff = 2f;
+
+    // The pulses per second at the end of the charge, as the ceremony reads it: the value above,
+    // capped when the menu option Flashes is OFF (fewer than 3 flashes per second, for players sensitive to light)
+    public float PulseEnd => GameSettings.Flashes ? _pulseEnd : Mathf.Min(_pulseEnd, PulseMaxFlashesOff);
     [Tooltip("How much the ball swells on each pulse (0.2 = 20 percent).")]
     [Range(0f, 1f)] public float PulseAmount = 0.22f;
     [Tooltip("The ball trembles at the end of the charge (world units).")]

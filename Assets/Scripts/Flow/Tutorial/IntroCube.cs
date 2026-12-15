@@ -33,6 +33,16 @@ public class IntroCube : MonoBehaviour
     [Tooltip("Most full turns a piece makes before it lands.")]
     [Range(0, 4)] public int MaxTurns = 2;
 
+    [Header("Push (the rolling ball nudges the pieces on the floor)")]
+    [Tooltip("How close the ball must come to touch a piece (world units, added to the half size of the piece).")]
+    [Min(0f)] public float PushRadius = 0.5f;
+    [Tooltip("The speed a touched piece gets, as a part of the ball's speed. 0 = the pieces never move.")]
+    [Min(0f)] public float PushStrength = 0.3f;
+    [Tooltip("How fast a pushed piece slows down (units per second, each second). Higher = it stops sooner.")]
+    [Min(0.1f)] public float Friction = 8f;
+    [Tooltip("How much a pushed piece turns while it slides (radians per unit slid).")]
+    [Min(0f)] public float SpinStrength = 0.6f;
+
     private const float Bounce = 0.28f;      // the same number is in IntroCube.shader
     private const float AfterGlow = 4f;      // seconds for the pieces to go dim, once they lie on the floor
 
@@ -40,11 +50,30 @@ public class IntroCube : MonoBehaviour
     private static readonly int ShadeId = Shader.PropertyToID("_Shade");
     private static readonly int GravityId = Shader.PropertyToID("_Gravity");
     private static readonly int FloorId = Shader.PropertyToID("_Floor");
+    private static readonly int PushTexId = Shader.PropertyToID("_PushTex");
+    private static readonly int PushCountId = Shader.PropertyToID("_PushCount");
 
     private Material _material;    // our own copy, so the asset never changes
     private Mesh _mesh;
     private float _age;
     private float _end;            // when the last piece has stopped and is dim
+
+    // The push: one pixel per piece in a tiny texture (r, g = slide along X and Z, b = turn). The shader reads it.
+    // Everything is made once in Awake: pushing creates no garbage.
+    private Texture2D _pushTex;
+    private Color[] _pushPixels;
+    private Vector3[] _restPos;    // middle of each piece once it lies on the floor (from the middle of the cube)
+    private float[] _halfSize;     // half its size, seen from above
+    private float[] _stop;         // when it has landed for good (the shader's "stop")
+    private Vector2[] _zRange;     // where its middle may go along Z, so it stays on the floor
+    private Vector2[] _offset;     // how far it was pushed
+    private Vector2[] _slideDir;
+    private float[] _yaw, _speed, _side;
+    private bool[] _touching;      // the ball touches it now: one push per touch
+    private CC_ELEMENTO _ball;
+    private Vector3 _lastBall;
+    private Vector2 _ballVelocity;
+    private bool _hasLastBall;
 
     // one flat side of a piece
     private class Side
@@ -73,13 +102,31 @@ public class IntroCube : MonoBehaviour
 
         _mesh = BuildMesh();
         GetComponent<MeshFilter>().sharedMesh = _mesh;
+
+        int count = Mathf.Max(1, _restPos.Length);
+        _pushTex = new Texture2D(count, 1, TextureFormat.RGBAFloat, false, true)
+        {
+            name = "IntroCube Push", hideFlags = HideFlags.DontSave, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
+        };
+        _pushPixels = new Color[count];
+        _pushTex.SetPixels(_pushPixels);
+        _pushTex.Apply(false);
+        _material.SetTexture(PushTexId, _pushTex);
+        _material.SetFloat(PushCountId, count);
+
         enabled = false;   // nothing to do until the break
+    }
+
+    private void Start()
+    {
+        _ball = FindFirstObjectByType<CC_ELEMENTO>();
     }
 
     private void OnDestroy()
     {
         if (_material != null) Destroy(_material);
         if (_mesh != null) Destroy(_mesh);
+        if (_pushTex != null) Destroy(_pushTex);
     }
 
     // 0 = flat white like the logo, 1 = a solid object with lighter and darker sides
@@ -107,14 +154,91 @@ public class IntroCube : MonoBehaviour
         SetShade(1f);
         _age = _end;
         _material.SetFloat(AgeId, _age);
-        enabled = false;
+        enabled = true;    // the pieces lie there: the ball can push them
     }
 
     private void Update()
     {
-        _age = Mathf.Min(_age + Time.deltaTime, _end);
-        _material.SetFloat(AgeId, _age);
-        if (_age >= _end) enabled = false;   // frozen for good, no cost
+        if (_age < _end)
+        {
+            _age = Mathf.Min(_age + Time.deltaTime, _end);
+            _material.SetFloat(AgeId, _age);
+        }
+
+        UpdatePush(Time.deltaTime);
+    }
+
+    // The ball touches a piece that lies on the floor: the piece gets one push (in the direction the ball rolls),
+    // slides and turns a little, then friction stops it. Only the drawing moves: it has no collider, so it never
+    // blocks or lifts the ball.
+    private void UpdatePush(float dt)
+    {
+        if (_ball == null || dt <= 0f || PushStrength <= 0f) return;
+
+        Vector3 ball = transform.InverseTransformPoint(_ball.BallCenterPosition);
+        Vector3 velocity = _hasLastBall ? (ball - _lastBall) / dt : Vector3.zero;
+        _lastBall = ball;
+        _hasLastBall = true;
+
+        // the speed of the ball, a little smoothed (only for the pieces): one uneven frame must not throw a piece far
+        _ballVelocity = Vector2.Lerp(_ballVelocity, new Vector2(velocity.x, velocity.z), 1f - Mathf.Exp(-dt * 15f));
+        Vector2 rolling = _ballVelocity;
+        float speed = rolling.magnitude;
+        float aboveFloor = ball.y + Size * 0.5f;
+        bool onFloor = aboveFloor > -0.5f && aboveFloor < 1.5f;
+        float maxX = Spread + Disorder;
+        bool changed = false;
+
+        for (int i = 0; i < _restPos.Length; i++)
+        {
+            if (_age < _stop[i]) continue;   // still flying: the shader moves it
+
+            Vector2 middle = new Vector2(_restPos[i].x + _offset[i].x, _restPos[i].z + _offset[i].y);
+            Vector2 away = middle - new Vector2(ball.x, ball.z);
+            float reach = PushRadius + _halfSize[i];
+            float distance2 = away.sqrMagnitude;
+
+            if (onFloor && distance2 < reach * reach)
+            {
+                if (!_touching[i] && speed > 0.5f)
+                {
+                    _touching[i] = true;
+                    Vector2 roll = rolling / speed;
+                    Vector2 radial = distance2 > 1e-6f ? away / Mathf.Sqrt(distance2) : roll;
+                    float kick = PushStrength * speed;
+
+                    // only when the ball rolls toward the piece, and never slower than it already slides
+                    if (Vector2.Dot(roll, radial) > 0f && kick > _speed[i])
+                    {
+                        _speed[i] = kick;
+                        _slideDir[i] = (roll * 0.7f + radial * 0.3f).normalized;
+                        _side[i] = Mathf.Clamp(roll.x * radial.y - roll.y * radial.x, -1f, 1f);   // touched on its left or right
+                    }
+                }
+            }
+            else if (distance2 > reach * reach * 1.3f)
+            {
+                _touching[i] = false;
+            }
+
+            if (_speed[i] <= 0f) continue;
+
+            _offset[i] += _slideDir[i] * (_speed[i] * dt);
+            _yaw[i] += SpinStrength * _speed[i] * _side[i] * dt;
+            _speed[i] = Mathf.Max(0f, _speed[i] - Friction * dt);
+
+            // it stays on the floor
+            _offset[i].x = Mathf.Clamp(_restPos[i].x + _offset[i].x, -maxX, maxX) - _restPos[i].x;
+            _offset[i].y = Mathf.Clamp(_restPos[i].z + _offset[i].y, _zRange[i].x, _zRange[i].y) - _restPos[i].z;
+
+            _pushPixels[i] = new Color(_offset[i].x, _offset[i].y, _yaw[i], 0f);
+            changed = true;
+        }
+
+        if (!changed) return;
+
+        _pushTex.SetPixels(_pushPixels);
+        _pushTex.Apply(false);
     }
 
     // ------------------------------------------------------------------
@@ -132,7 +256,12 @@ public class IntroCube : MonoBehaviour
         var center = new List<Vector4>();    // xyz = middle of the piece, w = jump speed
         var turn = new List<Vector4>();      // xyz = axis, w = angle until it lies flat
         var rest = new List<Vector4>();      // x, y = move along X and Z, z = height of the middle on the floor, w = time of the landing
+        var slot = new List<Vector2>();      // x = number of the piece (its pixel in the push texture), -1 = the whole cube
         var triangles = new List<int>();
+        var restPos = new List<Vector3>();
+        var halfSize = new List<float>();
+        var stop = new List<float>();
+        var zRange = new List<Vector2>();
         _end = 0f;
 
         // left pieces land on the left, right pieces on the right, at regular steps so they do not pile up
@@ -176,14 +305,15 @@ public class IntroCube : MonoBehaviour
             float height = Vector3.Dot(bottom.Points[0] - middle, bottom.Normal);
 
             // how much room it takes along the depth of the floor, once it lies there
-            float near = 0f, far = 0f;
+            float near = 0f, far = 0f, wide = 0f;
             foreach (Side side in piece)
             {
                 foreach (Vector3 p in side.Points)
                 {
-                    float z = (flat * (p - middle)).z;
-                    near = Mathf.Min(near, z);
-                    far = Mathf.Max(far, z);
+                    Vector3 lying = flat * (p - middle);
+                    near = Mathf.Min(near, lying.z);
+                    far = Mathf.Max(far, lying.z);
+                    wide = Mathf.Max(wide, new Vector2(lying.x, lying.z).magnitude);
                 }
             }
 
@@ -213,6 +343,13 @@ public class IntroCube : MonoBehaviour
             var restData = new Vector4(targetX - middle.x, targetZ - middle.z, restY, land);
             float tone = (float)random.NextDouble();
 
+            // for the push (same numbers as the shader's "stop")
+            var slotData = new Vector2(restPos.Count, 0f);
+            restPos.Add(new Vector3(targetX, restY, targetZ));
+            halfSize.Add(wide * 0.7f);
+            stop.Add(land + 2f * Bounce * (Gravity * land - jump) / Gravity);
+            zRange.Add(zMin < zMax ? new Vector2(zMin, zMax) : Vector2.zero);
+
             foreach (Side side in piece)
             {
                 int first = positions.Count;
@@ -225,6 +362,7 @@ public class IntroCube : MonoBehaviour
                     center.Add(centerData);
                     turn.Add(turnData);
                     rest.Add(restData);
+                    slot.Add(slotData);
                 }
 
                 for (int i = 2; i < side.Points.Count; i++)
@@ -249,6 +387,7 @@ public class IntroCube : MonoBehaviour
                 center.Add(Vector4.zero);
                 turn.Add(new Vector4(0f, 1f, 0f, 0f));
                 rest.Add(Vector4.zero);   // landing time 0 = "I am the whole cube"
+                slot.Add(new Vector2(-1f, 0f));
             }
             triangles.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
         }
@@ -260,7 +399,20 @@ public class IntroCube : MonoBehaviour
         mesh.SetUVs(1, center);
         mesh.SetUVs(2, turn);
         mesh.SetUVs(3, rest);
+        mesh.SetUVs(4, slot);
         mesh.SetTriangles(triangles, 0);
+
+        int pieces = restPos.Count;
+        _restPos = restPos.ToArray();
+        _halfSize = halfSize.ToArray();
+        _stop = stop.ToArray();
+        _zRange = zRange.ToArray();
+        _offset = new Vector2[pieces];
+        _slideDir = new Vector2[pieces];
+        _yaw = new float[pieces];
+        _speed = new float[pieces];
+        _side = new float[pieces];
+        _touching = new bool[pieces];
 
         // the shader moves the pieces: a box that always holds them, so Unity never hides them too early
         mesh.bounds = new Bounds(Vector3.zero, new Vector3((Spread + Disorder) * 2f + Size * 2f, Size * 6f, Size * 2f));

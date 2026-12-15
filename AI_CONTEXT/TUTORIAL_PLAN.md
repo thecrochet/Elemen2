@@ -494,6 +494,34 @@ No test object, no missing script, `AlwaysPlay` off, cheats off. No Editor-only 
 - The music level from the ceremony to HUB was recorded in the Editor and never went silent; nobody listened to it.
 - **`ProjectSettings.asset` shows one changed line (`preloadedAssets`).** Unity's Input System adds it during a build and removes it after, but the file kept it. Discard that change in Git, do not commit it.
 
+## FIX5 T4 must fixes (2026-12-15)
+Measured in the Editor (980 x 551 Game view): the ceremony started by placing the ball in its trigger, every frame captured, brightness = average luma of the screen (0 to 100 %), and of each twelfth of the screen (4 x 3 areas). A "change" = a swing of at least 10 % up or down.
+
+**1. Controls dead in builds** — `ButtonPrompt`: the two `InputSystem.onActionChange` lines moved to a new `Listen()` at `AfterSceneLoad`; the static resets stay at `SubsystemRegistration`. Searched every `SubsystemRegistration` / `BeforeSceneLoad` method (`GridReveal`, `IntroSequence`, `HubFadeIn`, `PowerOnWave`, `TutorialLightDirector`, `PowerMask`, `HubMemory`): none touches `InputSystem`. Must be confirmed in the build (user checklist).
+
+**2. Flashes OFF** — the white of the break comes from the **shockwave** (hidden alone: 99 % -> 27 %; shell or sparks hidden: no change).
+- `CeremonyEffects.Break()`, OFF: no shockwave ring, no burst particles; the shell still flies. Instead the shockwave quad shows a soft round glow that rises and falls once in `SoftGlowTime` 1 s (`SoftGlowStrength` 0.12; 0.3 already gave 62 %: very non-linear). Arcs jump `ArcRateFlashesOff` 2 times per second instead of 16.
+- `CeremonyProfile`: `PulseEnd` is now a property: the saved value (7, kept by `FormerlySerializedAs`) when ON, capped by `PulseMaxFlashesOff` (2) when OFF. `PowerUnlockCeremony` reads it as before, unchanged.
+- `TitleCard`: OFF = the letters light up with one smooth fade (option read once in `Show()`).
+
+| Flashes | Charge: screen max / worst area | Break: screen max / worst area | Title: worst area |
+|---|---|---|---|
+| ON before | 21 % / 7 changes per s | 100 % / 3 | 5 changes per s |
+| ON after | 20 % / 5 | 100 % / 3 | 5 (unchanged) |
+| OFF before | 20 % / 6 | 99 % / 3 | not measured (TitleCard was already fixed; T4: 2 blinks in 0.6 s) |
+| OFF after | 23 % / 2 | **28 %** / 3 | **1** |
+
+- Left as is (user decision): in OFF one twelfth of the screen still changes 3 times in about 1 s around the break. It stays with every ceremony effect hidden (3 changes), so it comes from the ball reveal, the camera shake and the climax sparks of `PowerUnlockCeremony.Climax` (not in the allowed files). The last white screen (15.5 s, 100 %) is the slow 0.5 s fade that hides the loading: it ignores the option, as decided in T2b.
+
+**3. Hitch** (Profiler, 3 windows)
+- Break: `Sfx.Play` read the sound from the disk (`SoundManager.LoadFMODSound` > `File.Open`, 8-9 ms of a 20.5 ms frame): the ceremony sounds have "Preload Audio Data" OFF. Fixed: `PowerUnlockCeremony.Start()` loads the clips of `GateCross`, `BlockBreak`, `PowerUp` once. After: no frame over 15 ms at the break.
+- Start: 25.7 ms frame = `Mono.JIT` 5.6 ms (first run of `RunBig`) + `CameraZone.OnTriggerEnter` 3.6 ms. The 970 KB of garbage of T4 was not seen again (probably the Editor's first run).
+- About 1.3 s into the charge (3.5 s after the trigger): `ElementoMusicEngine.Update` `Mono.JIT` 5.3 ms, then the next frame waits 37.7 ms for the graphics card (`WaitForLastPresentation`) right after `VFX.ParticleSystem.BatchInit`: first use of a VFX graph. Not fixed: outside the allowed files (music engine, VFX). Check it in the build.
+
+**4. Shards pushed by the ball** — `IntroCube` + `IntroCube.shader`: one pixel per piece in a small float texture (slide X, slide Z, turn); the shader moves the landed piece by it. One push per touch, in the rolling direction, then friction. No collider, no Rigidbody, nothing created after Awake. Inspector: `PushRadius` 0.5, `PushStrength` 0.3, `Friction` 8, `SpinStrength` 0.6. Measured, ball moved over the pad at walk speed 11 (`MaxGroundSpeed` of the scene): 25 of 26 pieces moved 0.1 to 0.73 u (mean 0.63), turned up to 15 degrees, 0 left the pad, the ball's height never changed. The speed of the ball is smoothed for the pieces only (one uneven frame threw pieces 1.7 u).
+
+**5. `DustPlumes.Width`** (default 0.6) multiplies the X and Z of the prop size sent to the graph. The number of specks still follows the real prop width, so plumes are narrower and denser.
+
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
 2. **Base gate light boost (+0.10):** Subtle enough? (Check in T2a.)
