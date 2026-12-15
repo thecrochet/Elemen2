@@ -36,6 +36,13 @@ public class HubFadeIn : MonoBehaviour
         WhiteOutStarted?.Invoke();
     }
 
+    // The tutorial is leaving WITHOUT the white screen (the world reveal of the title, TitleReveal):
+    // the music changes its track all the same, the hub does not start white.
+    public static void AnnounceLeave()
+    {
+        WhiteOutStarted?.Invoke();
+    }
+
     private void Awake()
     {
         _group = GetComponent<CanvasGroup>();

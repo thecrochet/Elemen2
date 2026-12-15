@@ -4,8 +4,13 @@ using UnityEngine;
 // TitleCard: the world-space title ("EKA-87" in its neon cell, like a square of the periodic table).
 // Show() draws the frame, then the small number and the name light up like a neon tube.
 // Hidden (no cost) until Show() is called.
+// CINE3: fill "Reveal" and Show() starts the world reveal instead (TitleReveal: the frame grows out of the level and
+// the game moves on to the title of the HUB). This card then stays hidden.
 public class TitleCard : MonoBehaviour
 {
+    [Tooltip("Optional. Filled = Show() starts this world reveal instead of the card (the ceremony calls Show at the start of its title move).")]
+    public TitleReveal Reveal;
+
     [Tooltip("The quad with the TitleFrame shader.")]
     public Renderer Frame;
     [Tooltip("The big name and the small number.")]
@@ -69,6 +74,12 @@ public class TitleCard : MonoBehaviour
     public void Show()
     {
         if (!Application.isPlaying || enabled) return;
+
+        if (Reveal != null)
+        {
+            Reveal.Play();
+            return;
+        }
 
         _time = 0f;
         _length = ShowTime;

@@ -597,3 +597,21 @@ Checklist (tick as done, resume here):
 - [x] Assets via `AgentScripts/BuildSlate.cs` (run with the user OK): 3 TMP fonts, 10 `M_Slate_*` materials, `PowerSlate.prefab`, `PowerSlate_Base/Fire/Earth/Water/Air` (colour = rim colour of each ball skin), wired to the 5 `Ceremony_*`; `SlateHold` 4.9 in W0_Tutorial.
 - [x] Screenshots `Recordings/CINE2/` (in 5.3 s, full 7.4 s, out 9.47 s after the trigger; Flashes OFF series 9.25-9.73: screen luma 32.1, 32.0, 31.1, 27.2, 23.7 %, only down). SRP Batcher code 0 (PowerSlateGlow, ElectricArc). GC: our code 0 B; Editor-only 62 B per new counter number inside TMP `SetCharArray` (`#if UNITY_EDITOR` string copy), none in builds. Ceremony saves the wall jump and loads HUB at 20.9 s. Console 0/0.
 - [ ] Not done (stopped by the user): cold hitch run WITH the slate in the scene; build check.
+
+## CINE3 World reveal -> title frame -> press start -> dive (2026-12-15)
+Checklist (tick as done, resume here):
+- [x] Code: `Flow/Title/` (`TitleLayout`, `TitleTrace`, `TitleFrame`, `TitleReveal`, `TitleScreen`), `TitleCard.Reveal` (forwards Show), `HubFadeIn.AnnounceLeave`, `MainMenu` (pulse, enter-hub event, no fade-in option), `Boot` (TitleSceneName HUB + title request). Compiles 0/0.
+- [x] Shaders `Assets/ART/Shaders/Title/`: `TitleCommon.hlsl`, `TitleFrame`, `TitleTrace`, `TitleGrid`, `TitleBallGlitch`.
+- [ ] Builder `AgentScripts/BuildCine3.cs` (written, dry-run compiles; WAITING for the user OK), run: Cinzel SDF font, `M_Title_*` materials, HUB `TitleScreen` objects (+ restyled copy of the MainMenu pages), W0_Tutorial `TitleReveal` + `CeremonyView_Aerial` + ceremony title values, Boot `TitleSceneName`, build list (MainMenu out).
+- [ ] Tune: aerial view, title camera, frame layout, menu layout (screenshots `Recordings/CINE3/`).
+- [ ] Checks: 8 screenshots, tutorial -> HUB (no cut at switch / dive), Boot with save -> Continue, Options, Flashes OFF, GC 0 B/frame title + dive, Console 0/0.
+- [ ] One build, then STOP for the user.
+
+**How it works**
+- Tutorial: the ceremony's Title step travels (4 s) to `CeremonyView_Aerial`; `TitleCard.Show` forwards to `TitleReveal` (`Flow/Title`), which loads HUB in the background from the start of the pull-back, freezes the last image, traces the silhouette of the route (projected geometry of `RouteRoots`) and morphs it into the frame (0.5 s trace + 1.0 s morph). The HUB is activated at the start of the morph, under the frozen image; the frozen image fades to the HUB once its `TitleScreen` is ready. `TitleHoldTime` is long only as a fallback (LevelManager loads HUB if the reveal fails).
+- HUB: `TitleScreen` runs only when asked (`TitleScreen.RequestTitle`, from Boot or the reveal; `TestInEditor` to try it with Play). Own Cinemachine camera (`TitleCamera`), ball hidden (scale 0) and input locked, `MainMenu` copy inside the frame. Dive = the title camera moves to the gameplay camera's own pose, then a cut to it (same pose).
+- Frame geometry lives in ONE material (`M_Title_Frame`: centre, half size, inset in screen heights) read by both scenes, so the lines of the reveal land exactly on the frame of the HUB.
+
+**Decisions**
+- Montserrat is not in `Assets/ART/Fonts/`: the corner "87" uses Rajdhani SemiBold until the font is added.
+- `PowerUnlockCeremony.cs` (outside the allowed folders) is not changed: only scene values of the ceremony.

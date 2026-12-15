@@ -12,21 +12,25 @@ public class Boot : MonoBehaviour
     [Tooltip("Loaded when there is no save: the first time the game is played.")]
     public string NewGameSceneName = "W0_Tutorial";
 
-    [Tooltip("Loaded when a save exists. Today the main menu, later the title of the HUB.")]
-    public string TitleSceneName = "MainMenu";
+    [Tooltip("Loaded when a save exists: the HUB, which opens on its title screen (TitleScreen).")]
+    public string TitleSceneName = "HUB";
 
     // same key as MainMenu (written by NEW GAME)
     private const string StartedKey = "Save_Started";
 
     private void Start()
     {
-        string scene = HasSave() ? TitleSceneName : NewGameSceneName;
+        bool title = HasSave();
+        string scene = title ? TitleSceneName : NewGameSceneName;
 
         if (string.IsNullOrEmpty(scene) || !Application.CanStreamedLevelBeLoaded(scene))
         {
             Debug.LogWarning("Boot: the scene '" + scene + "' is not in the Build Settings.", this);
             return;
         }
+
+        // the title screen of the hub only shows when it is asked for (coming back from a level opens the hub directly)
+        if (title) TitleScreen.RequestTitle(false);
 
         SceneManager.LoadScene(scene);
     }

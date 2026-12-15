@@ -41,6 +41,11 @@ public class MainMenu : MonoBehaviour
     // seconds of the black fade in and out
     [Min(0.01f)] public float FadeTime = 0.4f;
 
+    [Tooltip("On = PRESS START breathes softly (Blink Speed = breaths per second) instead of blinking. With Flashes OFF it stays still.")]
+    public bool PulseInsteadOfBlink = false;
+    [Tooltip("On = the screen fades in from black when the menu starts. Off for the title of the hub (it is already on screen).")]
+    public bool FadeInAtStart = true;
+
     [Header("Look")]
     public Color TextColor = new Color(0.35f, 0.95f, 1f, 1f);
     public Color ScreenColor = new Color(0.01f, 0.04f, 0.09f, 1f);
@@ -80,6 +85,16 @@ public class MainMenu : MonoBehaviour
     private const string StartedKey = "Save_Started";
 
     private enum Page { Boot, Main, Options, Confirm }
+
+    // The title of the hub (TitleScreen) listens to this: CONTINUE then enters the hub in place (no scene load).
+    // Nobody listening = CONTINUE loads the hub scene, as before.
+    public event System.Action EnterHubRequested;
+
+    // Set by the title of the hub when coming from the tutorial: PRESS START goes straight into the hub (no menu).
+    [System.NonSerialized] public bool StartGoesStraightIn;
+
+    // true while PRESS START is on screen (the title of the hub shows its big name only then)
+    public bool IsOnStartPage => _page == Page.Boot;
 
     private Page _page = Page.Boot;
     private Page _pendingPage;
@@ -124,7 +139,7 @@ public class MainMenu : MonoBehaviour
     {
         Show(Page.Boot);
 
-        if (FadeGroup != null)
+        if (FadeGroup != null && FadeInAtStart)
             StartCoroutine(Fade(1f, 0f));
     }
 
@@ -196,7 +211,10 @@ public class MainMenu : MonoBehaviour
                 Blink();
 
                 if (AnyPress(keyboard, pad))
-                    GoTo(Page.Main);
+                {
+                    if (StartGoesStraightIn && EnterHubRequested != null) EnterHub();
+                    else GoTo(Page.Main);
+                }
                 return;
 
             case Page.Main:
@@ -268,6 +286,14 @@ public class MainMenu : MonoBehaviour
     private void Blink()
     {
         if (PressStartText == null) return;
+
+        if (PulseInsteadOfBlink)
+        {
+            // a soft breath, never off. Flashes OFF = it stays still. (SetAlpha: no text rebuild, no garbage)
+            float breath = 0.5f + 0.5f * Mathf.Cos(Time.unscaledTime * BlinkSpeed * 2f * Mathf.PI);
+            PressStartText.canvasRenderer.SetAlpha(GameSettings.Flashes && BlinkSpeed > 0f ? Mathf.Lerp(0.3f, 1f, breath) : 1f);
+            return;
+        }
 
         PressStartText.enabled = !GameSettings.Flashes || BlinkSpeed <= 0f
                                  || Mathf.Repeat(Time.unscaledTime * BlinkSpeed, 1f) < 0.6f;
@@ -419,9 +445,29 @@ public class MainMenu : MonoBehaviour
 
     private void OnContinue()
     {
-        if (!_hasSave || _loading || !SceneExists(HubSceneName)) return;
+        if (!_hasSave || _loading) return;
+
+        if (EnterHubRequested != null)
+        {
+            EnterHub();
+            return;
+        }
+
+        if (!SceneExists(HubSceneName)) return;
 
         StartCoroutine(LoadScene(HubSceneName));
+    }
+
+    // Already in the hub (its title screen): no load, the title dives into the hub
+    private void EnterHub()
+    {
+        _loading = true;   // no more input here
+
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(null);
+
+        PlayerPrefs.Save();
+        EnterHubRequested?.Invoke();
     }
 
     private bool SceneExists(string sceneName)
