@@ -38,9 +38,28 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     public bool IsSideScroller = true;
 
     // ------------------------------------------------------------------
+    // STICK (2.5D only)
+    // ------------------------------------------------------------------
+    // A stick pushed "right but a little down" gives x = 0.87 instead of 1, so the ball ran at 87% speed.
+    // ON = three zones on the stick:
+    //   under Stick Dead Zone            -> no move (pushing straight DOWN never makes you drift)
+    //   Dead Zone -> Full Speed Threshold -> SLOW WALK, the speed grows with the push (tiptoe for precision)
+    //   past Full Speed Threshold         -> FULL speed, even if the stick also leans up or down
+    [Header("Stick")]
+    [Tooltip("ON: slow walk for a small push, FULL speed past the threshold (even with the stick leaning a bit up or down). OFF: the speed simply follows the stick (old behaviour).")]
+    public bool FullSpeedStick = true;
+
+    [Tooltip("Sideways push under this = no move. 0.1 is enough (the Input System already removes the stick's own small drift).")]
+    [Range(0f, 0.5f)] public float StickDeadZone = 0.1f;
+
+    [Tooltip("Sideways push from this value = FULL speed. 0.6 = the stick can point about 50 degrees down and still runs full speed. Between Dead Zone and this = slow walk (0% to 100%, growing with the push).")]
+    [Range(0.2f, 0.95f)] public float StickFullSpeedThreshold = 0.6f;
+
+    // ------------------------------------------------------------------
     // MOVEMENT SETTINGS
     // ------------------------------------------------------------------
     // How fast you can move on the ground
+    [Header("Movement")]
     public float MaxGroundSpeed = 11f;
     // How fast you can move in the air (same as ground = full air control, Super Meat Boy style)
     public float MaxAirSpeed = 11f;
@@ -147,6 +166,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     [Tooltip("After a dash that broke blocks you keep this part of the dash speed (0 = off, 0.6 = 60%). Never below the run speed, never above Boost Max Speed.")]
     [Range(0f, 1f)] public float DashKeepSpeedFraction = 0.6f;
+
+    // CHAIN FOLLOW: the dash keeps going while it breaks blocks, and stops a little after the LAST one.
+    // It works with the blocks the dash touches AND the ones the chain reaction breaks ahead of it.
+    // 0 = the old system (every block adds Dash Break Time Bonus, which overshoots on long chains).
+    [Tooltip("CHAIN FOLLOW: the dash stops when the middle of the ball is this many units PAST the last block it broke. 1 = you arrive just after the chain. 0 = old system (Dash Break Time Bonus per block). Dash Max Extra Time still caps it.")]
+    [Min(0f)] public float DashChainOvershoot = 1f;
 
     [Tooltip("Speed added to the ground pound for every block it falls through (units/second)")]
     public float GroundPoundBreakSpeedBonus = 3f;
@@ -315,6 +340,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private int _dashBlocksBroken;          // blocks broken by this dash
     private float _slamSpeed;               // the slam speed, grows with every block fallen through
     private float _dashCooldownTimer;
+    private bool _dashRefillPending;        // we LANDED: the dash comes back as soon as the cooldown is over, even if we left the ground since
+    private bool _dashLeftGround;           // the ball was in the air at some point since the dash was used (so touching ground = a real landing)
 
     // boost (see BoostLaunch)
     private bool _boostRequested;
@@ -443,6 +470,17 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         Initialize();
     }
 
+    // CHAIN FOLLOW listens to every block that breaks (the ones the chain reaction breaks ahead of the ball too)
+    private void OnEnable()
+    {
+        DestructibleObject.Broken += OnBlockBroken;
+    }
+
+    private void OnDisable()
+    {
+        DestructibleObject.Broken -= OnBlockBroken;
+    }
+
     private void Initialize()
     {
         // connect the motor from the KCC asset to this game object
@@ -514,11 +552,27 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (IsSideScroller)
         {
             // side-scroller: only left / right (x axis), nothing on z
-            _moveInput = new Vector3(moveActionInput.x, 0, 0);
+            float x = moveActionInput.x;
+
+            // FULL SPEED STICK: dead zone = nothing, small push = slow walk, past the threshold = full speed
+            if (FullSpeedStick)
+            {
+                float push = Mathf.Abs(x);
+                float full = Mathf.Max(StickFullSpeedThreshold, StickDeadZone + 0.01f);
+
+                if (push <= StickDeadZone)
+                    x = 0f;
+                else if (push >= full)
+                    x = Mathf.Sign(x);
+                else
+                    x = Mathf.Sign(x) * Mathf.InverseLerp(StickDeadZone, full, push);
+            }
+
+            _moveInput = new Vector3(x, 0, 0);
             _moveInput = Vector3.ClampMagnitude(_moveInput, 1);
 
-            if (Mathf.Abs(moveActionInput.x) > 0.01f)
-                _facing = new Vector3(Mathf.Sign(moveActionInput.x), 0f, 0f);
+            if (Mathf.Abs(x) > 0.01f)
+                _facing = new Vector3(Mathf.Sign(x), 0f, 0f);
         }
         else
         {
@@ -723,6 +777,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _climbCooldownTimer -= deltaTime;
         _slopeContactTimer -= deltaTime;
 
+        // the dash is used and we are in the air: the next ground touch will be a real LANDING
+        if (_dashUsed && !_kinematicMotor.GroundingStatus.IsStableOnGround)
+            _dashLeftGround = true;
+
         // SONIC STYLE: pushing the way the boost threw us raises the speed limit (and keeps the momentum alive)
         if (_boostMomentumTimer > 0f && BoostAcceleration > 0f && _moveInput.sqrMagnitude > 0.01f
             && Vector3.Dot(_moveInput.normalized, _boostDirection) > 0.7f)
@@ -774,9 +832,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                         _extraAirJumps = 0;  // recharge orb extras only last until we land
                         _extraFlips = 0;
 
-                        // give back the dash too (after the cooldown)
-                        if (_dashCooldownTimer <= 0f)
-                            _dashUsed = false;
+                        // give back the dash:
+                        //   - standing on the ground when the cooldown ends (a dash along the floor) = back, like before
+                        //   - a real LANDING (we were in the air since the dash) = back as soon as the cooldown ends,
+                        //     even if we already jumped off again (the fast platform-hopping fix)
+                        //   - a dash along the floor that rolls off a ledge gets nothing until the next landing
+                        if (_dashUsed)
+                        {
+                            if (_dashCooldownTimer <= 0f)
+                                _dashUsed = false;
+                            else if (_dashLeftGround)
+                                _dashRefillPending = true;
+                        }
 
                         // extra dashes and the super dash only last until you land
                         _dashCharges = 0;
@@ -786,6 +853,17 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                     {
                         // in the air: the coyote time runs out
                         _coyoteTimer -= deltaTime;
+                    }
+
+                    // we landed since the last dash: the dash is back as soon as the cooldown ends
+                    if (_dashRefillPending && _dashCooldownTimer <= 0f)
+                        _dashUsed = false;
+
+                    // dash back = nothing waiting anymore
+                    if (!_dashUsed)
+                    {
+                        _dashRefillPending = false;
+                        _dashLeftGround = false;
                     }
                     break;
                 }
@@ -2096,6 +2174,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                         _dashExtraTime = 0f;
                         _dashBlocksBroken = 0;
 
+                        // a new dash needs a new landing to come back
+                        _dashRefillPending = false;
+                        _dashLeftGround = false;
+
                         // a super dash: the speed stays the same, it just lasts longer (so it goes further), once
                         if (_superDashMultiplier > 1f)
                         {
@@ -2291,6 +2373,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         _dashRequested = false;
         _dashUsed = false;
+        _dashRefillPending = false;
+        _dashLeftGround = false;
         _dashCooldownTimer = 0f;
         _dashVelocity = Vector3.zero;
         _dashSpeedNow = 0f;
@@ -2319,6 +2403,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _climbing = false;
         _climbCooldownTimer = 0f;
         _slopeContactTimer = 0f;
+        _lastSlopeCollider = null;
+        _lastClimbSlope = null;
         _holdZone = null;
         _holdLastZone = null;
         _holdRequested = false;
@@ -2516,6 +2602,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // ------------------------------------------------------------------
     public bool IsColliderValidForCollisions(Collider coll)
     {
+        // a cache block set to explode on touch / dash / slam blows up BEFORE we hit it, so we fly straight through
+        if (coll.TryGetComponent(out CacheBlock cache)
+            && cache.LetPlayerThrough(CurrentState == CharacterState.Dashing, IsSlamming))
+            return false;
+
         // a one-way platform only exists for us when we are above it (and not dropping through)
         if (coll.TryGetComponent(out OneWayPlatform oneWay))
             return oneWay.IsSolidFor(FeetWorldPosition, _dropThroughTimer > 0f);
@@ -2587,9 +2678,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                         bool wasBroken = destructible.IsBroken;
                         destructible.TakeHit(HitSource.Dash, _dashDirection);
 
-                        // BLOCK MOMENTUM: a block that broke because of us makes the dash faster and longer
+                        // BLOCK MOMENTUM (old system, only when Dash Chain Overshoot is 0): a block that broke
+                        // because of us makes the dash faster and longer. With CHAIN FOLLOW on, OnBlockBroken does it.
                         // (not for a boost: a boost's speed and time belong to its ring)
-                        if (!_boostActive && !wasBroken && destructible.IsBroken)
+                        if (DashChainOvershoot <= 0f && !_boostActive && !wasBroken && destructible.IsBroken)
                         {
                             _dashBlocksBroken++;
 
@@ -2606,6 +2698,42 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                     }
                     break;
                 }
+        }
+    }
+
+    // CHAIN FOLLOW (Dash Chain Overshoot > 0): called by EVERY block that breaks.
+    // A block broken by a dash (touched by the ball, or by the chain reaction in front of it) stretches the dash
+    // so it ends when the ball is "Dash Chain Overshoot" units past that block. The last block of the row decides
+    // where you arrive, so a long row no longer throws you far beyond its end.
+    private void OnBlockBroken(DestructibleObject block, HitSource source, Bounds bounds)
+    {
+        if (DashChainOvershoot <= 0f) return;
+        if (source != HitSource.Dash || CurrentState != CharacterState.Dashing || _boostActive) return;
+        if (_kinematicMotor == null || _capsule == null) return;
+
+        Vector3 dir = _dashDirection;
+
+        // how far ahead (along the dash) the far side of this block is, from the middle of the ball
+        Vector3 e = bounds.extents;
+        float halfAlong = Mathf.Abs(e.x * dir.x) + Mathf.Abs(e.y * dir.y) + Mathf.Abs(e.z * dir.z);
+        float farEdge = Vector3.Dot(bounds.center - BallCenter, dir) + halfAlong;
+
+        // a block behind us (a chain from another hit): not ours
+        if (farEdge <= 0f) return;
+
+        // it counts for the speed kept at the end (Dash Keep Speed Fraction) and for the small speed bonus
+        _dashBlocksBroken++;
+        _dashSpeedNow = Mathf.Min(DashMaxSpeed, _dashSpeedNow + DashBreakSpeedBonus);
+        _dashVelocity = dir * _dashSpeedNow;
+
+        // time still needed to be past the block + the overshoot (never shortens the dash)
+        float needed = (farEdge + DashChainOvershoot) / Mathf.Max(_dashSpeedNow, 0.01f);
+        float add = Mathf.Min(needed - _dashTimeRemaining, DashMaxExtraTime - _dashExtraTime);
+
+        if (add > 0f)
+        {
+            _dashExtraTime += add;
+            _dashTimeRemaining += add;
         }
     }
 

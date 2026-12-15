@@ -41,7 +41,7 @@ public class CacheBlock : MonoBehaviour, IResettable
     [Tooltip("Seconds between leaving and the explosion. 0 = instant (timerunner)")]
     public float LeaveDelay = 0f;
 
-    [Tooltip("On = ANY touch explodes it right away (land, bump, roll against it): a trap block. Off = it explodes when you leave it")]
+    [Tooltip("On = ANY touch explodes it right away and the ball flies straight through (land, bump, roll into it). Off = it explodes when you leave it")]
     public bool ExplodeOnTouch = false;
 
     [Tooltip("A dash that touches the block explodes it right away")]
@@ -281,6 +281,28 @@ public class CacheBlock : MonoBehaviour, IResettable
                 Explode();
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // PASS THROUGH (called by CC_ELEMENTO BEFORE the ball hits the block)
+    // ------------------------------------------------------------------
+    // Returns true = the block is not solid for the ball: it explodes right now and the ball keeps its speed.
+    // Used by Explode On Touch, and by Explode On Dash / Explode On Slam.
+    public bool LetPlayerThrough(bool dashing, bool slamming)
+    {
+        if (_isBroken) return true;
+
+        bool instant = ExplodeOnTouch || (ExplodeOnDash && dashing) || (ExplodeOnSlam && slamming);
+        Cluster cluster = GetCluster();
+
+        // the ripple is already coming: a block in the ball's way goes now, so the ball never bumps into it
+        if (!instant && !cluster.Flushing) return false;
+
+        cluster.Armed = true;
+        StartFlush(cluster, this);   // the rest of the cluster ripples out from here (does nothing if already flushing)
+        _explodeTimer = -1f;
+        Explode();                   // this block goes NOW, in this physics step
+        return true;
     }
 
     // ------------------------------------------------------------------

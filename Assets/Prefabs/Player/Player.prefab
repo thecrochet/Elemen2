@@ -244,10 +244,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.5
-  m_Height: 1.01
+  m_Radius: 0.47
+  m_Height: 0.95
   m_Direction: 1
-  m_Center: {x: 0, y: 0.505, z: 0}
+  m_Center: {x: 0, y: 0.47, z: 0}
 --- !u!54 &8684866337881869617
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -287,9 +287,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4d1bc5515e3ab954e80599c538834774, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KinematicCharacterController.KinematicCharacterMotor
-  CapsuleRadius: 0.5
-  CapsuleHeight: 1.01
-  CapsuleYOffset: 0.505
+  CapsuleRadius: 0.47
+  CapsuleHeight: 0.95
+  CapsuleYOffset: 0.47
   CapsulePhysicsMaterial: {fileID: 0}
   GroundDetectionExtraDistance: 0
   MaxStableSlopeAngle: 60
@@ -302,7 +302,7 @@ MonoBehaviour:
   AllowSteppingWithoutStableGrounding: 0
   MinRequiredStepDepth: 0.1
   LedgeAndDenivelationHandling: 1
-  MaxStableDistanceFromLedge: 0.5
+  MaxStableDistanceFromLedge: 0.2455
   MaxVelocityForLedgeSnap: 0
   MaxStableDenivelationAngle: 180
   InteractiveRigidbodyHandling: 1
@@ -337,6 +337,9 @@ MonoBehaviour:
   GlideAction: {fileID: 0}
   PlayerCamera: {fileID: 0}
   IsSideScroller: 1
+  FullSpeedStick: 1
+  StickDeadZone: 0.1
+  StickFullSpeedThreshold: 0.6
   MaxGroundSpeed: 11
   MaxAirSpeed: 11
   GroundAcceleration: 120
@@ -362,11 +365,12 @@ MonoBehaviour:
   DashSpeed: 28
   DashDuration: 0.15
   DashCooldown: 0.25
-  DashBreakSpeedBonus: 3
+  DashBreakSpeedBonus: 1
   DashBreakTimeBonus: 0.045
-  DashMaxExtraTime: 0.6
+  DashMaxExtraTime: 1
   DashMaxSpeed: 40
-  DashKeepSpeedFraction: 0.6
+  DashKeepSpeedFraction: 0.05
+  DashChainOvershoot: 0.5
   GroundPoundBreakSpeedBonus: 3
   GroundPoundMaxSpeed: 60
   BoostMomentumTime: 1.2

@@ -28,8 +28,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1205261691055715425}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -53.27, z: -31.92}
+  m_LocalRotation: {x: 0.03489949, y: 0, z: 0, w: 0.99939084}
+  m_LocalPosition: {x: -2.068, y: 3.2322066, z: -31.92205}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -265,18 +265,18 @@ MonoBehaviour:
     ScreenPosition: {x: 0, y: 0}
     DeadZone:
       Enabled: 1
-      Size: {x: 0.1, y: 0.3}
+      Size: {x: 0.05, y: 0.12}
     HardLimits:
       Enabled: 1
-      Size: {x: 0.8, y: 0.75}
+      Size: {x: 0.6, y: 0.6}
       Offset: {x: 0, y: 0}
   CenterOnActivate: 1
   TargetOffset: {x: 0, y: 1, z: 0}
-  Damping: {x: 0.35, y: 0.3, z: 0}
+  Damping: {x: 0.15, y: 0.15, z: 0}
   Lookahead:
     Enabled: 1
-    Time: 0.1
-    Smoothing: 15
+    Time: 0.15
+    Smoothing: 4
     IgnoreY: 1
 --- !u!114 &4451627318799314682
 MonoBehaviour:

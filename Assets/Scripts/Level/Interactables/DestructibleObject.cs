@@ -25,9 +25,6 @@ public enum HitSource
 //
 // CRACKS: every block with a crack picture starts a little cracked (Start Cracks), so the player sees
 // from the first look that it is breakable. Each hit then makes the cracks bigger until it breaks.
-// The overlay has 4 stages: 1 = a few cracks, 2 = more, 3 = a dense network, 4 = shattered (a second,
-// finer network on top). The last hit before breaking always shows stage 4.
-// Example, HitsToBreak 4 and Start Cracks 1: 1 -> 2 -> 3 -> 4 -> breaks.
 //
 // When broken it is hidden (not destroyed) and comes back when the player respawns,
 // unless the player reached a checkpoint after breaking it.
@@ -83,17 +80,17 @@ public class DestructibleObject : MonoBehaviour, IResettable
     public Renderer CrackRenderer;
 
     // How cracked EVERY block looks before it is touched (0 to 1.5).
-    // Below 0.5 shows no cracks (only the scratches of the material). 0.6 = a few hairline cracks. 1 = clearly cracked.
-    [Tooltip("How cracked the block looks before any hit. Below 0.5 = no cracks. 0.6 = a few hairline cracks. 1 = clearly cracked (the old first-hit look).")]
+    // Below 0.5 shows no cracks (only the scratches of the material). 0.6 = a few thin cracks. 1 = clearly cracked.
+    [Tooltip("How cracked the block looks before any hit. Below 0.5 = no cracks. 0.6 = a few thin cracks. 1 = clearly cracked.")]
     [Range(0f, 1.5f)] public float StartCracks = 0.6f;
 
     // Old setting, still works: the block starts at this crack stage if it is bigger than Start Cracks.
     // A block with HitsToBreak 1 and PreCracked 2 looks damaged but still breaks with ONE hit.
-    [Tooltip("Optional: start at a bigger crack stage (1 to 4). The bigger of this and Start Cracks is used.")]
-    [Range(0, 4)] public int PreCracked = 0;
+    [Tooltip("Optional: start at a bigger crack stage (1 to 3). The bigger of this and Start Cracks is used.")]
+    [Range(0, 3)] public int PreCracked = 0;
 
-    // The most advanced crack picture (the overlay has 4 stages, 4 = shattered)
-    private const float MaxStage = 4f;
+    // The most advanced crack picture (the overlay has 3 stages)
+    private const float MaxStage = 3f;
     private static readonly int StageId = Shader.PropertyToID("_Stage");
     private MaterialPropertyBlock _crackBlock;
 
@@ -102,6 +99,11 @@ public class DestructibleObject : MonoBehaviour, IResettable
     {
         get { return _isBroken; }
     }
+
+    // Sent every time a block breaks (by the player OR by the chain reaction).
+    // The player listens to it to make a dash follow a chain to its end (CC_ELEMENTO > Dash Chain Overshoot).
+    // block = who broke, source = dash or ground pound, bounds = the box of its colliders
+    public static event System.Action<DestructibleObject, HitSource, Bounds> Broken;
 
     // One shared array for every block: the neighbor search makes no garbage
     private static readonly Collider[] _neighborHits = new Collider[16];
@@ -270,6 +272,9 @@ public class DestructibleObject : MonoBehaviour, IResettable
         if (BreakEffect != null)
             BreakEffect.Play();
 
+        // tell the listeners (the player's chain follow)
+        Broken?.Invoke(this, source, _bounds);
+
         // pass the hit on to the blocks in front of this one
         if (ChainReaction && direction.sqrMagnitude > 0.01f)
             HitNeighbors(source, direction.normalized);
@@ -335,10 +340,10 @@ public class DestructibleObject : MonoBehaviour, IResettable
             BreakEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
-    // The crack stage (0 to 4):
+    // The crack stage (0 to 3):
     //   no hit yet         -> the starting cracks (the bigger of Start Cracks and PreCracked)
-    //   each hit           -> grows evenly from there up to 4 ("shattered") on the last hit before it breaks
-    // Example, HitsToBreak 3 and Start Cracks 1: 1 -> 2.5 -> 4 -> breaks.
+    //   each hit           -> grows evenly from there up to 3 ("nearly broken") on the last hit before it breaks
+    // Example, HitsToBreak 3 and Start Cracks 0.6: 0.6 -> 1.8 -> 3 -> breaks.
     private float CurrentStage()
     {
         float start = Mathf.Clamp(Mathf.Max(PreCracked, StartCracks), 0f, MaxStage);
