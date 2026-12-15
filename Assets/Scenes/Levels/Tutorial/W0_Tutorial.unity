@@ -2722,7 +2722,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &324371468
 RectTransform:
   m_ObjectHideFlags: 0
@@ -8020,7 +8020,7 @@ Transform:
   m_GameObject: {fileID: 1149600276}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -57.5, z: 0}
+  m_LocalPosition: {x: 0, y: -53, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -8039,6 +8039,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IntroCube
   Size: 2
+  FloorBelow: 4.5
+  UseLogoColor: 1
+  LogoColor: {r: 0.91, g: 0.91, b: 0.91, a: 1}
   Pieces: 26
   Seed: 87
   Spread: 7
@@ -8196,7 +8199,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0.5}
   m_AnchorMax: {x: 1, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 1.445}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1158415769
 MonoBehaviour:
@@ -15470,12 +15473,12 @@ MonoBehaviour:
   IntroCube: {fileID: 0}
   LandingPoint: {fileID: 659409539}
   GroundY: -58.5
-  CubeTopY: -56.5
+  CubeTopY: -52
   BlackOverlay: {fileID: 0}
   LogoGroup: {fileID: 0}
-  IntroVideo: {fileID: 324371469}
-  VideoGroup: {fileID: 324371471}
-  VideoImage: {fileID: 1158415770}
+  IntroVideo: {fileID: 0}
+  VideoGroup: {fileID: 0}
+  VideoImage: {fileID: 0}
   VideoFadeTime: 0.2
   Cube: {fileID: 1149600278}
   OnLogoGone:
@@ -15495,14 +15498,21 @@ MonoBehaviour:
         m_CallState: 2
   OrbitFromLogo: 1
   LogoYaw: 45
-  LogoPitch: 35.264
+  LogoPitch: 34
   LogoFieldOfView: 3
   LogoViewWidth: 30.7
   LogoOffset: {x: -44.4, y: 3.4}
-  LogoHold: 1.5
+  LogoHold: 0.8
   OrbitTime: 3.5
   EndFieldOfView: 28.07586
-  EndLookOffset: {x: 0, y: 3.404, z: 0.167}
+  EndLookOffset: {x: 0, y: -1.096, z: 0.167}
+  MatchSplash: 1
+  SplashCubeCenter: {x: 0.4746, y: 0.4999}
+  SplashCubeHeight: 0.1539
+  SplashAspect: 1.7777778
+  SplashFadeIn: 0.25
+  SplashBlackBackground: 1
+  SplashNoBloom: 1
   PlayIntro: 1
   AllowSkip: 1
   CubeHold: 0.5

@@ -4,6 +4,8 @@ using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using UnityEngine.Video;
 
@@ -100,6 +102,31 @@ public class IntroSequence : MonoBehaviour
     [Tooltip("End of the move: the camera looks at this point, from the Pivot.")]
     public Vector3 EndLookOffset = Vector3.zero;
 
+    [Header("Start from the Unity splash screen (optional)")]
+    [Tooltip("On = no video: the game opens on a black screen and the cube fades in exactly where the cube of the Unity " +
+             "splash screen was. Its size follows the HEIGHT of the screen, like the splash. Replaces Logo View Width and Logo Offset.")]
+    public bool MatchSplash = false;
+
+    [Tooltip("Middle of the splash cube, as a share of the screen (0,0 = top left, 1,1 = bottom right), measured on a 16:9 screen.")]
+    public Vector2 SplashCubeCenter = new Vector2(0.4746f, 0.5013f);
+
+    [Tooltip("Height of the splash cube, as a share of the screen height.")]
+    [Range(0.01f, 1f)] public float SplashCubeHeight = 0.1511f;
+
+    [Tooltip("The screen shape the center was measured on (16:9 = 1.7778). The distance to the middle of the screen is kept " +
+             "relative to the screen HEIGHT on other screen shapes.")]
+    [Min(0.1f)] public float SplashAspect = 16f / 9f;
+
+    [Tooltip("The cube fades in from black in this time (seconds), before Logo Hold starts.")]
+    [Min(0f)] public float SplashFadeIn = 0.25f;
+
+    [Tooltip("On = the camera clears to pure black (like the splash) while the logo is seen, then back to its own colour during the move.")]
+    public bool SplashBlackBackground = true;
+
+    [Tooltip("On = no bloom glow around the cube while the logo is seen (the splash has none). The glow comes back " +
+             "during the move. Done with a temporary volume made in code: no profile asset is changed.")]
+    public bool SplashNoBloom = true;
+
     [Header("Switches")]
     [Tooltip("Turn off to skip the intro while building the level.")]
     public bool PlayIntro = true;
@@ -159,6 +186,10 @@ public class IntroSequence : MonoBehaviour
     private bool _videoFailed;
     private CinemachineCamera _lens;
     private Camera _camera;
+    private Color _cameraBackground;
+    private bool _backgroundChanged;
+    private Volume _noBloom;            // made in Start when SplashNoBloom is on, removed at the end of the move
+    private VolumeProfile _noBloomProfile;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -208,6 +239,21 @@ public class IntroSequence : MonoBehaviour
         // park the ball high in the sky, and keep it there
         Vector3 groundPos = GetGroundCenter();
         HoldPlayerAt(groundPos + Vector3.up * SkyDropHeight);
+
+        // the splash ends on black: the first picture is black too, and the cube fades in on it
+        if (MatchSplash && OrbitFromLogo)
+        {
+            if (Cube != null) Cube.SetFade(SplashFadeIn > 0f ? 0f : 1f);
+
+            if (SplashBlackBackground && _camera != null)
+            {
+                _cameraBackground = _camera.backgroundColor;
+                _camera.backgroundColor = Color.black;
+                _backgroundChanged = true;
+            }
+
+            if (SplashNoBloom) MakeNoBloomVolume();
+        }
 
         AimCamera();
         IntroCamera.SetActive(true);
@@ -264,6 +310,18 @@ public class IntroSequence : MonoBehaviour
         // the drawing becomes an object: the camera turns around it and the world opens
         if (OrbitFromLogo)
         {
+            // the splash cube comes back without its words
+            if (MatchSplash && Cube != null && SplashFadeIn > 0f)
+            {
+                // (one long loading frame must not eat the fade: a step is at most 1/30 s)
+                for (float t = 0f; t < SplashFadeIn; t += Mathf.Min(Time.deltaTime, 1f / 30f))
+                {
+                    Cube.SetFade(t / SplashFadeIn);
+                    yield return null;
+                }
+                Cube.SetFade(1f);
+            }
+
             yield return Wait(LogoHold);
 
             for (float t = 0f; t < OrbitTime; t += Time.deltaTime)
@@ -273,6 +331,7 @@ public class IntroSequence : MonoBehaviour
                 yield return null;
             }
             _orbit = 1f;
+            RestoreBackground();
         }
 
         // 2. the cube (with its logo) alone in the void
@@ -432,9 +491,45 @@ public class IntroSequence : MonoBehaviour
         Finish();
     }
 
+    private void RestoreBackground()
+    {
+        RemoveNoBloomVolume();
+        if (!_backgroundChanged || _camera == null) return;
+
+        _camera.backgroundColor = _cameraBackground;
+        _backgroundChanged = false;
+    }
+
+    // A global volume above every other one, with only "Bloom intensity = 0". Its weight goes from 1 to 0 during the move.
+    private void MakeNoBloomVolume()
+    {
+        _noBloomProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+        _noBloomProfile.hideFlags = HideFlags.DontSave;
+        Bloom bloom = _noBloomProfile.Add<Bloom>(true);
+        bloom.intensity.Override(0f);
+
+        var holder = new GameObject("Intro_NoBloom (temporary)") { hideFlags = HideFlags.DontSave };
+        holder.transform.SetParent(transform, false);
+        _noBloom = holder.AddComponent<Volume>();
+        _noBloom.isGlobal = true;
+        _noBloom.priority = 1000f;
+        _noBloom.weight = 1f;
+        _noBloom.sharedProfile = _noBloomProfile;
+    }
+
+    private void RemoveNoBloomVolume()
+    {
+        if (_noBloom != null) Destroy(_noBloom.gameObject);
+        if (_noBloomProfile != null) Destroy(_noBloomProfile);
+        _noBloom = null;
+        _noBloomProfile = null;
+    }
+
     private void Finish()
     {
         _running = false;
+        RestoreBackground();
+        if (Cube != null) Cube.SetFade(1f);
 
         if (BlackOverlay != null) BlackOverlay.alpha = 0f;
         if (IntroCamera != null) IntroCamera.SetActive(false);
@@ -518,17 +613,44 @@ public class IntroSequence : MonoBehaviour
         float k = Mathf.Clamp01(progress);
         k = k * k * k * (k * (k * 6f - 15f) + 10f);   // starts and stops very softly
 
+        // the start of the move: from the video (width + pixels) or from the splash screen (shares of the screen height)
+        float startWidth = LogoViewWidth;
+        Vector2 offset = LogoOffset * (LogoViewWidth / 1920f);
+        if (MatchSplash)
+        {
+            float startHeight = SplashViewHeight();
+            float aspect = _camera != null ? _camera.aspect : 16f / 9f;
+            startWidth = startHeight * aspect;
+            offset = new Vector2((SplashCubeCenter.x - 0.5f) * SplashAspect, 0.5f - SplashCubeCenter.y) * startHeight;
+        }
+        offset *= 1f - k;
+
         float endWidth = 2f * Distance * CameraView.HalfWidth(_camera, EndFieldOfView);
-        float width = LogoViewWidth * Mathf.Pow(endWidth / LogoViewWidth, k);
+        float width = startWidth * Mathf.Pow(endWidth / startWidth, k);
         float fieldOfView = Mathf.Lerp(LogoFieldOfView, EndFieldOfView, k);
         float distance = width / (2f * CameraView.HalfWidth(_camera, fieldOfView));
 
         Quaternion rotation = Quaternion.Euler(Mathf.Lerp(LogoPitch, CameraPitch, k), Mathf.Lerp(LogoYaw, CameraYaw, k), 0f);
-        Vector2 offset = LogoOffset * (LogoViewWidth / 1920f * (1f - k));
         Vector3 look = Pivot.position + EndLookOffset * k - rotation * new Vector3(offset.x, offset.y, 0f);
 
         IntroCamera.transform.SetPositionAndRotation(look - rotation * Vector3.forward * distance, rotation);
         if (_lens != null) _lens.Lens.FieldOfView = fieldOfView;
+
+        // the black of the splash goes back to the colour of the level while the world opens
+        if (_backgroundChanged && _camera != null)
+            _camera.backgroundColor = Color.LerpUnclamped(Color.black, _cameraBackground, k);
+        if (_noBloom != null) _noBloom.weight = 1f - k;
+    }
+
+    // World units seen from the top to the bottom of the screen at the start, so the cube is as tall as the splash cube.
+    // The cube seen from (yaw, pitch) is cos(pitch) + sin(pitch) x (|sin yaw| + |cos yaw|) sides tall (almost no perspective).
+    private float SplashViewHeight()
+    {
+        float side = Cube != null ? Cube.Size : 2f;
+        float pitch = LogoPitch * Mathf.Deg2Rad;
+        float yaw = LogoYaw * Mathf.Deg2Rad;
+        float cubeHeight = side * (Mathf.Cos(pitch) + Mathf.Sin(pitch) * (Mathf.Abs(Mathf.Sin(yaw)) + Mathf.Abs(Mathf.Cos(yaw))));
+        return cubeHeight / Mathf.Max(SplashCubeHeight, 0.01f);
     }
 
     private void PlaceCamera(float yaw, float pitch)
@@ -598,6 +720,7 @@ public class IntroSequence : MonoBehaviour
 
     private void OnDestroy()
     {
+        RemoveNoBloomVolume();
         UnlockInput();
     }
 

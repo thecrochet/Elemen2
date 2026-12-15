@@ -18,6 +18,7 @@ Source brief: `AI_CONTEXT/TUTORIAL_BRIEF.md`
 - [x] **T3 — DRESSING & WIRING** (Antigravity, `level`): 49 props placed under `Environment` (`Props_B1`, `Props_B2_Parkour`, `Props_S2`, `Props_Well`, `Props_Finale`, `Props_Floor`), cold-grey Tutorial palette, `BG_DistantGuideFrame`, `BG_DataGrid_FloorPlane_B`, `HubFadeIn_White` + root `Music` (`ElementoMusicEngine`) in `HUB.unity`. Details in "T3" section below.
 - [x] **T3b — FAR LAYER** (Antigravity, `level`): 21 far background props placed under `Environment/Props_Far` (`Z = 68..138`, uniform scale `1.5..2.8`, `M_BG_Deep_Tutorial`, irregular heights/tilts/overlaps, zero `LineRenderer`/`FG_`/static flags). Verified in Play Mode at `X 0, 30, 120, 210, 250, 330` + Title View dark/climax (100% empty), validator 0/0, Console 0/0. Details in "T3b" section below.
 - [x] **T4 — AUDIT & PERF** (Claude Code, `audit`): 3 MUST fixes + nice-to-have list in the "T4 Audit" section below. Build measurements not done (stopped by the user).
+- [ ] **CINE1 — SPLASH -> CUBE** (Claude Code, `build`): done in the Editor, build made; waiting for the user to watch the build (checklist in the "CINE1" section below).
 
 ---
 
@@ -547,6 +548,40 @@ Screenshots: `Recordings/FIX6/` (not in git). Game view set to 1920 x 1080 for t
 - Screenshots of the climax and the title (title 0 % lit is by code, not measured). X 0, 60, 120, 210, 250, 330 taken.
 - 0 GC of the new scripts (written without allocations; not profiled). SRP Batcher of the changed shader (globals only, CBUFFER untouched; not checked in the Frame Debugger). W1_L01 and HUB before/after.
 - The charge target (no frame over 20 ms) is NOT proven.
+
+## CINE1 Splash -> cube (2026-12-15)
+Screenshots: `Recordings/CINE1/` (not in git). Agent tools: `AgentScripts/` (SetupCine1, TuneCine1, MakeBoot, FixMenu, SplashMeasure, MotionProbe, BreakProbe, HandoverProbe, BootTest/BootRead, BuildCine1).
+
+**How it works**
+- `Intro/IntroVideo` switched off; `IntroSequence.IntroVideo`, `VideoGroup`, `VideoImage` emptied. `INTRO_LOGO.mp4` kept.
+- `IntroSequence.MatchSplash` (new, default off): no video, first frame black, the cube fades in (`SplashFadeIn` 0.25 s) on the pixels of the splash cube, `LogoHold` 0.8 s, then the orbit + dolly zoom of T2d (`OrbitTime` 3.5 s) to the gameplay view. Size = share of the screen HEIGHT (`SplashCubeHeight`), offset from the middle in screen heights (`SplashCubeCenter` measured on `SplashAspect` 16:9), so other 16:9 sizes match.
+- Pure black during the logo: `SplashBlackBackground` (camera colour black, back to the scene colour during the move) and `SplashNoBloom` (a temporary global Volume made in code, Bloom intensity 0, weight 1 -> 0 during the move, destroyed at the end; no profile asset changed).
+- `IntroCube.FloorBelow` (new, default 0): gap between the cube and the floor; pieces land on the floor. `UseLogoColor` + `LogoColor` (new, default off): the grey of the logo on the runtime material copy. `SetFade()` + shader `_Fade` (default 1).
+- `Boot.cs` + `Assets/Scenes/Boot.unity` (build index 0): one camera (black, draws nothing, no post) + `Boot`. No save -> `NewGameSceneName` `W0_Tutorial`; save -> `TitleSceneName` `MainMenu`. Save = same test as MainMenu CONTINUE (`Save_Started`, a power, a recovered note, a best time of any build scene).
+- `MainMenu` > `NewGameSceneName` and `ExtraSceneNames`: `00_Tutorial` -> `W0_Tutorial`.
+
+**Decisions (scene values)**
+- Cube centre (0, -53, 0): bottom 4.5 u above the pad top (-58.5), `FloorBelow` 4.5, `CubeTopY` -52. `EndLookOffset` (0, -1.096, 0.167) = the same end look point as before (old 3.404 - 4.5); the build has (0, -1.1, 0.17), 0.004 u off, set after the build, so the gameplay view is unchanged.
+- Calibrated against the splash at 1920 x 1080 (the slits of the drawing cut the top corner, so the drawn box is not the full cube): `LogoPitch` 34 (was 35.264: the splash cube is a little flatter than isometric), `SplashCubeHeight` 0.1539, `SplashCubeCenter` (0.4746, 0.4999), `LogoColor` 0.91 grey (= 203/255 on screen after tone mapping).
+- The fade steps are at most 1/30 s: the long first frame after loading (0.14 s in the Editor) must not eat it.
+
+**Measured (Editor, Game view 1920 x 1080)**
+- Hold frame vs `unity_splash_frame.png`: x 839..984, y 460..623, 145 x 163 px = the same box (0 px). Side corners within 1.4 px. Grey 203. Outside the cube: 0 non-black pixels.
+- First frame: fade 0 (black). Camera start: the cube moves 0.03 px in the first frames of the move, then smoothly (no jump).
+- Break at t 5.64 s, ball centre -51.71 (cube top -52): the ball falls through the cube. Ball rests at -57.99; 26 pieces on the pad. Gameplay camera hand-over: step 0.000.
+- 16:10 (1920 x 1200): cube 161 x 181 px = 0.151 of the height (same share), y 0.4258..0.5767 (same), x 0.4297..0.5135 of the width (the offset from the middle is kept in screen heights). Black outside. How the Unity splash itself looks at 16:10 was NOT measured.
+- Boot with the Editor's save -> `MainMenu`. Console 0 / 0.
+
+**Not verified**
+- The build (user checklist below). The no-save path of Boot (the Editor's save was not erased).
+- The frame grab in the build vs the splash (done in the Editor only).
+
+**Build checklist (user)**
+1. Run `Builds/CINE1/Element2.exe` (Development Build, full screen 1920 x 1080). First run = no save: splash -> black -> grey cube where the splash cube was -> 0.8 s -> camera moves out, cube becomes 3D and floats above the pad -> ball falls through it -> pieces on the pad.
+2. The cube must not jump when the splash ends or when the camera starts moving.
+3. Roll on the pad: the pieces get pushed and stay. Controls work.
+4. Quit, start again: Boot -> `MainMenu` if the game has saved something (NEW GAME there loads `W0_Tutorial`).
+5. Optional: Print Screen just after the splash, compare with `unity_splash_frame.png` (box x 839..984, y 460..623 at 1080p).
 
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.

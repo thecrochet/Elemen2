@@ -21,6 +21,7 @@ Shader "Elemento/Tutorial/IntroCube"
         [Header(Light)]
         _Shade ("Solid Look (0 = flat like the logo, written by the script)", Range(0, 1)) = 0
         _RestLight ("Light of the Pieces on the Floor, in the Dark", Range(0, 1)) = 0.1
+        _Fade ("Fade In (0 = black, written by the script)", Range(0, 1)) = 1
 
         [Header(Written by the script)]
         _Age ("Age", Float) = 0
@@ -56,6 +57,7 @@ Shader "Elemento/Tutorial/IntroCube"
                 float _Slit;
                 float _Shade;
                 float _RestLight;
+                float _Fade;
                 float _Age;
                 float _Gravity;
                 float _Floor;
@@ -202,7 +204,8 @@ Shader "Elemento/Tutorial/IntroCube"
                     rgb *= lerp(1.0, saturate(_RestLight + lit), IN.landed);
                 }
 
-                return half4(rgb, 1);
+                // the fade in on the black screen of the start (1 = normal)
+                return half4(rgb * _Fade, 1);
             }
             ENDHLSL
         }

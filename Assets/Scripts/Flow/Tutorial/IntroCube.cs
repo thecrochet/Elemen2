@@ -5,13 +5,23 @@ using UnityEngine;
 // The whole cube and its pieces are in one mesh: the cube is cut once, in Awake. Then the script only writes one number,
 // the "Age" (seconds since the break), and the shader (IntroCube.shader) moves every piece. One draw call, no physics, no garbage.
 //
-// The middle of the cube = this object. The floor = the bottom of the cube.
+// The middle of the cube = this object. The floor = the bottom of the cube, or "Floor Below" lower (a floating cube).
 // IntroSequence calls Break() at the impact, or Settle() when the intro is skipped or was already seen.
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class IntroCube : MonoBehaviour
 {
     [Tooltip("Length of one side (world units).")]
     [Min(0.1f)] public float Size = 2f;
+
+    [Tooltip("Empty space between the bottom of the cube and the floor (world units). 0 = the cube stands on the floor. " +
+             "The pieces fall down to the floor.")]
+    [Min(0f)] public float FloorBelow = 0f;
+
+    [Header("Logo colour")]
+    [Tooltip("On = the sides of the cube use Logo Color below instead of the colour of the material (the material asset is not changed).")]
+    public bool UseLogoColor = false;
+    [Tooltip("The grey of the logo of the splash screen. Tune it so the screen shows the same grey (the game's tone mapping changes it a little).")]
+    [ColorUsage(false, true)] public Color LogoColor = new Color(0.8f, 0.8f, 0.8f, 1f);
 
     [Header("Pieces")]
     [Range(4, 60)] public int Pieces = 26;
@@ -52,6 +62,11 @@ public class IntroCube : MonoBehaviour
     private static readonly int FloorId = Shader.PropertyToID("_Floor");
     private static readonly int PushTexId = Shader.PropertyToID("_PushTex");
     private static readonly int PushCountId = Shader.PropertyToID("_PushCount");
+    private static readonly int FadeId = Shader.PropertyToID("_Fade");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+    // the floor, from the middle of the cube
+    private float FloorY => -Size * 0.5f - FloorBelow;
 
     private Material _material;    // our own copy, so the asset never changes
     private Mesh _mesh;
@@ -98,7 +113,8 @@ public class IntroCube : MonoBehaviour
         _material = body.material;
         _material.SetFloat(AgeId, 0f);
         _material.SetFloat(GravityId, Gravity);
-        _material.SetFloat(FloorId, -Size * 0.5f);
+        _material.SetFloat(FloorId, FloorY);
+        if (UseLogoColor) _material.SetColor(ColorId, LogoColor);
 
         _mesh = BuildMesh();
         GetComponent<MeshFilter>().sharedMesh = _mesh;
@@ -135,12 +151,19 @@ public class IntroCube : MonoBehaviour
         if (_material != null) _material.SetFloat(ShadeId, shade);
     }
 
+    // 0 = not seen (black), 1 = fully seen. Used to fade the cube in on the black screen.
+    public void SetFade(float fade)
+    {
+        if (_material != null) _material.SetFloat(FadeId, Mathf.Clamp01(fade));
+    }
+
     public void Break()
     {
         if (_material == null || IsBroken) return;
 
         IsBroken = true;
         SetShade(1f);
+        SetFade(1f);
         _age = 0f;
         enabled = true;
     }
@@ -152,6 +175,7 @@ public class IntroCube : MonoBehaviour
 
         IsBroken = true;
         SetShade(1f);
+        SetFade(1f);
         _age = _end;
         _material.SetFloat(AgeId, _age);
         enabled = true;    // the pieces lie there: the ball can push them
@@ -184,7 +208,7 @@ public class IntroCube : MonoBehaviour
         _ballVelocity = Vector2.Lerp(_ballVelocity, new Vector2(velocity.x, velocity.z), 1f - Mathf.Exp(-dt * 15f));
         Vector2 rolling = _ballVelocity;
         float speed = rolling.magnitude;
-        float aboveFloor = ball.y + Size * 0.5f;
+        float aboveFloor = ball.y - FloorY;
         bool onFloor = aboveFloor > -0.5f && aboveFloor < 1.5f;
         float maxX = Spread + Disorder;
         bool changed = false;
@@ -325,7 +349,7 @@ public class IntroCube : MonoBehaviour
             targetZ = zMin < zMax ? Mathf.Clamp(targetZ, zMin, zMax) : 0f;
 
             float jump = Next(random, JumpSpeed.x, JumpSpeed.y);
-            float restY = -half + height;
+            float restY = FloorY + height;
             float land = (jump + Mathf.Sqrt(Mathf.Max(0f, jump * jump + 2f * Gravity * (middle.y - restY)))) / Gravity;
             float bounceTime = 2f * Bounce * (Gravity * land - jump) / Gravity;
             _end = Mathf.Max(_end, land + bounceTime + AfterGlow);
@@ -415,7 +439,8 @@ public class IntroCube : MonoBehaviour
         _touching = new bool[pieces];
 
         // the shader moves the pieces: a box that always holds them, so Unity never hides them too early
-        mesh.bounds = new Bounds(Vector3.zero, new Vector3((Spread + Disorder) * 2f + Size * 2f, Size * 6f, Size * 2f));
+        // (taller by twice the gap: the box is centred on the cube, and the floor is lower)
+        mesh.bounds = new Bounds(Vector3.zero, new Vector3((Spread + Disorder) * 2f + Size * 2f, Size * 6f + FloorBelow * 2f, Size * 2f));
         mesh.UploadMeshData(true);
         return mesh;
     }
@@ -564,6 +589,6 @@ public class IntroCube : MonoBehaviour
         Gizmos.color = Color.white;
         Gizmos.DrawWireCube(transform.position, Vector3.one * Size);
         Gizmos.color = new Color(1f, 1f, 1f, 0.4f);
-        Gizmos.DrawWireCube(transform.position + Vector3.down * Size * 0.5f, new Vector3(Spread * 2f, 0.02f, FloorHalfDepth * 2f));
+        Gizmos.DrawWireCube(transform.position + Vector3.up * FloorY, new Vector3(Spread * 2f, 0.02f, FloorHalfDepth * 2f));
     }
 }
