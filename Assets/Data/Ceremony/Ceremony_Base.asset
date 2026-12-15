@@ -15,10 +15,12 @@ MonoBehaviour:
   PowerColor: {r: 3, g: 2.1, b: 0.5, a: 1}
   EffectsPrefab: {fileID: 969084594403222586, guid: 7b024300c26b3f243831a363a1eb08ba, type: 3}
   BallMaterial: {fileID: 2100000, guid: 8053108f7a187574a9eed30b6d8ebf20, type: 2}
+  Slate: {fileID: 11400000, guid: b725e9d62bf373246b529c631fdf5fe6, type: 2}
   ChargeTime: 2.6
   ChargeRise: 1.5
   PulseStart: 1.2
-  PulseEnd: 7
+  _pulseEnd: 7
+  PulseMaxFlashesOff: 2
   PulseAmount: 0.22
   Tremble: 0.06
   BreathTime: 0.22

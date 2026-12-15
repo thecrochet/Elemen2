@@ -90,6 +90,12 @@ public class PowerUnlockCeremony : MonoBehaviour
     [Tooltip("How close the camera comes to the ball during the charge (world units).")]
     [Min(2f)] public float CloseDistance = 15f;
 
+    [Header("Power slate (optional, from Profile > Slate)")]
+    [Tooltip("Seconds the celebration pauses right after the break, while the power slate plays: the ball stays still " +
+             "in its glowing pose and the camera waits, then the wave and the reveal go on as before. " +
+             "Set it to the slate profile's total time (Base: 1.45 + 3 + 0.45 = 4.9). 0 = no pause.")]
+    [Min(0f)] public float SlateHold = 0f;
+
     [Header("Light wave (optional)")]
     public PowerOnWave Wave;
     [Tooltip("Seconds between the break and the start of the wave.")]
@@ -118,6 +124,8 @@ public class PowerUnlockCeremony : MonoBehaviour
     [Tooltip("The screen turns white in this time, then the next level loads.")]
     [Min(0.05f)] public float WhiteOutTime = 0.5f;
 
+    private const float HiddenScale = 0.0001f;   // "shrunk to nothing": on, but too small to see
+
     private bool _started;
     private Vector3 _portalScale = Vector3.one;
 
@@ -130,6 +138,7 @@ public class PowerUnlockCeremony : MonoBehaviour
     private static readonly int CoreStrengthId = Shader.PropertyToID("_CoreStrength");
 
     private CeremonyEffects _effects;
+    private PowerSlate _slate;
     private CC_ELEMENTO _player;
     private BallVisuals _ball;
     private Vector3 _ballOffset;            // from the middle of the ball we SEE to the middle the controller uses
@@ -154,7 +163,18 @@ public class PowerUnlockCeremony : MonoBehaviour
         if (PortalRoot != null)
         {
             _portalScale = PortalRoot.transform.localScale;
-            PortalRoot.SetActive(false);
+
+            // The big version keeps the portal ON from the start, only shrunk to almost nothing (invisible).
+            // Switching it on in the middle of the ceremony cost a 36-55 ms frame (the culling takes in new renderers).
+            if (Profile != null)
+            {
+                PortalRoot.SetActive(true);
+                PortalRoot.transform.localScale = _portalScale * HiddenScale;
+            }
+            else
+            {
+                PortalRoot.SetActive(false);
+            }
         }
 
         if (FlashGroup != null)
@@ -165,6 +185,13 @@ public class PowerUnlockCeremony : MonoBehaviour
         {
             _effects = Instantiate(Profile.EffectsPrefab, transform.parent);
             _effects.SetColor(Profile.PowerColor);
+        }
+
+        // the power slate too: made now, hidden (on, but shrunk to nothing) until the break
+        if (Profile != null && Profile.Slate != null && Profile.Slate.Prefab != null)
+        {
+            _slate = Instantiate(Profile.Slate.Prefab, transform.parent);
+            _slate.Setup(Profile.Slate);
         }
     }
 
@@ -238,7 +265,8 @@ public class PowerUnlockCeremony : MonoBehaviour
 
         // the next level waits for all of it (the exit sequence adds its own time later)
         float afterBreak = Mathf.Max(ClimaxTime + HoldTime, reveal ? RevealDelay + RevealMoveTime + RevealHoldTime : 0f);
-        float total = GlideTime + AwakenTime + Profile.ChargeTime + Profile.BreathTime + afterBreak;
+        float slateHold = _slate != null ? SlateHold : 0f;
+        float total = GlideTime + AwakenTime + Profile.ChargeTime + Profile.BreathTime + slateHold + afterBreak;
         if (title) total += TitleMoveTime + TitleHoldTime + WhiteOutTime;
         level.HoldFinishPanel = true;
         level.DelayNextLevel(total + 0.25f);
@@ -280,17 +308,17 @@ public class PowerUnlockCeremony : MonoBehaviour
             if (t >= GlideTime && !awakened)
             {
                 awakened = true;
-                if (PortalRoot != null) PortalRoot.SetActive(true);
+                if (PortalRoot != null && !PortalRoot.activeSelf) PortalRoot.SetActive(true);
                 Sfx.Play(SfxType.GateCross);
             }
 
             float wake = awakened ? Smooth((t - GlideTime) / Mathf.Max(AwakenTime, 0.01f)) : 0f;
 
             if (awakened && PortalRoot != null)
-                PortalRoot.transform.localScale = _portalScale * Mathf.Max(wake, 0.01f);
+                PortalRoot.transform.localScale = _portalScale * Mathf.Max(wake, HiddenScale);
 
             if (PortalToHide != null)
-                PortalToHide.localScale = hideScale * Mathf.Max(1f - wake, 0.01f);
+                PortalToHide.localScale = hideScale * Mathf.Max(1f - wake, HiddenScale);
 
             MoveCamera(Vector3.Lerp(gameView, closeView, Smooth(t / closeTime)), gameRotation, gameFov);
             yield return null;
@@ -298,11 +326,12 @@ public class PowerUnlockCeremony : MonoBehaviour
 
         if (PortalRoot != null)
         {
-            PortalRoot.SetActive(true);
+            if (!PortalRoot.activeSelf) PortalRoot.SetActive(true);
             PortalRoot.transform.localScale = _portalScale;
         }
 
-        if (PortalToHide != null) PortalToHide.gameObject.SetActive(false);
+        // the other portal stays ON (switching objects on or off can cost a long frame), only shrunk to nothing
+        if (PortalToHide != null) PortalToHide.localScale = hideScale * HiddenScale;
 
         // ---------------- 2) CHARGE: arcs, the cracks fill with light, the pulse speeds up ----------------
         BeginShellCharge();
@@ -352,6 +381,27 @@ public class PowerUnlockCeremony : MonoBehaviour
         _floating = true;
         BreakFree(player, breakPoint);
 
+        // ---------------- 3b) THE POWER SLATE: everything waits, the ball stays still and glows ----------------
+        float held = 0f;
+        if (slateHold > 0f)
+        {
+            _floating = false;
+            _slate.Play(breakPoint, _camera != null ? _camera.transform.rotation : gameRotation);
+
+            for (; held < slateHold; held += Time.deltaTime)
+            {
+                // the new ball appears too big, then settles (the same pop as before), and stays still
+                float pop = Mathf.Clamp01(held / 0.5f);
+                _ballScale = 1f + Profile.BirthPop * (1f - pop) * (1f - pop);
+                PlaceBall(breakPoint);
+                MoveCamera(closeView, gameRotation, gameFov);
+                yield return null;
+            }
+
+            _slate.Hide();
+            _floating = true;
+        }
+
         // ---------------- 4) THE MACHINE WAKES UP + 5) REVEAL ----------------
         bool waved = Wave == null;
         float birth = 0f;
@@ -365,7 +415,7 @@ public class PowerUnlockCeremony : MonoBehaviour
             }
 
             // the new ball appears too big, then settles
-            birth = Mathf.Clamp01(t / 0.5f);
+            birth = Mathf.Clamp01((t + held) / 0.5f);   // already settled if the slate played
             _ballScale = 1f + Profile.BirthPop * (1f - birth) * (1f - birth);
 
             if (reveal)

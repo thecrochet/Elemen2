@@ -588,3 +588,12 @@ Screenshots: `Recordings/CINE1/` (not in git). Agent tools: `AgentScripts/` (Set
 2. **Base gate light boost (+0.10):** Subtle enough? (Check in T2a.)
 3. **Title font (DONE, T2d):** TeX Gyre Adventor Bold.
 4. **Hesitation timings (8 s, 2 fails):** Tune after first playtests (T2a).
+
+## CINE2 Power slate + charge hitch (2026-12-15)
+Checklist (tick as done, resume here):
+- [x] Code: `PowerSlateProfile.cs`, `PowerSlate.cs` (Flow/Tutorial), `CeremonyProfile.Slate`, `PowerUnlockCeremony.SlateHold` + pause after the break + portal kept ON (shrunk to 0.0001) instead of SetActive. Compiles 0/0.
+- [x] Shader `Assets/ART/Shaders/Tutorial/PowerSlateGlow.shader` (additive, line/dot, `_Fade`, UnityPerMaterial).
+- [x] Hitch: 1 cold run (ChargeTiming 7 s, no slate yet): charge frames all under 12 ms; over 20 ms only the trigger frame (24.4) and the break (25.3).
+- [x] Assets via `AgentScripts/BuildSlate.cs` (run with the user OK): 3 TMP fonts, 10 `M_Slate_*` materials, `PowerSlate.prefab`, `PowerSlate_Base/Fire/Earth/Water/Air` (colour = rim colour of each ball skin), wired to the 5 `Ceremony_*`; `SlateHold` 4.9 in W0_Tutorial.
+- [x] Screenshots `Recordings/CINE2/` (in 5.3 s, full 7.4 s, out 9.47 s after the trigger; Flashes OFF series 9.25-9.73: screen luma 32.1, 32.0, 31.1, 27.2, 23.7 %, only down). SRP Batcher code 0 (PowerSlateGlow, ElectricArc). GC: our code 0 B; Editor-only 62 B per new counter number inside TMP `SetCharArray` (`#if UNITY_EDITOR` string copy), none in builds. Ceremony saves the wall jump and loads HUB at 20.9 s. Console 0/0.
+- [ ] Not done (stopped by the user): cold hitch run WITH the slate in the scene; build check.

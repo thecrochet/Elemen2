@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7e9950570894db42a23ea92f3df55f4, type: 3}
+  m_Name: PowerSlate_Base
+  m_EditorClassIdentifier: Assembly-CSharp::PowerSlateProfile
+  Prefab: {fileID: 5176246422842432247, guid: 8f1aa8027f00e874080083af00eec0f2, type: 3}
+  Title: ARC // CAPTURED
+  Subtitle: ELECTRON CAPTURE COMPLETE
+  StatLabel: CONDUCTIVITY
+  StatValue: 100
+  StatSuffix: '%'
+  Callouts:
+  - ELECTRON // ORBITAL
+  - RING INTEGRITY // STABLE
+  - CORE CHARGE // NOMINAL
+  - FILAMENT // ACTIVE
+  CornerLeft: SYS // PWR.01
+  CornerRight: E-01 // CAPTURED
+  PowerColor: {r: 2, g: 1.6, b: 0.4, a: 1}
+  TitleFace: {r: 1, g: 0.973, b: 0.839, a: 1}
+  BevelHighlight: {r: 1, g: 0.914, b: 0.478, a: 1}
+  BevelShadow: {r: 0.478, g: 0.357, b: 0, a: 1}
+  TitleGlow: {r: 1.6, g: 1.34, b: 0.55, a: 0.7}
+  HaloColor: {r: 1.2, g: 0.9, b: 0.2, a: 0.35}
+  LabelColor: {r: 1, g: 0.93, b: 0.62, a: 1}
+  StatValueColor: {r: 0.62, g: 1, b: 0.42, a: 1}
+  SmallTextColor: {r: 1, g: 0.89, b: 0.37, a: 0.8}
+  TitleIn: 0.35
+  RingsDelay: 0.1
+  LabelsDelay: 0.3
+  TypeSpeed: 45
+  BarDelay: 0.45
+  BarFillTime: 1
+  ReadTime: 3
+  OutTime: 0.45
+  ElectronSpeed: 0.35
+  FilamentRate: 14

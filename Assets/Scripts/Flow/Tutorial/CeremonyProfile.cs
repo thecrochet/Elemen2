@@ -18,6 +18,9 @@ public class CeremonyProfile : ScriptableObject
     [Tooltip("The TRUE look of the ball, revealed at the climax and kept. Only for the base power (it replaces BallVisuals > No Power Material). Empty = not changed.")]
     public Material BallMaterial;
 
+    [Tooltip("The big 3D power slate shown right after the break (texts, colours, timings). Empty = no slate.")]
+    public PowerSlateProfile Slate;
+
     [Header("Charge")]
     [Tooltip("Seconds. Arcs crawl over the ball, the pulse speeds up.")]
     [Min(0.1f)] public float ChargeTime = 2.6f;
