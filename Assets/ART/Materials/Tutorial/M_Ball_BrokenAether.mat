@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Ball_BrokenAether
+  m_Shader: {fileID: 4800000, guid: 52f74a45841996b4f96431b21709177b, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _ArcScale: 2
+    - _ArcSpeed: 1.6
+    - _ArcWidth: 0.03
+    - _BackDim: 0.35
+    - _CoreSize: 0.3
+    - _CoreStrength: 0.25
+    - _CrackJag: 0.12
+    - _CrackWidth: 0.045
+    - _Electric: 0
+    - _GlassAlpha: 0.8
+    - _GlitchEvery: 5
+    - _GlitchFlash: 0.45
+    - _GlitchShift: 0.5
+    - _GlitchTime: 0.18
+    - _MissingPieces: 0.18
+    - _PieceRim: 0.12
+    - _PieceScale: 1.5
+    - _PieceTilt: 0.45
+    - _RimPower: 5
+    - _RimStrength: 1
+    - _SputterOn: 0.55
+    - _SputterSpeed: 11
+    m_Colors:
+    - _CrackColor: {r: 0.1, g: 0.045, b: 0.2, a: 1}
+    - _ElectricColor: {r: 3, g: 2.2, b: 0.5, a: 1}
+    - _RimColor: {r: 0.9, g: 0.5, b: 1.5, a: 1}
+    - _TintColor: {r: 0.012, g: 0.005, b: 0.028, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

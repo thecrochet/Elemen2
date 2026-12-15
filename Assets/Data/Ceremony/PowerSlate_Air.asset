@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7e9950570894db42a23ea92f3df55f4, type: 3}
+  m_Name: PowerSlate_Air
+  m_EditorClassIdentifier: Assembly-CSharp::PowerSlateProfile
+  Prefab: {fileID: 5176246422842432247, guid: 8f1aa8027f00e874080083af00eec0f2, type: 3}
+  Title: AIR // ________
+  Subtitle: AIR CAPTURE ________
+  StatLabel: ________
+  StatValue: 100
+  StatSuffix: '%'
+  Callouts:
+  - ________ // ________
+  - ________ // ________
+  - ________ // ________
+  - ________ // ________
+  CornerLeft: SYS // PWR.05
+  CornerRight: A-01 // ________
+  PowerColor: {r: 1.6, g: 2.2, b: 2.6, a: 1}
+  TitleFace: {r: 0.9423077, g: 0.9769231, b: 1, a: 1}
+  BevelHighlight: {r: 0.78846157, g: 0.91538465, b: 1, a: 1}
+  BevelShadow: {r: 0.29538462, g: 0.40615386, b: 0.48, a: 1}
+  TitleGlow: {r: 0.98461545, g: 1.3538463, b: 1.6, a: 0.7}
+  HaloColor: {r: 0.7384616, g: 1.0153848, b: 1.2, a: 0.35}
+  LabelColor: {r: 0.84615386, g: 0.93846154, b: 1, a: 1}
+  StatValueColor: {r: 0.8076923, g: 0.923077, b: 1, a: 1}
+  SmallTextColor: {r: 0.7115385, g: 0.8846154, b: 1, a: 0.8}
+  TitleIn: 0.35
+  RingsDelay: 0.1
+  LabelsDelay: 0.3
+  TypeSpeed: 45
+  BarDelay: 0.45
+  BarFillTime: 1
+  ReadTime: 3
+  OutTime: 0.45
+  ElectronSpeed: 0.35
+  FilamentRate: 14

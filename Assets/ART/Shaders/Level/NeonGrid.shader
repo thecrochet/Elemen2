@@ -51,6 +51,10 @@ Shader "Elemento/NeonGrid"
 
         [Header(Mesh type)]
         [Toggle(_UV_MODE)] _UVMode ("Use mesh UVs instead of cube bounds", Float) = 0
+
+        [Header(Tutorial darkness)]
+        // Only used in a scene with a TutorialLightDirector. Every other level ignores it.
+        _LightGroup ("Light Group (0 = terrain, 1 = prop)", Range(0, 1)) = 0
     }
 
     SubShader
@@ -95,10 +99,108 @@ Shader "Elemento/NeonGrid"
                 float _FillAlpha;
                 float _Cull;
                 float _UVMode;
+                float _LightGroup;
             CBUFFER_END
 
             // Global, set by GridReveal. 1 = grid hidden, 0 = normal. Never set = 0, so other levels are untouched.
             float _ElementoGridHide;
+
+            // Globals, set by TutorialLightDirector. _ElementoDark never set = 0 = none of this runs (other levels are untouched).
+            float _ElementoDark;
+            float4 _ElementoDarkWorld;            // x = world light of the terrain (0 to 1), y = faint terrain, z = faint glow of the props (added, see below), w = world light of the props
+            float4 _ElementoDarkTint;             // rgb = color of the lit world, a = how much of it
+            float4 _ElementoDarkHalo;             // xyz = the ball, w = strength
+            float4 _ElementoDarkHaloSize;         // x = inner radius, y = outer radius
+            float4 _ElementoDarkFlashPos[8];      // xyz = where, w = radius
+            float4 _ElementoDarkFlashPower[8];    // x = strength, yzw = half the size of the prop to light (0 = a round light, not a prop)
+            float4 _ElementoDarkFlashTint;        // a prop in a flash: rgb = color of its lines (HDR), a = light on its faces
+            float4 _ElementoDarkPropGlow;         // the faint glow of the props: rgb = its own color (HDR)
+            float4 _ElementoDarkPropFade;         // x = the faint glow starts to fade at this distance, y = gone (props only)
+            float4 _ElementoDarkWisp[8];          // the slow wisps of AmbientMotes: xyz = where, w = their light right now (0 = off)
+            float4 _ElementoDarkWispLook;         // rgb = color x strength of that light (HDR), a = its radius
+            float4 _ElementoDarkWispShape;        // x = light on the faces of the prop, compared to its lines
+
+            // Globals, set by PowerOnWave (the light wave of a celebration). _ElementoWaveLook.x never set = 0 = none of this runs.
+            float4 _ElementoWave;                 // xyz = where the wave starts, w = how far it is now
+            float4 _ElementoWaveLook;             // x = on, y = length of the bright front, z = strength of the front, w = 1: lit parts ignore the distance fade
+            float4 _ElementoWaveTint;             // rgb = color of the front, a = how late a prop can wake up (world units)
+
+            // x = powered on (0 or 1), y = the bright front of the wave
+            float2 PowerOnWave(float3 posWS)
+            {
+                // terrain: a line of light that runs along the surface
+                float behind = _ElementoWave.w - distance(posWS, _ElementoWave.xyz);
+                float lit = saturate(behind * 0.5);
+
+                // props: the whole object wakes up at once, a bit late (each its own delay), and flickers like an old neon tube
+                if (_LightGroup > 0.5)
+                {
+                    float4x4 m = GetObjectToWorldMatrix();
+                    float3 middle = float3(m._m03, m._m13, m._m23);
+                    float random = frac(sin(dot(middle, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+
+                    behind = _ElementoWave.w - distance(middle, _ElementoWave.xyz) - random * _ElementoWaveTint.a;
+                    float steady = saturate(behind / 24.0);
+                    float flicker = frac(sin(floor(behind * 0.4) * 91.7 + random * 57.3) * 4375.85);
+                    lit = step(0.0, behind) * step(flicker, steady * 1.4 + 0.1);
+                }
+
+                float front = lit * exp(-max(behind, 0.0) / max(_ElementoWaveLook.y, 0.01));
+                return float2(lit, front);
+            }
+
+            // How much light this point of the world gets in the tutorial
+            float TutorialLight(float3 posWS)
+            {
+                float faint = lerp(_ElementoDarkWorld.y, 0.0, _LightGroup);   // props: their faint glow is ADDED in frag, not multiplied
+                float world = lerp(_ElementoDarkWorld.x, _ElementoDarkWorld.w, _LightGroup);
+                float light = lerp(faint, 1.0, world);
+
+                // the halo of the ball
+                float toBall = distance(posWS, _ElementoDarkHalo.xyz);
+                float halo = (1.0 - smoothstep(_ElementoDarkHaloSize.x, _ElementoDarkHaloSize.y, toBall)) * _ElementoDarkHalo.w;
+
+                // the short flashes
+                float flash = 0.0;
+                for (int i = 0; i < 8; i++)
+                {
+                    float k = saturate(1.0 - distance(posWS, _ElementoDarkFlashPos[i].xyz) / max(_ElementoDarkFlashPos[i].w, 0.01));
+                    flash += k * k * _ElementoDarkFlashPower[i].x;
+                }
+
+                // the strongest light wins (adding them would over-brighten the neon)
+                return max(light, max(halo, flash));
+            }
+
+            // An electric flicker lights ONE whole prop, with its own light: the prop materials are almost black
+            // and they fade out with the distance, so multiplying them (TutorialLight) can never make them shine.
+            float PropFlash(float3 posWS)
+            {
+                float flash = 0.0;
+                for (int i = 0; i < 8; i++)
+                {
+                    float3 halfSize = _ElementoDarkFlashPower[i].yzw;
+                    float3 outside = abs(posWS - _ElementoDarkFlashPos[i].xyz) - halfSize;
+                    float inside = saturate(1.0 - max(outside.x, max(outside.y, outside.z)) * 4.0);   // full in the box, gone 0.25 u outside
+                    flash = max(flash, inside * step(0.001, halfSize.x) * _ElementoDarkFlashPower[i].x);
+                }
+                return flash;
+            }
+
+            // The wisps of AmbientMotes: a soft round light that follows each one. Separate from the 8 flash points
+            // (all used by MusicFlash, ElectricArcs and DustPlumes). Added to the prop, like the faint glow.
+            float WispLight(float3 posWS)
+            {
+                float radius = max(_ElementoDarkWispLook.a, 0.01);
+                float light = 0.0;
+                for (int i = 0; i < 8; i++)
+                {
+                    float3 away = (posWS - _ElementoDarkWisp[i].xyz) / radius;
+                    float k = saturate(1.0 - dot(away, away));   // round and soft: full in the middle, 0 at the radius
+                    light += k * k * _ElementoDarkWisp[i].w;
+                }
+                return light;
+            }
 
             struct Attributes
             {
@@ -116,6 +218,7 @@ Shader "Elemento/NeonGrid"
                 float2 uv         : TEXCOORD3;
                 float3 scale      : TEXCOORD4;   // size of the object in world units
                 float  camDist    : TEXCOORD5;   // distance to the camera
+                float3 posWS      : TEXCOORD6;   // position in the world (tutorial light)
             };
 
             Varyings vert(Attributes IN)
@@ -134,6 +237,7 @@ Shader "Elemento/NeonGrid"
                 OUT.scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
 
                 OUT.camDist = distance(GetCameraPositionWS(), pos.positionWS);
+                OUT.posWS = pos.positionWS;
                 return OUT;
             }
 
@@ -208,6 +312,14 @@ Shader "Elemento/NeonGrid"
                 // 11) Far objects melt into the black void
                 float fade = saturate((_FadeEnd - IN.camDist) / max(_FadeEnd - _FadeStart, 0.001));
                 fade *= fade;
+
+                // the light wave: what it has powered on stays visible from very far (the camera pulls back over the whole level)
+                float2 wave = float2(0.0, 0.0);
+                if (_ElementoWaveLook.x > 0.5)
+                {
+                    wave = PowerOnWave(IN.posWS);
+                    fade = max(fade, wave.x * _ElementoWaveLook.w);
+                }
                 col *= fade;
 
                 // alpha is only used by the Glass blend (SrcAlpha / OneMinusSrcAlpha)
@@ -217,6 +329,33 @@ Shader "Elemento/NeonGrid"
                 float reveal = 1.0 - _ElementoGridHide;
                 col *= reveal;
                 alpha *= reveal;
+
+                // the tutorial's darkness (skipped in every other level)
+                if (_ElementoDark > 0.5)
+                {
+                    col *= max(TutorialLight(IN.posWS), wave.x);
+                    col *= lerp(float3(1, 1, 1), _ElementoDarkTint.rgb, max(_ElementoDarkTint.a, wave.x));
+
+                    if (_LightGroup > 0.5)
+                    {
+                        float glow = exp(-edgeDist * 5.0) * 0.12;
+                        float shape = core + glow + grid * _GridAmount + _ElementoDarkFlashTint.a;
+                        col += _ElementoDarkFlashTint.rgb * shape * depthDim * reveal * PropFlash(IN.posWS);
+
+                        // always there: a barely visible edge, with its own color and its own distance fade.
+                        // (the prop materials are almost black and already gone at 60 to 85 u, so multiplying them showed nothing)
+                        float propFade = saturate((_ElementoDarkPropFade.y - IN.camDist) / max(_ElementoDarkPropFade.y - _ElementoDarkPropFade.x, 0.001));
+                        float outline = core + glow + grid * _GridAmount;
+                        col += _ElementoDarkPropGlow.rgb * outline * depthDim * reveal * _ElementoDarkWorld.z * propFade * propFade;
+
+                        // a wisp passing by: a soft local light on the lines and a little on the faces
+                        col += _ElementoDarkWispLook.rgb * (outline + _ElementoDarkWispShape.x) * depthDim * reveal * WispLight(IN.posWS);
+                    }
+                }
+
+                // the front of the wave: brighter lines + a soft flash of the whole face
+                if (wave.y > 0.0)
+                    col += (col * _ElementoWaveLook.z + 0.05 * depthDim * reveal * fade) * _ElementoWaveTint.rgb * wave.y;
 
                 return half4(col, alpha);
             }

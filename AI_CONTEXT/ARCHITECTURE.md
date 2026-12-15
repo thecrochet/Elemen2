@@ -41,6 +41,10 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - `Assets/Prefabs/Managers/`: `DebugOverlay`, `GameManager`, `LevelCore`, `Vfx`
 - No `EarthHoverPad` prefab in these folders: create it with `GameObject > Elemento > Level > Earth Hover Pad`.
 
+## Tutorial (`Assets/Scenes/Levels/Tutorial/W0_Tutorial.unity`)
+- Built from `LEVEL_TEMPLATE` in step T1 of `TUTORIAL_BRIEF.md`. `00_Tutorial.unity` and `Old_Tutorial.unity` are old versions: never edit them.
+- Flow scripts in `Assets/Scripts/Flow/`: `IntroSequence`, `GridReveal`, `PowerUnlockCeremony`, `TutorialBuilders` (menus `GameObject > Elemento > Flow > Tutorial Intro / Grid Reveal Trigger`).
+
 ## Hub exceptions (`HUB.unity`)
 - 3D scene: `IsSideScroller = false` on the Player; no `LevelManager`, no `LevelLoadout`; many checkpoints allowed.
 - Wall jump comes from base Electricity, not Water.
@@ -56,7 +60,7 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - `Core/LevelLoadout` & `PowerMask`: scene loadout mask (`AllowedPowers`, `freeMode`, `unlockAll`) intersected with permanent `PowerSave` (`Unlocked_Powers`).
 
 ## Player & Camera
-- `Player/CC_ELEMENTO`: KCC controller (`IsSideScroller = true`, `Z = 0`). States: `Default`, `Dashing`, `GroundPound`, `Dead`, `Finished`, `Held`. Supports Jump, Double Jump, Fire Dash (with block momentum), Earth Ground Pound (with Mario slam through stacked breakables), Water Wall Jump & Gravity Flip, Air Glide, Slope Climb, One-Way Drop-Through, `GiveRecharge`, and `LaunchFromPadSlamOnly`.
+- `Player/CC_ELEMENTO`: KCC controller (`IsSideScroller = true`, `Z = 0`). States: `Default`, `Dashing`, `GroundPound`, `Dead`, `Finished`, `Held`. Supports Jump, Double Jump, Fire Dash (with block momentum), Earth Ground Pound (with Mario slam through stacked breakables), Wall Jump (base Electricity, not Water) & Water Gravity Flip, Air Glide, Slope Climb, One-Way Drop-Through, `GiveRecharge`, and `LaunchFromPadSlamOnly`.
 - `Player/BallVisuals`: rests in Base Spark (or Aether), morphs into element material during moves (`MoveStarted` + state morphing), dims when air charges are spent, pulses on recharge.
 - `Camera/CameraZoneBlender`: blends Cinemachine 3 Position Composer settings between `CameraZone` triggers.
 

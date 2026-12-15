@@ -87,7 +87,7 @@ Transform:
   m_GameObject: {fileID: 1699274437493370397}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0.505, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -377,6 +377,7 @@ MonoBehaviour:
   ClimbNeedsBoost: 0
   ClimbNeedsSlope: 1
   ClimbSlopeMinAngle: 20
+  ClimbOnlyFromClimbSlopes: 1
   ClimbSlopeMemory: 0.3
   ClimbMinSpeed: 17
   ClimbSpeedConversion: 0.9
@@ -407,8 +408,8 @@ MonoBehaviour:
   StartingPower: 4
   UseSavedPowers: 1
   CheatOwnedPowers: 0
+  CheatElectricity: 0
   MorphDoubleJumpTime: 0.3
-  MorphWallJumpTime: 0.3
   MorphFlipTime: 0.35
 --- !u!114 &7243370438296910944
 MonoBehaviour:

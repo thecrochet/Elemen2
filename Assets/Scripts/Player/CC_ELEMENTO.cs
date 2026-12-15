@@ -2459,6 +2459,16 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         return UseSavedPowers && ElectricitySave.Has();
     }
 
+    // The wall jump LENT for this run by an ElementGate with "Grants Wall Jump" ticked (the tutorial's base gate).
+    // Nothing is saved here. The gate itself puts it back to the checkpoint's value after a respawn.
+    public bool HasRunElectricity { get; private set; }
+
+    public void SetRunElectricity(bool on)
+    {
+        HasRunElectricity = on;
+        hasWallJump = OwnsElectricity() || on;
+    }
+
     // the ability exists if we own it, or if the gate gave it to us
     private bool HasAbilityOf(PowerUpType power)
     {
@@ -2485,7 +2495,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             _extraAirJumps = 0;   // losing the power cancels the extra air jumps
 
         hasGroundPound = HasAbilityOf(PowerUpType.Earth);
-        hasWallJump = OwnsElectricity();
+        hasWallJump = OwnsElectricity() || HasRunElectricity;
         hasGravityFlip = HasAbilityOf(PowerUpType.Water);
         if (!hasGravityFlip)
             _extraFlips = 0;      // losing the power cancels the extra flips

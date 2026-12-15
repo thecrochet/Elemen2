@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -19,7 +20,12 @@ public class TutorialSign : MonoBehaviour
     public TMP_Text Label;
 
     // Write the message here, or keep the text you typed in the TextMeshPro. Empty = leave the label as it is.
+    // Write {button} where the name of the button must appear (see "Button" below).
     [TextArea] public string Message;
+
+    [Header("Button (optional)")]
+    [Tooltip("The action whose button replaces {button} in the Message: \"Space\" on a keyboard, \"A\" on a gamepad. It changes live with the device in use.")]
+    public InputActionReference Button;
 
     [Header("Fade")]
     public float FadeInTime = 0.25f;
@@ -44,12 +50,30 @@ public class TutorialSign : MonoBehaviour
             return;
         }
 
-        if (!string.IsNullOrEmpty(Message))
-            Label.text = Message;
+        WriteMessage();
 
         _baseColor = Label.color;
         _baseColor.a = 1f;
         Apply(0f);
+    }
+
+    private void OnEnable()
+    {
+        ButtonPrompt.DeviceChanged += WriteMessage;
+        WriteMessage();   // the device may have changed while this sign was switched off
+    }
+
+    private void OnDisable()
+    {
+        ButtonPrompt.DeviceChanged -= WriteMessage;
+    }
+
+    // Runs when the sign appears and when the player changes device, never every frame
+    private void WriteMessage()
+    {
+        if (Label == null || string.IsNullOrEmpty(Message)) return;
+
+        Label.text = Button != null ? Message.Replace("{button}", ButtonPrompt.NameOf(Button.action)) : Message;
     }
 
     private void OnTriggerEnter(Collider other)

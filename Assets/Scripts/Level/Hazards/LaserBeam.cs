@@ -8,40 +8,80 @@ using UnityEditor;
 //
 //   OFF  ->  WARN (the beam flickers, still harmless)  ->  ON (deadly)  ->  OFF ...
 //
+// NEW (optional, off by default so every placed laser stays the same):
+//   - MOVE ALONG THE WALLS: the whole laser slides back and forth, sideways to the beam
+//     (a horizontal beam goes up and down, a vertical beam goes left and right).
+//   - WALL SPARKS: two particle systems where the electrodes scrape the walls. They emit only WHILE the laser
+//     moves (Emission "Rate over Distance"), so a laser that stands still makes no particles at all.
+//     Right-click the LaserBeam component > "Add Wall Sparks" builds them (it asks first).
+//
 // STRUCTURE (the menu GameObject > Elemento > Hazards > Laser Beam builds it):
 //   LaserBeam        this script. Its position = the FACE of electrode A. The beam goes along the RED arrow (+X).
 //    +- ElectrodeA   picture at the start (no collider)
 //    +- ElectrodeB   picture at the end (no collider). Placed by the script at "Length".
 //    +- Beam         the beam picture (NeonShapeMesh). Hidden while OFF, flickers while WARN.
 //    +- KillZone     Box Collider [trigger] + Hazard. Only enabled while ON.
+//    +- FX_WallSparks_A / FX_WallSparks_B   (optional) the sparks against each wall
 //
 // AIM: rotate the root around Z (0 = horizontal beam, 90 = vertical beam). Change Length, never the scale.
 // Put one wall behind each electrode (the electrodes stick out 0.5 units beyond the beam ends).
 //
-// FAIRNESS: it follows the LEVEL CLOCK like every other moving hazard, so every retry is identical.
-// Use "Time Offset" to put two lasers out of step.
+// FAIRNESS: the rhythm AND the movement follow the LEVEL CLOCK like every other moving hazard,
+// so every retry is identical. Use "Time Offset" / "Travel Offset" to put two lasers out of step.
 [DisallowMultipleComponent]
 public class LaserBeam : MonoBehaviour, IResettable
 {
     [Header("Size (world units)")]
-    // Free distance between the two electrodes
+    [Tooltip("Free distance between the two electrodes.")]
     [Min(1f)] public float Length = 8f;
 
-    // Thickness of the beam picture. The deadly part is a bit thinner (85 percent).
+    [Tooltip("Thickness of the beam picture. The deadly part is a bit thinner (85 percent).")]
     [Min(0.1f)] public float Thickness = 0.35f;
 
     [Header("Rhythm (seconds)")]
-    // How long the beam is ON (deadly)
+    [Tooltip("How long the beam is ON (deadly).")]
     public float OnTime = 1.5f;
 
-    // How long it is OFF, INCLUDING the warning at the end
+    [Tooltip("How long it is OFF, INCLUDING the warning at the end.")]
     public float OffTime = 1.5f;
 
-    // The last part of the OFF time: the beam flickers to say it is about to switch on
+    [Tooltip("The last part of the OFF time: the beam flickers to say it is about to switch on.")]
     public float WarnTime = 0.5f;
 
-    // Shifts the rhythm (so two lasers are not in step)
+    [Tooltip("Shifts the rhythm (so two lasers are not in step).")]
     public float TimeOffset = 0f;
+
+    [Tooltip("ON = the beam never switches off (always deadly). Useful for a moving laser you must dodge.")]
+    public bool AlwaysOn = false;
+
+    [Header("Move along the walls (optional)")]
+    [Tooltip("ON = the whole laser slides back and forth, sideways to the beam (horizontal beam: up and down).")]
+    public bool MoveAlongWalls = false;
+
+    [Tooltip("How far it travels from its placed position, sideways to the beam (green arrow). Negative = the other way.")]
+    public float TravelDistance = 4f;
+
+    [Tooltip("Seconds to go from one end to the other.")]
+    [Min(0.1f)] public float TravelTime = 2f;
+
+    [Tooltip("Seconds it waits at each end before coming back.")]
+    [Min(0f)] public float PauseTime = 0.5f;
+
+    [Tooltip("Shifts the movement (so two lasers do not move together). In seconds.")]
+    public float TravelOffset = 0f;
+
+    [Tooltip("ON = slows down softly at each end. OFF = constant speed with a hard turn.")]
+    public bool EaseEnds = true;
+
+    [Header("Wall sparks (optional)")]
+    [Tooltip("Sparks at the wall behind electrode A. Right-click the component > Add Wall Sparks to build them.")]
+    public ParticleSystem SparksA;
+
+    [Tooltip("Sparks at the wall behind electrode B.")]
+    public ParticleSystem SparksB;
+
+    [Tooltip("ON = sparks only while the beam is ON or warning. OFF = sparks whenever the laser moves.")]
+    public bool SparksOnlyWhenActive = false;
 
     [Header("Parts (filled by the menu)")]
     public NeonShapeMesh BeamShape;
@@ -64,6 +104,10 @@ public class LaserBeam : MonoBehaviour, IResettable
     private Renderer _beamRenderer;
     private bool _beamVisible = true;
 
+    private Vector3 _baseLocalPosition;   // where it was placed (the start of the travel)
+    private bool _sparksEmitting = true;
+    private bool _restartSparks;          // after a respawn jump, the sparks restart one frame later
+
     private void Start()
     {
         Apply();
@@ -73,11 +117,13 @@ public class LaserBeam : MonoBehaviour, IResettable
 
         _warn = Mathf.Clamp(WarnTime, 0f, OffTime);
         _period = Mathf.Max(OnTime + OffTime, 0.1f);
+        _baseLocalPosition = transform.localPosition;
 
         // Register also saves the starting state right away
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
 
+        ApplyTravel(_time);
         Refresh(true);
     }
 
@@ -87,16 +133,65 @@ public class LaserBeam : MonoBehaviour, IResettable
             RespawnManager.Instance.Unregister(this);
     }
 
-    // Colliders change in the physics step
+    private bool ClockRuns()
+    {
+        // only runs while the level clock runs (or after the finish), or always when there is no LevelManager
+        LevelManager level = LevelManager.Instance;
+        return level == null || level.IsClockRunning || level.IsFinished;
+    }
+
+    // Colliders change in the physics step: here the position is the EXACT one for this time
     private void FixedUpdate()
     {
-        // only runs while the level clock runs (or after the finish)
-        LevelManager level = LevelManager.Instance;
-
-        if (level == null || level.IsClockRunning || level.IsFinished)
+        if (ClockRuns())
             _time += Time.fixedDeltaTime;
 
+        ApplyTravel(_time);
         Refresh(false);
+    }
+
+    // Between two physics steps the picture moves on smoothly (no stutter on fast screens).
+    // The next FixedUpdate puts the exact position back before the physics runs.
+    private void Update()
+    {
+        if (MoveAlongWalls && ClockRuns())
+        {
+            float ahead = Mathf.Clamp(Time.time - Time.fixedTime, 0f, Time.fixedDeltaTime);
+            ApplyTravel(_time + ahead);
+        }
+
+        if (_restartSparks)
+        {
+            _restartSparks = false;
+            if (SparksA != null) SparksA.Play(true);
+            if (SparksB != null) SparksB.Play(true);
+        }
+    }
+
+    // 0 = at the placed position, 1 = at the other end
+    private float TravelAmount(float time)
+    {
+        float pause = Mathf.Max(0f, PauseTime);
+        float move = Mathf.Max(0.1f, TravelTime);
+        float cycle = 2f * (pause + move);
+        float t = Mathf.Repeat(time + TravelOffset, cycle);
+
+        float k;
+        if (t < pause) k = 0f;                                  // waits at the start
+        else if (t < pause + move) k = (t - pause) / move;      // goes
+        else if (t < 2f * pause + move) k = 1f;                 // waits at the end
+        else k = 1f - (t - 2f * pause - move) / move;           // comes back
+
+        return EaseEnds ? Mathf.SmoothStep(0f, 1f, k) : k;
+    }
+
+    private void ApplyTravel(float time)
+    {
+        if (!MoveAlongWalls) return;
+
+        // sideways to the beam = the laser's own green arrow, written in the parent's space
+        Vector3 side = transform.localRotation * Vector3.up;
+        transform.localPosition = _baseLocalPosition + side * (TravelDistance * TravelAmount(time));
     }
 
     // Where we are in the cycle. "t" is the time inside the cycle.
@@ -104,6 +199,7 @@ public class LaserBeam : MonoBehaviour, IResettable
     {
         t = Mathf.Repeat(_time + TimeOffset, _period);
 
+        if (AlwaysOn) return Phase.On;
         if (t < OffTime - _warn) return Phase.Off;
         if (t < OffTime) return Phase.Warn;
         return Phase.On;
@@ -131,19 +227,30 @@ public class LaserBeam : MonoBehaviour, IResettable
             visible = Mathf.Repeat(t, period) < period * 0.5f;
         }
 
-        if (_beamRenderer != null && visible != _beamVisible)
+        if (_beamRenderer != null && (force || visible != _beamVisible))
         {
             _beamVisible = visible;
             _beamRenderer.enabled = visible;
         }
-        else if (_beamRenderer != null && force)
+
+        // the sparks (they only emit while moving anyway, see Rate over Distance)
+        bool emit = !SparksOnlyWhenActive || phase != Phase.Off;
+        if (force || emit != _sparksEmitting)
         {
-            _beamRenderer.enabled = visible;
-            _beamVisible = visible;
+            _sparksEmitting = emit;
+            SetSparks(SparksA, emit);
+            SetSparks(SparksB, emit);
         }
     }
 
-    // Puts the beam, the kill zone and the second electrode at the right size and place
+    private static void SetSparks(ParticleSystem sparks, bool on)
+    {
+        if (sparks == null) return;
+        ParticleSystem.EmissionModule emission = sparks.emission;
+        emission.enabled = on;
+    }
+
+    // Puts the beam, the kill zone, the second electrode and the sparks at the right size and place
     public void Apply()
     {
         Length = Mathf.Max(1f, Length);
@@ -172,6 +279,19 @@ public class LaserBeam : MonoBehaviour, IResettable
 
         if (ElectrodeB != null)
             ElectrodeB.localPosition = new Vector3(Length, 0f, 0f);
+
+        // the sparks sit where the electrodes touch the walls, and spray away from the wall
+        if (SparksA != null)
+        {
+            SparksA.transform.localPosition = new Vector3(-0.5f, 0f, 0f);
+            SparksA.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+        }
+
+        if (SparksB != null)
+        {
+            SparksB.transform.localPosition = new Vector3(Length + 0.5f, 0f, 0f);
+            SparksB.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+        }
     }
 
     // SAVE (start of the level and at each checkpoint)
@@ -183,7 +303,13 @@ public class LaserBeam : MonoBehaviour, IResettable
     // LOAD (at each respawn)
     public void ResetObject()
     {
+        // the laser jumps back: clear the sparks so the jump does not draw a line of sparks
+        if (SparksA != null) SparksA.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        if (SparksB != null) SparksB.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        _restartSparks = SparksA != null || SparksB != null;
+
         _time = _committedTime;
+        ApplyTravel(_time);
         Refresh(true);
     }
 
@@ -198,7 +324,7 @@ public class LaserBeam : MonoBehaviour, IResettable
         };
     }
 
-    // The deadly area, even while the beam is OFF, and the timing
+    // The deadly area, even while the beam is OFF
     private void OnDrawGizmos()
     {
         Gizmos.matrix = transform.localToWorldMatrix;
@@ -206,10 +332,123 @@ public class LaserBeam : MonoBehaviour, IResettable
         Gizmos.DrawWireCube(new Vector3(Length * 0.5f, 0f, 0f), new Vector3(Length, Thickness * 0.85f, 1.5f));
     }
 
+    // The timing, and the travel path (where the beam will be at the other end)
     private void OnDrawGizmosSelected()
     {
         Handles.Label(transform.position + transform.up * 0.8f,
             "on " + OnTime.ToString("0.0") + " s / off " + OffTime.ToString("0.0") + " s / warn " + WarnTime.ToString("0.0") + " s");
+
+        if (!MoveAlongWalls) return;
+
+        // in Play mode the path starts at the placed position, in Edit mode at the current one
+        Vector3 startWorld = Application.isPlaying && transform.parent != null
+            ? transform.parent.TransformPoint(_baseLocalPosition)
+            : (Application.isPlaying ? _baseLocalPosition : transform.position);
+        Vector3 travel = transform.up * TravelDistance * (transform.parent != null ? transform.parent.lossyScale.y : 1f);
+        Vector3 beam = transform.right * Length;
+
+        Gizmos.matrix = Matrix4x4.identity;
+        Gizmos.color = new Color(1f, 0.6f, 0.2f, 0.9f);
+        Gizmos.DrawLine(startWorld, startWorld + travel);
+        Gizmos.DrawLine(startWorld + beam, startWorld + beam + travel);
+        Gizmos.DrawLine(startWorld + travel, startWorld + beam + travel);
+        Handles.Label(startWorld + travel + transform.up * 0.5f,
+            "travel " + TravelDistance.ToString("0.0") + " u in " + TravelTime.ToString("0.0") + " s, pause " + PauseTime.ToString("0.0") + " s");
+    }
+
+    // ------------------------------------------------------------------
+    // WALL SPARKS BUILDER (right-click the component title)
+    // ------------------------------------------------------------------
+    [ContextMenu("Add Wall Sparks")]
+    private void AddWallSparks()
+    {
+        if (SparksA != null && SparksB != null)
+        {
+            EditorUtility.DisplayDialog("Wall Sparks", "This laser already has both spark systems. Nothing was changed.", "OK");
+            return;
+        }
+
+        bool ok = EditorUtility.DisplayDialog("Add Wall Sparks?",
+            "This will create, under this laser:\n\n" +
+            "- FX_WallSparks_A: sparks at the wall behind electrode A\n" +
+            "- FX_WallSparks_B: sparks at the wall behind electrode B\n\n" +
+            "They emit ONLY while the laser moves (Rate over Distance), so a still laser makes no particles.\n" +
+            "They use your existing particle material P_Streak (nothing new is created).\n" +
+            "Nothing else is changed. Works on a scene instance (it becomes a scene override, never applied to the prefab).",
+            "Create", "Cancel");
+
+        if (!ok) return;
+
+        Material streak = FindMaterial("P_Streak");
+        if (streak == null)
+            Debug.LogWarning("Add Wall Sparks: P_Streak was not found, the sparks have no material. Drag one into their renderer.", this);
+
+        if (SparksA == null) SparksA = MakeSparks("FX_WallSparks_A", streak);
+        if (SparksB == null) SparksB = MakeSparks("FX_WallSparks_B", streak);
+
+        Apply();
+        EditorUtility.SetDirty(this);
+    }
+
+    private ParticleSystem MakeSparks(string name, Material material)
+    {
+        GameObject go = new GameObject(name);
+        Undo.RegisterCreatedObjectUndo(go, "Add Wall Sparks");
+        go.transform.SetParent(transform, false);
+
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystem.MainModule main = ps.main;
+        main.duration = 1f;
+        main.loop = true;
+        main.playOnAwake = true;                       // must play to emit by distance; still = nothing emitted
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.45f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.55f, 0.95f), Color.white);
+        main.gravityModifier = 1.2f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;   // needed for Rate over Distance
+        main.maxParticles = 60;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.rateOverDistance = 8f;               // sparks per unit travelled
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 35f;
+        shape.radius = 0.1f;
+
+        ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        Gradient g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+        fade.color = new ParticleSystem.MinMaxGradient(g);
+
+        ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.velocityScale = 0.04f;
+        renderer.lengthScale = 1.5f;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        if (material != null) renderer.sharedMaterial = material;
+
+        return ps;
+    }
+
+    private static Material FindMaterial(string exactName)
+    {
+        string[] guids = AssetDatabase.FindAssets(exactName + " t:Material");
+        for (int i = 0; i < guids.Length; i++)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+            Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m != null && m.name == exactName) return m;
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------
@@ -225,6 +464,7 @@ public class LaserBeam : MonoBehaviour, IResettable
             "- Beam: a thin neon column (no collider)\n" +
             "- KillZone: a trigger box + Hazard, switched on only while the beam is ON\n\n" +
             "It uses your existing materials M_Shape_Danger and M_Level_Shape (nothing new is created).\n" +
+            "Movement and wall sparks are off: turn them on in the Inspector.\n" +
             "It does not change anything that exists.", "Create", "Cancel");
 
         if (!ok) return;
