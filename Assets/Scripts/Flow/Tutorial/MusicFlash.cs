@@ -27,6 +27,8 @@ public class MusicFlash : MonoBehaviour
     public ElectricArcs Arcs;
     [Tooltip("Optional: the plumes of specks on the far props. They count in the part of the screen.")]
     public DustPlumes Plumes;
+    [Tooltip("Optional: the wandering wisps that softly light the props they pass. They count in the part of the screen.")]
+    public AmbientMotes Motes;
 
     [Header("Note = a failing neon tube")]
     [Tooltip("Number of the layer in the track (0 = the first one).")]
@@ -372,6 +374,7 @@ public class MusicFlash : MonoBehaviour
         }
         if (Arcs != null) free -= Arcs.ScreenShare;
         if (Plumes != null) free -= Plumes.ScreenShare;
+        if (Motes != null) free -= Motes.ScreenShare;
         return free;
     }
 

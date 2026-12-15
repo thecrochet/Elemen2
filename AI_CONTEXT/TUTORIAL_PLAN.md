@@ -522,6 +522,32 @@ Measured in the Editor (980 x 551 Game view): the ceremony started by placing th
 
 **5. `DustPlumes.Width`** (default 0.6) multiplies the X and Z of the prop size sent to the graph. The number of specks still follows the real prop width, so plumes are narrower and denser.
 
+## FIX6 Depth: horizon + light motes + warm-up (2026-12-15)
+Screenshots: `Recordings/FIX6/` (not in git). Game view set to 1920 x 1080 for the GPU numbers.
+
+**How it works**
+- `Flow/AmbientMotes` (`AmbientMotes.cs` + `VFX_AmbientMotes.vfx`). System 1 = 4000 motes spawned once (event `OnMotes`), world box X -30..430, Y -95..95, Z 15..150, wrap-around, twinkle, soft edges of the box. System 2 = 8 wisp slots (event `OnWisps`), positions sent by the script each frame (`Wisp0..7`), soft halo texture `T_SoftGlow.png` (made for it). All blocks are Custom HLSL inline in the graph.
+- Motes are in WORLD space, not around the camera: so the reveal view and the climax wave work (the wave makes the specks it passes `WaveBoost` x brighter).
+- Wisps wander from prop to prop (props with middle Z 15..150) inside a window around the camera (`Ahead` 60, `Behind` 40), fade out when left behind, come back ahead.
+- **Light path choice:** NOT the flash points (still 8, all used). New globals `_ElementoDarkWisp[8]`, `_ElementoDarkWispLook`, `_ElementoDarkWispShape` in `NeonGrid.shader`, ADDED to props only, inside the `_ElementoDark` block (other levels never run it). Soft round falloff.
+- Screen budget: the lit circle of each wisp counts (x pi/4) in `MusicFlash.FreeScreen()` (new field `MusicFlash.Motes`); the wisps take at most `MaxScreenShare` 0.08 and only what is free.
+- `Environment/Horizon_Tutorial` (`HorizonGlow.cs`): 3 quads at Z 260 / 330 / 400 with `M_Tutorial_HorizonGlow` (copy of `M_HorizonGlow_Fire`, cyan, opacity 1). Each band gets a runtime material copy; only the color is scaled. Level = `Brightness` 0.03 x `MotesByX` x (1 + 10 x WorldLight); rises to the full `ClimaxColor` when the light wave reaches the band; off (renderer disabled) at the title.
+- Start pitch black: `MotesByX` 0 until X 20 (only goes up). Title: motes, wisps and horizon fade in `TitleFade` 0.8 s (same timing sum as DustPlumes). Flashes OFF: no change (nothing flashes).
+- `Flow/SceneWarmUp` (`SceneWarmUp.cs`): at load, 1 invisible `OnPlume` event to `VFX_DustPlume`; compiles the methods of 13 scripts (incl. nested coroutine classes; `CeremonyEffects` / `ShellShatter` read from the ceremony prefabs, nothing changed there); plays `GateCross`, `BlockBreak`, `PowerUp` once at volume 0; switches `GoldHalo` (the portal) on for one frame then off.
+
+**Measured (Editor, RTX 4070 Laptop)**
+- GPU at 1920 x 1080, X 210, all on vs all off (300 frames each, 2 rounds): 0.648 / 0.618 vs 0.618 / 0.663 ms. No measurable cost (noise +-0.04 ms).
+- Wisp on a prop, same frozen frame with `LightStrength` 0.04 vs 0: up to +47/255 on the prop lines, a soft round pool, 1 % of the screen.
+- Charge, cold scripts, Profiler on (from the trigger):
+  - Warm-up off: trigger frame 22-24 ms (`RunBig`: sound opened from disk 8 ms + JIT 2.7-5 ms), plume graph set-up 6.8-8.1 ms at its first plume, one frame 30.8 ms at 1.2 s in one run (none in another).
+  - Warm-up on: trigger frame 18.5 ms (`RunBig` 2.9 ms, no disk load), no graph set-up in the charge. One frame of 55 ms at 1.2 s in one run = culling taking in new renderers (`QueuePrepareIntegrateMainThreadObjects` 48 ms), the moment `PortalRoot` (GoldHalo) switches on. Confirmation run with the GoldHalo wake-up: trigger frame 15.5 ms, but the 1.2 s frame is still there (36.2 ms, no JIT, no graph set-up). So waking GoldHalo at load does NOT remove it: cause measured as culling in that frame, root not found.
+  - `RuntimeHelpers.PrepareMethod` alone did nothing in Mono (JIT still seen in `ElementoMusicEngine.Update`, 4 ms); `GetFunctionPointer()` added, effect not confirmed.
+
+**Not verified**
+- Screenshots of the climax and the title (title 0 % lit is by code, not measured). X 0, 60, 120, 210, 250, 330 taken.
+- 0 GC of the new scripts (written without allocations; not profiled). SRP Batcher of the changed shader (globals only, CBUFFER untouched; not checked in the Frame Debugger). W1_L01 and HUB before/after.
+- The charge target (no frame over 20 ms) is NOT proven.
+
 ## Open Taste Questions (Brief Section 8 — track through T2–T4)
 1. **Climax tint (DECIDED):** Cold white-cyan, default `ClimaxTint` ~(0.75, 1.0, 1.15) HDR, tune by eye in T2a.
 2. **Base gate light boost (+0.10):** Subtle enough? (Check in T2a.)

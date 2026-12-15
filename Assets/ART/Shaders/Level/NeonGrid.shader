@@ -116,6 +116,9 @@ Shader "Elemento/NeonGrid"
             float4 _ElementoDarkFlashTint;        // a prop in a flash: rgb = color of its lines (HDR), a = light on its faces
             float4 _ElementoDarkPropGlow;         // the faint glow of the props: rgb = its own color (HDR)
             float4 _ElementoDarkPropFade;         // x = the faint glow starts to fade at this distance, y = gone (props only)
+            float4 _ElementoDarkWisp[8];          // the slow wisps of AmbientMotes: xyz = where, w = their light right now (0 = off)
+            float4 _ElementoDarkWispLook;         // rgb = color x strength of that light (HDR), a = its radius
+            float4 _ElementoDarkWispShape;        // x = light on the faces of the prop, compared to its lines
 
             // Globals, set by PowerOnWave (the light wave of a celebration). _ElementoWaveLook.x never set = 0 = none of this runs.
             float4 _ElementoWave;                 // xyz = where the wave starts, w = how far it is now
@@ -182,6 +185,21 @@ Shader "Elemento/NeonGrid"
                     flash = max(flash, inside * step(0.001, halfSize.x) * _ElementoDarkFlashPower[i].x);
                 }
                 return flash;
+            }
+
+            // The wisps of AmbientMotes: a soft round light that follows each one. Separate from the 8 flash points
+            // (all used by MusicFlash, ElectricArcs and DustPlumes). Added to the prop, like the faint glow.
+            float WispLight(float3 posWS)
+            {
+                float radius = max(_ElementoDarkWispLook.a, 0.01);
+                float light = 0.0;
+                for (int i = 0; i < 8; i++)
+                {
+                    float3 away = (posWS - _ElementoDarkWisp[i].xyz) / radius;
+                    float k = saturate(1.0 - dot(away, away));   // round and soft: full in the middle, 0 at the radius
+                    light += k * k * _ElementoDarkWisp[i].w;
+                }
+                return light;
             }
 
             struct Attributes
@@ -329,6 +347,9 @@ Shader "Elemento/NeonGrid"
                         float propFade = saturate((_ElementoDarkPropFade.y - IN.camDist) / max(_ElementoDarkPropFade.y - _ElementoDarkPropFade.x, 0.001));
                         float outline = core + glow + grid * _GridAmount;
                         col += _ElementoDarkPropGlow.rgb * outline * depthDim * reveal * _ElementoDarkWorld.z * propFade * propFade;
+
+                        // a wisp passing by: a soft local light on the lines and a little on the faces
+                        col += _ElementoDarkWispLook.rgb * (outline + _ElementoDarkWispShape.x) * depthDim * reveal * WispLight(IN.posWS);
                     }
                 }
 
