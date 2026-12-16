@@ -86,8 +86,14 @@ public class BallVisuals : MonoBehaviour
     public float PulseSpeed = 3f;
 
     // ------------------------------------------------------------------
-    // OPTIONAL: a parachute object (child of the character) shown while gliding
+    // GLIDE LOOK
     // ------------------------------------------------------------------
+    [Header("Glide")]
+    // The generated sail (GlideSail on an empty child of the character). It unfolds while gliding and
+    // takes the colour of the skin the ball wears. Built by GameObject > Elemento > Player > Glide Sail.
+    public GlideSail Sail;
+
+    // OLD: a simple object (the dome) shown while gliding. Leave empty once the Sail is used.
     public GameObject ParachuteVisual;
 
     // ------------------------------------------------------------------
@@ -171,6 +177,9 @@ public class BallVisuals : MonoBehaviour
             if (ParachuteVisual != null && ParachuteVisual.activeSelf)
                 ParachuteVisual.SetActive(false);
 
+            if (Sail != null)
+                Sail.HideNow();
+
             _wasDead = true;
             return;
         }
@@ -246,15 +255,21 @@ public class BallVisuals : MonoBehaviour
             _popTimer = PopTime;
     }
 
-    // show the parachute only while the character glides
+    // the glide look: open the sail (and/or show the old parachute) only while the character glides
     private void UpdateParachute()
     {
-        if (ParachuteVisual == null) return;
+        bool gliding = Player.IsGliding;
 
-        bool show = Player.IsGliding;
+        if (Sail != null)
+        {
+            // the sail follows the skin you SEE: the shell when the Shell style shows one, otherwise the ball
+            Material skin = (MorphShell != null && MorphShell.enabled) ? MorphShell.sharedMaterial : BallRenderer.sharedMaterial;
+            Sail.SetSkin(skin);
+            Sail.SetOpen(gliding);
+        }
 
-        if (ParachuteVisual.activeSelf != show)
-            ParachuteVisual.SetActive(show);
+        if (ParachuteVisual != null && ParachuteVisual.activeSelf != gliding)
+            ParachuteVisual.SetActive(gliding);
     }
 
     // ------------------------------------------------------------------
