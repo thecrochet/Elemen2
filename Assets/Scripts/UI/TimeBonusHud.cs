@@ -6,8 +6,9 @@ using UnityEditor;
 #endif
 
 // The HUD answer to a Time Orb. It listens to LevelManager.TimeBonusGained and plays, in order:
-//   1) a small ring flies from the orb (on screen) into the StarCore           (Fly To Hud, optional)
-//   2) the StarCore swells a little and glows in the orb's color (NeonStarCore.BonusPulse)
+//   1) a small ring flies from the orb (on screen) into the Core Chip          (Fly To Hud, optional)
+//   2) the Core Chip swells a little and glows in the orb's color (CoreChipTriangle.BonusPulse;
+//      the old NeonStarCore is still supported when Chip Core is empty)
 //   3) a small "+0.5" (or "-0.5" for a malus) rises and fades next to the core (Show Popup, optional)
 //   4) the old text timer flashes too, if you still use it                     (Timer Text To Flash, optional)
 // Every color comes from the orb (its "Hud Color"), so variants need no HUD change.
@@ -18,7 +19,11 @@ using UnityEditor;
 public class TimeBonusHud : MonoBehaviour
 {
     [Header("Target")]
-    [Tooltip("The golden StarCore of the Neon HUD. The rings fly into it and it pulses when they land.")]
+    [Tooltip("The Core Chip triangle of the HUD. The rings fly into it and it pulses when they land. " +
+             "When it is set, the old Star Core below is ignored.")]
+    public CoreChipTriangle ChipCore;
+
+    [Tooltip("OLD golden StarCore, only used when Chip Core is empty.")]
     public NeonStarCore StarCore;
 
     [Header("Flying ring")]
@@ -109,9 +114,13 @@ public class TimeBonusHud : MonoBehaviour
         if (TimerTextToFlash != null)
             _timerBaseColor = TimerTextToFlash.color;
 
-        if (StarCore == null)
-            Debug.LogWarning("TimeBonusHud: Star Core is empty, the rings have nowhere to fly (the popup still works).", this);
+        // the new Core Chip wins; the old StarCore is only a fallback
+        if (ChipCore != null) _target = ChipCore.transform;
+        else if (StarCore != null) _target = StarCore.transform;
+        else Debug.LogWarning("TimeBonusHud: Chip Core is empty, the rings have nowhere to fly (the popup still works).", this);
     }
+
+    private Transform _target;
 
     private void OnEnable()
     {
@@ -127,7 +136,7 @@ public class TimeBonusHud : MonoBehaviour
     {
         color.a = 1f;
 
-        if (!FlyToHud || StarCore == null || !TryWorldToLocal(worldPosition, out Vector2 start))
+        if (!FlyToHud || _target == null || !TryWorldToLocal(worldPosition, out Vector2 start))
         {
             Land(seconds, color);
             return;
@@ -172,7 +181,7 @@ public class TimeBonusHud : MonoBehaviour
         if (_flyT.Length == 0) return;
 
         Vector2 target = Vector2.zero;
-        bool hasTarget = StarCore != null && TryUiToLocal(StarCore.transform.position, out target);
+        bool hasTarget = _target != null && TryUiToLocal(_target.position, out target);
 
         for (int i = 0; i < _flyT.Length; i++)
         {
@@ -232,7 +241,9 @@ public class TimeBonusHud : MonoBehaviour
     // a ring reached the core (or there was no flight)
     private void Land(float seconds, Color color)
     {
-        if (StarCore != null)
+        if (ChipCore != null)
+            ChipCore.BonusPulse(color);
+        else if (StarCore != null)
             StarCore.BonusPulse(color);
 
         if (TimerTextToFlash != null && TimerTextToFlash.isActiveAndEnabled)
@@ -303,15 +314,18 @@ public class TimeBonusHud : MonoBehaviour
     [MenuItem("Elemento/UI/Add Time Orb HUD FX")]
     private static void Build()
     {
-        NeonStarCore core = Object.FindFirstObjectByType<NeonStarCore>();
+        // the Core Chip first, the old StarCore only if there is no Core Chip
+        CoreChipTriangle chip = Object.FindFirstObjectByType<CoreChipTriangle>();
+        NeonStarCore core = chip == null ? Object.FindFirstObjectByType<NeonStarCore>() : null;
+        Transform coreTransform = chip != null ? chip.transform : core != null ? core.transform : null;
 
-        if (core == null)
+        if (coreTransform == null)
         {
-            EditorUtility.DisplayDialog("Time Orb HUD FX", "No StarCore (NeonStarCore) in the open scene. Run Elemento > UI > Build Neon HUD first.", "OK");
+            EditorUtility.DisplayDialog("Time Orb HUD FX", "No Core Chip (CoreChipTriangle) in the open scene. Run Elemento > UI > Build Core Chip first.", "OK");
             return;
         }
 
-        Transform parent = core.transform.parent;
+        Transform parent = coreTransform.parent;
 
         if (parent.Find("TimeBonusFX") != null)
         {
@@ -353,6 +367,7 @@ public class TimeBonusHud : MonoBehaviour
         group.interactable = false;
 
         TimeBonusHud fx = root.gameObject.AddComponent<TimeBonusHud>();
+        fx.ChipCore = chip;
         fx.StarCore = core;
         fx.Flyers = new Image[3];
 
@@ -372,7 +387,7 @@ public class TimeBonusHud : MonoBehaviour
         }
 
         // the popup uses the same corner as the StarCore, just to its right
-        RectTransform coreRect = (RectTransform)core.transform;
+        RectTransform coreRect = (RectTransform)coreTransform;
         RectTransform popupRect = new GameObject("Popup", typeof(RectTransform)).GetComponent<RectTransform>();
         popupRect.SetParent(root, false);
         popupRect.anchorMin = popupRect.anchorMax = coreRect.anchorMin;

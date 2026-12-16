@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Shows the level time, the attempt number and the finish panel.
+// Shows the level time, the attempt number, the Core Chip pace (top left) and the finish panel.
 // Put it on the Canvas and fill the slots. All the texts are optional.
 //
 // The timer changes many times per second, so it is written into a character array that is
@@ -29,6 +29,14 @@ public class LevelHUD : MonoBehaviour
     public Color LitStarColor = Color.white;
     public Color DimStarColor = new Color(1f, 1f, 1f, 0.2f);
 
+    [Header("Core Chip (pace, top left)")]
+    [Tooltip("The Core Chip triangle of the HUD. The ring arc of the next Core drains with the clock; a lost Core " +
+             "kills its chip and disconnects its traces. Built by Elemento > UI > Build Core Chip.")]
+    public CoreChipTriangle ChipCore;
+
+    [Tooltip("How fast the ring arcs rewind after a death or a Time Orb (full arcs per second).")]
+    [Min(0.1f)] public float ChipRefillSpeed = 4f;
+
     // created once and reused (16 is more than the 8 characters we ever write)
     private readonly char[] _buffer = new char[16];
 
@@ -37,6 +45,10 @@ public class LevelHUD : MonoBehaviour
     private bool _finishShown;
     private int _paceStars = -1;
     private bool _paceHidden;
+
+    private readonly float[] _chipShown = { 1f, 1f, 1f };   // ring arc per Core: 0 = Core 1 ... 2 = Core 3
+    private int _chipCores = -1;
+    private int _chipVisible = -1;                          // -1 unknown, 0 hidden, 1 shown
 
     private void Start()
     {
@@ -74,6 +86,7 @@ public class LevelHUD : MonoBehaviour
         }
 
         UpdatePaceStars(level);
+        UpdateChipCore(level);
 
         // the exit animation asks the HUD to wait (HoldFinishPanel) until the ball has dived into the portal
         if (level.IsFinished && !_finishShown && !level.HoldFinishPanel)
@@ -134,6 +147,62 @@ public class LevelHUD : MonoBehaviour
 
         _paceStars = stars;
         ColorIcons(PaceStarIcons, stars);
+    }
+
+    // Core Chip pace: each ring arc drains over its own time window, the chip count follows the clock.
+    private void UpdateChipCore(LevelManager level)
+    {
+        if (ChipCore == null) return;
+
+        // hidden in levels without Cores (tutorial) and once the level is finished
+        bool visible = level.EnableStars && !level.IsFinished;
+        int visibleState = visible ? 1 : 0;
+
+        if (visibleState != _chipVisible)
+        {
+            _chipVisible = visibleState;
+            ChipCore.SetVisible(visible);
+        }
+
+        if (!visible) return;
+
+        float time = level.LevelTime;
+
+        // Core 3 drains from 0 to the 3-Core limit, then Core 2 up to the 2-Core limit, then Core 1
+        DrainArc(2, 1f - Passed(0f, level.ThreeStarTime, time));
+        DrainArc(1, 1f - Passed(level.ThreeStarTime, level.TwoStarTime, time));
+        DrainArc(0, 1f - Passed(level.TwoStarTime, level.OneStarTime, time));
+
+        int cores = level.GetStarsForTime(time);
+        if (cores == _chipCores) return;
+
+        // a Core lost: short falling blip (getting one back after a death or a Time Orb is silent).
+        // When old pace icons are still in use, UpdatePaceStars already played it.
+        bool lost = _chipCores >= 0 && cores < _chipCores;
+        bool iconsPlayed = PaceStarIcons != null && PaceStarIcons.Length > 0;
+        if (lost && !iconsPlayed)
+            Sfx.Play(SfxType.StarLost);
+
+        // first frame: snap. After that: animate (chip dies, traces disconnect, ring changes color)
+        ChipCore.SetCores(cores, _chipCores >= 0);
+        _chipCores = cores;
+    }
+
+    private void DrainArc(int index, float target)
+    {
+        // draining follows the clock exactly, refilling is a quick rewind
+        _chipShown[index] = target < _chipShown[index]
+            ? target
+            : Mathf.MoveTowards(_chipShown[index], target, ChipRefillSpeed * Time.unscaledDeltaTime);
+
+        ChipCore.SetChipFill(index, _chipShown[index]);
+    }
+
+    // 0 = this time window has not started, 1 = it is over
+    private static float Passed(float from, float to, float time)
+    {
+        if (to <= from) return time > to ? 1f : 0f;
+        return Mathf.Clamp01((time - from) / (to - from));
     }
 
     private void ShowFinishStars(LevelManager level)
