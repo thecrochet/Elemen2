@@ -287,6 +287,39 @@ public class CoreChipTriangle : MonoBehaviour
         Wake();
     }
 
+    // One chip only, without touching the traces or the ring (the End Card lights the chips one by one).
+    // level: 0 = dead, 1 = lit, in between = dimly lit. animate = false: snaps; true: fades over LightTime.
+    public void SetChipLevel(int index, float level, bool animate)
+    {
+        if (index < 0 || index >= Count) return;
+        Init();
+        _chipTarget[index] = Mathf.Clamp01(level);
+        if (!animate) _chipShown[index] = _chipTarget[index];
+        Wake();
+    }
+
+    // The ring color of a Core count (blue 3, yellow 2, orange 1, red 0), without touching chips or traces.
+    // The End Card uses it while its ring drains past each Core limit.
+    public void SetRingColor(int cores, bool animate)
+    {
+        Init();
+        Color target = RingColorFor(Mathf.Clamp(cores, 0, Count));
+
+        if (animate)
+        {
+            _ringFrom = _ringColor;
+            _ringTo = target;
+            _ringBlend = 0f;
+        }
+        else
+        {
+            _ringColor = _ringFrom = _ringTo = target;
+            _ringBlend = 1f;
+        }
+
+        Wake();
+    }
+
     // Writes all the colors now (the builder uses it so the Editor shows the real look).
     public void RefreshColors()
     {

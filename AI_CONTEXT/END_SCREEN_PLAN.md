@@ -14,10 +14,22 @@ Spec: `END_SCREEN_TASK.md`. Two steps, STOP for the user after each. Tick items 
 - [x] Report, STOPPED for the user. Step B starts here.
 
 ## Step B — End Card
-- [ ] LevelManager: ShowEndCard, PreviousBestTime, LoadNext/RestartLevel/LoadScene
-- [ ] Sfx: new SfxType entries appended
-- [ ] LevelEndCard + builder; W0_Tutorial `ShowEndCard = false`; ARCHITECTURE save key
-- [ ] 14 acceptance checks (saves backed up and restored), screenshots, report, STOP
+- [x] LevelManager: ShowEndCard, PreviousBestTime, PreviousSavedStars, LoadNext/RestartLevel/LoadScene (2026-12-16)
+- [x] Sfx: 8 SfxType entries appended + fallbacks in `FallbackOf` (user request 2026-12-16)
+- [x] `CoreChipTriangle.SetChipLevel` / `SetRingColor`; LevelHUD skips the old FinishPanel when ShowEndCard
+- [x] `UI/LevelEndCard.cs` + builder `UI/Editor/LevelEndCardBuilder.cs` written, compiled 0/0 (2026-12-16)
+- [x] Builder run on LevelUI.prefab (user OK 2026-12-16; re-run twice for layout: backdrop, stamp places, footer)
+- [x] W0_Tutorial `ShowEndCard = false` (one override); ARCHITECTURE save key `Stars_<sceneName>`
+- [x] Checks in W1_L01 / W0_Tutorial / HUB (2026-12-16), saves backed up and restored (all keys read back OK).
+      Screenshots `Recordings/END1/card_*.png`, `menu_*.png`, `next_level_to_hub.png`, `tutorial_end_title.png`.
+      GC 0 B over 298 frames of a full 0->3 reveal (card + big chip Update). Console 0/0.
+- [x] Report, STOPPED for the user.
+
+Open points (not this task's files):
+- HUB `HubArrival.Returns` is empty: NEXT LEVEL / BACK TO HUB land at the normal spawn, not at the world portal.
+- No boss level has a PowerUnlockCeremony yet: check 8 was done with a held `HoldFinishPanel` + `NextSceneName = HUB`
+  set at runtime in W1_L01, and with the real portal dive (`LevelExitSequence`).
+- `NeonStarCore.cs` is still referenced (inactive StarCore in LevelUI, TimeBonusHud fallback, 2 builders): not deletable yet.
 
 ## Decisions
 - 2026-12-16 (user): builders edit `Assets/Prefabs/UI/LevelUI.prefab` directly (the HUD lives there,
@@ -34,6 +46,20 @@ Spec: `END_SCREEN_TASK.md`. Two steps, STOP for the user after each. Tick items 
 
 - `CoreChipBuilder.BuildAfterUserOk()` = the same build without the dialog, only for agent runs after the user
   read the list in the chat (a dialog blocks the CLI). The menu always asks.
+
+Step B decisions (2026-12-16):
+- Look = the CINE3 title menu of the HUB (user request): frame = `M_UI_EndCard_Frame` (copy of `M_Title_Frame`,
+  half size 0.8 x 0.44, crosshairs 0.1, darker inside), Rajdhani SemiBold cyan `(0, 0.898, 1)`, solid cyan bar +
+  "> " on the selected button, Montserrat corner label = scene name. No new grid shader (the frame shader has it all).
+- Layout in 2 columns split by the frame's centre axis: left = run time, BEST, big chip (HUD chip copy x2.4), CORES;
+  right = timeline, next-Core line, Atom + Diamonds, attempt, 5 buttons. Footer with the keys.
+- Card open = `Time.timeScale 0` (world frozen behind, music muffles through the engine's existing pause muffle).
+- Count-up and ring drain run together (total about 2.5 s). Chips = Cores of THIS run; saved ones dim then bright.
+- Next-Core line = best time vs the limit of (best Cores + 1). Timeline: equal quarters 3|2|1|0, so labels never overlap.
+- SFX fallbacks (by name, not listened to): CoreChipLight->ChargeGain, CoreStamp->PowerUp, CircuitComplete->GateCross,
+  NewBestStamp->Checkpoint, TimeDecrypt->TimeOrbCollect, EndCardOpen->RechargeReturn, MenuMove->LaneEnter,
+  MenuConfirm->RechargeUse (the title menu has no sounds of its own).
+- Free mode (not ranked): chips show this run's Cores without stamps, no NEW BEST.
 
 ## Assumptions
 - Core loss in tests driven with `LevelManager.AddTimeBonus(-s)` (the malus path), not by waiting 56 s.

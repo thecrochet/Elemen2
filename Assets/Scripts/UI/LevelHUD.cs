@@ -89,7 +89,8 @@ public class LevelHUD : MonoBehaviour
         UpdateChipCore(level);
 
         // the exit animation asks the HUD to wait (HoldFinishPanel) until the ball has dived into the portal
-        if (level.IsFinished && !_finishShown && !level.HoldFinishPanel)
+        // (with ShowEndCard on, the End Card replaces this old small panel)
+        if (level.IsFinished && !_finishShown && !level.HoldFinishPanel && !level.ShowEndCard)
             ShowFinish(level);
     }
 

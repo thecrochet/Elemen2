@@ -67,4 +67,4 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 ## Level Builders, Layers & Input
 - `NeonBlock`: procedural mesh + collider builder (`Anchor`: `TopLeft` on ground/ledge/one-way, `Center` on `DashWall`/moving/crumbling). Resize via whole-number `NeonBlock.Size`, never root `Transform.localScale`.
 - **Layers & Tags:** Default (0), Player (3), Destructible (6), Hazard (7), Interactable (8). **Zero custom tags**—never create or assign custom tags; scripts identify objects by component/interface.
-- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`.
+- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Stars_<sceneName>` (best Cores 0-3), `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`.

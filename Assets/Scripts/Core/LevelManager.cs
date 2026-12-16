@@ -52,6 +52,14 @@ public class LevelManager : MonoBehaviour, IResettable
     [Min(0f)] public float OneStarTime = 30f;
 
     // ------------------------------------------------------------------
+    // END CARD
+    // ------------------------------------------------------------------
+    [Header("End Card")]
+    [Tooltip("On: the finish opens the End Card (LevelEndCard) and waits for the player's choice. " +
+             "Off: the old behaviour, the next scene loads by itself after Next Level Delay (the Tutorial).")]
+    public bool ShowEndCard = true;
+
+    // ------------------------------------------------------------------
     // INFO FOR THE HUD
     // ------------------------------------------------------------------
     public float LevelTime { get; private set; }
@@ -75,6 +83,12 @@ public class LevelManager : MonoBehaviour, IResettable
 
     // true if this run earned more stars than any run before
     public bool IsNewStarRecord { get; private set; }
+
+    // the best time saved BEFORE this run (-1 = first finish). Set at the finish, for the End Card.
+    public float PreviousBestTime { get; private set; } = -1f;
+
+    // the best Core count saved BEFORE this run. Set at the finish, for the End Card ("already lit" chips).
+    public int PreviousSavedStars { get; private set; }
 
     // ------------------------------------------------------------------
     // TIME BONUS (Time Orbs)
@@ -191,7 +205,8 @@ public class LevelManager : MonoBehaviour, IResettable
         if (IsFinished)
         {
             // the time is frozen, we just wait a moment and move on
-            if (Time.time >= _loadTime)
+            // (with the End Card, nothing loads by itself: the card calls LoadNext, RestartLevel or LoadScene)
+            if (!ShowEndCard && Time.time >= _loadTime)
                 LoadNextLevel();
             return;
         }
@@ -240,6 +255,8 @@ public class LevelManager : MonoBehaviour, IResettable
         bool ranked = LevelLoadout.Instance == null || !LevelLoadout.Instance.IsFreeMode;
 
         float previousBest = PlayerPrefs.GetFloat(BestTimeKey, -1f);
+        PreviousBestTime = previousBest;
+        PreviousSavedStars = PlayerPrefs.GetInt(StarsKey(SceneManager.GetActiveScene().name), 0);
         IsNewBest = ranked && (previousBest < 0f || LevelTime < previousBest);
 
         if (IsNewBest)
@@ -306,6 +323,31 @@ public class LevelManager : MonoBehaviour, IResettable
     public void DelayNextLevel(float secondsFromNow)
     {
         _loadTime = Mathf.Max(_loadTime, Time.time + secondsFromNow);
+    }
+
+    // ------------------------------------------------------------------
+    // END CARD CHOICES (the card freezes the time, so each one starts the time again first)
+    // ------------------------------------------------------------------
+    // NEXT LEVEL: NextSceneName, or the next scene in the Build Settings (a boss level sets NextSceneName = "HUB")
+    public void LoadNext()
+    {
+        Time.timeScale = 1f;
+        LoadNextLevel();
+    }
+
+    // RESTART: the same level again from the very beginning
+    public void RestartLevel()
+    {
+        LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    // BACK TO HUB, SAVE & RETURN TO MENU...
+    public void LoadScene(string sceneName)
+    {
+        if (_loading || string.IsNullOrEmpty(sceneName)) return;
+        _loading = true;
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(sceneName);
     }
 
     private void LoadNextLevel()
