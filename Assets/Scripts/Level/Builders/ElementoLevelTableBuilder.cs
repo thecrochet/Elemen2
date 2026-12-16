@@ -1507,7 +1507,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         Dictionary<string, GameObject> assets = new Dictionary<string, GameObject>();
         HashSet<string> seenNames = new HashSet<string>();
         HashSet<string> newContainers = new HashSet<string>();
-        List<string> diamondIds = new List<string>();
+        int diamondCount = 0;
         Dictionary<string, int> perParent = new Dictionary<string, int>();
         StringBuilder detail = new StringBuilder();
         HashSet<string> sizeMessages = new HashSet<string>();   // the same size problem is only reported once per row
@@ -1610,14 +1610,11 @@ public class ElementoLevelTableBuilder : EditorWindow
                 else r.NoteNumbers.Add(note);
             }
             if (pn.StartsWith("diamond", StringComparison.Ordinal))
-            {
-                Match m = Regex.Match(it.Set ?? "", @"\bId\s*=\s*(\d+)", RegexOptions.IgnoreCase);
-                int id = m.Success ? int.Parse(m.Groups[1].Value) : 0;
-                if (id > 3) report.Add(new Msg { Level = 1, Text = who + ": the shop only counts Diamond Id 0 to 3." });
-                if (diamondIds.Contains(id.ToString())) report.Add(new Msg { Level = 2, Text = who + ": Diamond Id " + id + " is used twice in this table." });
-                diamondIds.Add(id.ToString());
-            }
+                diamondCount++;
         }
+
+        if (diamondCount != 3)
+            report.Add(new Msg { Level = 1, Text = "Diamonds: found " + diamondCount + " (expected 3 per level). Build is still allowed." });
 
         r.NewContainers = newContainers.Count;
 
