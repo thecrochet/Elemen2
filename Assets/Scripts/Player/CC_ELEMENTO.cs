@@ -134,6 +134,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // for a few moments. This also lets the player press jump a tiny bit late.
     public float WallContactGraceTime = 0.1f;
 
+    // How far (in units) the ball looks left and right for a wall while in the air, even when you
+    // are NOT pushing into it (gliding next to it, stick released, drifting past it).
+    // A jump pressed this close to a wall is a WALL jump, so it wins over the double jump.
+    // 0 = only a real push into the wall counts (the old behaviour). Good range: 0.2 to 0.5
+    public float WallJumpReach = 0.3f;
+
     // ------------------------------------------------------------------
     // DASH SETTINGS
     // ------------------------------------------------------------------
@@ -281,6 +287,17 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // true  = release the jump button once in the air, then press it again while falling (keeps normal jumps tight)
     // false = holding jump through the whole jump also glides
     public bool GlideNeedsNewPress = true;
+    // true = holding glide against a wall (touching it, or within Wall Jump Reach) folds the parachute:
+    // the ball grabs the wall and does the normal wall slide (stick, then slide), no stick push needed.
+    // Press jump = wall jump. Push AWAY from the wall = let go, the parachute opens again.
+    public bool GlideClosesOnWall = true;
+    // While the parachute is folded on a wall, this small push keeps the ball against it (units per second)
+    public float GlideWallPress = 3f;
+    // true = ONE glide per trip in the air, like the double jump and the dash: once the parachute closes
+    // (you let go of the button, or it folds on a wall) it cannot open again until you touch the ground
+    // (or take an Air recharge orb). Stops climbing a single wall with wall jump + glide.
+    // false = the parachute can open again as often as you want in the air (the old behaviour)
+    public bool GlideOncePerAir = true;
 
     // ------------------------------------------------------------------
     // VAPOR SETTINGS (gravity flip, Metal Storm style)
@@ -328,6 +345,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private float _wallContactTimer;
     private float _wallStickTimer;
     private float _wallJumpLockTimer;
+    private float _wallTouchTimer;         // a REAL touch (we pushed into the wall): drives the stick time, the slide and the glide fold
+    private Vector3 _lastWallJumpNormal;   // the wall we just kicked off (the reach check ignores it for a moment)
+    private readonly RaycastHit[] _wallProbeHits = new RaycastHit[8];
 
     // dash
     private bool _dashRequested;
@@ -425,6 +445,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private bool _glideReady;      // the jump button was released in the air, so the next press can open the parachute
     private bool _glideLatched;    // true while gliding: the speed limit is frozen (pressing/releasing run does nothing)
     private float _glideSpeedCap;  // the horizontal speed limit chosen when the parachute opened
+    private bool _glideSpent;      // the parachute was open and closed in this trip in the air (see GlideOncePerAir)
 
     // wind (UpdraftFan and GustLane): the speed kept after leaving a gust
     private float _windKeepTimer;
@@ -530,6 +551,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     {
         // read the player input first
         UpdateInputs();
+
+        // is a wall within reach? (a jump near a wall = wall jump, even without pushing into it)
+        ProbeWallReach();
 
         // are we in the water?
         UpdateWater();
@@ -794,6 +818,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _dropThroughTimer -= deltaTime;
         _wallJumpLockTimer -= deltaTime;
         _wallContactTimer -= deltaTime;
+        _wallTouchTimer -= deltaTime;
         _flipCooldownTimer -= deltaTime;
         _recentSlamTimer -= deltaTime;
 
@@ -814,7 +839,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         }
 
         // the stick time only runs while we really touch the wall
-        if (_wallContactTimer > 0f)
+        if (_wallTouchTimer > 0f)
             _wallStickTimer -= deltaTime;
 
         switch (CurrentState)
@@ -940,6 +965,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // on the ground the glide is closed again (it needs a new press in the next jump)
         _glideReady = false;
         _glideLatched = false;
+        _glideSpent = false;   // touching the ground gives the glide back
 
         // the air loops only exist in the air: turn them off when we touch the ground
         // (SetLoop does nothing if the loop is already off, so this costs nothing)
@@ -1065,6 +1091,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             Vfx.SetLoop(VfxType.GlideStream, false);
         }
 
+        // the parachute folded on a wall this frame (see GlideClosesOnWall)
+        bool glideFoldedOnWall = false;
+
         // GLIDE (parachute): hold the glide button while falling and the fall speed is capped
         if (hasGlide && _water == null)
         {
@@ -1081,7 +1110,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // inside wind the parachute stays open even while we go up
             bool inWind = updraft != null || gust != null;
 
-            if (glideHeld && (fallSpeed > 0f || inWind) && (ownButton || _glideReady || !GlideNeedsNewPress))
+            // holding glide at a wall (touching it or within reach) folds the parachute, unless we push away from it
+            // the button is allowed (with the jump button: released once in the air first)
+            bool buttonReady = ownButton || _glideReady || !GlideNeedsNewPress;
+            // the parachute may OPEN (once per trip in the air when GlideOncePerAir is on)
+            bool canGlide = buttonReady && !(GlideOncePerAir && _glideSpent);
+
+            // holding glide on a wall still grabs it after the parachute is used up (it only stops it opening again)
+            glideFoldedOnWall = GlideClosesOnWall && hasWallJump && glideHeld && buttonReady
+                                && _wallContactTimer > 0f
+                                && Vector3.Dot(_moveInput, _wallNormal) <= 0.1f;
+
+            if (glideHeld && !glideFoldedOnWall && (fallSpeed > 0f || inWind) && canGlide)
             {
                 IsGliding = true;
 
@@ -1101,6 +1141,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             }
             else
             {
+                // the parachute was open and closes now: it is used up until we land (see GlideOncePerAir)
+                if (_glideLatched)
+                    _glideSpent = true;
+
                 _glideLatched = false;   // the parachute is closed
                 Vfx.SetLoop(VfxType.GlideStream, false);
             }
@@ -1112,7 +1156,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // wall slide: we touch a wall AND push towards it AND we are falling
         // (-_wallNormal points INTO the wall)
         bool pushingIntoWall = Vector3.Dot(_moveInput, -_wallNormal) > 0.1f;
-        bool onWall = hasWallJump && _wallContactTimer > 0f && pushingIntoWall;
+        // (a real touch + push, OR the parachute folded on the wall, which grabs it with no push needed)
+        bool onWall = hasWallJump && ((_wallTouchTimer > 0f && pushingIntoWall) || glideFoldedOnWall);
+
+        // folded parachute: a small push keeps us against the wall (replaces our speed toward or away from it)
+        if (glideFoldedOnWall)
+            horizontal += -_wallNormal * (GlideWallPress + Vector3.Dot(horizontal, _wallNormal));
 
         // sparks while we slide down the wall
         Vfx.SetLoop(VfxType.WallSlide, onWall && Vector3.Dot(vertical, up) < 0f, PowerUpType.None);
@@ -1597,6 +1646,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             _kinematicMotor.ForceUnground();
             currentVelocity = (_climbWallNormal * WallJumpHorizontalSpeed) + (up * WallJumpVerticalSpeed);
             _wallJumpLockTimer = WallJumpControlLockTime;
+            _lastWallJumpNormal = _climbWallNormal;
             _jumpedThisFrame = true;
             _jumpBufferTimer = 0f;
             EndClimb();
@@ -1653,6 +1703,55 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _jumpBufferTimer = 0f;
     }
 
+    // WALL REACH: in the air, look a little to the left and right for a wall.
+    // OnMovementHit only fires while we push INTO a wall, so without this a jump pressed while gliding
+    // next to a wall (or with the stick released) missed the wall and became a double jump.
+    private void ProbeWallReach()
+    {
+        if (!hasWallJump || WallJumpReach <= 0f) return;
+        if (CurrentState != CharacterState.Default || _climbing || _beltClinging) return;
+        if (_kinematicMotor.GroundingStatus.IsStableOnGround) return;
+
+        Vector3 up = _kinematicMotor.CharacterUp;
+
+        if (IsSideScroller)
+        {
+            Vector3 right = Vector3.ProjectOnPlane(Vector3.right, up).normalized;
+            if (right.sqrMagnitude < 0.01f) return;
+
+            // the side the player pushes toward is checked first
+            Vector3 first = Vector3.Dot(_moveInput, right) < 0f ? -right : right;
+            if (!ProbeWallDirection(first, up))
+                ProbeWallDirection(-first, up);
+        }
+        else if (_moveInput.sqrMagnitude > 0.01f)
+        {
+            // 3D mode: only the direction the stick points to
+            ProbeWallDirection(_moveInput.normalized, up);
+        }
+    }
+
+    private bool ProbeWallDirection(Vector3 direction, Vector3 up)
+    {
+        int hitCount = _kinematicMotor.CharacterCollisionsSweep(
+            _kinematicMotor.TransientPosition, _kinematicMotor.TransientRotation,
+            direction, WallJumpReach, out RaycastHit hit, _wallProbeHits);
+
+        if (hitCount <= 0) return false;
+
+        // same wall test as OnMovementHit: the surface must be vertical
+        if (Mathf.Abs(Vector3.Dot(hit.normal, up)) >= 0.1f) return false;
+
+        Vector3 normal = Vector3.ProjectOnPlane(hit.normal, up).normalized;
+
+        // right after a wall jump, the wall we kicked off does not count (no double kick off the same wall)
+        if (_wallJumpLockTimer > 0f && Vector3.Dot(normal, _lastWallJumpNormal) > 0.5f) return false;
+
+        _wallNormal = normal;
+        _wallContactTimer = Mathf.Max(_wallContactTimer, WallContactGraceTime);
+        return true;
+    }
+
     // the wall jump: we REPLACE the velocity (away from the wall + up)
     // (wallNormal points away from the wall, towards the player)
     private void ApplyWallJump(ref Vector3 currentVelocity, Vector3 wallNormal)
@@ -1671,7 +1770,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         // we left the wall
         _wallContactTimer = 0f;
+        _wallTouchTimer = 0f;
         _wallStickTimer = 0f;
+        _lastWallJumpNormal = wallNormal;
 
         _jumpedThisFrame = true;
         _jumpBufferTimer = 0f;
@@ -1774,6 +1875,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             case PowerUpType.Air:
                 if (!hasDoubleJump) return false;
                 _extraAirJumps = 1;
+                _glideSpent = false;   // the orb gives the glide back too
                 return true;
 
             case PowerUpType.Water:
@@ -2007,6 +2109,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _coyoteTimer = 0f;
         _jumpBufferTimer = 0f;
         _wallContactTimer = 0f;
+        _wallTouchTimer = 0f;
 
         _jumpedThisFrame = true;
     }
@@ -2095,6 +2198,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _coyoteTimer = 0f;
         _isBouncing = false;
         _wallContactTimer = 0f;
+        _wallTouchTimer = 0f;
         _wallStickTimer = 0f;
 
         _flipUsed = true;
@@ -2213,6 +2317,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
                     // forget the wall, we are not sliding anymore
                     _wallContactTimer = 0f;
+                    _wallTouchTimer = 0f;
                     break;
                 }
 
@@ -2368,6 +2473,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _facing = Vector3.right;
 
         _wallContactTimer = 0f;
+        _wallTouchTimer = 0f;
         _wallStickTimer = 0f;
         _wallJumpLockTimer = 0f;
 
@@ -2420,6 +2526,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         _glideReady = false;
         _glideLatched = false;
+        _glideSpent = false;
         IsGliding = false;
 
         _padLaunchSpeed = 0f;
@@ -2658,12 +2765,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
                     if (hasWallJump && isWall)
                     {
-                        // a NEW wall contact: start the stick time
-                        if (_wallContactTimer <= 0f)
+                        // a NEW wall touch: start the stick time
+                        if (_wallTouchTimer <= 0f)
                             _wallStickTimer = WallStickTime;
 
                         _wallNormal = Vector3.ProjectOnPlane(hitNormal, _kinematicMotor.CharacterUp).normalized;
                         _wallContactTimer = WallContactGraceTime;
+                        _wallTouchTimer = WallContactGraceTime;
                     }
                     break;
                 }
@@ -2789,4 +2897,5 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     public void ProcessHitStabilityReport(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, Vector3 atCharacterPosition, Quaternion atCharacterRotation, ref HitStabilityReport hitStabilityReport)
     {
     }
+
 }

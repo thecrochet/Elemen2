@@ -500,6 +500,7 @@ MonoBehaviour:
   WallJumpVerticalSpeed: 20
   WallJumpControlLockTime: 0.15
   WallContactGraceTime: 0.1
+  WallJumpReach: 0.3
   DashSpeed: 28
   DashDuration: 0.15
   DashCooldown: 0.25
@@ -541,6 +542,7 @@ MonoBehaviour:
   GlideFallSpeed: 3
   GlideBrake: 160
   GlideNeedsNewPress: 1
+  GlideClosesOnWall: 1
   FlipLaunchSpeed: 10
   FlipCooldown: 0.15
   FlipBufferTime: 0.12

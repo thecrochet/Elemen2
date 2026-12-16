@@ -216,8 +216,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 33af1ea0e3678ff4fb2de2b99c6dc1b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MovingPlatform
+  Mode: 0
   Travel: {x: 6, y: 0, z: 0}
   Speed: 4
   PauseAtEnds: 0.3
   SmoothEnds: 1
   TimeOffset: 0
+  StartDelay: 0.25
+  AtEnd: 2
+  ReturnDelay: 1
+  ReturnSpeed: 0
+  Visual: {fileID: 0}
+  StartShake: 0.06
+  ArriveBump: 0.12
+  ArriveBumpTime: 0.2
+  BumpOnReturn: 1
+  PlaySounds: 1
+  StartSound: 18
+  ArriveSound: 19
+  StartEffect: {fileID: 0}
+  ArriveEffect: {fileID: 0}

@@ -6,7 +6,8 @@ using UnityEngine;
 // TWO MODES (pick in the Inspector):
 //   - Loop     : goes back and forth forever (the classic moving platform)
 //   - Elevator : waits at its start. When the ball STANDS on it, it shakes for "Start Delay",
-//                goes to the end once, then stays there or comes back when nobody is on it.
+//                goes to the end once, then (pick "At End"): stays there, comes back when nobody is on it,
+//                or works as a shuttle (land on it again after leaving it = it carries you back).
 //
 // SETUP: put the PhysicsMover component (from the KCC asset) AND this script on the platform.
 // The platform needs a normal (non-trigger) Collider. Do NOT put a Rigidbody yourself:
@@ -32,7 +33,9 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
     public enum ElevatorEndBehaviour
     {
         StayAtEnd,          // one trip, then it stays at the end (until a death resets it)
-        ReturnWhenEmpty     // comes back to the start once nobody has been on it for "Return Delay"
+        ReturnWhenEmpty,    // comes back to the start once nobody has been on it for "Return Delay"
+        ShuttleBothWays     // stays at the end. When the ball LEAVES it (jump or walk off) and lands on it again,
+                            // it carries him back to the start (B to A). Same at the start: A to B. Forever.
     }
 
     // Loop = always moving. Elevator = waits for the ball.
@@ -98,8 +101,9 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
     private enum ElevatorState
     {
         WaitingAtStart,
-        Departing,      // the ball is on it, counting the Start Delay
+        Departing,      // the ball is on it, counting the Start Delay (towards the end)
         GoingOut,
+        DepartingBack,  // ShuttleBothWays: the ball is on it at the end, counting the Start Delay (towards the start)
         AtEnd,
         Returning
     }
@@ -118,9 +122,11 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
     private ElevatorState _state = ElevatorState.WaitingAtStart;
     private float _progress;        // 0 = start, 1 = end
     private float _timer;
+    private bool _mustLeaveFirst;   // ShuttleBothWays: the ball arrived ON it, so he must leave it once before the next trip
     private ElevatorState _committedState;
     private float _committedProgress;
     private float _committedTimer;
+    private bool _committedMustLeave;
 
     // Feedback (visual only, never saved)
     private Vector3 _visualStart;
@@ -204,6 +210,14 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
             return _progress;
 
         bool ridden = IsRidden();
+
+        // ShuttleBothWays: jumping or stepping off once "re-arms" the elevator
+        if (!ridden)
+            _mustLeaveFirst = false;
+
+        bool boarded = ridden && !_mustLeaveFirst;
+        bool shuttle = AtEnd == ElevatorEndBehaviour.ShuttleBothWays;
+
         float outStep = Speed / distance * deltaTime;
         float backSpeed = ReturnSpeed > 0.01f ? ReturnSpeed : Speed;
         float backStep = backSpeed / distance * deltaTime;
@@ -211,7 +225,7 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         switch (_state)
         {
             case ElevatorState.WaitingAtStart:
-                if (ridden)
+                if (boarded)
                 {
                     _state = ElevatorState.Departing;
                     _timer = StartDelay;
@@ -240,6 +254,7 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
                     _progress = 1f;
                     _state = ElevatorState.AtEnd;
                     _timer = ReturnDelay;
+                    _mustLeaveFirst = ridden;   // arrived with the ball on it: he must leave before the ride back
                     OnArrive(Travel, true);
                 }
                 break;
@@ -247,6 +262,18 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
             case ElevatorState.AtEnd:
                 if (AtEnd == ElevatorEndBehaviour.StayAtEnd)
                     break;
+
+                if (shuttle)
+                {
+                    // waits at the end until the ball lands on it again
+                    if (boarded)
+                    {
+                        _state = ElevatorState.DepartingBack;
+                        _timer = StartDelay;
+                        OnStart();
+                    }
+                    break;
+                }
 
                 // counts only while nobody is on it
                 if (ridden)
@@ -260,9 +287,23 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
                     _state = ElevatorState.Returning;
                 break;
 
+            case ElevatorState.DepartingBack:
+                // the ball jumped off before the departure: wait again at the end
+                if (!ridden)
+                {
+                    _state = ElevatorState.AtEnd;
+                    break;
+                }
+
+                _timer -= deltaTime;
+                if (_timer <= 0f)
+                    _state = ElevatorState.Returning;
+                break;
+
             case ElevatorState.Returning:
-                // the ball lands on it while it comes back: it turns around and goes out again
-                if (ridden)
+                // ReturnWhenEmpty only: the ball lands on it while it comes back empty,
+                // so it turns around and goes out again (a shuttle is already carrying him back)
+                if (!shuttle && ridden)
                 {
                     _state = ElevatorState.GoingOut;
                     OnStart();
@@ -274,8 +315,16 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
                 {
                     _progress = 0f;
                     _state = ElevatorState.WaitingAtStart;
-                    if (BumpOnReturn)
-                        OnArrive(-Travel, false);
+
+                    if (shuttle)
+                    {
+                        _mustLeaveFirst = ridden;   // arrived with the ball on it: he must leave before the next ride
+                        OnArrive(-Travel, true);    // a real ride: clunk + sound
+                    }
+                    else if (BumpOnReturn)
+                    {
+                        OnArrive(-Travel, false);   // empty return: clunk only
+                    }
                 }
                 break;
         }
@@ -336,7 +385,8 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         Vector3 offset = Vector3.zero;
 
         // SHAKE: grows stronger as the departure gets closer
-        if (_state == ElevatorState.Departing && StartShake > 0f)
+        bool departing = _state == ElevatorState.Departing || _state == ElevatorState.DepartingBack;
+        if (departing && StartShake > 0f)
         {
             float closeness = StartDelay > 0.01f ? 1f - Mathf.Clamp01(_timer / StartDelay) : 1f;
             float amount = StartShake * Mathf.Lerp(0.4f, 1f, closeness);
@@ -366,6 +416,7 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         _committedState = _state;
         _committedProgress = _progress;
         _committedTimer = _timer;
+        _committedMustLeave = _mustLeaveFirst;
     }
 
     // LOAD: after a death, the platform goes back to its saved moment
@@ -375,6 +426,7 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         _state = _committedState;
         _progress = _committedProgress;
         _timer = _committedTimer;
+        _mustLeaveFirst = _committedMustLeave;
 
         // the feedback is only visual: clear it
         _bumpTimer = 0f;
