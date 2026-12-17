@@ -31,7 +31,12 @@ Shader "Elemento/UI/AlertGrid"
         _BgColor ("Background Color", Color) = (0.02, 0.008, 0.008, 1)
         _BgAlpha ("Card Opacity (1 = solid)", Range(0, 1)) = 1
         _HazeColor ("Red Haze Color", Color) = (0.32, 0.03, 0.01, 1)
-        _HazeAmount ("Red Haze Amount", Range(0, 1)) = 0.35
+        _HazeAmount ("Red Haze Amount", Range(0, 1)) = 0.2
+
+        [Header(Readability)]
+        _PatternBrightness ("Pattern Brightness (grid, debris, embers)", Range(0, 1.5)) = 0.55
+        _TextShield ("Text Shield (darker behind the texts)", Range(0, 1)) = 0.75
+        _ShieldSize ("Text Shield Size (part of the card: width, height)", Vector) = (0.8, 0.85, 0, 0)
 
         [Header(Grid of hollow squares on the left)]
         _GridColor ("Grid Color", Color) = (1, 0.12, 0.05, 1)
@@ -70,9 +75,9 @@ Shader "Elemento/UI/AlertGrid"
         _EdgeLineAlpha ("Faint Border Lines", Range(0, 1)) = 0.25
         _BorderAlpha ("Card Outline (the very edge of the card)", Range(0, 1)) = 0.6
 
-        [Header(Alarm flash)]
-        _FlareGrid ("Grid Flare on each flash", Range(0, 3)) = 1.2
-        _FlareTint ("Red Tint on each flash (alpha = strength)", Color) = (0.6, 0.02, 0.01, 0.18)
+        [Header(Alarm beat)]
+        _FlareGrid ("Grid Flare on each beat", Range(0, 3)) = 0.8
+        _FlareTint ("Red Tint on each beat (alpha = strength)", Color) = (0.6, 0.02, 0.01, 0.08)
 
         [Header(Shatter when skipped)]
         _ShatterFly ("How far the squares fly right (px)", Range(0, 600)) = 260
@@ -107,6 +112,9 @@ Shader "Elemento/UI/AlertGrid"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BgColor;
+                float _PatternBrightness;
+                float _TextShield;
+                float4 _ShieldSize;
                 float _BgAlpha;
                 float4 _HazeColor;
                 float _HazeAmount;
@@ -348,7 +356,11 @@ Shader "Elemento/UI/AlertGrid"
                 float tintA = _FlareTint.a * flare;
                 float lightFade = 1.0 - smoothstep(0.55, 1.0, shatter);
 
-                float3 light = (gridLight + debrisLight + emberLight) * lightFade + frameLight;
+                // the text shield: an oval in the middle of the card where the pattern is much darker, so the texts read
+                float2 sq2 = (s - S * 0.5) / max(S * _ShieldSize.xy * 0.5, float2(1.0, 1.0));
+                float shield = 1.0 - _TextShield * (1.0 - smoothstep(0.55, 1.0, length(sq2))) * (1.0 - shatter);
+
+                float3 light = (gridLight + debrisLight + emberLight) * (lightFade * shield * _PatternBrightness) + frameLight;
 
                 float3 rgb = bg * bgA + _FlareTint.rgb * tintA + light;
                 float a = saturate(bgA + tintA);

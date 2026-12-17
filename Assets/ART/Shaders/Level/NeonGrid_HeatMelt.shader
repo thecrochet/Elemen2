@@ -14,6 +14,13 @@
 // USE IT ON: terrain blocks of the boss level. Make a copy of the level material (for example
 // M_Level_Fire), change only its Shader to "Elemento/NeonGridHeatMelt", and keep its colors.
 // If _HeatActive is 0 (no HeatWave in the scene) the shader looks exactly like NeonGrid.
+//
+// v2 - SHAPES (same fix as NeonGrid v4)
+//   Slope_45, Spike, Saw and the other NeonShapeMesh shapes carry a hidden "I am a shape" mark in their 4th UV
+//   channel. Before v2 this shader ignored it, measured a slope like a cube, and the slope turned into a white
+//   blob. Now it draws the outline of every face of the shape, exactly like NeonGrid, and melts it like a block.
+//   Walkable faces (up to 60 degrees) get the Top Face Boost, so a slope is as bright as the floor.
+//   Depth Write can be switched On for solid blocks (same as NeonGrid v3).
 Shader "Elemento/NeonGridHeatMelt"
 {
     Properties
@@ -60,7 +67,12 @@ Shader "Elemento/NeonGridHeatMelt"
         _FillAlpha ("Glass Opacity (Glass blend only)", Range(0, 1)) = 0.08
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (Off = see the back edges)", Float) = 0
 
+        [Header(Depth)]
+        // On = this block hides what is behind it (solid blocks, set Render Queue 2000). Off = glass / pure light.
+        [Enum(Off, 0, On, 1)] _ZWrite ("Depth Write (On for solid blocks)", Float) = 0
+
         [Header(Mesh type)]
+        // Meshes made by NeonShapeMesh (slopes, spikes...) are found automatically, this toggle does not change them.
         [Toggle(_UV_MODE)] _UVMode ("Use mesh UVs instead of cube bounds", Float) = 0
     }
 
@@ -74,7 +86,7 @@ Shader "Elemento/NeonGridHeatMelt"
             Tags { "LightMode" = "UniversalForward" }
 
             Blend [_SrcBlend] [_DstBlend]
-            ZWrite Off
+            ZWrite [_ZWrite]
             Cull [_Cull]
 
             HLSLPROGRAM
@@ -111,6 +123,7 @@ Shader "Elemento/NeonGridHeatMelt"
                 float _DstBlend;
                 float _FillAlpha;
                 float _Cull;
+                float _ZWrite;
                 float _UVMode;
             CBUFFER_END
 
@@ -126,6 +139,7 @@ Shader "Elemento/NeonGridHeatMelt"
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float2 uv         : TEXCOORD0;
+                float4 shape      : TEXCOORD3;   // written by NeonShapeMesh only. A plain cube has nothing here (= 0)
             };
 
             struct Varyings
@@ -138,6 +152,7 @@ Shader "Elemento/NeonGridHeatMelt"
                 float3 scale      : TEXCOORD4;
                 float  camDist    : TEXCOORD5;
                 float3 posWS      : TEXCOORD6;   // world position (the melt works in world space)
+                float4 shape      : TEXCOORD7;   // NeonShapeMesh data (see ShapeEdgeDistance)
             };
 
             // A random number between 0 and 1 from two numbers (no sin, so it is stable on every GPU)
@@ -146,6 +161,33 @@ Shader "Elemento/NeonGridHeatMelt"
                 float3 p3 = frac(float3(p.xyx) * 0.1031);
                 p3 += dot(p3, p3.yzx + 33.33);
                 return frac((p3.x + p3.y) * p3.z);
+            }
+
+            // SHAPES (copied from NeonGrid v4, keep both the same). The mesh stores, in every corner, a mark in w:
+            //   w = 7: a TRIANGLE face. x, y, z = how far the corner is from each of its 3 edges (1 = edge not drawn).
+            //   w = 8: a RECTANGLE face. x, y = the position across the face, 0 to 1.
+            // The GPU tells how fast those numbers change per world unit, so the distance is in WORLD UNITS:
+            // the lines are exactly as thick as on the blocks, at any size, angle or zoom.
+            float ShapeEdgeDistance(float4 s, float4 sdx, float4 sdy, float3 pdx, float3 pdy)
+            {
+                float3 n = cross(pdx, pdy);
+                float3 r1 = cross(pdy, n);
+                float3 r2 = cross(n, pdx);
+                float det = max(dot(n, n), 1e-24);
+
+                float g0 = length(sdx.x * r1 + sdy.x * r2) / det;
+                float g1 = length(sdx.y * r1 + sdy.y * r2) / det;
+                float g2 = length(sdx.z * r1 + sdy.z * r2) / det;
+
+                if (s.w > 7.5)
+                {
+                    float du = min(s.x, 1.0 - s.x) / max(g0, 1e-5);
+                    float dv = min(s.y, 1.0 - s.y) / max(g1, 1e-5);
+                    return min(du, dv);
+                }
+
+                float3 d = s.xyz / max(float3(g0, g1, g2), 1e-5);
+                return min(d.x, min(d.y, d.z));
             }
 
             Varyings vert(Attributes IN)
@@ -164,11 +206,22 @@ Shader "Elemento/NeonGridHeatMelt"
                 OUT.scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
 
                 OUT.camDist = distance(GetCameraPositionWS(), pos.positionWS);
+                OUT.shape = IN.shape;
                 return OUT;
             }
 
             half4 frag(Varyings IN, FRONT_FACE_TYPE isFacing : FRONT_FACE_SEMANTIC) : SV_Target
             {
+                // ---------- 0) is this a NeonShapeMesh shape (slope, spike...)? A plain cube has 0 here ----------
+                bool isShape = IN.shape.w > 6.5 && IN.shape.w < 8.5;
+
+                // (the GPU measures these for the whole face at once, so they are read before any "if")
+                float4 shapeDX = ddx(IN.shape);
+                float4 shapeDY = ddy(IN.shape);
+                float3 posDX = ddx(IN.posWS);
+                float3 posDY = ddy(IN.posWS);
+                float shapeDist = ShapeEdgeDistance(IN.shape, shapeDX, shapeDY, posDX, posDY);
+
                 // ---------- 1) the normal NeonGrid look ----------
                 float2 t;
                 float2 size;
@@ -198,7 +251,7 @@ Shader "Elemento/NeonGridHeatMelt"
                 #endif
 
                 float2 toBorder = min(t, size - t);
-                float edgeDist = min(toBorder.x, toBorder.y);
+                float edgeDist = isShape ? shapeDist : min(toBorder.x, toBorder.y);
 
                 float edgeAA = fwidth(edgeDist);
                 float core = 1.0 - smoothstep(_EdgeWidth - edgeAA, _EdgeWidth + edgeAA, edgeDist);
@@ -209,9 +262,10 @@ Shader "Elemento/NeonGridHeatMelt"
                 float2 gAA = fwidth(gLine);
                 float2 gMask = 1.0 - smoothstep(_GridWidth - gAA, _GridWidth + gAA, gLine);
                 float grid = max(gMask.x, gMask.y);
+                grid = isShape ? 0.0 : grid;            // shapes: outline only (a grid on a slanted face looks stretched)
 
                 float3 nWS = normalize(IN.normalWS);
-                float top = step(0.9, nWS.y);
+                float top = step(0.5, nWS.y);           // walkable: floors AND slopes up to 60 degrees
                 float boost = lerp(1.0, _TopBoost, top);
 
                 float pulse = 1.0 - _PulseAmount * (0.5 + 0.5 * sin(_Time.y * _PulseSpeed));

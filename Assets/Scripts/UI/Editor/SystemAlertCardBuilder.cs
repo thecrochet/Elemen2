@@ -63,6 +63,7 @@ public static class SystemAlertCardBuilder
     private static readonly Color Orange = new Color(1f, 0.43f, 0.04f, 1f);
     private static readonly Color White = new Color(0.93f, 0.93f, 0.93f, 1f);
     private static readonly Color LineRed = new Color(1f, 0.27f, 0.08f, 0.8f);
+    private static readonly Color DarkRed = new Color(0.478f, 0.031f, 0.016f, 1f);   // #7A0804
     private static readonly Color DividerRed = new Color(1f, 0.27f, 0.08f, 0.45f);
 
     [MenuItem("Elemento/UI/Build System Alert Card")]
@@ -164,7 +165,7 @@ public static class SystemAlertCardBuilder
         list.Append(makeMedium ? "- CREATE " : "- KEEP ").Append(MediumPath).Append(makeMedium ? " (from Montserrat-Medium.ttf, static atlas)\n" : "\n");
         list.Append(makeBold ? "- CREATE " : "- KEEP ").Append(BoldPath).Append(makeBold ? " (from Montserrat-Bold.ttf, static atlas)\n" : "\n");
         AppendKeep(list, TitleGlowPath, "orange glow for OVERHEAT");
-        AppendKeep(list, TextGlowPath, "faint white glow for the white lines");
+        AppendKeep(list, TextGlowPath, "soft dark shadow behind the white lines");
         AppendKeep(list, EscapeGlowPath, "orange glow for the alarm line");
         if (keptGrid != null) list.Append("- KEEP the card's background material ").Append(keptGrid.name).Append("\n");
         else AppendKeep(list, GridMaterialPath, "the grid background, shader " + GridShaderName);
@@ -184,8 +185,11 @@ public static class SystemAlertCardBuilder
             .Append("- SET the grid material Card Opacity to 1 (solid card)\n")
             .Append("- FILL the card slots: Panel, Backdrop, Background, Blink Group, Alarm Line. Flash Group emptied.\n")
             .Append("  Show On First Move, Open Time 0.35, Fade Time 0.8, Shatter Time 1.5, Shatter Speed Up 6,\n")
-            .Append("  Blink Min Alpha 0.85, Alarm Line Min Alpha 0.3\n")
-            .Append("- KEEP Hold Time, Skip After, Flashes Per Second, Bell, Bell Rings, the input actions\n")
+            .Append("  Pulse Breathe, Flashes Per Second 0.4, Blink Min Alpha 0.75,\n")
+            .Append("  Alarm Line: Min Alpha 0.85, 1.6 blinks per second, orange <-> dark red #7A0804,\n")
+            .Append("  Tints = the ESCAPE text (size 60, spacing 4), its lines and squares\n")
+            .Append("- SET ").Append(Path.GetFileName(EscapeGlowPath)).Append(": black outline 0.18 + soft black halo (underlay)\n")
+            .Append("- KEEP Hold Time, Skip After, Bell, Bell Rings, the input actions\n")
             .Append("\nTexts: ").Append(string.Join(" | ", texts)).Append("\n")
             .Append("\nCtrl+Z undoes the scene part. Save the scene after (Ctrl+S).");
 
@@ -203,9 +207,10 @@ public static class SystemAlertCardBuilder
         if (medium == null) medium = semiBold;   // never stop half way: fall back to SemiBold and say it
         if (bold == null) bold = semiBold;
 
-        Material titleGlow = GetOrMakeGlow(semiBold, TitleGlowPath, new Color(1f, 0.32f, 0.02f, 0.55f), 0.35f, 0.75f);
-        Material textGlow = GetOrMakeGlow(medium, TextGlowPath, new Color(1f, 0.85f, 0.8f, 0.18f), 0.2f, 0.6f);
-        Material escapeGlow = GetOrMakeGlow(bold, EscapeGlowPath, new Color(1f, 0.32f, 0.02f, 0.5f), 0.3f, 0.7f);
+        Material titleGlow = GetOrMakeGlow(semiBold, TitleGlowPath, new Color(1f, 0.32f, 0.02f, 0.3f), 0.1f, 0.45f);
+        Material textGlow = GetOrMakeGlow(medium, TextGlowPath, new Color(0f, 0f, 0f, 0.6f), 0.15f, 0.35f);
+        Material escapeGlow = GetOrMakeGlow(bold, EscapeGlowPath, new Color(0f, 0f, 0f, 0.6f), 0.2f, 0.4f);
+        ApplyEscapeOutline(escapeGlow);
 
         Material grid = keptGrid;
         if (grid == null)
@@ -286,11 +291,14 @@ public static class SystemAlertCardBuilder
         CanvasGroup alarmGroup = Undo.AddComponent<CanvasGroup>(alarmRect.gameObject);
         NoInput(alarmGroup);
 
-        MakeText(alarmRect, LineNames[3], texts[3], bold, escapeGlow, 52f, Orange, EscapeY, 8f);
-        MakeLine(alarmRect, "EscapeLineLeft", -720f, -480f, EscapeY, 2f, LineRed);
-        MakeLine(alarmRect, "EscapeLineRight", 480f, 720f, EscapeY, 2f, LineRed);
-        MakeSquare(alarmRect, "EscapeSquareLeft", -480f, EscapeY, 8f, LineRed);
-        MakeSquare(alarmRect, "EscapeSquareRight", 480f, EscapeY, 8f, LineRed);
+        Graphic[] alarmTints =
+        {
+            MakeText(alarmRect, LineNames[3], texts[3], bold, escapeGlow, 60f, Orange, EscapeY, 4f),
+            MakeLine(alarmRect, "EscapeLineLeft", -740f, -550f, EscapeY, 2f, LineRed),
+            MakeLine(alarmRect, "EscapeLineRight", 550f, 740f, EscapeY, 2f, LineRed),
+            MakeSquare(alarmRect, "EscapeSquareLeft", -550f, EscapeY, 8f, LineRed),
+            MakeSquare(alarmRect, "EscapeSquareRight", 550f, EscapeY, 8f, LineRed)
+        };
 
         // the card slots
         Undo.RecordObject(card, Title);
@@ -300,11 +308,17 @@ public static class SystemAlertCardBuilder
         card.Backdrop = backdrop;
         card.Background = bg;
         card.BlinkGroup = textsGroup;
-        card.BlinkMinAlpha = 0.85f;
+        card.Pulse = SystemAlertCard.PulseShape.Breathe;
+        card.FlashesPerSecond = 0.4f;
+        card.BlinkMinAlpha = 0.75f;
         card.FlashGroup = null;
         card.AlarmLine = alarmGroup;
         card.BlinkAlarmLine = true;
-        card.AlarmLineMinAlpha = 0.3f;
+        card.AlarmLineMinAlpha = 0.85f;
+        card.AlarmLineBlinksPerSecond = 1.6f;
+        card.AlarmLineColorA = Orange;
+        card.AlarmLineColorB = DarkRed;
+        card.AlarmLineTints = alarmTints;
         card.FadeTime = 0.8f;
         card.ShatterTime = 1.5f;
         card.ShatterSpeedUp = 6f;
@@ -377,6 +391,26 @@ public static class SystemAlertCardBuilder
         return m;
     }
 
+    // the ESCAPE line reads on any color: a black outline plus a soft black halo under it.
+    // Applied on every build (this material is only used by the ESCAPE line).
+    private static void ApplyEscapeOutline(Material m)
+    {
+        if (m == null) return;
+
+        m.EnableKeyword("OUTLINE_ON");
+        m.SetColor("_OutlineColor", Color.black);
+        m.SetFloat("_OutlineWidth", 0.18f);
+
+        m.EnableKeyword("UNDERLAY_ON");
+        m.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 0.6f));
+        m.SetFloat("_UnderlayOffsetX", 0f);
+        m.SetFloat("_UnderlayOffsetY", 0f);
+        m.SetFloat("_UnderlayDilate", 0.2f);
+        m.SetFloat("_UnderlaySoftness", 0.4f);
+
+        EditorUtility.SetDirty(m);
+    }
+
     private static void AppendKeep(StringBuilder list, string path, string what)
     {
         bool exists = AssetDatabase.LoadAssetAtPath<Material>(path) != null;
@@ -429,7 +463,7 @@ public static class SystemAlertCardBuilder
         group.blocksRaycasts = false;
     }
 
-    private static void MakeText(Transform parent, string name, string text, TMP_FontAsset font, Material material,
+    private static Graphic MakeText(Transform parent, string name, string text, TMP_FontAsset font, Material material,
                                  float size, Color color, float y, float spacing)
     {
         RectTransform rt = NewChild(parent, name);
@@ -447,9 +481,10 @@ public static class SystemAlertCardBuilder
         t.textWrappingMode = TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
         t.raycastTarget = false;
+        return t;
     }
 
-    private static void MakeLine(Transform parent, string name, float x0, float x1, float y, float thickness, Color color)
+    private static Graphic MakeLine(Transform parent, string name, float x0, float x1, float y, float thickness, Color color)
     {
         RectTransform rt = NewChild(parent, name);
         Centered(rt, new Vector2((x0 + x1) * 0.5f, y), new Vector2(Mathf.Abs(x1 - x0), thickness));
@@ -458,9 +493,10 @@ public static class SystemAlertCardBuilder
         img.sprite = null;
         img.color = color;
         img.raycastTarget = false;
+        return img;
     }
 
-    private static void MakeSquare(Transform parent, string name, float x, float y, float size, Color color)
+    private static Graphic MakeSquare(Transform parent, string name, float x, float y, float size, Color color)
     {
         RectTransform rt = NewChild(parent, name);
         Centered(rt, new Vector2(x, y), new Vector2(size, size));
@@ -469,6 +505,7 @@ public static class SystemAlertCardBuilder
         img.sprite = null;
         img.color = color;
         img.raycastTarget = false;
+        return img;
     }
 
     private static Transform FindDeep(Transform parent, string name)

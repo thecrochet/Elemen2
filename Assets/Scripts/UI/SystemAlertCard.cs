@@ -28,6 +28,13 @@ public class SystemAlertCard : MonoBehaviour
         WhenSceneLoads    // at once, before the player can do anything (the old way)
     }
 
+    public enum PulseShape
+    {
+        Breathe,     // slow and smooth, in and out
+        Heartbeat,   // two quick thumps (lub-dub), then a rest
+        Flash        // a hard flash that fades (the old siren)
+    }
+
     [Header("When")]
     public ShowMode Show = ShowMode.OnFirstMove;
 
@@ -55,8 +62,11 @@ public class SystemAlertCard : MonoBehaviour
     public InputActionReference MoveAction;
 
     [Header("Alarm")]
-    // flashes per second (2 = a slow siren, 4 = panic)
-    [Min(0.1f)] public float FlashesPerSecond = 2f;
+    // the rhythm of the whole card: grid glow, red tint, texts and bell
+    public PulseShape Pulse = PulseShape.Breathe;
+
+    // beats per second (0.4 = one slow breath every 2.5 s, 1.2 = a heartbeat, 2 = a siren)
+    [Min(0.05f)] public float FlashesPerSecond = 0.4f;
 
     // OLD LOOK (optional): a red image with a Canvas Group that pulses.
     // The new Background does the red tint itself, so the builder leaves this empty.
@@ -84,8 +94,18 @@ public class SystemAlertCard : MonoBehaviour
     // untick = the alarm line stays steady
     public bool BlinkAlarmLine = true;
 
-    // how dim the alarm line gets between two flashes (0 = invisible, 1 = no blinking)
+    // how dim the alarm line gets between two blinks (0 = invisible, 1 = no blinking)
     [Range(0f, 1f)] public float AlarmLineMinAlpha = 0.3f;
+
+    // the alarm line has its own, faster rhythm (blinks per second)
+    [Min(0.05f)] public float AlarmLineBlinksPerSecond = 1.6f;
+
+    // the alarm line alternates between these two colors (alpha is ignored: each graphic keeps its own)
+    public Color AlarmLineColorA = new Color(1f, 0.43f, 0.04f, 1f);
+    public Color AlarmLineColorB = new Color(1f, 0.12f, 0.06f, 1f);
+
+    // the graphics that change color (the text, its side lines and squares). Empty = no color change.
+    public Graphic[] AlarmLineTints;
 
     [Header("Look (optional)")]
     // the card in the middle. It opens from a thin line to its full height.
@@ -122,6 +142,7 @@ public class SystemAlertCard : MonoBehaviour
     private Material _backgroundMaterial;
     private float _backdropAlpha = 1f;
     private Vector3 _panelScale = Vector3.one;
+    private float[] _tintAlphas;
 
     private void Awake()
     {
@@ -134,6 +155,14 @@ public class SystemAlertCard : MonoBehaviour
         if (FlashGroup != null) FlashGroup.alpha = 0f;
         if (Backdrop != null) _backdropAlpha = Backdrop.alpha;
         if (Panel != null) _panelScale = Panel.localScale;
+
+        // each tinted graphic keeps its own alpha (the side lines are a bit transparent)
+        if (AlarmLineTints != null)
+        {
+            _tintAlphas = new float[AlarmLineTints.Length];
+            for (int i = 0; i < AlarmLineTints.Length; i++)
+                _tintAlphas[i] = AlarmLineTints[i] != null ? AlarmLineTints[i].color.a : 1f;
+        }
 
         // our own copy of the material, so the shared material asset is never changed while playing
         if (Background != null && Background.material != null && Background.material.HasProperty(CardTimeId))
@@ -297,9 +326,8 @@ public class SystemAlertCard : MonoBehaviour
         int index = Mathf.FloorToInt(beat);
         float phase = beat - index;
 
-        // 1 right at the start of a flash, then it fades away before the next one
-        float pulse = 1f - phase;
-        pulse *= pulse;
+        // 1 at the top of a beat, 0 at rest
+        float pulse = Shape(Pulse, phase);
 
         if (FlashGroup != null)
             FlashGroup.alpha = pulse * FlashMaxAlpha * textFade;
@@ -309,8 +337,26 @@ public class SystemAlertCard : MonoBehaviour
 
         if (AlarmLine != null)
         {
-            float line = BlinkAlarmLine ? Mathf.Lerp(AlarmLineMinAlpha, 1f, pulse) : 1f;
+            // its own faster rhythm: a smooth blink that also swaps between the two colors
+            float linePhase = _time * AlarmLineBlinksPerSecond;
+            float blink = 0.5f + 0.5f * Mathf.Cos(linePhase * Mathf.PI * 2f);
+
+            float line = BlinkAlarmLine ? Mathf.Lerp(AlarmLineMinAlpha, 1f, blink) : 1f;
             AlarmLine.alpha = line * textFade;
+
+            if (AlarmLineTints != null && _tintAlphas != null)
+            {
+                // color A on the bright half, color B on the dim half (a soft switch, not a hard cut)
+                float swap = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((0.5f - blink) * 3f + 0.5f));
+                Color c = Color.Lerp(AlarmLineColorA, AlarmLineColorB, swap);
+
+                for (int i = 0; i < AlarmLineTints.Length && i < _tintAlphas.Length; i++)
+                {
+                    if (AlarmLineTints[i] == null) continue;
+                    c.a = _tintAlphas[i];
+                    AlarmLineTints[i].color = c;
+                }
+            }
         }
 
         if (ringBell && index != _flashIndex)
@@ -322,6 +368,29 @@ public class SystemAlertCard : MonoBehaviour
         }
 
         return pulse;
+    }
+
+    // the shape of one beat: phase goes 0 to 1 during a beat, the result 0 (rest) to 1 (top)
+    private static float Shape(PulseShape shape, float phase)
+    {
+        switch (shape)
+        {
+            case PulseShape.Heartbeat:
+                // lub (strong) then dub (softer), then a long rest
+                float lubX = phase > 0.5f ? phase - 1f : phase;   // a soft rise just before the beat too
+                float lub = Mathf.Exp(-(lubX * lubX) / 0.004f);
+                float dubX = phase - 0.2f;
+                float dub = 0.7f * Mathf.Exp(-(dubX * dubX) / 0.004f);
+                return Mathf.Max(lub, dub);
+
+            case PulseShape.Flash:
+                float f = 1f - phase;
+                return f * f;
+
+            default:
+                // breathe: top at the start of the beat (when the bell rings), slow and smooth
+                return 0.5f + 0.5f * Mathf.Cos(phase * Mathf.PI * 2f);
+        }
     }
 
     // the clock, the flash and the shatter for the AlertGrid material

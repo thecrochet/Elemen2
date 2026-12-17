@@ -45,7 +45,7 @@ Material:
     - _EmberCell: 22
     - _EmberRise: 40
     - _Flare: 0
-    - _FlareGrid: 1.2
+    - _FlareGrid: 0.8
     - _FlowTime: 0
     - _FrameAlpha: 0.8
     - _FrameInset: 34
@@ -60,17 +60,20 @@ Material:
     - _GridLine: 2
     - _GridSlant: 0.06
     - _GridSquare: 0.72
-    - _HazeAmount: 0.35
+    - _HazeAmount: 0.2
+    - _PatternBrightness: 0.55
     - _Shatter: 0
     - _ShatterFly: 260
+    - _TextShield: 0.75
     m_Colors:
     - _BgColor: {r: 0.02, g: 0.008, b: 0.008, a: 1}
     - _DebrisColor: {r: 1, g: 0.15999997, b: 0.059999965, a: 1}
     - _EmberColor: {r: 1, g: 0.5, b: 0.11999995, a: 1}
-    - _FlareTint: {r: 0.6, g: 0.02, b: 0.01, a: 0.18}
+    - _FlareTint: {r: 0.6, g: 0.02, b: 0.01, a: 0.078431375}
     - _FrameColor: {r: 1, g: 0.24999997, b: 0.079999976, a: 1}
     - _GridColor: {r: 1, g: 0.11999995, b: 0.049999982, a: 1}
     - _HazeColor: {r: 0.31999996, g: 0.03, b: 0.01, a: 1}
     - _RectSize: {r: 1560, g: 800, b: 0, a: 0}
+    - _ShieldSize: {r: 0.8, g: 0.85, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
