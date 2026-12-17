@@ -125,10 +125,8 @@ public class PauseMenu : MonoBehaviour
     // For an instant retry from the last checkpoint, use your normal restart key instead.
     public void RestartLevel()
     {
-        Time.timeScale = 1f;
-        AudioListener.pause = false;
-
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        // the music fades out (0.15 s, the game stays paused), then the game unpauses and the scene reloads
+        Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(SceneManager.GetActiveScene().name, true);
     }
 
     public void QuitGame()

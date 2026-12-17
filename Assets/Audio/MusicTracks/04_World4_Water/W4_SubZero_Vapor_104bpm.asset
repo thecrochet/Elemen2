@@ -1,0 +1,1542 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 275b2111abb1bb848bd58aab00015d8b, type: 3}
+  m_Name: W4_SubZero_Vapor_104bpm
+  m_EditorClassIdentifier: Assembly-CSharp::Elemento.Audio.MusicTrackAsset
+  TrackName: W4_SubZero_Vapor_104bpm
+  SourceFileName: W4_SubZero_Vapor_104bpm.js
+  Bpm: 104
+  TotalBars: 16
+  LoopTrack: 1
+  FlowCutoffMin: 200
+  FlowCutoffDefault: 1050
+  FlowCutoffMax: 3800
+  FlowBpmBoostPercent: 0.06
+  WebGLFallbackClip: {fileID: 0}
+  Layers:
+  - Name: 1. Condensation Vapor Pads (Warm, misty, drifting stereo clouds across
+      16 bars)
+    Role: 0
+    StartActive: 1
+    UnlockOrder: 0
+    QuadrantIndex: -1
+    Waveform: 3
+    Gain: 0.3
+    Orbit: 2
+    DuckDepth: 0
+    DuckAttack: 0.14
+    FollowsFlowFilter: 0
+    BaseLpfHz: 1450
+    LpfLfoMinHz: 320
+    LpfLfoMaxHz: 1450
+    LpfLfoSlowBars: 8
+    LpfLfoIsSaw: 0
+    ResonanceQ: 1.6
+    HpfHz: 0
+    BpfHz: 0
+    BpfLfoMinHz: 0
+    BpfLfoMaxHz: 0
+    BpfLfoSlowBars: 0
+    Distort: 0
+    BitCrush: 0
+    Attack: 0.65
+    Decay: 0.22
+    Sustain: 0.85
+    Release: 1.6
+    DelayMix: 0
+    DelayTimeSec: 0.375
+    DelayFeedback: 0.45
+    ReverbSend: 0.92
+    StaticPan: 0
+    PanLfoSlowBars: 0
+    StartBar: 0
+    EndBar: -1
+    Bars:
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 2a000000310000003900000040000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 2a000000310000003900000040000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 260000002d000000360000003d000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 260000002d000000360000003d000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 230000002a0000003200000039000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 230000002a0000003200000039000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 250000002c000000340000003b000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 250000002c000000350000003b000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 2d000000340000003d00000044000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 280000002f0000003800000040000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 260000002d000000360000003d000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 2a000000310000003900000040000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 230000002a0000003200000039000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 260000002d000000360000003d000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 250000002c000000340000003b000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 2a000000310000003900000040000000
+        DrumMask: 0
+  - Name: 2. Deep Frozen Sub-Bass (Slow sustained chill -> Hypnotic 8th coolant pulse)
+    Role: 0
+    StartActive: 1
+    UnlockOrder: 0
+    QuadrantIndex: -1
+    Waveform: 2
+    Gain: 0.6
+    Orbit: 2
+    DuckDepth: 0
+    DuckAttack: 0.14
+    FollowsFlowFilter: 1
+    BaseLpfHz: 18000
+    LpfLfoMinHz: 0
+    LpfLfoMaxHz: 0
+    LpfLfoSlowBars: 0
+    LpfLfoIsSaw: 0
+    ResonanceQ: 2.2
+    HpfHz: 0
+    BpfHz: 0
+    BpfLfoMinHz: 0
+    BpfLfoMaxHz: 0
+    BpfLfoSlowBars: 0
+    Distort: 0
+    BitCrush: 0
+    Attack: 0.01
+    Decay: 0.24
+    Sustain: 0.38
+    Release: 0.15
+    DelayMix: 0
+    DelayTimeSec: 0.375
+    DelayFeedback: 0.45
+    ReverbSend: 0.55
+    StaticPan: 0
+    PanLfoSlowBars: 0
+    StartBar: 0
+    EndBar: -1
+    Bars:
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 1e000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 1e000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 1a000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 1
+        MidiNotes: 1a000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 15000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 1c000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 23000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 23000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 23000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 17000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 23000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 26000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 26000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 26000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 1a000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 26000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 25000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 25000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 25000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 19000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 25000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 1e000000
+        DrumMask: 0
+  - Name: '3. Drive: Cold Submerged Heartbeat + Washed Ice-Rim Snare'
+    Role: 1
+    StartActive: 1
+    UnlockOrder: 0
+    QuadrantIndex: -1
+    Waveform: 4
+    Gain: 0.98
+    Orbit: 0
+    DuckDepth: 0.68
+    DuckAttack: 0.18
+    FollowsFlowFilter: 0
+    BaseLpfHz: 280
+    LpfLfoMinHz: 0
+    LpfLfoMaxHz: 0
+    LpfLfoSlowBars: 0
+    LpfLfoIsSaw: 0
+    ResonanceQ: 1
+    HpfHz: 0
+    BpfHz: 0
+    BpfLfoMinHz: 0
+    BpfLfoMaxHz: 0
+    BpfLfoSlowBars: 0
+    Distort: 0
+    BitCrush: 0
+    Attack: 0.01
+    Decay: 0.22
+    Sustain: 0.25
+    Release: 0.15
+    DelayMix: 0
+    DelayTimeSec: 0.375
+    DelayFeedback: 0.45
+    ReverbSend: 0
+    StaticPan: 0
+    PanLfoSlowBars: 0
+    StartBar: 0
+    EndBar: -1
+    Bars:
+    - Events: []
+    - Events: []
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 1
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.5625
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 1
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 1
+  - Name: '3. Drive: Cold Submerged Heartbeat + Washed Ice-Rim Snare'
+    Role: 1
+    StartActive: 1
+    UnlockOrder: 0
+    QuadrantIndex: -1
+    Waveform: 4
+    Gain: 0.56
+    Orbit: 0
+    DuckDepth: 0
+    DuckAttack: 0.14
+    FollowsFlowFilter: 0
+    BaseLpfHz: 2100
+    LpfLfoMinHz: 0
+    LpfLfoMaxHz: 0
+    LpfLfoSlowBars: 0
+    LpfLfoIsSaw: 0
+    ResonanceQ: 1
+    HpfHz: 0
+    BpfHz: 0
+    BpfLfoMinHz: 0
+    BpfLfoMaxHz: 0
+    BpfLfoSlowBars: 0
+    Distort: 0
+    BitCrush: 0
+    Attack: 0.01
+    Decay: 0.22
+    Sustain: 0.25
+    Release: 0.15
+    DelayMix: 0
+    DelayTimeSec: 0.375
+    DelayFeedback: 0.45
+    ReverbSend: 0.88
+    StaticPan: 0
+    PanLfoSlowBars: 0
+    StartBar: 0
+    EndBar: -1
+    Bars:
+    - Events:
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 32
+    - Events: []
+    - Events:
+      - NormalizedTime: 0.5
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 32
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 32
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 2
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 34
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 2
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 34
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 2
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 34
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 2
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 34
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 34
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.75
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.25
+        MidiNotes: 
+        DrumMask: 6
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 2
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 2
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 32
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 
+        DrumMask: 32
+  - Name: 4. Razor-Cold Ice Crystal Plucks (High glassy droplets cutting through
+      the warm vapor)
+    Role: 0
+    StartActive: 1
+    UnlockOrder: 0
+    QuadrantIndex: -1
+    Waveform: 0
+    Gain: 0.4
+    Orbit: 2
+    DuckDepth: 0
+    DuckAttack: 0.14
+    FollowsFlowFilter: 0
+    BaseLpfHz: 18000
+    LpfLfoMinHz: 0
+    LpfLfoMaxHz: 0
+    LpfLfoSlowBars: 0
+    LpfLfoIsSaw: 0
+    ResonanceQ: 1
+    HpfHz: 0
+    BpfHz: 0
+    BpfLfoMinHz: 0
+    BpfLfoMaxHz: 0
+    BpfLfoSlowBars: 0
+    Distort: 0
+    BitCrush: 0
+    Attack: 0.005
+    Decay: 0.24
+    Sustain: 0
+    Release: 0.65
+    DelayMix: 0.7
+    DelayTimeSec: 0.375
+    DelayFeedback: 0.58
+    ReverbSend: 0.94
+    StaticPan: 0
+    PanLfoSlowBars: 5
+    StartBar: 0
+    EndBar: -1
+    Bars:
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 51000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 47000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 42000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 3e000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 47000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 42000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 3e000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 51000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 47000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 51000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 47000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 50000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 44000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 50000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 44000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 53000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 50000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 4d000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 53000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 50000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 4d000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 40000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 40000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 53000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 50000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 47000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 53000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 50000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 47000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 42000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 42000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.125
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.375
+        DurationBars: 0.125
+        MidiNotes: 42000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.625
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 45000000
+        DrumMask: 0
+      - NormalizedTime: 0.875
+        DurationBars: 0.125
+        MidiNotes: 42000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 53000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 51000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 4a000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 51000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 50000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 4c000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 53000000
+        DrumMask: 0
+    - Events:
+      - NormalizedTime: 0
+        DurationBars: 0.125
+        MidiNotes: 51000000
+        DrumMask: 0
+      - NormalizedTime: 0.25
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+      - NormalizedTime: 0.5
+        DurationBars: 0.125
+        MidiNotes: 49000000
+        DrumMask: 0
+      - NormalizedTime: 0.75
+        DurationBars: 0.125
+        MidiNotes: 4e000000
+        DrumMask: 0
+  - Name: 5. Condensation Steam Hiss Hats (Soft filtered vapor mist)
+    Role: 1
+    StartActive: 1
+    UnlockOrder: 0
+    QuadrantIndex: -1
+    Waveform: 4
+    Gain: 0.18
+    Orbit: 0
+    DuckDepth: 0
+    DuckAttack: 0.14
+    FollowsFlowFilter: 0
+    BaseLpfHz: 18000
+    LpfLfoMinHz: 0
+    LpfLfoMaxHz: 0
+    LpfLfoSlowBars: 0
+    LpfLfoIsSaw: 0
+    ResonanceQ: 1
+    HpfHz: 0
+    BpfHz: 2400
+    BpfLfoMinHz: 2400
+    BpfLfoMaxHz: 6200
+    BpfLfoSlowBars: 6
+    Distort: 0
+    BitCrush: 0
+    Attack: 0.01
+    Decay: 0.22
+    Sustain: 0.25
+    Release: 0.15
+    DelayMix: 0
+    DelayTimeSec: 0.375
+    DelayFeedback: 0.45
+    ReverbSend: 0.82
+    StaticPan: 0
+    PanLfoSlowBars: 0
+    StartBar: 0
+    EndBar: -1
+    Bars:
+    - Events:
+      - NormalizedTime: 0.0625
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.125
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.1875
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 16
+      - NormalizedTime: 0.3125
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.375
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.4375
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 16
+      - NormalizedTime: 0.5625
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.625
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.6875
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 16
+      - NormalizedTime: 0.8125
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.875
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 8
+      - NormalizedTime: 0.9375
+        DurationBars: 0.0625
+        MidiNotes: 
+        DrumMask: 16

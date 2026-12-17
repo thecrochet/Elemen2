@@ -51,7 +51,17 @@ public enum SfxType
     TimeOrbMalus,    // the red orb: time added to the clock
 
     // added with the cache block (always add new events at the END of this list)
-    CacheFlush       // one cache block exploding (plays for every block of the ripple, use MinInterval to thin it)
+    CacheFlush,      // one cache block exploding (plays for every block of the ripple, use MinInterval to thin it)
+
+    // added with the level End Card (always add new events at the END of this list)
+    CoreChipLight,   // a Core chip lights up on the card
+    CoreStamp,       // a NEW Core lands with its "+1 CORE" stamp
+    CircuitComplete, // all 3 Cores: the pulse runs around the circuit
+    NewBestStamp,    // the NEW BEST stamp
+    TimeDecrypt,     // a hidden Core time decrypts
+    EndCardOpen,     // the card boots in
+    MenuMove,        // the selection moves to another button
+    MenuConfirm      // a button is chosen
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -216,6 +226,16 @@ public class Sfx : MonoBehaviour
 
             case SfxType.TimeOrbMalus:
                 return SfxType.StarLost;
+
+            // End Card events (picked by name: replace them with real clips when they exist)
+            case SfxType.CoreChipLight: return SfxType.ChargeGain;
+            case SfxType.CoreStamp: return SfxType.PowerUp;
+            case SfxType.CircuitComplete: return SfxType.GateCross;
+            case SfxType.NewBestStamp: return SfxType.Checkpoint;
+            case SfxType.TimeDecrypt: return SfxType.TimeOrbCollect;
+            case SfxType.EndCardOpen: return SfxType.RechargeReturn;
+            case SfxType.MenuMove: return SfxType.LaneEnter;
+            case SfxType.MenuConfirm: return SfxType.RechargeUse;
             default:
                 return type;
         }

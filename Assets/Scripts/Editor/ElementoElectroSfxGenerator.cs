@@ -13,6 +13,15 @@ namespace Elemento.Editor
     /// Synthesizes cohesive Kavinsky / Tron analog SFX tuned to A Minor, previews live in Edit Mode,
     /// bakes 16-bit PCM .wav variations with explicit confirmation, and optionally auto-assigns to Sfx.
     /// Menu: Elemento > Audio > Retro Electro SFX Generator
+    ///
+    /// IMPORT SFX MANIFEST (section at the top): reads the sfx_manifest.json exported by the Audio Studio (Radical SFX tab)
+    /// and puts YOUR choices on the Target Sfx: which variations to keep (A / B / C = SFX_Type_01 / _02 / _03.wav),
+    /// Volume, Pitch Variation, Min Interval. Check changes nothing; Apply asks first; only the listed sounds change.
+    /// Format:
+    /// { "version": 1, "sfxFolder": "Assets/Audio/SFX",
+    ///   "sounds": [ { "type": "Jump", "keep": ["B"], "volume": 0.65, "pitchVariation": 0.05, "minInterval": 0.04 } ] }
+    ///   keep = letters A/B/C, or "files": ["SFX_Jump_02.wav"]. Missing values = the prefab's value stays.
+    ///   A type the game doesn't have yet (a planned sound) is skipped.
     /// </summary>
     public class ElementoElectroSfxGenerator : EditorWindow
     {
@@ -34,12 +43,55 @@ namespace Elemento.Editor
         private AudioClip _previewClip;
         private Sfx _targetSfx;
 
+        // ---- Import SFX Manifest ----
+        private const string DefaultSfxPrefab = "Assets/PREFABS/Managers/Sfx.prefab";
+        private const string PrefManifest = "Elemento.SfxManifest.LastFile";
+        private string _manifestPath = "";
+        private bool _showManifest = true;
+        private Vector2 _manifestScroll;
+        private readonly List<string> _manifestReport = new List<string>();
+        private readonly List<PlannedSound> _manifestPlan = new List<PlannedSound>();
+        private bool _manifestChecked;
+
+        [Serializable]
+        private class SfxManifest
+        {
+            public int version = 1;
+            public string sfxFolder = "";
+            public ManifestSound[] sounds;
+        }
+
+        [Serializable]
+        private class ManifestSound
+        {
+            public string type = "";
+            public string[] keep;
+            public string[] files;
+            public float volume = -1f;          // -1 = not in the manifest: the prefab's value stays
+            public float pitchVariation = -1f;
+            public float minInterval = -1f;
+        }
+
+        // one checked manifest line: what Apply will do
+        private class PlannedSound
+        {
+            public SfxType Type;
+            public AudioClip[] Clips;           // null = keep the clips already on the Sfx
+            public float Volume = -1f, Pitch = -1f, MinInterval = -1f;
+        }
+
         [MenuItem("Elemento/Audio/Retro Electro SFX Generator")]
         public static void ShowWindow()
         {
             var win = GetWindow<ElementoElectroSfxGenerator>("Electro SFX Generator");
             win.minSize = new Vector2(620f, 600f);
             win.Show();
+        }
+
+        private void OnEnable()
+        {
+            _manifestPath = EditorPrefs.GetString(PrefManifest, "");
+            if (_targetSfx == null) _targetSfx = AssetDatabase.LoadAssetAtPath<Sfx>(DefaultSfxPrefab);
         }
 
         private void OnDisable()
@@ -89,6 +141,9 @@ namespace Elemento.Editor
             if (GUILayout.Button("Find in Scene", GUILayout.Width(105)))
                 _targetSfx = FindAnyObjectByType<Sfx>();
             EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.Space(4);
+            DrawManifestSection();
 
             EditorGUILayout.Space(4);
 
@@ -157,7 +212,8 @@ namespace Elemento.Editor
             string msg =
                 $"Event: {type}\n" +
                 $"Folder: {_outputFolder}\n" +
-                $"Files to write: {paths.Count} ({paths.Count - overwrites} new, {overwrites} overwrite)\n\n" +
+                $"Files to write: {paths.Count} ({paths.Count - overwrites} new, {overwrites} overwrite)\n" +
+                (overwrites > 0 ? "⚠ The files it overwrites may be sounds you downloaded from the Audio Studio.\n" : "") + "\n" +
                 string.Join("\n", paths) + "\n\nProceed?";
 
             if (!EditorUtility.DisplayDialog("Confirm Bake Single SFX", msg, "Bake .wav", "Cancel"))
@@ -186,7 +242,8 @@ namespace Elemento.Editor
             string msg =
                 $"Destination: {_outputFolder}\n" +
                 $"Events: {allTypes.Length} SfxTypes × {_variationsPerEvent} variation(s) = {allPaths.Count} .wav files\n" +
-                $"New files: {allPaths.Count - overwrites} | Overwrites: {overwrites}\n\n" +
+                $"New files: {allPaths.Count - overwrites} | Overwrites: {overwrites}\n" +
+                (overwrites > 0 ? "⚠ The files it overwrites may be sounds you downloaded from the Audio Studio.\n" : "") + "\n" +
                 "Proceed and bake all Retro Electro SFX?";
 
             if (!EditorUtility.DisplayDialog("Confirm Batch Bake All 39 SFX", msg, "Bake All", "Cancel"))
@@ -303,6 +360,190 @@ namespace Elemento.Editor
 
             _statusMessage = $"[LINKED] Assigned {totalClips} clips across {foundEvents} events on {targetLabel}. Press Ctrl+S to save scene/prefab.";
         }
+
+        // =========================================================================
+        // IMPORT SFX MANIFEST (Audio Studio choices -> Target Sfx)
+        // =========================================================================
+
+        private void DrawManifestSection()
+        {
+            EditorGUILayout.BeginVertical("box");
+            _showManifest = EditorGUILayout.Foldout(_showManifest, "Import SFX Manifest (your Audio Studio choices)", true, EditorStyles.foldoutHeader);
+            if (_showManifest)
+            {
+                EditorGUILayout.LabelField(
+                    "Put the .wav files in Assets/Audio/SFX first. Pick the sfx_manifest.json, Check, then Apply. It uses Target Sfx (above).",
+                    EditorStyles.wordWrappedMiniLabel);
+
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.TextField("Manifest (.json)", _manifestPath);
+                if (GUILayout.Button("Browse...", GUILayout.Width(80)))
+                {
+                    string start = string.IsNullOrEmpty(_manifestPath) ? "" : Path.GetDirectoryName(_manifestPath);
+                    string picked = EditorUtility.OpenFilePanel("Select sfx_manifest.json", start, "json");
+                    if (!string.IsNullOrEmpty(picked))
+                    {
+                        _manifestPath = picked;
+                        EditorPrefs.SetString(PrefManifest, picked);
+                        _manifestChecked = false;
+                    }
+                }
+                EditorGUILayout.EndHorizontal();
+
+                EditorGUILayout.BeginHorizontal();
+                if (GUILayout.Button("1. Check Manifest (changes nothing)", GUILayout.Height(24))) CheckManifest();
+                EditorGUI.BeginDisabledGroup(!_manifestChecked);
+                if (GUILayout.Button($"2. Apply {_manifestPlan.Count} sound(s)...", GUILayout.Height(24))) ApplyManifest();
+                EditorGUI.EndDisabledGroup();
+                if (GUILayout.Button(new GUIContent("Copy format", "Copies the manifest format, to paste to Gemini"), GUILayout.Width(90), GUILayout.Height(24)))
+                {
+                    EditorGUIUtility.systemCopyBuffer = ManifestFormatForGemini;
+                    _statusMessage = "Manifest format copied: paste it to Gemini.";
+                }
+                EditorGUILayout.EndHorizontal();
+
+                if (_manifestReport.Count > 0)
+                {
+                    _manifestScroll = EditorGUILayout.BeginScrollView(_manifestScroll, GUILayout.Height(120));
+                    foreach (string line in _manifestReport)
+                        EditorGUILayout.LabelField(line, EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.EndScrollView();
+                }
+            }
+            EditorGUILayout.EndVertical();
+        }
+
+        private void CheckManifest()
+        {
+            _manifestReport.Clear();
+            _manifestPlan.Clear();
+            _manifestChecked = false;
+
+            if (_targetSfx == null) { _manifestReport.Add("✖ Drag the Sfx prefab (Assets/PREFABS/Managers/Sfx.prefab) into Target Sfx."); return; }
+            if (string.IsNullOrEmpty(_manifestPath) || !File.Exists(_manifestPath)) { _manifestReport.Add("✖ Pick the sfx_manifest.json with Browse."); return; }
+
+            SfxManifest man;
+            try { man = JsonUtility.FromJson<SfxManifest>(File.ReadAllText(_manifestPath)); }
+            catch (Exception e) { _manifestReport.Add("✖ The manifest is not valid JSON: " + e.Message); return; }
+            if (man == null || man.sounds == null || man.sounds.Length == 0) { _manifestReport.Add("✖ The manifest has no \"sounds\" list."); return; }
+
+            string folder = string.IsNullOrWhiteSpace(man.sfxFolder) ? _outputFolder : man.sfxFolder;
+            folder = folder.Replace('\\', '/').TrimEnd('/');
+            if (!AssetDatabase.IsValidFolder(folder)) { _manifestReport.Add("✖ The SFX folder does not exist: " + folder); return; }
+
+            int skipped = 0;
+            var seen = new HashSet<SfxType>();
+            foreach (ManifestSound line in man.sounds)
+            {
+                if (line == null || string.IsNullOrWhiteSpace(line.type)) continue;
+                if (!Enum.TryParse(line.type.Trim(), false, out SfxType type)) { skipped++; continue; }   // planned sound, no game event yet
+                if (!seen.Add(type)) { _manifestReport.Add($"⚠ {type}: listed twice, the second line is skipped."); continue; }
+
+                var p = new PlannedSound { Type = type, Volume = line.volume, Pitch = line.pitchVariation, MinInterval = line.minInterval };
+
+                // the files: "files" first, otherwise the keep letters (A = _01, B = _02, C = _03)
+                var wanted = new List<string>();
+                if (line.files != null && line.files.Length > 0)
+                {
+                    foreach (string f in line.files)
+                    {
+                        if (string.IsNullOrWhiteSpace(f)) continue;
+                        string ff = f.Trim().Replace('\\', '/');
+                        wanted.Add(ff.StartsWith("Assets/") ? ff : folder + "/" + ff);
+                    }
+                }
+                else if (line.keep != null)
+                {
+                    foreach (string k in line.keep)
+                    {
+                        int idx = string.IsNullOrWhiteSpace(k) ? -1 : char.ToUpperInvariant(k.Trim()[0]) - 'A';
+                        if (idx < 0 || idx > 2) { _manifestReport.Add($"⚠ {type}: keep \"{k}\" is not A, B or C."); continue; }
+                        wanted.Add($"{folder}/SFX_{type}_{idx + 1:00}.wav");
+                    }
+                }
+
+                var clips = new List<AudioClip>();
+                var missing = new List<string>();
+                foreach (string path in wanted)
+                {
+                    AudioClip c = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                    if (c != null) clips.Add(c); else missing.Add(Path.GetFileName(path));
+                }
+                if (clips.Count > 0) p.Clips = clips.ToArray();
+
+                string what = (p.Clips != null ? string.Join(", ", clips.ConvertAll(c => c.name)) : "clips unchanged") +
+                              ManifestVal(" · vol ", p.Volume) + ManifestVal(" · pitch ", p.Pitch) + ManifestVal(" · min ", p.MinInterval);
+                _manifestReport.Add(missing.Count > 0
+                    ? $"⚠ {type}: not found in {folder}: {string.Join(", ", missing)}  →  {what}"
+                    : $"✔ {type}  →  {what}");
+
+                if (p.Clips != null || p.Volume >= 0f || p.Pitch >= 0f || p.MinInterval >= 0f)
+                    _manifestPlan.Add(p);
+            }
+
+            if (skipped > 0) _manifestReport.Add($"· {skipped} sound(s) are not game events yet (planned sounds): skipped.");
+            _manifestReport.Insert(0, $"CHECK: {_manifestPlan.Count} sound(s) will change on {SfxTargetLabel()}. Press 2. Apply to do it.");
+            _manifestChecked = _manifestPlan.Count > 0;
+        }
+
+        private void ApplyManifest()
+        {
+            if (!_manifestChecked || _targetSfx == null) return;
+
+            if (!EditorUtility.DisplayDialog("Apply SFX Manifest",
+                    $"Changes {_manifestPlan.Count} sound(s) on {SfxTargetLabel()}:\n" +
+                    "their clips (when the files exist) and the values the manifest gives.\n" +
+                    "Sounds not in the manifest are not touched. Ctrl+Z works.\n\nProceed?",
+                    "Apply", "Cancel"))
+                return;
+
+            Undo.RecordObject(_targetSfx, "Import SFX Manifest");
+            var list = new List<SfxEntry>();
+            if (_targetSfx.Sounds != null) list.AddRange(_targetSfx.Sounds);
+
+            foreach (PlannedSound p in _manifestPlan)
+            {
+                SfxEntry e = list.Find(x => x != null && x.Type == p.Type);
+                if (e == null)
+                {
+                    e = new SfxEntry { Type = p.Type };
+                    list.Add(e);
+                }
+                e.Name = p.Type.ToString();
+                if (p.Clips != null) e.Clips = p.Clips;
+                if (p.Volume >= 0f) e.Volume = Mathf.Clamp01(p.Volume);
+                if (p.Pitch >= 0f) e.PitchVariation = Mathf.Clamp(p.Pitch, 0f, 0.3f);
+                if (p.MinInterval >= 0f) e.MinInterval = p.MinInterval;
+            }
+
+            _targetSfx.Sounds = list.ToArray();
+            EditorUtility.SetDirty(_targetSfx);
+            bool isAsset = AssetDatabase.Contains(_targetSfx);
+            if (isAsset) AssetDatabase.SaveAssets();
+
+            _manifestReport.Insert(0, $"APPLIED: {_manifestPlan.Count} sound(s) on {SfxTargetLabel()}." + (isAsset ? " The prefab is saved." : " Save the scene (Ctrl+S)."));
+            _statusMessage = $"[MANIFEST] {_manifestPlan.Count} sound(s) set on {SfxTargetLabel()}.";
+            _manifestChecked = false;
+        }
+
+        private static string ManifestVal(string label, float v) => v >= 0f ? label + v.ToString("0.###") : "";
+
+        private string SfxTargetLabel() =>
+            _targetSfx == null ? "(none)" : AssetDatabase.Contains(_targetSfx) ? AssetDatabase.GetAssetPath(_targetSfx) : $"scene object '{_targetSfx.name}'";
+
+        private const string ManifestFormatForGemini =
+@"Add an ""Export sfx_manifest.json"" button to the Radical SFX tab. One line per SFX type that has at least one variant marked Keep:
+{
+  ""version"": 1,
+  ""sfxFolder"": ""Assets/Audio/SFX"",
+  ""sounds"": [
+    { ""type"": ""Jump"", ""keep"": [""B""], ""volume"": 0.65, ""pitchVariation"": 0.05, ""minInterval"": 0.04 }
+  ]
+}
+- type = the exact SFX type name (Jump, DoubleJump, GateCross...).
+- keep = the variant letters marked Keep (A, B, C). The .wav files are named SFX_<type>_01/02/03.wav (A=01, B=02, C=03).
+- volume (0..1), pitchVariation (0..0.3), minInterval (seconds) = optional; add a small volume slider per SFX card to set them.
+Also add ""↓ Download all Keep"" that downloads every kept variant .wav with those names.";
 
         private List<string> GetPlannedPaths(SfxType type)
         {

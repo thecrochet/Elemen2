@@ -1,6 +1,7 @@
 // NeonShape: the Tron outline for ANY mesh made by the NeonShapeMesh script (hexagon pads, pyramids, spikes...).
 // Dark glass inside, a bright white-hot line on every edge, and a soft glow next to it.
 // Change the look in the MATERIAL, never in the code (green = safe, cyan = neutral, red/magenta = danger...).
+// MUSIC: raise "Music React" in a material and its lines pulse with the music (see the Music header).
 //
 // HOW THE OUTLINE WORKS (beginner version)
 //   The mesh made by NeonShapeMesh stores, in every corner of every triangle, 3 numbers: how far that corner
@@ -31,6 +32,13 @@ Shader "Elemento/NeonShape"
         [Header(Pulse for danger)]
         _PulseAmount ("Pulse Amount", Range(0, 1)) = 0
         _PulseSpeed ("Pulse Speed", Float) = 6
+
+        [Header(Music)]
+        // The lines get brighter with the music (ElementoMusicEngine). 0 = this material ignores the music (default).
+        // Keep it low on what the player walks on (0 to 0.3) and higher on background props (0.6 to 1.5).
+        _MusicReact ("Music React (0 = off)", Range(0, 2)) = 0
+        [Enum(Beat, 0, Bass, 1, Mid, 2, High, 3)] _MusicBand ("Listens To (Beat = kick, Mid = chords, High = hats)", Float) = 0
+        _MusicFaces ("Music Lights The Faces Too", Range(0, 1)) = 0
 
         [Header(Fade into the void)]
         _FadeStart ("Fade Start Distance", Float) = 60
@@ -75,7 +83,26 @@ Shader "Elemento/NeonShape"
                 float _FadeStart;
                 float _FadeEnd;
                 float _Cull;
+                float _MusicReact;
+                float _MusicBand;
+                float _MusicFaces;
             CBUFFER_END
+
+            // Globals, set by ElementoMusicEngine every frame. Never set (no music in the scene) = 0 = nothing moves.
+            float _BeatPulse;          // 1 on each kick, then falls back to 0
+            float _AudioSub;           // 0 to 1: the bass
+            float _AudioMid;           // 0 to 1: chords, snares
+            float _AudioHigh;          // 0 to 1: arps, hats
+            float _AudioVisualScale;   // 1 = Flashes option ON, lower when the player turned Flashes OFF
+
+            // How loud the chosen part of the music is right now, 0 to 1 (already lowered when Flashes is OFF)
+            float MusicLevel()
+            {
+                // one-hot weights: (1,0,0,0) for Beat, (0,1,0,0) for Bass...
+                float4 pick = saturate(1.0 - abs(float4(0.0, 1.0, 2.0, 3.0) - _MusicBand));
+                float level = dot(float4(_BeatPulse, _AudioSub, _AudioMid, _AudioHigh), pick);
+                return saturate(level) * _AudioVisualScale;
+            }
 
             struct Attributes
             {
@@ -137,6 +164,12 @@ Shader "Elemento/NeonShape"
                 fade *= fade;
 
                 float3 light = (coreColor * core + _EdgeColor.rgb * glow * 0.5) * boost * pulse * depthDim;
+
+                // 5) Music: the lines get brighter on the music, and the glass faces can flash a little too
+                float music = MusicLevel() * _MusicReact;
+                light *= 1.0 + music;
+                light += _EdgeColor.rgb * (music * _MusicFaces * 0.15 * depthDim);
+
                 float3 rgb = (light + _FillColor.rgb * _FillAlpha) * fade;
                 float alpha = saturate(_FillAlpha + core) * fade;
 

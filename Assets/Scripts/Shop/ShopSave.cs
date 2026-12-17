@@ -7,7 +7,6 @@ using UnityEngine.SceneManagement;
 public static class ShopSave
 {
     private const string EquippedKey = "Shop_Equipped";
-    private const int MaxDiamondsPerLevel = 4;   // Diamond Id 0 to 3
 
     private static string OwnedKey(string id) => "Shop_Owned_" + id;
     private static string SpentKey(SkinCatalog.CurrencyType c) => "Shop_Spent_" + c;
@@ -26,10 +25,7 @@ public static class ShopSave
         {
             string scene = System.IO.Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(i));
 
-            for (int id = 0; id < MaxDiamondsPerLevel; id++)
-            {
-                if (Diamond.IsCollected(scene, id)) total++;
-            }
+            total += Diamond.CountCollected(scene);   // 0 to 3 per level
         }
 
         return total;

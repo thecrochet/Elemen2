@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 // It only READS the open scene (nothing is changed or saved).
 //
 // Checks: missing scripts, double or missing managers (Vfx, Sfx, RespawnManager, LevelManager), empty important slots
-// (player, exit sequence, fade group, HUD, pause menu), two Diamonds or Atoms with the same Id, more than one Checkpoint,
+// (player, exit sequence, fade group, HUD, pause menu), 3 Diamonds per level (Id 0, 1, 2), two Atoms with the same Id, more than one Checkpoint,
 // Destructible objects not on layer 6, unnamed layers, particle objects under Vfx without a valid FX_ name,
 // scaled DashZone / NeonBlock roots, and gameplay objects that are not on the player's Z plane.
 public static class ElementoLevelValidator
@@ -154,17 +154,24 @@ public static class ElementoLevelValidator
 
     private static void CheckCollectibleIds()
     {
+        // every level has exactly 3 diamonds, Id 0, 1, 2 (automatic: builder, create menu or Elemento > Level > Renumber Diamonds)
         Dictionary<int, Diamond> diamonds = new Dictionary<int, Diamond>();
+        Diamond[] allDiamonds = All<Diamond>();
 
-        foreach (Diamond d in All<Diamond>())
+        foreach (Diamond d in allDiamonds)
         {
-            if (diamonds.ContainsKey(d.Id))
-                Error("Two Diamonds share Id " + d.Id + " ('" + d.name + "' and '" + diamonds[d.Id].name + "'): they would share one save slot.", d);
+            if (d.Id < 0 || d.Id >= Diamond.PerLevel)
+                Error("Diamond '" + d.name + "' has Id " + d.Id + " (must be 0, 1 or 2, or it is never counted). Use Elemento > Level > Renumber Diamonds.", d);
+            else if (diamonds.ContainsKey(d.Id))
+                Error("Two Diamonds share Id " + d.Id + " ('" + d.name + "' and '" + diamonds[d.Id].name + "'): they would share one save slot. Use Elemento > Level > Renumber Diamonds.", d);
             else
                 diamonds.Add(d.Id, d);
 
             if (d.CollectEffect == null) Warn("Diamond '" + d.name + "': CollectEffect is empty.", d);
         }
+
+        if (allDiamonds.Length != Diamond.PerLevel)
+            Warn("This level has " + allDiamonds.Length + " Diamond(s). Every level should have exactly " + Diamond.PerLevel + ".", allDiamonds.Length > 0 ? allDiamonds[0] : null);
 
         Dictionary<int, Atom> atoms = new Dictionary<int, Atom>();
 

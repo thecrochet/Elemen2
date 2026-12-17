@@ -226,8 +226,8 @@ public class LevelSelectTerminal : MonoBehaviour
         {
             LastRow[_world.name] = _selected;
             IsOpen = false;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene(_world.SceneName(_selected));
+            // the music fades out (0.15 s), then the game unpauses and the level loads
+            Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(_world.SceneName(_selected), true);
             return;
         }
 

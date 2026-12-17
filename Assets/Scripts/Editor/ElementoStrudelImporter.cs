@@ -14,15 +14,23 @@ namespace Elemento.Editor
     /// Unity Editor importer that converts Strudel (.js) code sketches directly into MusicTrackAsset ScriptableObjects.
     /// Supports single-track paste, single .js file import, and full-folder batch import with dry-run preview & confirmation.
     /// Menu: Elemento > Audio > Import Strudel Track
+    ///
+    /// The window remembers its Output Folder, the "Assign" checkbox and the last batch folder (per computer).
+    /// A track name that already exists in ANOTHER folder is never duplicated silently: you choose (overwrite that one, or cancel).
     /// </summary>
     public class ElementoStrudelImporter : EditorWindow
     {
         private const string DefaultOutputFolder = "Assets/Audio/MusicTracks";
+        private const string PrefOutput = "Elemento.Strudel.OutputFolder";
+        private const string PrefAssign = "Elemento.Strudel.AssignToEngine";
+        private const string PrefBatch = "Elemento.Strudel.LastBatchFolder";
+        private const string PrefJsFolder = "Elemento.Strudel.LastJsFolder";
 
         private string _strudelCode = "";
         private string _trackName = "W1_Stage1_Cold_Filament";
         private string _outputFolder = DefaultOutputFolder;
-        private bool _assignToSceneEngine = true;
+        private bool _assignToSceneEngine = false;
+        private string _lastBatchFolder = "";
 
         private Vector2 _codeScroll;
         private Vector2 _reportScroll;
@@ -38,6 +46,14 @@ namespace Elemento.Editor
             win.Show();
         }
 
+        // remembered settings (per computer)
+        private void OnEnable()
+        {
+            _outputFolder = EditorPrefs.GetString(PrefOutput, DefaultOutputFolder);
+            _assignToSceneEngine = EditorPrefs.GetBool(PrefAssign, false);
+            _lastBatchFolder = EditorPrefs.GetString(PrefBatch, "");
+        }
+
         private void OnGUI()
         {
             EditorGUILayout.LabelField("Elemento — Strudel to Unity Music Importer", EditorStyles.boldLabel);
@@ -48,10 +64,30 @@ namespace Elemento.Editor
 
             EditorGUILayout.Space(4);
 
-            // Output folder & Track Name
+            // Output folder (with Browse) & Track Name
+            EditorGUILayout.BeginHorizontal();
+            EditorGUI.BeginChangeCheck();
             _outputFolder = EditorGUILayout.TextField("Output Folder", _outputFolder);
+            if (EditorGUI.EndChangeCheck()) EditorPrefs.SetString(PrefOutput, _outputFolder);
+            if (GUILayout.Button("Browse...", GUILayout.Width(80)))
+                BrowseOutputFolder();
+            EditorGUILayout.EndHorizontal();
+
             _trackName = EditorGUILayout.TextField("Track Asset Name", _trackName);
-            _assignToSceneEngine = EditorGUILayout.Toggle("Assign to Scene MusicEngine", _assignToSceneEngine);
+
+            EditorGUI.BeginChangeCheck();
+            _assignToSceneEngine = EditorGUILayout.Toggle(
+                new GUIContent("Assign to Scene Music Engine", "After Create: put the new track in the Track field of the music engine of the OPEN scene."),
+                _assignToSceneEngine);
+            if (EditorGUI.EndChangeCheck()) EditorPrefs.SetBool(PrefAssign, _assignToSceneEngine);
+            if (_assignToSceneEngine)
+            {
+                ElementoMusicEngine target = FindTargetEngine();
+                EditorGUILayout.HelpBox(target == null
+                        ? "The open scene has no music engine: Create will only make the asset."
+                        : $"Create will also put the track into '{target.gameObject.name}' of scene '{target.gameObject.scene.name}' (it plays '{(target.Track != null ? target.Track.name : "nothing")}' now).",
+                    target != null && target.Track != null ? MessageType.Warning : MessageType.Info);
+            }
 
             EditorGUILayout.Space(4);
 
@@ -64,9 +100,10 @@ namespace Elemento.Editor
             }
             if (GUILayout.Button("Load Single .js File...", GUILayout.Height(26)))
             {
-                string path = EditorUtility.OpenFilePanel("Select Strudel .js File", "", "js");
+                string path = EditorUtility.OpenFilePanel("Select Strudel .js File", EditorPrefs.GetString(PrefJsFolder, ""), "js");
                 if (!string.IsNullOrEmpty(path) && File.Exists(path))
                 {
+                    EditorPrefs.SetString(PrefJsFolder, Path.GetDirectoryName(path));
                     _strudelCode = File.ReadAllText(path);
                     _trackName = Path.GetFileNameWithoutExtension(path);
                     RunPreview();
@@ -74,9 +111,17 @@ namespace Elemento.Editor
             }
             if (GUILayout.Button("Batch Import Folder (.js)...", GUILayout.Height(26)))
             {
-                RunBatchImportFolder();
+                string folder = EditorUtility.OpenFolderPanel("Select Folder Containing Strudel .js Files", _lastBatchFolder, "");
+                RunBatchImportFolder(folder);
             }
             EditorGUILayout.EndHorizontal();
+
+            // the same folder again, in one click (after you saved new .js files into it)
+            if (!string.IsNullOrEmpty(_lastBatchFolder) && Directory.Exists(_lastBatchFolder))
+            {
+                if (GUILayout.Button("Re-import Last Folder:  " + _lastBatchFolder, EditorStyles.miniButton))
+                    RunBatchImportFolder(_lastBatchFolder);
+            }
 
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("Strudel Code:", EditorStyles.boldLabel);
@@ -141,18 +186,32 @@ namespace Elemento.Editor
 
             string safeName = SanitizeFileName(_trackName);
             string assetPath = Path.Combine(_outputFolder, safeName + ".asset").Replace("\\", "/");
+
+            // the same track name in ANOTHER folder: overwrite that one (keeps every scene linked to it), or cancel
+            string elsewhere = FindTrackPathByName(safeName);
+            if (elsewhere != null && !string.Equals(elsewhere, assetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                int choice = EditorUtility.DisplayDialogComplex("Track already exists",
+                    $"A track named '{safeName}' already exists here:\n{elsewhere}\n\n" +
+                    "Update that one (recommended: the scenes using it keep it), or make a second copy in the Output Folder?",
+                    "Update the existing one", "Cancel", "Make a second copy");
+                if (choice == 1) return;
+                if (choice == 0) assetPath = elsewhere;
+            }
             bool exists = File.Exists(assetPath);
+            ElementoMusicEngine assignTarget = _assignToSceneEngine ? FindTargetEngine() : null;
 
             string summary =
                 $"Action: {(exists ? "OVERWRITE existing" : "CREATE new")} MusicTrackAsset\n" +
                 $"Path: {assetPath}\n" +
-                $"BPM: {_previewAsset.Bpm:0.#} | Bars: {_previewAsset.TotalBars} | Layers: {_previewAsset.Layers.Length}\n\n" +
-                "Proceed?";
+                $"BPM: {_previewAsset.Bpm:0.#} | Bars: {_previewAsset.TotalBars} | Layers: {_previewAsset.Layers.Length}\n" +
+                (assignTarget != null ? $"Then: put it in '{assignTarget.gameObject.name}' of scene '{assignTarget.gameObject.scene.name}' (unsaved, Ctrl+Z works)\n" : "") +
+                "\nProceed?";
 
             if (!EditorUtility.DisplayDialog("Confirm MusicTrackAsset Creation", summary, "Create Asset", "Cancel"))
                 return;
 
-            EnsureFolderExists(_outputFolder);
+            EnsureFolderExists(Path.GetDirectoryName(assetPath).Replace("\\", "/"));
             MusicTrackAsset saved = SaveOrOverwriteAsset(_previewAsset, assetPath);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -160,24 +219,23 @@ namespace Elemento.Editor
             Selection.activeObject = saved;
             EditorGUIUtility.PingObject(saved);
 
-            if (_assignToSceneEngine)
+            if (assignTarget != null)
             {
-                var engine = FindAnyObjectByType<ElementoMusicEngine>();
-                if (engine != null)
-                {
-                    Undo.RecordObject(engine, "Assign Imported MusicTrackAsset");
-                    engine.Track = saved;
-                    EditorUtility.SetDirty(engine);
-                }
+                // like dragging it into the Inspector (on LevelCore it becomes an override of this scene only)
+                var so = new SerializedObject(assignTarget);
+                so.FindProperty("Track").objectReferenceValue = saved;
+                so.ApplyModifiedProperties();
+                _previewReport += $"\n[ASSIGNED] {assignTarget.gameObject.scene.name} > {assignTarget.gameObject.name}. Save the scene (Ctrl+S) to keep it.";
             }
 
             _previewReport += $"\n\n[SAVED] {assetPath}";
         }
 
-        private void RunBatchImportFolder()
+        private void RunBatchImportFolder(string folder)
         {
-            string folder = EditorUtility.OpenFolderPanel("Select Folder Containing Strudel .js Files", "", "");
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            _lastBatchFolder = folder;
+            EditorPrefs.SetString(PrefBatch, folder);
 
             string[] files = Directory.GetFiles(folder, "*.js", SearchOption.AllDirectories);
             if (files.Length == 0)
@@ -199,6 +257,10 @@ namespace Elemento.Editor
                     ? _outputFolder
                     : Path.Combine(_outputFolder, relDir).Replace("\\", "/");
                 string assetPath = Path.Combine(destDir, name + ".asset").Replace("\\", "/");
+
+                // a track with this name already somewhere else: update that one instead of making a duplicate
+                string elsewhere = FindTrackPathByName(name);
+                if (elsewhere != null) assetPath = elsewhere;
 
                 try
                 {
@@ -230,6 +292,7 @@ namespace Elemento.Editor
                 $"Found {files.Length} Strudel .js file(s).\n" +
                 $"Will create {createCount} new asset(s) and overwrite {overwriteCount} existing asset(s).\n" +
                 (errors.Count > 0 ? $"Parse errors skipped: {errors.Count}\n" : "") +
+                "(A name that already exists anywhere in Assets updates that file, so no duplicates are made.)\n" +
                 "\nDestination:\n" + string.Join("\n", previewLines) +
                 "\n\nProceed with batch import?";
 
@@ -254,6 +317,47 @@ namespace Elemento.Editor
             _previewReport = $"[BATCH COMPLETE] Imported {parsedList.Count} MusicTrackAsset(s) into {_outputFolder}." +
                              (errors.Count > 0 ? "\nErrors:\n" + string.Join("\n", errors) : "");
             Repaint();
+        }
+
+        // Browse button: pick a folder inside this project's Assets
+        private void BrowseOutputFolder()
+        {
+            string start = Directory.Exists(_outputFolder) ? Path.GetFullPath(_outputFolder) : Application.dataPath;
+            string picked = EditorUtility.OpenFolderPanel("Output Folder for Music Tracks", start, "");
+            if (string.IsNullOrEmpty(picked)) return;
+
+            string project = Path.GetFullPath(Path.Combine(Application.dataPath, "..")).Replace("\\", "/").TrimEnd('/');
+            picked = picked.Replace("\\", "/").TrimEnd('/');
+            if (!picked.StartsWith(project + "/Assets", StringComparison.OrdinalIgnoreCase))
+            {
+                EditorUtility.DisplayDialog("Not inside Assets", "Pick a folder inside this project's Assets folder.", "OK");
+                return;
+            }
+            _outputFolder = picked.Substring(project.Length + 1);
+            EditorPrefs.SetString(PrefOutput, _outputFolder);
+            GUI.FocusControl(null);
+        }
+
+        // asset path of a MusicTrackAsset with this exact file name anywhere in Assets, or null
+        private static string FindTrackPathByName(string name)
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:MusicTrackAsset " + name))
+            {
+                string p = AssetDatabase.GUIDToAssetPath(guid);
+                if (string.Equals(Path.GetFileNameWithoutExtension(p), name, StringComparison.OrdinalIgnoreCase))
+                    return p;
+            }
+            return null;
+        }
+
+        // the engine that really plays in the open scene: the one with a track first (the empty LevelCore one steps aside)
+        private static ElementoMusicEngine FindTargetEngine()
+        {
+            ElementoMusicEngine[] all = FindObjectsByType<ElementoMusicEngine>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (all.Length == 0) return null;
+            foreach (ElementoMusicEngine e in all)
+                if (e.Track != null) return e;
+            return all[0];
         }
 
         private static MusicTrackAsset SaveOrOverwriteAsset(MusicTrackAsset tempAsset, string assetPath)
@@ -553,14 +657,14 @@ namespace Elemento.Editor
                     switch (m)
                     {
                         case "s":
-                        {
-                            string w = Unquote(arg).ToLowerInvariant();
-                            if (w == "sine") layer.Waveform = SynthWaveform.Sine;
-                            else if (w == "triangle") layer.Waveform = SynthWaveform.Triangle;
-                            else if (w == "supersaw") layer.Waveform = SynthWaveform.Supersaw;
-                            else layer.Waveform = SynthWaveform.Sawtooth;
-                            break;
-                        }
+                            {
+                                string w = Unquote(arg).ToLowerInvariant();
+                                if (w == "sine") layer.Waveform = SynthWaveform.Sine;
+                                else if (w == "triangle") layer.Waveform = SynthWaveform.Triangle;
+                                else if (w == "supersaw") layer.Waveform = SynthWaveform.Supersaw;
+                                else layer.Waveform = SynthWaveform.Sawtooth;
+                                break;
+                            }
                         case "struct":
                             structPattern = Unquote(arg);
                             break;

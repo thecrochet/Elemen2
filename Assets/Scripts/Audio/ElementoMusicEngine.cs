@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -9,6 +10,9 @@ namespace Elemento.Audio
     /// Lives on the "Music" child of LevelCore (or its own "Music" object), plays the MusicTrackAsset in its Track field.
     /// Zero GC allocations in Update() and OnAudioFilterRead(); safe for Pause Menu muffling (ignoreListenerPause = true).
     /// Also sends _BeatPulse, _AudioSub, _AudioMid, _AudioHigh and _AudioVisualScale to every shader (for music-lit props).
+    ///
+    /// Changing scene: game scripts call ElementoMusicEngine.LoadSceneWithFade("W1_L02") instead of SceneManager.LoadScene.
+    /// The music fades out for "Scene Fade Out Time" (0.15 s), then the scene loads: no click from a note cut in the middle.
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public class ElementoMusicEngine : MonoBehaviour
@@ -66,6 +70,10 @@ namespace Elemento.Audio
         public float BandDecaySpeed = 6.0f;
         [Tooltip("Glow strength of music-lit props when the Flashes option is OFF (1 = same as ON).")]
         [Range(0f, 1f)] public float FlashesOffVisualScale = 0.28f;
+
+        [Header("Scene change")]
+        [Tooltip("Seconds the music fades out before LoadSceneWithFade loads the next scene. 0 = load at once (the click comes back).")]
+        [Range(0f, 1f)] public float SceneFadeOutTime = 0.15f;
 
         [Header("Light on the beat (OnLayerHeard, OnBarHeard)")]
         [Tooltip("Extra wait in milliseconds. 0 = wired headphones / speakers. Bluetooth headphones are late: try 150.")]
@@ -143,6 +151,8 @@ namespace Elemento.Audio
         private float _nextPlayerSearch;
         private double _clockOffset;         // dspTime minus the clock of the computer
         private bool _clockReady;
+
+        private bool _switchingScene;        // a LoadSceneWithFade is running: ignore a second click
 
         // WebGL fallback (Unity WebGL does not run OnAudioFilterRead: the baked clip of the track plays instead)
         private bool _usingWebGlClip;
@@ -244,6 +254,64 @@ namespace Elemento.Audio
 
         /// <summary>True when the last FadeTo is finished.</summary>
         public bool FadeDone => Mathf.Approximately(_fade, _fadeTarget);
+
+        // ---------------------------------------------------------------- scene change with a fade
+
+        /// <summary>
+        /// Use instead of SceneManager.LoadScene: the music fades out (Scene Fade Out Time), then the scene loads.
+        /// unpause = true: Time.timeScale = 1 and AudioListener.pause = false right before the load
+        /// (for pause-menu buttons: the game stays frozen during the short fade, so the ball cannot move).
+        /// No music playing = the scene loads at once.
+        /// </summary>
+        public static void LoadSceneWithFade(string sceneName, bool unpause = false)
+        {
+            SwitchScene(sceneName, -1, unpause);
+        }
+
+        /// <summary>Same, with a Build Settings index.</summary>
+        public static void LoadSceneWithFade(int buildIndex, bool unpause = false)
+        {
+            SwitchScene(null, buildIndex, unpause);
+        }
+
+        private static void SwitchScene(string sceneName, int buildIndex, bool unpause)
+        {
+            ElementoMusicEngine music = Instance;
+            bool canFade = music != null && music.isActiveAndEnabled && !music._carrying && music.IsPlaying && music.SceneFadeOutTime > 0f;
+
+            if (!canFade)
+            {
+                LoadNow(sceneName, buildIndex, unpause);
+                return;
+            }
+            if (music._switchingScene) return;   // a second click while fading
+
+            music._switchingScene = true;
+            music.StartCoroutine(music.FadeThenLoad(sceneName, buildIndex, unpause));
+        }
+
+        private IEnumerator FadeThenLoad(string sceneName, int buildIndex, bool unpause)
+        {
+            FadeTo(0f, SceneFadeOutTime);
+
+            // real time: works while the game is paused (timeScale 0). +0.05 s: the synth smooths its volume a little behind.
+            float wait = SceneFadeOutTime + 0.05f;
+            for (float t = 0f; t < wait; t += Time.unscaledDeltaTime)
+                yield return null;
+
+            LoadNow(sceneName, buildIndex, unpause);
+        }
+
+        private static void LoadNow(string sceneName, int buildIndex, bool unpause)
+        {
+            if (unpause)
+            {
+                Time.timeScale = 1f;
+                AudioListener.pause = false;
+            }
+            if (sceneName != null) SceneManager.LoadScene(sceneName);
+            else SceneManager.LoadScene(buildIndex);
+        }
 
         /// <summary>
         /// The music keeps playing while the next scene loads, then belongs to that scene (it stops when that scene closes).

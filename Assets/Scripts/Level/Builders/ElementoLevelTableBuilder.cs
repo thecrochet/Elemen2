@@ -42,9 +42,10 @@ using Elemento.Audio;
 //   3. Batch only: the .md file name, if it is a clean file name.
 //   Optional lines "Folder: Assets/..." and "SizeMode: Boxes" / "SizeMode: Units" override the folder and size mode.
 //
-// MUSIC (optional line "Music: W1_Stage1_Cold_Filament_104bpm")
-//   The name of a MusicTrackAsset (the file name, or its Track Name). The start of a name is enough if only one
-//   track starts with it ("Music: W1_Stage1_Cold" finds W1_Stage1_Cold_Filament_104bpm).
+// MUSIC (optional line "Music: W1_Stage1")
+//   The name of a MusicTrackAsset (the file name, or its Track Name), or just its start up to a "_":
+//   "Music: W1_Stage1" finds W1_Stage1_Cold_Filament_104bpm. If several tracks start like that, the one
+//   without "_Alt_" in its name wins ("W1_Stage2" = French Circuit, not Alt Ignition).
 //   After the build, the track goes into the Track field of the music engine of the scene (LevelCore > Music),
 //   like dragging it there by hand. Check tells you which track it found. No Music line = the music is not touched.
 //   Lines like these are never read as table rows.
@@ -2493,8 +2494,14 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (string.Equals(t.name, want, StringComparison.OrdinalIgnoreCase) || string.Equals(t.TrackName, want, StringComparison.OrdinalIgnoreCase))
                 return t;
 
-        List<MusicTrackAsset> starts = all.Where(t => t.name.StartsWith(want, StringComparison.OrdinalIgnoreCase)).ToList();
+        // a short name: "W1_Stage1" finds W1_Stage1_Cold_Filament_104bpm (the name must go on with "_", so W1_Stage1 never finds W1_Stage10)
+        List<MusicTrackAsset> starts = all.Where(t => t.name.StartsWith(want, StringComparison.OrdinalIgnoreCase) &&
+                                                      (t.name.Length == want.Length || t.name[want.Length] == '_')).ToList();
         if (starts.Count == 1) return starts[0];
+
+        // several: the alternate versions ("_Alt_" in the name) step aside. W1_Stage2 = French Circuit, not Alt Ignition.
+        List<MusicTrackAsset> main = starts.Where(t => t.name.IndexOf("_Alt_", StringComparison.OrdinalIgnoreCase) < 0).ToList();
+        if (starts.Count > 1 && main.Count == 1) return main[0];
 
         if (starts.Count > 1)
             problem = "Music \"" + name + "\": " + starts.Count + " tracks start with this name (" + string.Join(", ", starts.Take(3).Select(t => t.name)) +

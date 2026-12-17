@@ -8,8 +8,7 @@ public class HubExit : MonoBehaviour
 
     public void GoToHub()
     {
-        Time.timeScale = 1f;
-        AudioListener.pause = false;
-        SceneManager.LoadScene(HubScene);
+        // the music fades out (0.15 s, the game stays paused), then the game unpauses and the hub loads
+        Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(HubScene, true);
     }
 }

@@ -491,7 +491,8 @@ public class MainMenu : MonoBehaviour
         PlayerPrefs.Save();
         yield return Fade(0f, 1f);
 
-        SceneManager.LoadScene(sceneName);
+        // the music fades out too (0.15 s), then the scene loads
+        Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(sceneName);
     }
 
     private IEnumerator Fade(float from, float to)

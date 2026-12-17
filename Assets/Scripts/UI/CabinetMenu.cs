@@ -1014,9 +1014,8 @@ public class CabinetMenu : MonoBehaviour
 
     private void Load(string sceneName)
     {
-        Time.timeScale = 1f;
-        AudioListener.pause = false;
-        SceneManager.LoadScene(sceneName);
+        // the music fades out (0.15 s, the game stays paused), then the game unpauses and the scene loads
+        Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(sceneName, true);
     }
 
     private void Quit()

@@ -329,9 +329,9 @@ public class LevelManager : MonoBehaviour, IResettable
     // END CARD CHOICES (the card freezes the time, so each one starts the time again first)
     // ------------------------------------------------------------------
     // NEXT LEVEL: NextSceneName, or the next scene in the Build Settings (a boss level sets NextSceneName = "HUB")
+    // (the time starts again right before the load: the card stays frozen during the short music fade)
     public void LoadNext()
     {
-        Time.timeScale = 1f;
         LoadNextLevel();
     }
 
@@ -346,8 +346,8 @@ public class LevelManager : MonoBehaviour, IResettable
     {
         if (_loading || string.IsNullOrEmpty(sceneName)) return;
         _loading = true;
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(sceneName);
+        // the music fades out (0.15 s, the card stays frozen), then the time starts again and the scene loads
+        Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(sceneName, true);
     }
 
     private void LoadNextLevel()
@@ -356,9 +356,10 @@ public class LevelManager : MonoBehaviour, IResettable
         if (_loading) return;
         _loading = true;
 
+        // LoadSceneWithFade: the music fades out (0.15 s), then Time.timeScale = 1 and the scene loads (no click)
         if (!string.IsNullOrEmpty(NextSceneName))
         {
-            SceneManager.LoadScene(NextSceneName);
+            Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(NextSceneName, true);
             return;
         }
 
@@ -368,7 +369,7 @@ public class LevelManager : MonoBehaviour, IResettable
         if (next >= SceneManager.sceneCountInBuildSettings)
             next = 0;
 
-        SceneManager.LoadScene(next);
+        Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(next, true);
     }
 
     // ------------------------------------------------------------------

@@ -1,24 +1,38 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
 
-// The hidden diamond of a level (like the diamonds of Super Meat Boy). Only some levels have one, well hidden or hard to reach.
+// The hidden diamonds of a level (like the diamonds of Super Meat Boy).
 //
+//   - EVERY level has exactly 3 diamonds (Diamond.PerLevel). No more, no less.
 //   - It is NOT a coin and has NOTHING to do with the stars (stars only depend on the finish time).
 //   - Touching it hides it. If you die, it comes back, unless you reached a checkpoint after taking it.
 //   - It only COUNTS when you finish the level while holding it. Then it is saved for good.
 //   - A saved diamond stays saved: replaying the level never removes it.
 //
-// For the hub: Diamond.IsCollected("SceneName") tells if that level's diamond was found.
-// If a level ever has more than one, give each its own "Id" (0, 1, 2...).
+// THE ID IS AUTOMATIC (you never type it)
+//   Each diamond of a level needs its own save slot: Id 0, 1 or 2.
+//   - Elemento > Build Level From Table numbers them 0, 1, 2 in table order.
+//   - A diamond made with GameObject > Elemento > Flow > Diamond takes the first free Id.
+//   - Diamonds copied or placed by hand: click "Renumber the diamonds of this scene" on any Diamond
+//     (or Elemento > Level > Renumber Diamonds). They are numbered left to right.
+//
+// For the hub / shop:
+//   Diamond.CountCollected("W1_L01")   -> 0 to 3, how many diamonds of that level are saved
+//   Diamond.IsCollected("W1_L01", 2)   -> is diamond Id 2 of that level saved
 //
 // Put it on an object with a Collider that has "Is Trigger" checked.
 [DisallowMultipleComponent]
 public class Diamond : MonoBehaviour, IResettable
 {
-    // 0 for the first diamond of the level
+    // every level has exactly this many diamonds (Id 0, 1, 2)
+    public const int PerLevel = 3;
+
+    // Set automatically (builder, create menu or Renumber). Shown greyed out in the Inspector.
+    [Tooltip("Automatic: 0, 1 or 2. Use the Renumber button if two diamonds of the level share an Id.")]
     public int Id = 0;
 
     [Header("Look (all optional)")]
@@ -29,17 +43,36 @@ public class Diamond : MonoBehaviour, IResettable
     public float SpinSpeed = 45f;
 
     // ------------------------------------------------------------------
-    // SAVED DATA
+    // SAVED DATA (same keys as before, so older saves still work)
     // ------------------------------------------------------------------
     private static string Key(string sceneName, int id)
     {
         return "Diamond_" + sceneName + "_" + id;
     }
 
-    // Was the diamond of this level (and this Id) ever found and carried to the finish?
-    public static bool IsCollected(string sceneName, int id = 0)
+    // Was diamond "id" (0, 1 or 2) of this level ever found and carried to the finish?
+    public static bool IsCollected(string sceneName, int id)
     {
         return PlayerPrefs.GetInt(Key(sceneName, id), 0) == 1;
+    }
+
+    // How many diamonds of this level are saved: 0 to 3
+    public static int CountCollected(string sceneName)
+    {
+        int count = 0;
+
+        for (int id = 0; id < PerLevel; id++)
+        {
+            if (IsCollected(sceneName, id)) count++;
+        }
+
+        return count;
+    }
+
+    // All 3 diamonds of this level saved?
+    public static bool AllCollected(string sceneName)
+    {
+        return CountCollected(sceneName) == PerLevel;
     }
 
     // ------------------------------------------------------------------
@@ -93,8 +126,13 @@ public class Diamond : MonoBehaviour, IResettable
         if (!_saved && LevelManager.Instance != null && LevelManager.Instance.IsFinished)
         {
             _saved = true;
-            PlayerPrefs.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
-            PlayerPrefs.Save();
+
+            // an Id outside 0..2 would never be counted by the hub (the validator reports it)
+            if (Id >= 0 && Id < PerLevel)
+            {
+                PlayerPrefs.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
+                PlayerPrefs.Save();
+            }
         }
     }
 
@@ -128,6 +166,71 @@ public class Diamond : MonoBehaviour, IResettable
     }
 
 #if UNITY_EDITOR
+    // ------------------------------------------------------------------
+    // EDITOR: automatic Ids
+    // ------------------------------------------------------------------
+
+    // Diamonds of the open scene(s) only (not prefab assets)
+    private static List<Diamond> SceneDiamonds()
+    {
+        List<Diamond> list = new List<Diamond>();
+
+        foreach (Diamond d in Object.FindObjectsByType<Diamond>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (!EditorUtility.IsPersistent(d)) list.Add(d);
+        }
+
+        return list;
+    }
+
+    // Numbers every diamond of the open scene 0, 1, 2... from left to right (then bottom to top). One Ctrl+Z.
+    [MenuItem("Elemento/Level/Renumber Diamonds")]
+    public static void RenumberInOpenScene()
+    {
+        List<Diamond> list = SceneDiamonds();
+
+        list.Sort((a, b) =>
+        {
+            int byX = a.transform.position.x.CompareTo(b.transform.position.x);
+            return byX != 0 ? byX : a.transform.position.y.CompareTo(b.transform.position.y);
+        });
+
+        Undo.IncrementCurrentGroup();
+        int group = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Renumber Diamonds");
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Id == i) continue;
+
+            Undo.RecordObject(list[i], "Renumber Diamonds");
+            list[i].Id = i;
+            EditorUtility.SetDirty(list[i]);
+        }
+
+        Undo.CollapseUndoOperations(group);
+
+        string message = "[Diamond] " + list.Count + " diamond(s) numbered 0.." + Mathf.Max(0, list.Count - 1) + " (left to right).";
+
+        if (list.Count != PerLevel)
+            Debug.LogWarning(message + " Every level should have exactly " + PerLevel + ".");
+        else
+            Debug.Log(message);
+    }
+
+    // The lowest Id (0, 1, 2...) not used yet in the open scene
+    private static int FirstFreeId()
+    {
+        HashSet<int> used = new HashSet<int>();
+
+        foreach (Diamond d in SceneDiamonds())
+            used.Add(d.Id);
+
+        int id = 0;
+        while (used.Contains(id)) id++;
+        return id;
+    }
+
     private static Material FindShapeMaterial()
     {
         return ElementoMaterials.Find("M_Shape_Diamond", "Elemento/NeonShape");
@@ -137,6 +240,8 @@ public class Diamond : MonoBehaviour, IResettable
     [MenuItem("GameObject/Elemento/Flow/Diamond", false, 18)]
     private static void CreateDiamond(MenuCommand command)
     {
+        int freeId = FirstFreeId();     // read before the new one exists
+
         GameObject go = new GameObject("Diamond");
         GameObjectUtility.SetParentAndAlign(go, command.context as GameObject);
         Undo.RegisterCreatedObjectUndo(go, "Create Diamond");
@@ -145,7 +250,11 @@ public class Diamond : MonoBehaviour, IResettable
         trigger.isTrigger = true;
         trigger.radius = 0.6f;
 
-        go.AddComponent<Diamond>();
+        Diamond diamond = go.AddComponent<Diamond>();
+        diamond.Id = freeId;
+
+        if (freeId >= PerLevel)
+            Debug.LogWarning("[Diamond] This scene now has more than " + PerLevel + " diamonds. Every level should have exactly " + PerLevel + ".", go);
 
         Material material = FindShapeMaterial();
 
@@ -178,3 +287,53 @@ public class Diamond : MonoBehaviour, IResettable
     }
 #endif
 }
+
+#if UNITY_EDITOR
+// Inspector: the Id is shown greyed out (it is automatic), with the scene's diamond count and a Renumber button.
+[CustomEditor(typeof(Diamond))]
+[CanEditMultipleObjects]
+public class DiamondEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        serializedObject.Update();
+
+        SerializedProperty id = serializedObject.FindProperty("Id");
+        using (new EditorGUI.DisabledScope(true))
+            EditorGUILayout.PropertyField(id, new GUIContent("Id (automatic)"));
+
+        Diamond self = (Diamond)target;
+        bool inScene = !EditorUtility.IsPersistent(self);
+
+        if (inScene)
+        {
+            Diamond[] all = Object.FindObjectsByType<Diamond>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            int count = 0;
+            bool clash = false;
+            HashSet<int> ids = new HashSet<int>();
+
+            foreach (Diamond d in all)
+            {
+                if (EditorUtility.IsPersistent(d)) continue;
+                count++;
+                if (!ids.Add(d.Id) || d.Id < 0 || d.Id >= Diamond.PerLevel) clash = true;
+            }
+
+            string text = "Diamonds in this scene: " + count + " / " + Diamond.PerLevel;
+            MessageType type = MessageType.Info;
+
+            if (clash) { text += "\nTwo diamonds share an Id, or an Id is not 0, 1 or 2. Click Renumber."; type = MessageType.Warning; }
+            else if (count != Diamond.PerLevel) { text += "\nEvery level should have exactly " + Diamond.PerLevel + "."; type = MessageType.Warning; }
+
+            EditorGUILayout.HelpBox(text, type);
+
+            if (GUILayout.Button("Renumber the diamonds of this scene (left to right)"))
+                Diamond.RenumberInOpenScene();
+        }
+
+        EditorGUILayout.Space(4f);
+        DrawPropertiesExcluding(serializedObject, "m_Script", "Id");
+        serializedObject.ApplyModifiedProperties();
+    }
+}
+#endif
