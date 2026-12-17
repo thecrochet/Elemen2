@@ -1,4 +1,4 @@
-// NeonGrid v2: Tron look. See-through glass inside, a bright white-hot core line, a soft glow around it,
+// NeonGrid v4: Tron look. See-through glass inside, a bright white-hot core line, a soft glow around it,
 // and a faint grid (one cell = one box). Change the look in the MATERIAL, never in the code.
 // MUSIC: raise "Music React" in a material and its lines pulse with the music (see the Music header).
 //
@@ -10,6 +10,21 @@
 //
 // USE IT ON: Unity's default Cube, scaled with the Transform (the NeonBlock script does it for you).
 // For other meshes, turn on "Use mesh UVs" (see the property at the bottom).
+//
+// v4 - SHAPES USE THE SAME MATERIAL AS THE BLOCKS (slopes, hexagon pads, pyramids...)
+//   A mesh built by the NeonShapeMesh script carries a hidden "I am a shape" mark (in its 4th UV channel).
+//   This shader sees that mark and draws the outline of every face of the shape instead of the cube outline.
+//   Nothing to tick: put M_Level_Tutorial (or any world material) on a Slope_45 and it looks like the blocks.
+//   Same colors, same line width, same glow, same pulse, same music, same fade. Only the grid is left out
+//   on shapes (a grid on a slanted face would look stretched).
+//   Walkable faces: every face the player can stand on (up to 60 degrees) gets the Top Face Boost,
+//   so a 45 degree slope is as bright as the floor it starts from.
+//
+// v3 - DEPTH WRITE (fixes blocks drawing on top of each other)
+//   Before v3 the shader never wrote depth, so Unity had no idea which block was in front.
+//   It just painted whole objects in a guessed order, and a block behind could paint over a block in front.
+//   SOLID blocks (black fill, Cull Back): Depth Write = On, and set the material's Render Queue to 2000.
+//   GLASS / pure-light blocks (Cull Off, see-through): leave Depth Write = Off.
 Shader "Elemento/NeonGrid"
 {
     Properties
@@ -57,7 +72,12 @@ Shader "Elemento/NeonGrid"
         _FillAlpha ("Glass Opacity (Glass blend only)", Range(0, 1)) = 0.08
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (Off = see the back edges)", Float) = 0
 
+        [Header(Depth)]
+        // On = this block hides what is behind it (solid blocks). Off = see-through glass / pure light.
+        [Enum(Off, 0, On, 1)] _ZWrite ("Depth Write (On for solid blocks)", Float) = 0
+
         [Header(Mesh type)]
+        // Meshes made by NeonShapeMesh (slopes, pads...) are found automatically, this toggle does not change them.
         [Toggle(_UV_MODE)] _UVMode ("Use mesh UVs instead of cube bounds", Float) = 0
 
         [Header(Tutorial darkness)]
@@ -75,7 +95,7 @@ Shader "Elemento/NeonGrid"
             Tags { "LightMode" = "UniversalForward" }
 
             Blend [_SrcBlend] [_DstBlend]
-            ZWrite Off
+            ZWrite [_ZWrite]
             Cull [_Cull]
 
             HLSLPROGRAM
@@ -106,6 +126,7 @@ Shader "Elemento/NeonGrid"
                 float _DstBlend;
                 float _FillAlpha;
                 float _Cull;
+                float _ZWrite;
                 float _UVMode;
                 float _LightGroup;
                 float _MusicReact;
@@ -229,11 +250,46 @@ Shader "Elemento/NeonGrid"
                 return light;
             }
 
+            // SHAPES (meshes made by NeonShapeMesh). The mesh stores, in every corner, a mark in w and 3 numbers:
+            //   w = 7: a TRIANGLE face. x, y, z = how far the corner is from each of the 3 edges (1 = the opposite corner, 0 = on the edge).
+            //          A number kept at 1 everywhere = an edge that is not drawn.
+            //   w = 8: a RECTANGLE face (bottom, wall and slope of a wedge, sides of a prism). x, y = the position across the face, 0 to 1.
+            //          The 4 borders are x = 0, x = 1, y = 0 and y = 1 (exactly like the faces of a cube).
+            // Those numbers are fractions of the face. To turn them into WORLD UNITS we ask the GPU how fast each number
+            // changes per world unit on this face (its "gradient"). Distance = number / gradient. That is the true distance
+            // to the edge, so the lines are exactly as thick as on the blocks, at any size, angle or zoom.
+            float ShapeEdgeDistance(float4 s, float4 sdx, float4 sdy, float3 pdx, float3 pdy)
+            {
+                // the face seen through one pixel: pdx and pdy are how much the world position moves per pixel
+                float3 n = cross(pdx, pdy);
+                float3 r1 = cross(pdy, n);
+                float3 r2 = cross(n, pdx);
+                float det = max(dot(n, n), 1e-24);
+
+                // how fast each number changes per world unit, along the face
+                float g0 = length(sdx.x * r1 + sdy.x * r2) / det;
+                float g1 = length(sdx.y * r1 + sdy.y * r2) / det;
+                float g2 = length(sdx.z * r1 + sdy.z * r2) / det;
+
+                if (s.w > 7.5)
+                {
+                    // rectangle: the nearest of its 4 borders
+                    float du = min(s.x, 1.0 - s.x) / max(g0, 1e-5);
+                    float dv = min(s.y, 1.0 - s.y) / max(g1, 1e-5);
+                    return min(du, dv);
+                }
+
+                // triangle: the nearest DRAWN edge (an edge kept at 1 never changes, so its distance is huge)
+                float3 d = s.xyz / max(float3(g0, g1, g2), 1e-5);
+                return min(d.x, min(d.y, d.z));
+            }
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float2 uv         : TEXCOORD0;
+                float4 shape      : TEXCOORD3;   // written by NeonShapeMesh only. A plain cube has nothing here (= 0)
             };
 
             struct Varyings
@@ -246,6 +302,7 @@ Shader "Elemento/NeonGrid"
                 float3 scale      : TEXCOORD4;   // size of the object in world units
                 float  camDist    : TEXCOORD5;   // distance to the camera
                 float3 posWS      : TEXCOORD6;   // position in the world (tutorial light)
+                float4 shape      : TEXCOORD7;   // NeonShapeMesh data (see ShapeEdgeDistance)
             };
 
             Varyings vert(Attributes IN)
@@ -265,11 +322,22 @@ Shader "Elemento/NeonGrid"
 
                 OUT.camDist = distance(GetCameraPositionWS(), pos.positionWS);
                 OUT.posWS = pos.positionWS;
+                OUT.shape = IN.shape;
                 return OUT;
             }
 
             half4 frag(Varyings IN, FRONT_FACE_TYPE isFacing : FRONT_FACE_SEMANTIC) : SV_Target
             {
+                // 0) Is this a shape made by NeonShapeMesh (slope, pad...)? A plain cube has 0 in that channel.
+                bool isShape = IN.shape.w > 6.5 && IN.shape.w < 8.5;
+
+                //    (the GPU measures these changes for the whole face at once, so they are read here, before any "if")
+                float4 shapeDX = ddx(IN.shape);
+                float4 shapeDY = ddy(IN.shape);
+                float3 posDX = ddx(IN.posWS);
+                float3 posDY = ddy(IN.posWS);
+                float shapeDist = ShapeEdgeDistance(IN.shape, shapeDX, shapeDY, posDX, posDY);
+
                 // 1) Find the 2D position on THIS face (t) and the size of the face (size), in world units
                 float2 t;
                 float2 size;
@@ -298,9 +366,9 @@ Shader "Elemento/NeonGrid"
                     }
                 #endif
 
-                // 2) Distance to the nearest border of the face
+                // 2) Distance to the nearest border of the face (a shape uses the distance to its own edges)
                 float2 toBorder = min(t, size - t);
-                float edgeDist = min(toBorder.x, toBorder.y);
+                float edgeDist = isShape ? shapeDist : min(toBorder.x, toBorder.y);
 
                 // 3) CORE: the thin white-hot line (fwidth keeps it sharp but not jagged)
                 float edgeAA = fwidth(edgeDist);
@@ -315,9 +383,12 @@ Shader "Elemento/NeonGrid"
                 float2 gAA = fwidth(gLine);
                 float2 gMask = 1.0 - smoothstep(_GridWidth - gAA, _GridWidth + gAA, gLine);
                 float grid = max(gMask.x, gMask.y);
+                grid = isShape ? 0.0 : grid;            // shapes: outline only (a grid on a slanted face looks stretched)
 
-                // 6) Walkable faces (looking up) glow stronger: you read the floor first
-                float top = step(0.9, normalize(IN.normalWS).y);
+                // 6) Walkable faces glow stronger: you read the floor first.
+                //    Walkable = the player can stand on it: flat floors AND slopes up to 60 degrees (cos 60 = 0.5).
+                //    (a cube face is either flat or a wall, so the blocks look exactly like before)
+                float top = step(0.5, normalize(IN.normalWS).y);
                 float boost = lerp(1.0, _TopBoost, top);
 
                 // 7) Pulse: only dims, never over-brightens (0 amount = steady)
