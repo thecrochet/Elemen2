@@ -11,8 +11,12 @@ using UnityEditor;
 //            Pyramid (a point on top: spikes. 4 sides = a classic pyramid, 3 sides = a triangle spike)
 //   Count  = how many shapes in a row (a whole spike pit is ONE object, ONE mesh)
 //
-// It works with the "Elemento/NeonShape" shader, which draws the glowing outline of every face.
-// (The mesh stores, for each corner, how far it is from the edges of its face. The shader uses that to draw the lines.)
+// It works with TWO shaders:
+//   - "Elemento/NeonGrid" (the blocks' shader): put the SAME world material as the ground (M_Level_Tutorial...)
+//     and the shape looks exactly like the blocks, in a triangle shape. Use this for foundation pieces (Slope 45).
+//   - "Elemento/NeonShape": the older shader of the spikes, diamonds and rings. It still works the same.
+// (The mesh stores, for each corner, how far it is from the edges of its face. The shaders use that to draw the lines.
+//  UV channel 1 = for NeonShape, UV channel 3 = for NeonGrid, with a mark that tells NeonGrid "this is a shape".)
 //
 // COLLIDERS (the script can help)
 //   - A Box Collider on the same object is resized to fit the whole row (Fit Box Collider).
@@ -70,6 +74,34 @@ public class NeonShapeMesh : MonoBehaviour
 
     private const string MeshName = "NeonShape (generated)";
 
+    // The mark NeonGrid reads in UV channel 3 (w): 7 = a triangle face, 8 = a rectangle face
+    private const float TriangleMark = 7f;
+    private const float RectangleMark = 8f;
+
+    // Everything a mesh is made of, filled face by face, then turned into a Mesh by ToMesh()
+    private class MeshParts
+    {
+        public readonly List<Vector3> Vertices = new List<Vector3>();
+        public readonly List<Vector3> Normals = new List<Vector3>();
+        public readonly List<Vector3> EdgeData = new List<Vector3>();   // UV1: read by the NeonShape shader
+        public readonly List<Vector4> GridData = new List<Vector4>();   // UV3: read by the NeonGrid shader
+        public readonly List<int> Triangles = new List<int>();
+
+        public Mesh ToMesh()
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = MeshName;
+            mesh.hideFlags = HideFlags.HideAndDontSave;
+            mesh.SetVertices(Vertices);
+            mesh.SetNormals(Normals);
+            mesh.SetUVs(1, EdgeData);
+            mesh.SetUVs(3, GridData);
+            mesh.SetTriangles(Triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+    }
+
     private void Awake()
     {
         Build();
@@ -92,11 +124,7 @@ public class NeonShapeMesh : MonoBehaviour
     public void Build()
     {
         MeshFilter meshFilter = GetComponent<MeshFilter>();
-
-        List<Vector3> vertices = new List<Vector3>();
-        List<Vector3> normals = new List<Vector3>();
-        List<Vector3> edgeData = new List<Vector3>();
-        List<int> triangles = new List<int>();
+        MeshParts parts = new MeshParts();
 
         if (Shape == ShapeType.Wedge)
         {
@@ -137,27 +165,13 @@ public class NeonShapeMesh : MonoBehaviour
             Vector3 offset = new Vector3((c - (Count - 1) * 0.5f) * step - (minX + maxX) * 0.5f, 0f, -(minZ + maxZ) * 0.5f);
 
             if (Shape == ShapeType.Prism)
-                AddPrism(baseCorners, offset, vertices, normals, edgeData, triangles);
+                AddPrism(baseCorners, offset, parts);
             else
-                AddPyramid(baseCorners, offset, vertices, normals, edgeData, triangles);
+                AddPyramid(baseCorners, offset, parts);
         }
 
-        Mesh mesh = new Mesh();
-        mesh.name = MeshName;
-        mesh.hideFlags = HideFlags.HideAndDontSave;
-        mesh.SetVertices(vertices);
-        mesh.SetNormals(normals);
-        mesh.SetUVs(1, edgeData);
-        mesh.SetTriangles(triangles, 0);
-        mesh.RecalculateBounds();
-
-        // remove the mesh we made last time (so nothing piles up in memory)
-        Mesh old = meshFilter.sharedMesh;
-
-        meshFilter.sharedMesh = mesh;
-
-        if (old != null && old.name == MeshName)
-            DestroyMesh(old);
+        Mesh mesh = parts.ToMesh();
+        SwapMesh(meshFilter, mesh);
 
         FitColliders(mesh, (Count - 1) * step + shapeWidth, maxZ - minZ);
     }
@@ -165,10 +179,7 @@ public class NeonShapeMesh : MonoBehaviour
     // A slope: bottom, a vertical wall on the +X side, the sloped top, and a triangle on the front and the back.
     private void BuildWedge(MeshFilter meshFilter)
     {
-        List<Vector3> vertices = new List<Vector3>();
-        List<Vector3> normals = new List<Vector3>();
-        List<Vector3> edgeData = new List<Vector3>();
-        List<int> triangles = new List<int>();
+        MeshParts parts = new MeshParts();
 
         float w = Mathf.Max(WedgeSize.x, 0.01f) * 0.5f;
         float h = Mathf.Max(WedgeSize.y, 0.01f);
@@ -186,28 +197,16 @@ public class NeonShapeMesh : MonoBehaviour
         Vector3 corner2 = new Vector3(0, 0, 1);
 
         // the two triangles (front faces the camera, back is behind): all 3 edges drawn
-        AddTriangle(lowFront, rightFront, topFront, corner0, corner1, corner2, Vector3.back, vertices, normals, edgeData, triangles);
-        AddTriangle(lowBack, rightBack, topBack, corner0, corner1, corner2, Vector3.forward, vertices, normals, edgeData, triangles);
+        AddTriangle(lowFront, rightFront, topFront, corner0, corner1, corner2, Vector3.back, parts);
+        AddTriangle(lowBack, rightBack, topBack, corner0, corner1, corner2, Vector3.forward, parts);
 
-        // the bottom, the vertical wall and the slope
-        AddQuad(lowFront, rightFront, rightBack, lowBack, Vector3.down, vertices, normals, edgeData, triangles);
-        AddQuad(rightFront, rightBack, topBack, topFront, Vector3.right, vertices, normals, edgeData, triangles);
-        AddQuad(lowFront, lowBack, topBack, topFront, new Vector3(-h, w * 2f, 0f), vertices, normals, edgeData, triangles);
+        // the bottom, the vertical wall and the slope (rectangles: drawn exactly like the faces of a block)
+        AddQuad(lowFront, rightFront, rightBack, lowBack, Vector3.down, parts);
+        AddQuad(rightFront, rightBack, topBack, topFront, Vector3.right, parts);
+        AddQuad(lowFront, lowBack, topBack, topFront, new Vector3(-h, w * 2f, 0f), parts);
 
-        Mesh mesh = new Mesh();
-        mesh.name = MeshName;
-        mesh.hideFlags = HideFlags.HideAndDontSave;
-        mesh.SetVertices(vertices);
-        mesh.SetNormals(normals);
-        mesh.SetUVs(1, edgeData);
-        mesh.SetTriangles(triangles, 0);
-        mesh.RecalculateBounds();
-
-        Mesh old = meshFilter.sharedMesh;
-        meshFilter.sharedMesh = mesh;
-
-        if (old != null && old.name == MeshName)
-            DestroyMesh(old);
+        Mesh mesh = parts.ToMesh();
+        SwapMesh(meshFilter, mesh);
 
         FitColliders(mesh, w * 2f, d * 2f);
     }
@@ -216,10 +215,7 @@ public class NeonShapeMesh : MonoBehaviour
     // Only the OUTLINES are drawn: the two circles on each face (no line between the small flat pieces of the ring).
     private void BuildRing(MeshFilter meshFilter)
     {
-        List<Vector3> vertices = new List<Vector3>();
-        List<Vector3> normals = new List<Vector3>();
-        List<Vector3> edgeData = new List<Vector3>();
-        List<int> triangles = new List<int>();
+        MeshParts parts = new MeshParts();
 
         int segments = Mathf.Max(Sides, 6);
         float outer = Mathf.Max(Radius, 0.02f);
@@ -243,56 +239,51 @@ public class NeonShapeMesh : MonoBehaviour
             Vector3 innerJ = dirJ * inner;
 
             // top face (outer circle and inner circle drawn), bottom face, outer wall, inner wall
-            AddEdgeQuad(outerI + up, outerJ + up, innerJ + up, innerI + up, Vector3.up, vertices, normals, edgeData, triangles);
-            AddEdgeQuad(outerI, outerJ, innerJ, innerI, Vector3.down, vertices, normals, edgeData, triangles);
-            AddEdgeQuad(outerI, outerJ, outerJ + up, outerI + up, middle, vertices, normals, edgeData, triangles);
-            AddEdgeQuad(innerI, innerJ, innerJ + up, innerI + up, -middle, vertices, normals, edgeData, triangles);
+            AddEdgeQuad(outerI + up, outerJ + up, innerJ + up, innerI + up, Vector3.up, parts);
+            AddEdgeQuad(outerI, outerJ, innerJ, innerI, Vector3.down, parts);
+            AddEdgeQuad(outerI, outerJ, outerJ + up, outerI + up, middle, parts);
+            AddEdgeQuad(innerI, innerJ, innerJ + up, innerI + up, -middle, parts);
         }
 
-        Mesh mesh = new Mesh();
-        mesh.name = MeshName;
-        mesh.hideFlags = HideFlags.HideAndDontSave;
-        mesh.SetVertices(vertices);
-        mesh.SetNormals(normals);
-        mesh.SetUVs(1, edgeData);
-        mesh.SetTriangles(triangles, 0);
-        mesh.RecalculateBounds();
-
-        Mesh old = meshFilter.sharedMesh;
-        meshFilter.sharedMesh = mesh;
-
-        if (old != null && old.name == MeshName)
-            DestroyMesh(old);
+        Mesh mesh = parts.ToMesh();
+        SwapMesh(meshFilter, mesh);
 
         // a ring is decoration: no collider is fitted
     }
 
     // A face made of 2 triangles where ONLY the first edge (a-b) and the opposite edge (d-c) are drawn.
     // The two short sides and the diagonal are not drawn (so a smooth circle shows no lines between its pieces).
-    private static void AddEdgeQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward,
-                                    List<Vector3> vertices, List<Vector3> normals, List<Vector3> edgeData, List<int> triangles)
+    private static void AddEdgeQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward, MeshParts parts)
     {
         AddTriangle(a, b, c,
                     new Vector3(1, 1, 0), new Vector3(1, 1, 0), new Vector3(1, 1, 1),
-                    outward, vertices, normals, edgeData, triangles);
+                    outward, parts);
 
         AddTriangle(a, c, d,
                     new Vector3(1, 1, 1), new Vector3(0, 1, 1), new Vector3(0, 1, 1),
-                    outward, vertices, normals, edgeData, triangles);
+                    outward, parts);
     }
 
     // A square face made of 2 triangles, the diagonal cut is not drawn.
     // Corners in order: b0 and b1 on one edge, t1 next to b1, t0 next to b0.
-    private static void AddQuad(Vector3 b0, Vector3 b1, Vector3 t1, Vector3 t0, Vector3 outward,
-                                List<Vector3> vertices, List<Vector3> normals, List<Vector3> edgeData, List<int> triangles)
+    // For NeonGrid it is ONE rectangle (position across the face 0 to 1), so its 4 borders glow exactly
+    // like the face of a block, with no seam along the diagonal.
+    private static void AddQuad(Vector3 b0, Vector3 b1, Vector3 t1, Vector3 t0, Vector3 outward, MeshParts parts)
     {
+        Vector4 at_b0 = new Vector4(0, 0, 0, RectangleMark);
+        Vector4 at_b1 = new Vector4(1, 0, 0, RectangleMark);
+        Vector4 at_t1 = new Vector4(1, 1, 0, RectangleMark);
+        Vector4 at_t0 = new Vector4(0, 1, 0, RectangleMark);
+
         AddTriangle(b0, b1, t1,
                     new Vector3(1, 1, 0), new Vector3(0, 1, 0), new Vector3(0, 1, 1),
-                    outward, vertices, normals, edgeData, triangles);
+                    at_b0, at_b1, at_t1,
+                    outward, parts);
 
         AddTriangle(b0, t1, t0,
                     new Vector3(1, 0, 1), new Vector3(0, 1, 1), new Vector3(0, 0, 1),
-                    outward, vertices, normals, edgeData, triangles);
+                    at_b0, at_t1, at_t0,
+                    outward, parts);
     }
 
     // ------------------------------------------------------------------
@@ -301,7 +292,7 @@ public class NeonShapeMesh : MonoBehaviour
     // The "edge data" of a corner is 3 numbers. Each number says how far the corner is from one EDGE of its triangle
     // (1 on the corner opposite the edge, 0 on the edge itself). The shader looks at the smallest of the three to draw the line.
     // A number kept at 1 everywhere means "this edge is not drawn" (used for the diagonal cut of a square face).
-    private void AddPrism(Vector3[] baseCorners, Vector3 offset, List<Vector3> vertices, List<Vector3> normals, List<Vector3> edgeData, List<int> triangles)
+    private void AddPrism(Vector3[] baseCorners, Vector3 offset, MeshParts parts)
     {
         Vector3 up = new Vector3(0f, Height, 0f);
         Vector3 center = offset + up;
@@ -318,22 +309,15 @@ public class NeonShapeMesh : MonoBehaviour
             // the top: a fan of triangles from the center. Only the outer edge is drawn.
             AddTriangle(center, topI, topJ,
                         new Vector3(1, 1, 1), new Vector3(0, 1, 1), new Vector3(0, 1, 1),
-                        Vector3.up, vertices, normals, edgeData, triangles);
+                        Vector3.up, parts);
 
             // the side: a square made of 2 triangles. The diagonal cut is not drawn.
             Vector3 outward = (bottomI + bottomJ - offset * 2f).normalized;
-
-            AddTriangle(bottomI, bottomJ, topJ,
-                        new Vector3(1, 1, 0), new Vector3(0, 1, 0), new Vector3(0, 1, 1),
-                        outward, vertices, normals, edgeData, triangles);
-
-            AddTriangle(bottomI, topJ, topI,
-                        new Vector3(1, 0, 1), new Vector3(0, 1, 1), new Vector3(0, 0, 1),
-                        outward, vertices, normals, edgeData, triangles);
+            AddQuad(bottomI, bottomJ, topJ, topI, outward, parts);
         }
     }
 
-    private void AddPyramid(Vector3[] baseCorners, Vector3 offset, List<Vector3> vertices, List<Vector3> normals, List<Vector3> edgeData, List<int> triangles)
+    private void AddPyramid(Vector3[] baseCorners, Vector3 offset, MeshParts parts)
     {
         Vector3 apex = offset + new Vector3(0f, Height, 0f);
 
@@ -350,16 +334,29 @@ public class NeonShapeMesh : MonoBehaviour
             // a triangle with all 3 edges drawn
             AddTriangle(bottomI, bottomJ, apex,
                         new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1),
-                        outward, vertices, normals, edgeData, triangles);
+                        outward, parts);
         }
+    }
+
+    // Adds one TRIANGLE face: NeonGrid gets the same edge numbers as NeonShape, with the triangle mark.
+    private static void AddTriangle(Vector3 p0, Vector3 p1, Vector3 p2,
+                                    Vector3 e0, Vector3 e1, Vector3 e2,
+                                    Vector3 outward, MeshParts parts)
+    {
+        AddTriangle(p0, p1, p2, e0, e1, e2,
+                    new Vector4(e0.x, e0.y, e0.z, TriangleMark),
+                    new Vector4(e1.x, e1.y, e1.z, TriangleMark),
+                    new Vector4(e2.x, e2.y, e2.z, TriangleMark),
+                    outward, parts);
     }
 
     // Adds one triangle. "outward" is the direction the face must look to: if the corners are in the wrong
     // order for that, two of them are swapped (a face is only visible/solid from the side its corners go clockwise).
+    // e = the edge numbers for NeonShape (UV1), g = the data for NeonGrid (UV3).
     private static void AddTriangle(Vector3 p0, Vector3 p1, Vector3 p2,
                                     Vector3 e0, Vector3 e1, Vector3 e2,
-                                    Vector3 outward,
-                                    List<Vector3> vertices, List<Vector3> normals, List<Vector3> edgeData, List<int> triangles)
+                                    Vector4 g0, Vector4 g1, Vector4 g2,
+                                    Vector3 outward, MeshParts parts)
     {
         Vector3 faceNormal = Vector3.Cross(p1 - p0, p2 - p0);
 
@@ -373,28 +370,46 @@ public class NeonShapeMesh : MonoBehaviour
             e1 = e2;
             e2 = tempEdge;
 
+            Vector4 tempGrid = g1;
+            g1 = g2;
+            g2 = tempGrid;
+
             faceNormal = -faceNormal;
         }
 
         faceNormal.Normalize();
 
-        int start = vertices.Count;
+        int start = parts.Vertices.Count;
 
-        vertices.Add(p0);
-        vertices.Add(p1);
-        vertices.Add(p2);
+        parts.Vertices.Add(p0);
+        parts.Vertices.Add(p1);
+        parts.Vertices.Add(p2);
 
-        normals.Add(faceNormal);
-        normals.Add(faceNormal);
-        normals.Add(faceNormal);
+        parts.Normals.Add(faceNormal);
+        parts.Normals.Add(faceNormal);
+        parts.Normals.Add(faceNormal);
 
-        edgeData.Add(e0);
-        edgeData.Add(e1);
-        edgeData.Add(e2);
+        parts.EdgeData.Add(e0);
+        parts.EdgeData.Add(e1);
+        parts.EdgeData.Add(e2);
 
-        triangles.Add(start);
-        triangles.Add(start + 1);
-        triangles.Add(start + 2);
+        parts.GridData.Add(g0);
+        parts.GridData.Add(g1);
+        parts.GridData.Add(g2);
+
+        parts.Triangles.Add(start);
+        parts.Triangles.Add(start + 1);
+        parts.Triangles.Add(start + 2);
+    }
+
+    // Puts the new mesh on the object and removes the one we made last time (so nothing piles up in memory)
+    private static void SwapMesh(MeshFilter meshFilter, Mesh mesh)
+    {
+        Mesh old = meshFilter.sharedMesh;
+        meshFilter.sharedMesh = mesh;
+
+        if (old != null && old.name == MeshName)
+            DestroyMesh(old);
     }
 
     // ------------------------------------------------------------------
@@ -507,16 +522,17 @@ public class NeonShapeMesh : MonoBehaviour
 
     // A 45 degree slope for the foundation: a solid wedge, 2 x 2 x 2, on a convex Mesh Collider.
     // The player walks up it (the controller allows slopes up to 60 degrees).
+    // It gets the GROUND material (M_Level_Tutorial, NeonGrid shader), so it looks exactly like the blocks.
+    // Change it per world in the Inspector, or with the Material column of the Level Table.
     [MenuItem("GameObject/Elemento/Level/Slope 45", false, 13)]
     private static void CreateSlope45(MenuCommand command)
     {
         GameObject go = CreateShapeObject("Slope_45", command);
 
-        // a slope is safe ground: use the normal level shape material, not the red pulsing one
-        Material safe = ElementoMaterials.Find("M_Level_Shape", "Elemento/NeonShape");
+        Material ground = ElementoMaterials.Find("M_Level_Tutorial", "Elemento/NeonGrid");
 
-        if (safe != null)
-            go.GetComponent<MeshRenderer>().sharedMaterial = safe;
+        if (ground != null)
+            go.GetComponent<MeshRenderer>().sharedMaterial = ground;
 
         NeonShapeMesh shape = go.AddComponent<NeonShapeMesh>();
         shape.Shape = ShapeType.Wedge;

@@ -22,11 +22,16 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Aspect: 1.7778
-    - _BgAlpha: 0.92
+    - _BgAlpha: 1
+    - _BorderAlpha: 0.6
     - _BracketLength: 120
     - _CardTime: 0
     - _DebrisAmount: 0.28
@@ -66,5 +71,6 @@ Material:
     - _FrameColor: {r: 1, g: 0.24999997, b: 0.079999976, a: 1}
     - _GridColor: {r: 1, g: 0.11999995, b: 0.049999982, a: 1}
     - _HazeColor: {r: 0.31999996, g: 0.03, b: 0.01, a: 1}
+    - _RectSize: {r: 1560, g: 800, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
