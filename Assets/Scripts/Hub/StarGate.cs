@@ -30,14 +30,14 @@ public class StarGate : MonoBehaviour
     [Header("Label (optional)")]
     public TMP_Text Label;
 
-    [Tooltip("{0} = cores you have, {1} = cores needed")]
-    public string LockedText = "{0} / {1} CORES";
+    [Tooltip("{0} = chips you have, {1} = chips needed")]
+    public string LockedText = "{0} / {1} CHIPS";
 
     [Tooltip("Shown once the door is open. Empty = hide the label.")]
     public string OpenText = "OPEN";
 
     [Header("Testing")]
-    [Tooltip("Tick to open the door without enough cores (testing only).")]
+    [Tooltip("Tick to open the door without enough chips (testing only).")]
     public bool ForceOpen = false;
 
     public bool IsUnlocked { get; private set; }

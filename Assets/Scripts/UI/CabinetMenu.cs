@@ -611,7 +611,7 @@ public class CabinetMenu : MonoBehaviour
         if (!level || manager == null)
         {
             CountCores(out int found, out int max);
-            InfoText.text = "CORES " + found + " / " + max
+            InfoText.text = "CHIPS " + found + " / " + max
                             + "   FILES " + NoteLibrary.RecoveredCount() + " / " + NoteLibrary.NoteCount;
             return;
         }
@@ -619,7 +619,7 @@ public class CabinetMenu : MonoBehaviour
         string best = "BEST " + FormatTime(manager.BestTime);
 
         InfoText.text = manager.EnableStars
-            ? best + "   CORES " + StarText(LevelManager.GetSavedStars(sceneName))
+            ? best + "   CHIPS " + StarText(LevelManager.GetSavedStars(sceneName))
               + "\nTARGETS  ***  " + FormatTime(manager.ThreeStarTime)
               + "   **-  " + FormatTime(manager.TwoStarTime)
               + "   *--  " + FormatTime(manager.OneStarTime)
@@ -959,7 +959,7 @@ public class CabinetMenu : MonoBehaviour
         if (WorldTitleText != null)
             WorldTitleText.text = "WORLD " + (_world + 1) + " : " + world.Name + "   " + worldFound + " / " + world.LevelCount * 3;
 
-        if (TotalText != null) TotalText.text = "TOTAL CORES " + found + " / " + max;
+        if (TotalText != null) TotalText.text = "TOTAL CHIPS " + found + " / " + max;
         if (LeftColumnText != null) LeftColumnText.text = left.ToString();
         if (RightColumnText != null) RightColumnText.text = right.ToString();
     }

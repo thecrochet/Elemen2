@@ -222,12 +222,13 @@ public class LevelHUD : MonoBehaviour
         if (level.TryGetNextStarTime(level.Stars, out float target))
         {
             int length = WriteTime(Mathf.RoundToInt(target * 100f));
-            NextStarTargetText.text = (level.Stars + 1) + (level.Stars == 0 ? " star: " : " stars: ")
+            // players call them Chips (the code still says Stars)
+            NextStarTargetText.text = (level.Stars + 1) + (level.Stars == 0 ? " chip: " : " chips: ")
                 + new string(_buffer, 0, length) + " or less";
         }
         else
         {
-            NextStarTargetText.text = "3 STARS";
+            NextStarTargetText.text = "3 CHIPS";
         }
     }
 

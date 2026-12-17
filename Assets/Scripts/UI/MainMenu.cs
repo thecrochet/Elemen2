@@ -380,7 +380,7 @@ public class MainMenu : MonoBehaviour
             }
         }
 
-        InfoText.text = "CORES " + found + " / " + max
+        InfoText.text = "CHIPS " + found + " / " + max
                         + "   FILES " + NoteLibrary.RecoveredCount() + " / " + NoteLibrary.NoteCount;
     }
 

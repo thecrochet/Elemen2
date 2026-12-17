@@ -25,6 +25,25 @@ Spec: `END_SCREEN_TASK.md`. Two steps, STOP for the user after each. Tick items 
       GC 0 B over 298 frames of a full 0->3 reveal (card + big chip Update). Console 0/0.
 - [x] Report, STOPPED for the user.
 
+## END1b — Card polish + Cores renamed Chips (2026-12-16, Claude Code)
+- [x] `LevelEndCard.cs`: timeline flipped (0 chips left -> 3 right, fill from the left), stamp/shake/flash/chip punch
+      ~30 % slower, PostSkipLock 0.5, Next/Attempt/Atom/Diamond words removed, diamonds right-aligned. Compiled 0/0.
+- [x] `LevelEndCardBuilder.cs`: same layout, atom 60 px top-left, diamonds 32 px (spacing 46, user request) top-right, Fill bar, CHIP labels.
+- [x] Rename in code: LevelSelectTerminal `[CHIP:n]`, HubStarCounter, StarGate, CabinetMenu, MainMenu, LevelHUD old panel.
+- [x] Prefab texts (user OK in chat): CoreCounter Label, SecretPortal LockedText, ElementoMenu CoresButton label.
+- [x] DESIGN.md naming line.
+- [x] Builder run on LevelUI.prefab (user OK 2026-12-16, diamonds 32 px / spacing 46 first)
+- [x] Screenshots `Recordings/END1b/card_*.png` (W1_L01 0/1/2/3 chips + NEW BEST, COLLECTIBLES_SCENE atom, W1_L20 none)
+- [x] END1 checks 2, 3, 11, 12, 14 pass; GC 0 B over 306 frames; Console 0/0; saves restored (registry identical)
+- [x] Report
+
+END1b decisions:
+- Timeline fill colour = colour of the chips it has reached (0 grey-red ... 3 blue), changes as it passes each mark.
+- The pointer label shows the run time from the start (a count from the slow end would run backwards).
+- Atom icon at (-765, 345) under the Corner label; Diamond row ends at (790, 410), 32 px, spacing 46 (user, 2026-12-16). Timeline y 228 -> 175,
+  buttons y -205 -> -185 (fills the room the removed lines left). Checked on the screenshots.
+- `ChipPunchTime` is copied into the card chip's `PulseTime` at open; the HUD chip keeps 0.25.
+
 Open points (not this task's files):
 - HUB `HubArrival.Returns` is empty: NEXT LEVEL / BACK TO HUB land at the normal spawn, not at the world portal.
 - No boss level has a PowerUnlockCeremony yet: check 8 was done with a held `HoldFinishPanel` + `NextSceneName = HUB`

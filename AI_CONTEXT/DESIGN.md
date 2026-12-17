@@ -37,7 +37,7 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 - **Checkpoint Rule:** Maximum 1 checkpoint per level, placed strictly on a flat, stable floor.
 - **Safety & Endings:** Line continuous solid safety floors under long aerial/glide sections to prevent unfair void drops, and end every level with a flat, obstacle-free run-up (`>= 6 u`) before `End_Portal`.
 - **Control Prompts:** Show `TutorialSIgn_*` / `ControlPrompt` only when a new input appears.
-- **Stars (Cores):** 0–3, depend only on finish time. Stars unlock secret levels and the secret world. Worlds open by beating the previous boss; boss doors need no stars.
+- **Stars (players see "Chips"; called Cores before END1b, the code keeps Stars):** 0–3, depend only on finish time. Stars unlock secret levels and the secret world. Worlds open by beating the previous boss; boss doors need no stars.
 - **Diamonds:** currency for ball skins in the Hub shop. Hidden or hard to reach, only in some levels. Saved when the level is finished.
 - **Atoms:** narrative explanation pieces. 30 in total, each gives one story note and one piece of a large atom; collecting them also unlocks rewards. Mostly in levels (saved on finish), a few in the hub (saved on pickup), none in boss levels.
 - **World 1 (Fire) Structure:** Tutorial + 20 levels (`1–7` teach, `8–13` test, `14–19` master, `20` boss). Dash is introduced at `1-6`.

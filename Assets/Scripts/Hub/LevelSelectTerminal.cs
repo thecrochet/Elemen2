@@ -270,7 +270,7 @@ public class LevelSelectTerminal : MonoBehaviour
             string state;
             if (!IsUnlocked(i)) state = "[LOCKED]";
             else if (!IsInstalled(i)) state = "[NO FILE]";
-            else state = "[CORE:" + LevelManager.GetSavedStars(_world.SceneName(i)) + "]";
+            else state = "[CHIP:" + LevelManager.GetSavedStars(_world.SceneName(i)) + "]";
 
             string rowColor = selected ? color : (IsUnlocked(i) ? "#D8DCE6" : "#5C6272");
 

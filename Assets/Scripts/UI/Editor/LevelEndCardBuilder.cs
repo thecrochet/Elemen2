@@ -24,17 +24,24 @@ public static class LevelEndCardBuilder
 
     private static readonly string[] ButtonLabels = { "NEXT LEVEL", "RESTART", "BACK TO HUB", "SAVE & RETURN TO MENU", "SAVE & QUIT" };
     private static readonly string[] ButtonNames = { "NextButton", "RestartButton", "HubButton", "MenuButton", "QuitButton" };
-    private static readonly string[] MarkLabels = { "1 CORE", "2 CORES", "3 CORES" };
+    private static readonly string[] MarkLabels = { "1 CHIP", "2 CHIPS", "3 CHIPS" };   // players say "Chips"
 
     // the title menu look (MainMenu in the HUB at runtime)
     private static readonly Color Cyan = new Color(0f, 0.898f, 1f, 1f);
     private static readonly Color Charcoal = new Color(0.094f, 0.106f, 0.11f, 1f);
 
-    // layout (canvas units, 1 unit = 1 px at 1080p): left column = time + chip, right column = timeline + buttons
+    // layout (canvas units, 1 unit = 1 px at 1080p): left column = time + chip, right column = timeline + buttons,
+    // top corners = level name + Atom icon (left), Diamond icons (right)
     private const float LeftX = -400f;
     private const float RightX = 400f;
     private const float ChipScale = 2.4f;   // 132 px HUD chip -> about 317 px
     private const float BarWidth = 640f;
+    private const float TimelineY = 175f;
+    private const float AtomSize = 60f;     // was 40 (END1b: 1.5x)
+    private const float DiamondSize = 32f;  // was 14 (END1b, user: 32 so it matches the 60 px atom)
+    private const float DiamondSpacing = 46f;
+    private static readonly Vector2 AtomPosition = new Vector2(-765f, 345f);      // under the Corner label
+    private static readonly Vector2 DiamondsRight = new Vector2(790f, 410f);      // the right end of the Diamond row
 
     private static TMP_FontAsset s_text;
     private static TMP_FontAsset s_numbers;
@@ -104,9 +111,11 @@ public static class LevelEndCardBuilder
         if (existing != null) list.Append("- DELETE the old ").Append(RootName).Append(" object (built by this tool) and build it again\n");
         list.Append("- CREATE ").Append(RootName).Append(" (full screen, own Canvas, sorting order ").Append(SortingOrder)
             .Append(", LevelEndCard, hidden until a level is finished):\n")
-            .Append("    Backdrop, Frame (title frame), Panel > Corner, Header, Divider, RunTime, Best, NewBestStamp,\n")
-            .Append("    Cores > Chip (copy of the HUD CoreChip x").Append(ChipScale).Append("), CoreStamp, CoresText, Timeline, NextText,\n")
-            .Append("    Atom, Diamonds (5 slots), Attempt, Buttons (5), Footer; Flash\n")
+            .Append("    Backdrop, Frame (title frame), Panel > Corner, Atom (icon, top-left), Diamonds (5 icons, top-right),\n")
+            .Append("    Header, Divider, RunTime, Best, NewBestStamp,\n")
+            .Append("    Cores > Chip (copy of the HUD CoreChip x").Append(ChipScale).Append("), CoreStamp (+1 CHIP), CoresText (CHIPS 0/3),\n")
+            .Append("    Timeline (0 chips left -> 3 chips right, Fill, marks 1 / 2 / 3 CHIPS), Buttons (5), Footer; Flash\n")
+            .Append("    (no more NextText, Attempt, ATOM / DIAMONDS words)\n")
             .Append("- Nothing else in LevelUI changes (the HUD, its chip and the old FinishPanel stay as they are)\n\n")
             .Append("The prefab is saved at once (Ctrl+Z can't undo a prefab file: use git to go back).");
 
@@ -216,26 +225,18 @@ public static class LevelEndCardBuilder
         chip.Opacity = 1f;
         card.Chip = chip;
 
-        RectTransform coreStamp = Stamp("CoreStamp", cores, "+1 CORE", 34f, Cyan,
+        RectTransform coreStamp = Stamp("CoreStamp", cores, "+1 CHIP", 34f, Cyan,
             new Vector2(LeftX + 150f, 40f), new Vector2(220f, 58f), -12f, out CanvasGroup coreStampGroup, out TMP_Text coreStampText);
         card.CoreStamp = coreStamp;
         card.CoreStampGroup = coreStampGroup;
         card.CoreStampText = coreStampText;
 
-        card.CoresText = Label("CoresText", cores, "CORES 0/3", s_text, 44f, Cyan, new Vector2(LeftX, -265f), new Vector2(500f, 60f));
+        card.CoresText = Label("CoresText", cores, "CHIPS 0/3", s_text, 44f, Cyan, new Vector2(LeftX, -265f), new Vector2(500f, 60f));
         card.CoresText.characterSpacing = 10f;
 
-        // ---- right column: timeline, next Core, atom + diamonds, attempt, buttons ----
+        // ---- right column: timeline, buttons; top corners: atom + diamonds (icons only) ----
         BuildTimeline(card, cores, chip);
-
-        card.NextText = Label("NextText", cores, "-0.00 S TO 3 CORES", s_text, 30f, Cyan, new Vector2(RightX, 150f), new Vector2(760f, 44f));
-        card.NextText.characterSpacing = 4f;
-
         BuildItems(card, panel);
-
-        card.AttemptText = Label("Attempt", panel, "ATTEMPT 1", s_text, 26f, Faded(Cyan, 0.7f), new Vector2(RightX, 22f), new Vector2(500f, 36f));
-        card.AttemptText.characterSpacing = 6f;
-
         BuildButtons(card, panel);
 
         TMP_Text footer = Label("Footer", panel, "ENTER / A : SELECT      R / SELECT : RESTART", s_text, 22f, Faded(Cyan, 0.8f),
@@ -255,18 +256,23 @@ public static class LevelEndCardBuilder
 
     private static void BuildTimeline(LevelEndCard card, Transform parent, CoreChipTriangle chip)
     {
-        RectTransform bar = Node("Timeline", parent, new Vector2(RightX, 228f), new Vector2(BarWidth, 6f));
+        RectTransform bar = Node("Timeline", parent, new Vector2(RightX, TimelineY), new Vector2(BarWidth, 6f));
         card.TimelineBar = bar;
 
-        // 4 coloured stretches: 3 Cores | 2 | 1 | 0 (the same quarters as LevelEndCard.MarkPositions)
-        Color[] colors = { chip.ThreeCoresColor, chip.TwoCoresColor, chip.OneCoreColor, chip.ZeroCoresColor };
+        // 4 dim stretches, left to right: 0 chips | 1 | 2 | 3 (the same quarters as LevelEndCard.MarkPositions)
+        Color[] colors = { chip.ZeroCoresColor, chip.OneCoreColor, chip.TwoCoresColor, chip.ThreeCoresColor };
         for (int i = 0; i < 4; i++)
         {
             float x = -BarWidth * 0.5f + BarWidth * (0.125f + 0.25f * i);
-            Bar("Segment" + i, bar, new Vector2(x, 0f), new Vector2(BarWidth * 0.25f - 4f, 6f), Faded(colors[i], 0.55f));
+            Bar("Segment" + i, bar, new Vector2(x, 0f), new Vector2(BarWidth * 0.25f - 4f, 6f), Faded(colors[i], 0.3f));
         }
 
-        float[] at = { 0.75f, 0.5f, 0.25f };   // 1 CORE, 2 CORES, 3 CORES (placed again by the card from MarkPositions)
+        // the bright fill: grows from the left end up to the run's result (the card sets its width and colour)
+        Image fill = Bar("Fill", bar, new Vector2(-BarWidth * 0.5f, 0f), new Vector2(0f, 10f), Cyan);
+        fill.rectTransform.pivot = new Vector2(0f, 0.5f);
+        card.TimelineFill = fill;
+
+        float[] at = { 0.25f, 0.5f, 0.75f };   // 1 CHIP, 2 CHIPS, 3 CHIPS (placed again by the card from MarkPositions)
         for (int i = 0; i < 3; i++)
         {
             RectTransform mark = Node("Mark_" + MarkLabels[i].Replace(" ", ""), bar, new Vector2(-BarWidth * 0.5f + BarWidth * at[i], 0f), new Vector2(160f, 120f));
@@ -286,50 +292,45 @@ public static class LevelEndCardBuilder
 
     private static void BuildItems(LevelEndCard card, Transform parent)
     {
-        // atom (drawn with the chip's mesh shapes: 3 orbits + a nucleus) + "ATOM FOUND"
-        RectTransform atom = Node("Atom", parent, new Vector2(RightX - 180f, 78f), new Vector2(300f, 50f));
+        // atom icon only, top-left under the level name (drawn with the chip's mesh shapes: 3 orbits + a nucleus)
+        float k = AtomSize / 40f;   // the shapes below were drawn for a 40 px icon
+        RectTransform atom = Node("Atom", parent, AtomPosition, new Vector2(AtomSize, AtomSize));
         card.AtomRoot = atom.gameObject;
 
-        RectTransform icon = Node("Icon", atom, new Vector2(-120f, 0f), new Vector2(40f, 40f));
+        RectTransform icon = Node("Icon", atom, Vector2.zero, new Vector2(AtomSize, AtomSize));
         card.AtomIcon = icon.gameObject.AddComponent<CanvasGroup>();
 
         for (int i = 0; i < 3; i++)
         {
-            RectTransform orbitNode = Node("Orbit" + i, icon, Vector2.zero, new Vector2(40f, 40f));
+            RectTransform orbitNode = Node("Orbit" + i, icon, Vector2.zero, new Vector2(AtomSize, AtomSize));
             orbitNode.localRotation = Quaternion.Euler(0f, 0f, 60f * i);
-            RectTransform squash = Node("Squash", orbitNode, Vector2.zero, new Vector2(40f, 40f));
+            RectTransform squash = Node("Squash", orbitNode, Vector2.zero, new Vector2(AtomSize, AtomSize));
             squash.localScale = new Vector3(1f, 0.38f, 1f);
-            CoreChipGraphic orbit = Part("Ring", squash, 40f, CoreChipGraphic.ChipShape.Arc);
-            orbit.Radius = 17f;
-            orbit.Width = 2.6f;
+            CoreChipGraphic orbit = Part("Ring", squash, AtomSize, CoreChipGraphic.ChipShape.Arc);
+            orbit.Radius = 17f * k;
+            orbit.Width = 2.6f * k;
             orbit.StartAngle = 0f;
             orbit.EndAngle = 360f;
             orbit.color = Cyan;
         }
 
-        CoreChipGraphic nucleus = Part("Nucleus", icon, 14f, CoreChipGraphic.ChipShape.Glow);
-        nucleus.GlowSize = new Vector2(12f, 12f);
+        CoreChipGraphic nucleus = Part("Nucleus", icon, 14f * k, CoreChipGraphic.ChipShape.Glow);
+        nucleus.GlowSize = new Vector2(12f * k, 12f * k);
         nucleus.color = Cyan;
 
-        TMP_Text atomText = Label("Text", atom, "ATOM FOUND", s_text, 30f, Cyan, new Vector2(30f, 0f), new Vector2(240f, 44f), TextAlignmentOptions.Left);
-        atomText.characterSpacing = 4f;
-        card.AtomText = atomText;
-
-        // diamonds: 5 icon slots + "DIAMONDS 2/3"
-        RectTransform diamonds = Node("Diamonds", parent, new Vector2(RightX + 170f, 78f), new Vector2(320f, 50f));
+        // diamonds: 5 icon slots, top-right; the node's centre is the right end of the row
+        // (the card lines up the used slots to the right when it opens)
+        RectTransform diamonds = Node("Diamonds", parent, DiamondsRight, new Vector2(DiamondSize, DiamondSize));
         card.DiamondRoot = diamonds.gameObject;
+        card.DiamondSpacing = DiamondSpacing;
 
         for (int i = 0; i < 5; i++)
-            card.DiamondIcons[i] = Diamond("Slot" + i, diamonds, new Vector2(-140f + 24f * i, 0f), 14f, Cyan);
-
-        TMP_Text diamondText = Label("Text", diamonds, "DIAMONDS 0/0", s_text, 30f, Cyan, new Vector2(70f, 0f), new Vector2(200f, 44f), TextAlignmentOptions.Left);
-        diamondText.characterSpacing = 4f;
-        card.DiamondText = diamondText;
+            card.DiamondIcons[i] = Diamond("Slot" + i, diamonds, new Vector2(-DiamondSpacing * (4 - i), 0f), DiamondSize, Cyan);
     }
 
     private static void BuildButtons(LevelEndCard card, Transform parent)
     {
-        RectTransform list = Node("Buttons", parent, new Vector2(RightX, -205f), new Vector2(640f, 340f));
+        RectTransform list = Node("Buttons", parent, new Vector2(RightX, -185f), new Vector2(640f, 340f));
         card.ButtonsGroup = list.gameObject.AddComponent<CanvasGroup>();
 
         Button[] buttons = new Button[ButtonLabels.Length];

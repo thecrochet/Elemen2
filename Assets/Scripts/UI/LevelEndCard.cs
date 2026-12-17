@@ -8,11 +8,14 @@ using UnityEngine.UI;
 // (LevelManager.ShowEndCard on). It waits for the player: NEXT LEVEL / RESTART / BACK TO HUB / SAVE & RETURN TO MENU /
 // SAVE & QUIT. Built by Elemento > UI > Build Level End Card (inside LevelUI, so every level has it).
 //
-// What it shows: run time, best time (NEW BEST stamp), the big Core Chip triangle (Cores of this run), the Core timeline
-// (the limit times, hidden until you are close), the Diamonds and Atom of the level (all-time), the attempt number.
+// What it shows: run time, best time (NEW BEST stamp), the big chip triangle (Chips of this run), the Chip timeline
+// (left = 0 chips, right = 3; the limit times hidden until you are close; a bar fills from the left up to the run),
+// and as plain icons the Atom (top-left corner) and the Diamonds (top-right corner) of the level (all-time).
+// Players call the reward "Chips"; the code still says Stars / Cores (save keys and LevelManager names never change).
 //
 // The reveal (about 2.5 s, every time is an Inspector field) runs on a list of "cues" computed when the card opens:
-// boot -> time counts up while the ring drains -> chips light (saved Cores dim then bright, new Cores STAMP) ->
+// boot -> time counts up while the ring drains and the timeline fills -> chips light (saved ones dim then bright,
+// new ones STAMP) ->
 // full circuit -> NEW BEST -> diamonds / atom -> buttons. Any confirm press skips to the end.
 //
 // While the card is open the time is frozen (Time.timeScale = 0): the world stops behind it and the music muffles,
@@ -37,13 +40,10 @@ public class LevelEndCard : MonoBehaviour
     public TMP_Text CornerText;
     public TMP_Text RunTimeText;
     public TMP_Text BestText;
+    [Tooltip("The \"CHIPS 2/3\" line under the big chip.")]
     public TMP_Text CoresText;
-    public TMP_Text NextText;
-    public TMP_Text DiamondText;
-    public TMP_Text AtomText;
-    public TMP_Text AttemptText;
 
-    [Tooltip("The chip, the CORES line and the timeline: hidden in a level without Cores.")]
+    [Tooltip("The chip, the CHIPS line and the timeline: hidden in a level without Chips.")]
     public GameObject CoresRoot;
     public CoreChipTriangle Chip;
 
@@ -53,17 +53,24 @@ public class LevelEndCard : MonoBehaviour
     public RectTransform NewBestStamp;
     public CanvasGroup NewBestGroup;
 
-    [Tooltip("The timeline bar. Its width is the whole scale.")]
+    [Tooltip("The timeline bar. Its width is the whole scale (left = 0 chips, right = 3 chips).")]
     public RectTransform TimelineBar;
+    [Tooltip("The bright bar that fills from the left end up to the run's result (pivot on its left end).")]
+    public Image TimelineFill;
+    [Tooltip("Rides the end of the fill and shows the run time.")]
     public RectTransform TimelinePointer;
     public TMP_Text PointerText;
-    [Tooltip("The 3 limit marks: 0 = 1 CORE, 1 = 2 CORES, 2 = 3 CORES.")]
+    [Tooltip("The 3 limit marks: 0 = 1 CHIP, 1 = 2 CHIPS, 2 = 3 CHIPS.")]
     public RectTransform[] LimitMarks = new RectTransform[3];
-    [Tooltip("The time under each mark: 0 = 1 CORE, 1 = 2 CORES, 2 = 3 CORES.")]
+    [Tooltip("The time under each mark: 0 = 1 CHIP, 1 = 2 CHIPS, 2 = 3 CHIPS.")]
     public TMP_Text[] LimitTimes = new TMP_Text[3];
 
+    [Tooltip("Top-right corner: one icon per Diamond of the level (hidden if it has none).")]
     public GameObject DiamondRoot;
     public Image[] DiamondIcons = new Image[5];
+    [Tooltip("Room between two Diamond icons. The used icons line up to the right end of DiamondRoot.")]
+    [Min(0f)] public float DiamondSpacing = 46f;
+    [Tooltip("Top-left corner, under the level name: the Atom icon (hidden if the level has none).")]
     public GameObject AtomRoot;
     public CanvasGroup AtomIcon;
 
@@ -77,7 +84,7 @@ public class LevelEndCard : MonoBehaviour
     [Tooltip("Seconds after the card opens before any press counts (Jump-mashing through the goal chooses nothing).")]
     [Min(0f)] public float InputLockTime = 0.4f;
     [Tooltip("After the reveal (or a skip), the buttons wait this long, so the press that skipped cannot also choose.")]
-    [Min(0f)] public float PostSkipLock = 0.25f;
+    [Min(0f)] public float PostSkipLock = 0.5f;
 
     [Header("Reveal (seconds, about 2.5 in total)")]
     [Tooltip("Wait after the finish (at least one frame, so the Diamonds and the Atom are saved before the card reads them).")]
@@ -86,13 +93,13 @@ public class LevelEndCard : MonoBehaviour
     [Min(0.01f)] public float BootTime = 0.25f;
     [Tooltip("The run time counts up from 0:00.00.")]
     [Min(0.01f)] public float CountUpTime = 0.6f;
-    [Tooltip("The ring drains down to the run time (starts with the count up); the timeline pointer slides with it.")]
+    [Tooltip("The ring drains down to the run time (starts with the count up); the timeline fills with it.")]
     [Min(0.01f)] public float DrainTime = 1f;
     [Tooltip("Time between two chips lighting up.")]
     [Min(0.01f)] public float ChipStepTime = 0.2f;
     [Min(0f)] public float CircuitDelay = 0.15f;
     [Min(0f)] public float NewBestDelay = 0.25f;
-    [Tooltip("A hidden Core time decrypts this long after the stamp that unlocks it.")]
+    [Tooltip("A hidden Chip time decrypts this long after the stamp that unlocks it.")]
     [Min(0f)] public float DecryptDelay = 0.1f;
     [Min(0.01f)] public float DecryptTime = 0.35f;
     [Tooltip("Time between two Diamond / Atom pops.")]
@@ -101,27 +108,30 @@ public class LevelEndCard : MonoBehaviour
     [Min(0.01f)] public float ButtonsFadeTime = 0.2f;
 
     [Header("Stamps")]
-    [Tooltip("A new Core and the NEW BEST stamp land from this size down to 1.")]
+    [Tooltip("A new Chip and the NEW BEST stamp land from this size down to 1.")]
     [Min(1f)] public float StampScale = 1.6f;
-    [Min(0.01f)] public float StampTime = 0.25f;
+    [Tooltip("How long a stamp takes to land and settle (+1 CHIP and NEW BEST). Was 0.25 before END1b.")]
+    [Min(0.01f)] public float StampTime = 0.33f;
+    [Tooltip("How long a new chip's punch takes to settle back (the card's chip only; the HUD chip keeps its own).")]
+    [Min(0.01f)] public float ChipPunchTime = 0.33f;
     [Tooltip("Flashes OFF: the stamps, the circuit pulse and the chips only fade in over this time.")]
     [Min(0.01f)] public float SoftFadeTime = 0.3f;
-    [Tooltip("Where the +1 CORE stamp sits, from the centre of the big chip, for each chip: " +
+    [Tooltip("Where the +1 CHIP stamp sits, from the centre of the big chip, for each chip: " +
              "0 bottom-left, 1 bottom-right, 2 top (outside the ring, so it never covers a chip).")]
     public Vector2[] CoreStampOffsets = { new Vector2(-215f, -150f), new Vector2(215f, -150f), new Vector2(235f, 50f) };
     [Min(0f)] public float ShakeStrength = 8f;
-    [Min(0.01f)] public float ShakeTime = 0.25f;
+    [Min(0.01f)] public float ShakeTime = 0.33f;
     [Range(0f, 1f)] public float FlashStrength = 0.35f;
-    [Min(0.01f)] public float FlashTime = 0.3f;
-    [Tooltip("A saved Core (already earned before) first shows at this brightness, then lights up fully.")]
+    [Min(0.01f)] public float FlashTime = 0.4f;
+    [Tooltip("A saved Chip (already earned before) first shows at this brightness, then lights up fully.")]
     [Range(0f, 1f)] public float SavedChipLevel = 0.4f;
     [Tooltip("Diamonds and the Atom found in this run pop from this size.")]
     [Min(1f)] public float PopScale = 1.5f;
 
     [Header("Timeline")]
-    [Tooltip("Where each limit sits on the bar (0 = left end, 1 = right end): 3 CORES, 2 CORES, 1 CORE.")]
+    [Tooltip("Where each limit sits on the bar (0 = left end, 1 = right end): x = 1 CHIP, y = 2 CHIPS, z = 3 CHIPS.")]
     public Vector3 MarkPositions = new Vector3(0.25f, 0.5f, 0.75f);
-    [Tooltip("The right end of the bar = the 1-Core time times this.")]
+    [Tooltip("The left end of the bar (0 chips) = the 1-Chip time times this.")]
     [Min(1.05f)] public float TimelineEnd = 1.4f;
 
     [Header("Look (the title menu of the HUB)")]
@@ -148,7 +158,7 @@ public class LevelEndCard : MonoBehaviour
     private const int ItemCount = 6;   // 5 diamond icons + the atom (index 5)
     private const int AtomItem = 5;
 
-    private static readonly string[] StampLabels = { "+1 CORE", "+2 CORES", "+3 CORES" };
+    private static readonly string[] StampLabels = { "+1 CHIP", "+2 CHIPS", "+3 CHIPS" };
     private static readonly int DrawId = Shader.PropertyToID("_Draw");
     private static readonly int DetailId = Shader.PropertyToID("_Detail");
     private static readonly int RectSizeId = Shader.PropertyToID("_RectSize");
@@ -193,14 +203,14 @@ public class LevelEndCard : MonoBehaviour
     private LevelManager _level;
     private float _run;
     private int _runCentis;
-    private int _stars;                // Cores of this run
-    private int _prevSaved;            // best Cores before this run
-    private int _bestAfter;            // best Cores after this run
+    private int _stars;                // Chips of this run
+    private int _prevSaved;            // best Chips before this run
     private bool _showCores;
     private bool _newBestStamp;
     private int _shownRunCentis = -1;
-    private int _shownPointerCentis = -1;
     private int _ringCores = -1;
+    private int _fillCores = -1;       // the colour the timeline fill shows (chips reached)
+    private float _runFraction;        // where the run's result sits on the timeline (0..1)
     private float _drainShown;
 
     private float _coreStampT = -1f;
@@ -386,14 +396,12 @@ public class LevelEndCard : MonoBehaviour
         {
             _stars = level.Stars;
             _prevSaved = level.PreviousSavedStars;
-            _bestAfter = Mathf.Max(level.SavedStars, level.Stars);
         }
         else
         {
             // Free mode: nothing was saved, the chips show this run without stamps
             _stars = level.GetStarsForTime(_run);
             _prevSaved = _stars;
-            _bestAfter = level.SavedStars;
         }
 
         _newBestStamp = level.IsNewBest && level.PreviousBestTime >= 0f;
@@ -404,7 +412,6 @@ public class LevelEndCard : MonoBehaviour
     {
         if (CornerText != null) CornerText.text = _scene;
         if (CoresRoot != null) CoresRoot.SetActive(_showCores);
-        if (NextText != null) NextText.gameObject.SetActive(_showCores);
 
         WriteRun(0);
 
@@ -425,15 +432,14 @@ public class LevelEndCard : MonoBehaviour
             }
         }
 
-        if (CoresText != null) CoresText.text = "CORES " + _stars + "/3";
-
-        RespawnManager respawn = RespawnManager.Instance;
-        if (AttemptText != null)
-            AttemptText.text = respawn != null ? "ATTEMPT " + respawn.Attempts : "";
+        if (CoresText != null) CoresText.text = "CHIPS " + _stars + "/3";
 
         if (!_showCores) return;
 
-        // limit times: shown or "?:??.??" by the best Cores BEFORE this run (new ones decrypt during the reveal)
+        // the pointer on the timeline shows the run time (written once)
+        if (PointerText != null) PointerText.SetCharArray(_pointerBuffer, 0, WriteTime(_pointerBuffer, _runCentis));
+
+        // limit times: shown or "?:??.??" by the best Chips BEFORE this run (new ones decrypt during the reveal)
         for (int i = 0; i < 3; i++)
         {
             float limit = LimitOf(i + 1);
@@ -443,42 +449,9 @@ public class LevelEndCard : MonoBehaviour
             if (IsVisible(i + 1, _prevSaved)) LimitTimes[i].SetCharArray(_limitBuffers[i], 0, _limitLengths[i]);
             else LimitTimes[i].text = HiddenTime;
         }
-
-        FillNextLine(level);
     }
 
-    // one line in the colour of the next Core: how far the best time is from it
-    private void FillNextLine(LevelManager level)
-    {
-        if (NextText == null) return;
-
-        int next = _bestAfter + 1;
-
-        if (next > 3)
-        {
-            NextText.text = "ALL CORES";
-            NextText.color = Chip != null ? Chip.ThreeCoresColor : TextColor;
-            return;
-        }
-
-        if (Chip != null) NextText.color = RingColor(next);
-
-        float best = level.BestTime >= 0f ? level.BestTime : _run;
-        float limit = LimitOf(next);
-
-        if (IsVisible(next, _bestAfter))
-        {
-            float gap = Mathf.Max(0.01f, best - limit);
-            NextText.text = "-" + gap.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " S TO " + next + (next == 1 ? " CORE" : " CORES");
-        }
-        else
-        {
-            // (cannot happen with the hide rule, kept for safety) the last visible limit
-            NextText.text = "BEAT " + TimeString(LimitOf(next - 1)) + " TO REVEAL THE NEXT CORE";
-        }
-    }
-
-    // Diamonds and Atom: all-time state of this level, bright = saved, grey = never, pop = saved in this run
+    // Diamonds and Atom (icons only): all-time state of this level, bright = saved, grey = never, pop = saved in this run
     private void FillItems()
     {
         int total = _diamonds != null ? _diamonds.Length : 0;
@@ -492,9 +465,10 @@ public class LevelEndCard : MonoBehaviour
         }
 
         if (DiamondRoot != null) DiamondRoot.SetActive(total > 0);
-        if (DiamondText != null && total > 0) DiamondText.text = "DIAMONDS " + found + "/" + total;
+        int shown = Mathf.Min(total, DiamondIcons.Length, ItemCount - 1);
 
-        // the found ones first (the new ones last among them), then the missing ones
+        // the found ones first (the new ones last among them), then the missing ones;
+        // the used icons line up to the right end of their corner
         for (int i = 0; i < DiamondIcons.Length && i < ItemCount - 1; i++)
         {
             Image icon = DiamondIcons[i];
@@ -502,6 +476,7 @@ public class LevelEndCard : MonoBehaviour
 
             bool used = i < total;
             icon.gameObject.SetActive(used);
+            icon.rectTransform.anchoredPosition = new Vector2(-DiamondSpacing * (shown - 1 - i), 0f);
             bool lit = i < found;
             _itemIsNew[i] = lit && i >= foundBefore;
             icon.color = lit && !_itemIsNew[i] ? TextColor : DimColor;
@@ -523,17 +498,16 @@ public class LevelEndCard : MonoBehaviour
         bool all = atomsFound >= atoms;
         _itemIsNew[AtomItem] = all && atomsBefore < atoms;
 
-        if (AtomText != null)
-            AtomText.text = atoms == 1 ? (all ? "ATOM FOUND" : "ATOM MISSING") : "ATOMS " + atomsFound + "/" + atoms;
-
         if (AtomIcon != null) AtomIcon.alpha = all && !_itemIsNew[AtomItem] ? 1f : DimColor.a;
     }
 
-    // the big triangle starts with every chip dead, the ring full and blue; saved Cores glow dimly at once
+    // the big triangle starts with every chip dead, the ring full and blue; saved Chips glow dimly at once.
+    // The timeline starts empty.
     private void PrepareChip()
     {
         if (Chip == null || !_showCores) return;
 
+        Chip.PulseTime = ChipPunchTime;   // the stamp punch settles a little slower than in the HUD
         Chip.SetCores(0, false);
         Chip.SetRingColor(3, false);
         _ringCores = 3;
@@ -544,7 +518,10 @@ public class LevelEndCard : MonoBehaviour
             Chip.SetChipLevel(i, SavedChipLevel, false);
 
         Chip.SetVisible(true);
-        PlacePointer(0f);
+
+        _runFraction = TimelineFraction(_run);
+        _fillCores = -1;
+        PlaceFill(0f);
     }
 
     // the order of the reveal, as times from the open
@@ -561,7 +538,7 @@ public class LevelEndCard : MonoBehaviour
             {
                 AddCue(t, Step.Chip, k);
 
-                // a new Core unlocks the time of the Core above it (hidden before)
+                // a new Chip unlocks the time of the Chip above it (hidden before)
                 int unlock = k + 2;
                 if (k >= _prevSaved && unlock <= 3 && !IsVisible(unlock, _prevSaved))
                     AddCue(t + DecryptDelay, Step.Decrypt, unlock - 1);
@@ -653,7 +630,8 @@ public class LevelEndCard : MonoBehaviour
             Chip.SetRingColor(cores, !_skipped);
         }
 
-        PlacePointer(d);
+        // the timeline fills from the left (0 chips) up to the run's result, with the drain
+        PlaceFill(_runFraction * EaseOut(drainT));
     }
 
     private void Fire(Cue cue, bool instant)
@@ -707,7 +685,7 @@ public class LevelEndCard : MonoBehaviour
             return;
         }
 
-        // a NEW Core: the stamp
+        // a NEW Chip: the stamp
         Sfx.Play(SfxType.CoreStamp);
         if (!_soft) Chip.PunchChip(k, StampScale);
 
@@ -716,7 +694,7 @@ public class LevelEndCard : MonoBehaviour
         Hit();
     }
 
-    // the "+1 CORE" stamp goes outside the ring, next to chip k, and counts the Cores gained so far
+    // the "+1 CHIP" stamp goes outside the ring, next to chip k, and counts the Chips gained so far
     private void PlaceCoreStamp(int k)
     {
         if (CoreStamp != null && Chip != null && k < CoreStampOffsets.Length)
@@ -1015,7 +993,7 @@ public class LevelEndCard : MonoBehaviour
     // ------------------------------------------------------------------
     // HELPERS
     // ------------------------------------------------------------------
-    // the limit time of "cores" Cores (1, 2 or 3)
+    // the limit time of "cores" Chips (1, 2 or 3)
     private float LimitOf(int cores)
     {
         if (_level == null) return 0f;
@@ -1027,7 +1005,7 @@ public class LevelEndCard : MonoBehaviour
         }
     }
 
-    // hide rule: the 1-Core time is always shown, the 2-Core time once you have 1 Core, the 3-Core time once you have 2
+    // hide rule: the 1-Chip time is always shown, the 2-Chip time once you have 1 Chip, the 3-Chip time once you have 2
     private static bool IsVisible(int cores, int best)
     {
         return best >= cores - 1;
@@ -1045,46 +1023,61 @@ public class LevelEndCard : MonoBehaviour
         }
     }
 
-    // timeline: equal room between the limits, so the labels never overlap (0 | 3 CORES | 2 CORES | 1 CORE | end)
+    // timeline: left = 0 chips (slow), right = 3 chips (fast). Equal room between the limits, so the labels never
+    // overlap: left end | 1 CHIP | 2 CHIPS | 3 CHIPS | 0:00.00 at the right end.
     private float TimelineFraction(float time)
     {
         if (_level == null) return 0f;
         float t3 = _level.ThreeStarTime, t2 = _level.TwoStarTime, t1 = _level.OneStarTime;
 
-        if (time <= t3) return MarkPositions.x * Passed(0f, t3, time);
-        if (time <= t2) return Mathf.Lerp(MarkPositions.x, MarkPositions.y, Passed(t3, t2, time));
-        if (time <= t1) return Mathf.Lerp(MarkPositions.y, MarkPositions.z, Passed(t2, t1, time));
-        return Mathf.Lerp(MarkPositions.z, 1f, Passed(t1, t1 * TimelineEnd, time));
+        if (time <= t3) return Mathf.Lerp(1f, MarkPositions.z, Passed(0f, t3, time));
+        if (time <= t2) return Mathf.Lerp(MarkPositions.z, MarkPositions.y, Passed(t3, t2, time));
+        if (time <= t1) return Mathf.Lerp(MarkPositions.y, MarkPositions.x, Passed(t2, t1, time));
+        return Mathf.Lerp(MarkPositions.x, 0f, Passed(t1, t1 * TimelineEnd, time));
     }
 
     private void PlaceMarks()
     {
         if (TimelineBar == null) return;
         float width = TimelineBar.rect.width;
-        float[] at = { MarkPositions.z, MarkPositions.y, MarkPositions.x };   // 1 CORE, 2 CORES, 3 CORES (once, in Awake)
 
         for (int i = 0; i < 3 && i < LimitMarks.Length; i++)
         {
             if (LimitMarks[i] == null) continue;
             Vector2 p = LimitMarks[i].anchoredPosition;
-            p.x = -width * 0.5f + width * at[i];
+            p.x = -width * 0.5f + width * MarkPositions[i];   // 1 CHIP, 2 CHIPS, 3 CHIPS, left to right
             LimitMarks[i].anchoredPosition = p;
         }
     }
 
-    private void PlacePointer(float time)
+    // the fill grows to "fraction" of the bar and the pointer rides its end.
+    // The fill takes the colour of the chips it has reached (it changes as it passes each mark).
+    private void PlaceFill(float fraction)
     {
-        if (TimelinePointer == null || TimelineBar == null) return;
-
+        if (TimelineBar == null) return;
         float width = TimelineBar.rect.width;
-        Vector2 p = TimelinePointer.anchoredPosition;
-        p.x = -width * 0.5f + width * TimelineFraction(time);
-        TimelinePointer.anchoredPosition = p;
 
-        int centis = (int)(time * 100f);
-        if (PointerText == null || centis == _shownPointerCentis) return;
-        _shownPointerCentis = centis;
-        PointerText.SetCharArray(_pointerBuffer, 0, WriteTime(_pointerBuffer, centis));
+        if (TimelineFill != null)
+        {
+            RectTransform fill = TimelineFill.rectTransform;
+            Vector2 size = fill.sizeDelta;
+            size.x = width * fraction;
+            fill.sizeDelta = size;
+
+            int reached = fraction >= MarkPositions.z ? 3 : fraction >= MarkPositions.y ? 2 : fraction >= MarkPositions.x ? 1 : 0;
+            if (reached != _fillCores)
+            {
+                _fillCores = reached;
+                TimelineFill.color = RingColor(reached);
+            }
+        }
+
+        if (TimelinePointer != null)
+        {
+            Vector2 p = TimelinePointer.anchoredPosition;
+            p.x = -width * 0.5f + width * fraction;
+            TimelinePointer.anchoredPosition = p;
+        }
     }
 
     private void WriteRun(int centis)
