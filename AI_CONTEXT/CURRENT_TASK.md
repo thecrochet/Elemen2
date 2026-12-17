@@ -1,11 +1,34 @@
-# Current task (fill in, 9 lines max)
+# CURRENT_TASK: W1_L20 OVERHEAT.SYS look check (A and B)
 
-Goal: END1b "END CARD POLISH + RENAME CORES TO CHIPS" (Claude Code, fresh session, after END1 is committed). Follow-up of END1 (`AI_CONTEXT/END_SCREEN_PLAN.md`, `END_SCREEN_TASK.md`). All card changes go INTO `LevelEndCardBuilder` / `LevelEndCard` (the builder rebuilds the card, so hand edits are lost), then re-run the builder (list first, wait for the user's OK). (1) TIMELINE FLIPPED: left = 0 chips, right = 3 chips; the bar FILLS from the left up to the run's result (rewarding), markers in order 1, 2, 3 left to right; hide rule for times unchanged. (2) STAMP a little slower: about 30 % longer punch/settle on the new-chip stamp (and NEW BEST), as Inspector fields. (3) MINIMALIST: remove the Diamonds label + count (icons only), the Atom FOUND/MISSING text (icon only), the Attempt line (keep counting it in code, just not shown), and the "-x s TO n CORES" / "BEAT ..." line. (4) ATOM icon bigger, top-left corner under the level name label; DIAMOND icons bigger, top-right corner; collected = bright, never collected = grey (as now); hidden if the level has none. (5) `PostSkipLock` default 0.5 (was 0.25: long mashing could pick NEXT LEVEL). (6) RENAME in all player-facing text: Core/Cores -> Chip/Chips (End Card, "+1 CHIP" stamp, CHIPS line, timeline labels, level select terminal `[CORE:n]` -> `[CHIP:n]`, hub counter label, secret portal / star gate counts, menu/archive counts). Code names (`Stars`, `SavedStars`, `ThreeStarTime`, save keys) do NOT change. Update the naming line in `AI_CONTEXT/DESIGN.md`.
-Why: cleaner card for the Unity Fellowship demo (Fri Dec 18); "Chips" matches the new icon.
-Mode: build
-Files you may touch: `Assets/Scripts/UI/**`, `Assets/Scripts/Hub/**` (text only: LevelSelectTerminal, HubStarCounter, star gate / secret portal labels), `Assets/Scripts/Flow/Title/**` and `MainMenu.cs` (text only), `Assets/Prefabs/UI/LevelUI.prefab` (through the builders), `HUB.unity` (serialized label text values only, e.g. a counter `Label` field; nothing else, report each one), `AI_CONTEXT/END_SCREEN_PLAN.md`, `AI_CONTEXT/DESIGN.md` (naming line)
-Files you must not touch: `CC_ELEMENTO.cs`, `LevelManager.cs` logic, save keys, enums, level scenes, shared materials, `Packages/`, Project Settings
-Exact values (Inspector): stamp about 30 % slower than now, PostSkipLock 0.5, atom and diamond icons about 1.5x their current size, everything else as END1
-Done when: screenshots 1920x1080 in `Recordings/END1b/` of the card at 0, 1, 2, 3 chips (one with NEW BEST, one with atom + diamonds partly collected, one in a level with none); the word "Core" no longer appears in any player-facing text (list every place changed and any you left on purpose); END1 checks 2, 3, 11, 12, 14 still pass; Console 0/0. Saves backed up and restored.
-Docs to read: AI_CONTEXT/END_SCREEN_PLAN.md, AI_CONTEXT/CODING_RULES.md
-Report: standard format from AGENTS.md; stop after the task
+Mode: level
+
+Scene work only (no code, no prefabs, no shaders). One chat for this task. Never leave the Editor in Play mode.
+
+## Goal
+The user already ran the menus `Heat Wave: Build Look A` and `Heat Wave: Build Look B` by hand. Check both looks in Play mode and report what you see. Do NOT run the builder menus (they open dialogs).
+
+## Files you may touch
+- `Assets/Scenes/Levels/World1_Fire/W1_L20.unity` (scene instances only)
+Nothing else.
+
+## Steps
+1. Console must be clean (0 errors, 0 warnings). Report any message from HeatWave, HeatWaveMouth, HeatWaveShardWall or HeatWaveLook.
+2. Select `HeatWave`. Check it has `HeatWaveLook` (Active = A_ProfileMaw) with LookA = Body + Mouth, LookB = ShardWall. Check `HeatWave.Profile` = ShardWall.
+3. LOOK A in Play: take a screenshot when the wave is on screen. Report:
+   - the black wedge is visible on the front of the wall, narrow at the back and wide at the front,
+   - fangs point INTO the mouth (upper down, lower up) and the two eyes are above the jaws,
+   - the jaws snap shut every ~4 s,
+   - the mouth opens wider when the player is more than 22 units ahead.
+4. Exit Play. Set `HeatWaveLook.Active` to `B_ShardWall`. Play and screenshot. Report:
+   - the wall front is jagged in whole steps and changes over time,
+   - small shards fly off the front,
+   - the ball dies when it touches a row (stand in front of a short row and a long row if you can).
+5. Exit Play. Set `HeatWaveLook.Active` back to `A_ProfileMaw`. Save the scene. Never leave Play mode on.
+
+## Done when
+0 new errors and 0 new warnings, both looks checked, Active = A at the end.
+
+Docs to read: AI_CONTEXT/CODING_RULES.md
+
+## Report
+1. Files changed. 2. How to verify. 3. Inspector slots the user must wire by hand. 4. Assumptions and decisions; anything unverified, risky or surprising (say clearly if the maw looked wrong or the teeth were flipped).

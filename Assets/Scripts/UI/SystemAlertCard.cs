@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 // The full screen "SYSTEM ALERT" card at the start of a boss level.
 // While it is up the game is frozen and the ball can't move.
@@ -7,8 +8,15 @@ using UnityEngine.InputSystem;
 // (after Skip After), or by itself when Hold Time is over. Then the level starts.
 // It only shows when the scene loads, never after a death.
 //
-// SETUP: put it on a UI panel that has a Canvas Group. You build the texts yourself.
-// Everything under "Alarm" is optional: leave a slot empty and that part is simply skipped.
+// THE LOOK (since the OVERHEAT redesign)
+//   Background = a full screen Image with the Elemento/UI/AlertGrid material (grid of squares, debris, embers, frame).
+//   This script gives that material its clock (the game is frozen, so the shader clock is stopped), the alarm flash,
+//   and the SHATTER when the card closes: the grid breaks apart and flies right while the level starts.
+//   Colors, sizes and amounts are all in the material. Another boss = duplicate the material, change its colors.
+//
+// SETUP: Elemento > UI > Build System Alert Card builds everything and fills these slots.
+// Everything under "Alarm" and "Look" is optional: leave a slot empty and that part is simply skipped
+// (with no Background the card closes with the old plain fade).
 [RequireComponent(typeof(CanvasGroup))]
 public class SystemAlertCard : MonoBehaviour
 {
@@ -19,6 +27,7 @@ public class SystemAlertCard : MonoBehaviour
     // the card can't be skipped before this (avoids skipping it by accident)
     [Min(0f)] public float SkipAfter = 0.6f;
 
+    // how long the texts take to fade out when the card closes
     [Min(0.01f)] public float FadeTime = 0.25f;
 
     [Header("Input (both optional)")]
@@ -32,13 +41,14 @@ public class SystemAlertCard : MonoBehaviour
     // flashes per second (2 = a slow siren, 4 = panic)
     [Min(0.1f)] public float FlashesPerSecond = 2f;
 
-    // a full screen red image (child of this panel, with a Canvas Group). It pulses like an alarm light.
+    // OLD LOOK (optional): a full screen red image with a Canvas Group that pulses.
+    // The new Background does the red tint itself, so the builder leaves this empty.
     public CanvasGroup FlashGroup;
 
-    // how bright the red pulse gets (0 to 1)
+    // how bright the red pulse of the Flash Group gets (0 to 1)
     [Range(0f, 1f)] public float FlashMaxAlpha = 0.45f;
 
-    // the texts (a child object with a Canvas Group). They blink on and off with each flash.
+    // the texts (a child object with a Canvas Group). They blink with each flash.
     public CanvasGroup BlinkGroup;
 
     // how dim the texts get between two flashes (0 = invisible, 1 = no blinking)
@@ -50,14 +60,42 @@ public class SystemAlertCard : MonoBehaviour
     // the bell rings with each of the first flashes
     [Min(0)] public int BellRings = 3;
 
+    [Header("Alarm line (optional)")]
+    // one line that blinks harder than the others (ESCAPE SEQUENCE REQUIRED). A Canvas Group, NOT inside Blink Group.
+    public CanvasGroup AlarmLine;
+
+    // untick = the alarm line stays steady
+    public bool BlinkAlarmLine = true;
+
+    // how dim the alarm line gets between two flashes (0 = invisible, 1 = no blinking)
+    [Range(0f, 1f)] public float AlarmLineMinAlpha = 0.3f;
+
+    [Header("Look (optional)")]
+    // the full screen Image with the Elemento/UI/AlertGrid material
+    public Graphic Background;
+
+    // how long the grid takes to shatter and vanish when the card closes (the level already runs)
+    [Min(0.05f)] public float ShatterTime = 0.6f;
+
+    // how much faster the debris and embers drift while it shatters (0 = same speed)
+    [Min(0f)] public float ShatterSpeedUp = 10f;
+
+    private static readonly int AspectId = Shader.PropertyToID("_Aspect");
+    private static readonly int CardTimeId = Shader.PropertyToID("_CardTime");
+    private static readonly int FlowTimeId = Shader.PropertyToID("_FlowTime");
+    private static readonly int FlareId = Shader.PropertyToID("_Flare");
+    private static readonly int ShatterId = Shader.PropertyToID("_Shatter");
+
     private CanvasGroup _group;
     private InputAction _skip;
     private InputAction _move;
     private bool _moveSwitchedOff;
     private float _time;
+    private float _flowTime;
     private float _closeTime = -1f;
     private int _flashIndex = -1;
     private bool _unfreezeNow;
+    private Material _backgroundMaterial;
 
     private void Awake()
     {
@@ -65,6 +103,14 @@ public class SystemAlertCard : MonoBehaviour
         _group.alpha = 1f;
 
         if (FlashGroup != null) FlashGroup.alpha = 0f;
+
+        // our own copy of the material, so the shared material asset is never changed while playing
+        if (Background != null && Background.material != null && Background.material.HasProperty(CardTimeId))
+        {
+            _backgroundMaterial = new Material(Background.material);
+            _backgroundMaterial.name = Background.material.name + " (card)";
+            Background.material = _backgroundMaterial;
+        }
     }
 
     private void Start()
@@ -81,13 +127,16 @@ public class SystemAlertCard : MonoBehaviour
     private void Update()
     {
         // unscaled: the game is frozen while the card is up
-        _time += Time.unscaledDeltaTime;
+        float dt = Time.unscaledDeltaTime;
+        _time += dt;
 
         if (_closeTime < 0f)
         {
             // other scripts (the PauseMenu does it in its Start) can set the time back to 1, so we keep it frozen
             Freeze();
-            UpdateAlarm();
+
+            float pulse = UpdateAlarm(1f, true);
+            UpdateBackground(dt, pulse, 0f);
 
             bool skip = _time >= SkipAfter && _skip != null && _skip.WasPressedThisFrame();
 
@@ -103,11 +152,29 @@ public class SystemAlertCard : MonoBehaviour
             return;
         }
 
-        float fade = (_time - _closeTime) / FadeTime;
-        _group.alpha = 1f - Mathf.Clamp01(fade);
+        // ---- closing: the level already runs ----
+        float elapsed = _time - _closeTime;
+        float textFade = 1f - Mathf.Clamp01(elapsed / FadeTime);
 
-        if (fade >= 1f)
-            gameObject.SetActive(false);
+        if (_backgroundMaterial != null)
+        {
+            // the texts fade, the background shatters and fades by itself
+            float shatter = Mathf.Clamp01(elapsed / ShatterTime);
+            float pulse = UpdateAlarm(textFade, false);
+            UpdateBackground(dt, pulse, shatter);
+
+            if (elapsed >= Mathf.Max(FadeTime, ShatterTime))
+                gameObject.SetActive(false);
+        }
+        else
+        {
+            // no new background: the old plain fade of the whole card
+            UpdateAlarm(1f, false);
+            _group.alpha = textFade;
+
+            if (elapsed >= FadeTime)
+                gameObject.SetActive(false);
+        }
     }
 
     private void LateUpdate()
@@ -142,8 +209,9 @@ public class SystemAlertCard : MonoBehaviour
         _moveSwitchedOff = false;
     }
 
-    // the red pulse, the blinking texts and the bell, all on the same beat
-    private void UpdateAlarm()
+    // the red pulse, the blinking texts and the bell, all on the same beat. Returns the pulse (1 at a flash, then 0).
+    // textFade multiplies the texts (1 = normal, 0 = gone) while the card closes.
+    private float UpdateAlarm(float textFade, bool ringBell)
     {
         float beat = _time * FlashesPerSecond;
         int index = Mathf.FloorToInt(beat);
@@ -154,18 +222,44 @@ public class SystemAlertCard : MonoBehaviour
         pulse *= pulse;
 
         if (FlashGroup != null)
-            FlashGroup.alpha = pulse * FlashMaxAlpha;
+            FlashGroup.alpha = pulse * FlashMaxAlpha * textFade;
 
         if (BlinkGroup != null)
-            BlinkGroup.alpha = Mathf.Lerp(BlinkMinAlpha, 1f, pulse);
+            BlinkGroup.alpha = Mathf.Lerp(BlinkMinAlpha, 1f, pulse) * textFade;
 
-        if (index != _flashIndex)
+        if (AlarmLine != null)
+        {
+            float line = BlinkAlarmLine ? Mathf.Lerp(AlarmLineMinAlpha, 1f, pulse) : 1f;
+            AlarmLine.alpha = line * textFade;
+        }
+
+        if (ringBell && index != _flashIndex)
         {
             _flashIndex = index;
 
             if (Bell != null && index < BellRings)
                 Bell.Play();
         }
+
+        return pulse;
+    }
+
+    // the clock, the flash and the shatter for the AlertGrid material
+    private void UpdateBackground(float dt, float pulse, float shatter)
+    {
+        if (_backgroundMaterial == null) return;
+
+        // the drift clock runs faster while the grid shatters, so everything bursts to the right
+        _flowTime += dt * (1f + ShatterSpeedUp * shatter);
+
+        Rect rect = Background.rectTransform.rect;
+        float aspect = rect.height > 1f ? rect.width / rect.height : 16f / 9f;
+
+        _backgroundMaterial.SetFloat(AspectId, aspect);
+        _backgroundMaterial.SetFloat(CardTimeId, _time);
+        _backgroundMaterial.SetFloat(FlowTimeId, _flowTime);
+        _backgroundMaterial.SetFloat(FlareId, pulse);
+        _backgroundMaterial.SetFloat(ShatterId, shatter);
     }
 
     // never leave the game frozen (or the stick off) if the scene changes while the card is up
@@ -173,5 +267,8 @@ public class SystemAlertCard : MonoBehaviour
     {
         if (_closeTime < 0f)
             Release();
+
+        if (_backgroundMaterial != null)
+            Destroy(_backgroundMaterial);
     }
 }
