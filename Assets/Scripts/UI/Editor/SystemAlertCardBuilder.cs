@@ -10,7 +10,8 @@ using UnityEngine.UI;
 
 // EDITOR ONLY.  Elemento > UI > Build System Alert Card
 // Rebuilds the inside of the boss SYSTEM ALERT card (SystemAlertCard) of the OPEN scene with the new look:
-// the AlertGrid background (grid of squares breaking apart, debris, embers, frame) and 4 Montserrat lines with a soft glow.
+// a dark Backdrop over the screen, and a solid card (Panel) in the middle with the AlertGrid background
+// (grid of squares breaking apart, debris, embers, frame) and 4 Montserrat lines with a soft glow.
 // It lists everything first and only works after you press Build.
 //
 // Safe to run again:
@@ -54,6 +55,10 @@ public static class SystemAlertCardBuilder
     private const float SubY = 30f;
     private const float DividerY = -52f;
     private const float EscapeY = -228f;
+
+    // the card in the middle (canvas units, 1080p)
+    private static readonly Vector2 PanelSize = new Vector2(1560f, 800f);
+    private const float BackdropAlpha = 0.5f;
 
     private static readonly Color Orange = new Color(1f, 0.43f, 0.04f, 1f);
     private static readonly Color White = new Color(0.93f, 0.93f, 0.93f, 1f);
@@ -171,12 +176,15 @@ public static class SystemAlertCardBuilder
             for (int i = 0; i < children.Count; i++) list.Append(i > 0 ? ", " : "").Append(children[i].name);
             list.Append("\n");
         }
-        if (rootImage != null && rootImage.enabled) list.Append("- TURN OFF its own dark Image (the Background draws the card now)\n");
-        list.Append("- CREATE Background (full screen grid image)\n")
-            .Append("- CREATE Texts (blinks softly): SystemLine + 2 lines, TitleLine, SubLine, Divider + square\n")
-            .Append("- CREATE AlarmLine (blinks hard, optional in the card): EscapeLine + 2 lines + 2 squares\n")
-            .Append("- FILL the card slots: Background, Blink Group, Alarm Line. Flash Group emptied (the red tint is in the shader).\n")
-            .Append("  Blink Min Alpha 0.85, Alarm Line Min Alpha 0.3, Fade Time 0.2, Shatter Time 0.6, Shatter Speed Up 10\n")
+        if (rootImage != null && rootImage.enabled) list.Append("- TURN OFF its own dark Image (the Panel draws the card now)\n");
+        list.Append("- CREATE Backdrop (full screen, black, alpha ").Append(BackdropAlpha).Append(", with a Canvas Group)\n")
+            .Append("- CREATE Panel (the card, ").Append(PanelSize.x).Append(" x ").Append(PanelSize.y).Append(", centred) with inside:\n")
+            .Append("    Background (grid image), Texts (blinks softly): SystemLine + 2 lines, TitleLine, SubLine, Divider + square,\n")
+            .Append("    AlarmLine (blinks hard): EscapeLine + 2 lines + 2 squares\n")
+            .Append("- SET the grid material Card Opacity to 1 (solid card)\n")
+            .Append("- FILL the card slots: Panel, Backdrop, Background, Blink Group, Alarm Line. Flash Group emptied.\n")
+            .Append("  Show On First Move, Open Time 0.35, Fade Time 0.8, Shatter Time 1.5, Shatter Speed Up 6,\n")
+            .Append("  Blink Min Alpha 0.85, Alarm Line Min Alpha 0.3\n")
             .Append("- KEEP Hold Time, Skip After, Flashes Per Second, Bell, Bell Rings, the input actions\n")
             .Append("\nTexts: ").Append(string.Join(" | ", texts)).Append("\n")
             .Append("\nCtrl+Z undoes the scene part. Save the scene after (Ctrl+S).");
@@ -210,6 +218,12 @@ public static class SystemAlertCardBuilder
             }
         }
 
+        if (grid.HasProperty("_BgAlpha"))
+        {
+            grid.SetFloat("_BgAlpha", 1f);
+            EditorUtility.SetDirty(grid);
+        }
+
         AssetDatabase.SaveAssets();
 
         // ---- scene ----
@@ -226,6 +240,22 @@ public static class SystemAlertCardBuilder
         }
 
         Transform root = card.transform;
+
+        // the dark layer around the card
+        RectTransform backdropRect = NewChild(root, "Backdrop");
+        Stretch(backdropRect);
+        Image backdropImage = Undo.AddComponent<Image>(backdropRect.gameObject);
+        backdropImage.sprite = null;
+        backdropImage.color = Color.black;
+        backdropImage.raycastTarget = false;
+        CanvasGroup backdrop = Undo.AddComponent<CanvasGroup>(backdropRect.gameObject);
+        backdrop.alpha = BackdropAlpha;
+        NoInput(backdrop);
+
+        // the card in the middle
+        RectTransform panel = NewChild(root, "Panel");
+        Centered(panel, Vector2.zero, PanelSize);
+        root = panel;
 
         // background
         RectTransform bgRect = NewChild(root, "Background");
@@ -257,13 +287,17 @@ public static class SystemAlertCardBuilder
         NoInput(alarmGroup);
 
         MakeText(alarmRect, LineNames[3], texts[3], bold, escapeGlow, 52f, Orange, EscapeY, 8f);
-        MakeLine(alarmRect, "EscapeLineLeft", -830f, -480f, EscapeY, 2f, LineRed);
-        MakeLine(alarmRect, "EscapeLineRight", 480f, 830f, EscapeY, 2f, LineRed);
+        MakeLine(alarmRect, "EscapeLineLeft", -720f, -480f, EscapeY, 2f, LineRed);
+        MakeLine(alarmRect, "EscapeLineRight", 480f, 720f, EscapeY, 2f, LineRed);
         MakeSquare(alarmRect, "EscapeSquareLeft", -480f, EscapeY, 8f, LineRed);
         MakeSquare(alarmRect, "EscapeSquareRight", 480f, EscapeY, 8f, LineRed);
 
         // the card slots
         Undo.RecordObject(card, Title);
+        card.Show = SystemAlertCard.ShowMode.OnFirstMove;
+        card.OpenTime = 0.35f;
+        card.Panel = panel;
+        card.Backdrop = backdrop;
         card.Background = bg;
         card.BlinkGroup = textsGroup;
         card.BlinkMinAlpha = 0.85f;
@@ -271,9 +305,9 @@ public static class SystemAlertCardBuilder
         card.AlarmLine = alarmGroup;
         card.BlinkAlarmLine = true;
         card.AlarmLineMinAlpha = 0.3f;
-        card.FadeTime = 0.2f;
-        card.ShatterTime = 0.6f;
-        card.ShatterSpeedUp = 10f;
+        card.FadeTime = 0.8f;
+        card.ShatterTime = 1.5f;
+        card.ShatterSpeedUp = 6f;
 
         Undo.CollapseUndoOperations(undoGroup);
         EditorSceneManager.MarkSceneDirty(card.gameObject.scene);
@@ -399,7 +433,7 @@ public static class SystemAlertCardBuilder
                                  float size, Color color, float y, float spacing)
     {
         RectTransform rt = NewChild(parent, name);
-        Centered(rt, new Vector2(0f, y), new Vector2(1700f, size * 1.4f));
+        Centered(rt, new Vector2(0f, y), new Vector2(1500f, size * 1.4f));
 
         TextMeshProUGUI t = Undo.AddComponent<TextMeshProUGUI>(rt.gameObject);
         t.font = font;

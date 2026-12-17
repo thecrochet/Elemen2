@@ -2,24 +2,38 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// The full screen "SYSTEM ALERT" card at the start of a boss level.
-// While it is up the game is frozen and the ball can't move.
+// The "SYSTEM ALERT" card of a boss level.
+// It waits (hidden) until the player first moves or jumps in the level (or shows at once, see Show).
+// Then it opens in the middle of the screen, the game freezes and the ball can't move.
 // It flashes like an alarm and rings a bell. It closes when the player presses Jump
-// (after Skip After), or by itself when Hold Time is over. Then the level starts.
-// It only shows when the scene loads, never after a death.
+// (after Skip After), or by itself when Hold Time is over. Then the level goes on.
+// It only shows once per scene load, never after a death.
 //
-// THE LOOK (since the OVERHEAT redesign)
-//   Background = a full screen Image with the Elemento/UI/AlertGrid material (grid of squares, debris, embers, frame).
-//   This script gives that material its clock (the game is frozen, so the shader clock is stopped), the alarm flash,
-//   and the SHATTER when the card closes: the grid breaks apart and flies right while the level starts.
+// THE LOOK
+//   Panel      = the card in the middle (it opens from a thin line to full height).
+//   Background = an Image inside the Panel with the Elemento/UI/AlertGrid material (grid, debris, embers, frame).
+//   Backdrop   = an optional dark layer over the whole screen, around the card.
+//   This script gives the material its clock (the game is frozen, so the shader clock is stopped), the alarm flash,
+//   and the SHATTER when the card closes: the grid breaks apart and flies right while the level goes on.
 //   Colors, sizes and amounts are all in the material. Another boss = duplicate the material, change its colors.
 //
 // SETUP: Elemento > UI > Build System Alert Card builds everything and fills these slots.
-// Everything under "Alarm" and "Look" is optional: leave a slot empty and that part is simply skipped
-// (with no Background the card closes with the old plain fade).
+// Every slot under "Alarm" and "Look" is optional: leave it empty and that part is simply skipped.
 [RequireComponent(typeof(CanvasGroup))]
 public class SystemAlertCard : MonoBehaviour
 {
+    public enum ShowMode
+    {
+        OnFirstMove,      // hidden until the player moves the stick or presses Jump
+        WhenSceneLoads    // at once, before the player can do anything (the old way)
+    }
+
+    [Header("When")]
+    public ShowMode Show = ShowMode.OnFirstMove;
+
+    // how far the move stick must be pushed to count as "moving" (0 to 1)
+    [Range(0.05f, 0.95f)] public float MoveDeadZone = 0.3f;
+
     [Header("Timing")]
     // seconds the card stays before it closes by itself
     [Min(0f)] public float HoldTime = 3f;
@@ -27,8 +41,11 @@ public class SystemAlertCard : MonoBehaviour
     // the card can't be skipped before this (avoids skipping it by accident)
     [Min(0f)] public float SkipAfter = 0.6f;
 
-    // how long the texts take to fade out when the card closes
-    [Min(0.01f)] public float FadeTime = 0.25f;
+    // how long the card takes to open (fade in, the panel grows from a line)
+    [Min(0.01f)] public float OpenTime = 0.35f;
+
+    // how long the texts and the backdrop take to fade out when the card closes
+    [Min(0.01f)] public float FadeTime = 0.8f;
 
     [Header("Input (both optional)")]
     // the button that skips the card. Empty = the Jump action of the player.
@@ -41,7 +58,7 @@ public class SystemAlertCard : MonoBehaviour
     // flashes per second (2 = a slow siren, 4 = panic)
     [Min(0.1f)] public float FlashesPerSecond = 2f;
 
-    // OLD LOOK (optional): a full screen red image with a Canvas Group that pulses.
+    // OLD LOOK (optional): a red image with a Canvas Group that pulses.
     // The new Background does the red tint itself, so the builder leaves this empty.
     public CanvasGroup FlashGroup;
 
@@ -71,16 +88,22 @@ public class SystemAlertCard : MonoBehaviour
     [Range(0f, 1f)] public float AlarmLineMinAlpha = 0.3f;
 
     [Header("Look (optional)")]
-    // the full screen Image with the Elemento/UI/AlertGrid material
+    // the card in the middle. It opens from a thin line to its full height.
+    public RectTransform Panel;
+
+    // a dark layer over the whole screen around the card (a Canvas Group). Its own alpha is kept as the maximum.
+    public CanvasGroup Backdrop;
+
+    // the Image with the Elemento/UI/AlertGrid material
     public Graphic Background;
 
     // how long the grid takes to shatter and vanish when the card closes (the level already runs)
-    [Min(0.05f)] public float ShatterTime = 0.6f;
+    [Min(0.05f)] public float ShatterTime = 1.5f;
 
     // how much faster the debris and embers drift while it shatters (0 = same speed)
-    [Min(0f)] public float ShatterSpeedUp = 10f;
+    [Min(0f)] public float ShatterSpeedUp = 6f;
 
-    private static readonly int AspectId = Shader.PropertyToID("_Aspect");
+    private static readonly int RectSizeId = Shader.PropertyToID("_RectSize");
     private static readonly int CardTimeId = Shader.PropertyToID("_CardTime");
     private static readonly int FlowTimeId = Shader.PropertyToID("_FlowTime");
     private static readonly int FlareId = Shader.PropertyToID("_Flare");
@@ -90,19 +113,27 @@ public class SystemAlertCard : MonoBehaviour
     private InputAction _skip;
     private InputAction _move;
     private bool _moveSwitchedOff;
+    private bool _opened;
     private float _time;
     private float _flowTime;
     private float _closeTime = -1f;
     private int _flashIndex = -1;
     private bool _unfreezeNow;
     private Material _backgroundMaterial;
+    private float _backdropAlpha = 1f;
+    private Vector3 _panelScale = Vector3.one;
 
     private void Awake()
     {
         _group = GetComponent<CanvasGroup>();
-        _group.alpha = 1f;
+
+        // hidden until it opens (it never blocks clicks while hidden)
+        _group.alpha = 0f;
+        _group.blocksRaycasts = false;
 
         if (FlashGroup != null) FlashGroup.alpha = 0f;
+        if (Backdrop != null) _backdropAlpha = Backdrop.alpha;
+        if (Panel != null) _panelScale = Panel.localScale;
 
         // our own copy of the material, so the shared material asset is never changed while playing
         if (Background != null && Background.material != null && Background.material.HasProperty(CardTimeId))
@@ -121,11 +152,18 @@ public class SystemAlertCard : MonoBehaviour
         _skip = SkipAction != null ? SkipAction.action : (player != null && player.JumpAction != null ? player.JumpAction.action : null);
         _move = MoveAction != null ? MoveAction.action : (player != null && player.MoveAction != null ? player.MoveAction.action : null);
 
-        Freeze();
+        if (Show == ShowMode.WhenSceneLoads)
+            Open();
     }
 
     private void Update()
     {
+        if (!_opened)
+        {
+            if (PlayerStartedMoving()) Open();
+            else return;
+        }
+
         // unscaled: the game is frozen while the card is up
         float dt = Time.unscaledDeltaTime;
         _time += dt;
@@ -135,14 +173,19 @@ public class SystemAlertCard : MonoBehaviour
             // other scripts (the PauseMenu does it in its Start) can set the time back to 1, so we keep it frozen
             Freeze();
 
+            float open = Mathf.Clamp01(_time / OpenTime);
+            ApplyOpen(open);
+
             float pulse = UpdateAlarm(1f, true);
             UpdateBackground(dt, pulse, 0f);
+            if (Backdrop != null) Backdrop.alpha = _backdropAlpha * open;
 
             bool skip = _time >= SkipAfter && _skip != null && _skip.WasPressedThisFrame();
 
             if (skip || _time >= HoldTime)
             {
                 _closeTime = _time;
+                ApplyOpen(1f);
 
                 // the game starts in LateUpdate: every other script already read this frame's buttons
                 // while the game was frozen, so the skip press can't turn into a jump
@@ -155,6 +198,8 @@ public class SystemAlertCard : MonoBehaviour
         // ---- closing: the level already runs ----
         float elapsed = _time - _closeTime;
         float textFade = 1f - Mathf.Clamp01(elapsed / FadeTime);
+
+        if (Backdrop != null) Backdrop.alpha = _backdropAlpha * textFade;
 
         if (_backgroundMaterial != null)
         {
@@ -183,6 +228,41 @@ public class SystemAlertCard : MonoBehaviour
 
         _unfreezeNow = false;
         Release();
+    }
+
+    // true the first frame the player pushes the move stick or presses Jump
+    private bool PlayerStartedMoving()
+    {
+        // no buttons found at all: don't wait forever
+        if (_move == null && _skip == null) return true;
+
+        if (_skip != null && _skip.WasPressedThisFrame()) return true;
+
+        return _move != null && _move.ReadValue<Vector2>().sqrMagnitude >= MoveDeadZone * MoveDeadZone;
+    }
+
+    private void Open()
+    {
+        if (_opened) return;
+
+        _opened = true;
+        _time = 0f;
+        _group.blocksRaycasts = true;
+
+        ApplyOpen(0f);
+        Freeze();
+    }
+
+    // 0 = closed (a thin line, invisible), 1 = fully open
+    private void ApplyOpen(float open)
+    {
+        float eased = open * open * (3f - 2f * open);
+
+        // without a Background the card fades as a whole; with one, the whole card is visible and the panel grows
+        _group.alpha = Mathf.Clamp01(open * 2.5f);
+
+        if (Panel != null)
+            Panel.localScale = new Vector3(_panelScale.x, _panelScale.y * Mathf.Lerp(0.02f, 1f, eased), _panelScale.z);
     }
 
     // time stops and the ball ignores the move stick
@@ -253,9 +333,8 @@ public class SystemAlertCard : MonoBehaviour
         _flowTime += dt * (1f + ShatterSpeedUp * shatter);
 
         Rect rect = Background.rectTransform.rect;
-        float aspect = rect.height > 1f ? rect.width / rect.height : 16f / 9f;
 
-        _backgroundMaterial.SetFloat(AspectId, aspect);
+        _backgroundMaterial.SetVector(RectSizeId, new Vector4(Mathf.Max(rect.width, 1f), Mathf.Max(rect.height, 1f), 0f, 0f));
         _backgroundMaterial.SetFloat(CardTimeId, _time);
         _backgroundMaterial.SetFloat(FlowTimeId, _flowTime);
         _backgroundMaterial.SetFloat(FlareId, pulse);
@@ -265,7 +344,7 @@ public class SystemAlertCard : MonoBehaviour
     // never leave the game frozen (or the stick off) if the scene changes while the card is up
     private void OnDestroy()
     {
-        if (_closeTime < 0f)
+        if (_opened && _closeTime < 0f)
             Release();
 
         if (_backgroundMaterial != null)

@@ -98,6 +98,18 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
     public ParticleSystem StartEffect;
     public ParticleSystem ArriveEffect;
 
+    [Header("Direction arrow (Elevator)")]
+    // A child of the platform (NOT of Visual) whose shape points to its local RIGHT (+X), no collider.
+    // The script turns it to show where the NEXT ride goes. It is aimed from Travel, so it follows
+    // any Travel set by the sketcher or in the Inspector. Hidden in Loop mode.
+    public Transform DirectionArrow;
+
+    // Degrees per second when the arrow turns around (shuttle). 0 = flips instantly
+    public float ArrowTurnSpeed = 900f;
+
+    // StayAtEnd: hide the arrow once the one trip is done (there is no next ride)
+    public bool HideArrowWhenDone = true;
+
     private enum ElevatorState
     {
         WaitingAtStart,
@@ -132,6 +144,7 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
     private Vector3 _visualStart;
     private float _bumpTimer;       // counts down during the arrival clunk
     private Vector3 _bumpDirection; // the direction the platform was moving when it arrived
+    private Vector3 _arrowStart;
 
     private void Start()
     {
@@ -145,6 +158,12 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
 
         if (Visual != null)
             _visualStart = Visual.localPosition;
+
+        if (DirectionArrow != null)
+        {
+            _arrowStart = DirectionArrow.localPosition;
+            SnapArrow();
+        }
 
         // tell the mover that this script decides its movement
         _mover.MoverController = this;
@@ -372,16 +391,92 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
             ArriveEffect.Play();
     }
 
-    // Moves ONLY the mesh child, after everything else: the collider and the ride are never affected
+    // Moves ONLY the mesh child and the arrow, after everything else: the collider and the ride are never affected
     private void LateUpdate()
     {
-        if (Visual == null || Mode != PlatformMode.Elevator)
+        if (Mode != PlatformMode.Elevator)
             return;
 
         // game paused: freeze the mesh where it is
         if (Time.deltaTime <= 0f)
             return;
 
+        Vector3 offset = FeedbackOffset();
+
+        if (Visual != null)
+            Visual.localPosition = _visualStart + offset;
+
+        if (DirectionArrow != null)
+        {
+            // the arrow shakes and clunks with the platform, and turns towards the next ride
+            DirectionArrow.localPosition = _arrowStart + offset;
+
+            Quaternion target = ArrowRotation();
+            DirectionArrow.localRotation = ArrowTurnSpeed > 0f
+                ? Quaternion.RotateTowards(DirectionArrow.localRotation, target, ArrowTurnSpeed * Time.deltaTime)
+                : target;
+
+            SetArrowVisible(ArrowShouldShow());
+        }
+    }
+
+    // ---------- DIRECTION ARROW ----------
+    // Where the NEXT ride will take the ball
+    private Vector3 NextRideDirection()
+    {
+        bool shuttle = AtEnd == ElevatorEndBehaviour.ShuttleBothWays;
+
+        switch (_state)
+        {
+            case ElevatorState.AtEnd:
+            case ElevatorState.DepartingBack:
+            case ElevatorState.Returning:
+                return shuttle ? -Travel : Travel;
+            default:
+                return Travel;
+        }
+    }
+
+    private bool ArrowShouldShow()
+    {
+        if (Mode != PlatformMode.Elevator)
+            return false;
+
+        bool done = AtEnd == ElevatorEndBehaviour.StayAtEnd && _state == ElevatorState.AtEnd;
+        return !(done && HideArrowWhenDone);
+    }
+
+    // The arrow's shape points to its local +X: turn it around its local Z (the axis facing the camera)
+    private Quaternion ArrowRotation()
+    {
+        Vector3 dir = Application.isPlaying ? NextRideDirection() : Travel;
+        Transform space = DirectionArrow.parent != null ? DirectionArrow.parent : DirectionArrow;
+        Vector3 local = space.InverseTransformDirection(dir);
+
+        if (new Vector2(local.x, local.y).sqrMagnitude < 0.0001f)
+            return DirectionArrow.localRotation;
+
+        float angle = Mathf.Atan2(local.y, local.x) * Mathf.Rad2Deg;
+        return Quaternion.Euler(0f, 0f, angle);
+    }
+
+    private void SnapArrow()
+    {
+        if (DirectionArrow == null) return;
+
+        DirectionArrow.localRotation = ArrowRotation();
+        SetArrowVisible(ArrowShouldShow());
+    }
+
+    private void SetArrowVisible(bool visible)
+    {
+        if (DirectionArrow.gameObject.activeSelf != visible)
+            DirectionArrow.gameObject.SetActive(visible);
+    }
+
+    // The shake (Start Delay) + the clunk (arrival), in the platform's local space
+    private Vector3 FeedbackOffset()
+    {
         Vector3 offset = Vector3.zero;
 
         // SHAKE: grows stronger as the departure gets closer
@@ -406,7 +501,7 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
             }
         }
 
-        Visual.localPosition = _visualStart + offset;
+        return offset;
     }
 
     // SAVE: at the level start and at each checkpoint
@@ -432,7 +527,24 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         _bumpTimer = 0f;
         if (Visual != null)
             Visual.localPosition = _visualStart;
+
+        if (DirectionArrow != null)
+        {
+            DirectionArrow.localPosition = _arrowStart;
+            SnapArrow();
+        }
     }
+
+#if UNITY_EDITOR
+    // Edit mode: the arrow follows Travel right away (Inspector, sketcher, Undo)
+    private void OnValidate()
+    {
+        if (Application.isPlaying || DirectionArrow == null)
+            return;
+
+        DirectionArrow.localRotation = ArrowRotation();
+    }
+#endif
 
 #if UNITY_EDITOR
     // Scene view (select the platform): the path, both end points, the end footprint and the trip time

@@ -31,6 +31,7 @@ using Elemento.Audio;
 // WHAT IT NEVER DOES
 //   It never edits a prefab or material asset, never commits, and never changes LEVEL_TEMPLATE.unity.
 //   It refuses to build inside the Templates folder.
+//   It only deletes objects when you ask: Update mode leftovers (listed by Check, confirmed by Build) or Clear level.
 //   It only saves scenes in the Batch tab (Save & Next, Build & Save All), after you confirmed the list.
 //   It only touches Build Settings if you tick "Add saved scenes to Build Settings" (off by default).
 //   Overwriting an existing scene first copies the old file to <project>/SceneBackups/ (outside Assets).
@@ -64,13 +65,34 @@ using Elemento.Audio;
 //             - checkbox ON: world units. The builder divides by the prefab's CellSize. A value that does not fit
 //               but is a multiple of 0.25 (0.25, 0.5, 0.75...) switches that block to CellSize 0.25.
 //             Sketcher tables always export BOXES, so they switch the checkbox OFF by themselves (can be turned off).
-//   Material  name of an existing material, put on the NeonBlock's visual. Optional.
+//   Material  name of an existing material, put on the NeonBlock's visual, or on the shape of a NeonShapeMesh prefab
+//             (Slope_45 gets the world material like the ground). Optional. Not found = the prefab keeps its own.
 //   Set       Field=value; Field=value   (Inspector values on the object, e.g. Travel=(10,0,0); Speed=4.5)
 //             Component.Field=value picks a component. Scale=(1,1,1) sets the scale. Objects are not supported.
 //             CellSize=0.25 on a NeonBlock row forces that cell size (Size is then divided by it).
 //             NeonShapeMesh.Radius=1.2 / NeonShapeMesh.Height=2 / NeonShapeMesh.WedgeSize=(4,4,2) resize Spike, Saw
 //             and Slope_45 without touching Scale; the shape is rebuilt right after the values are set.
 //   Notes     free text. On the LevelCore row it is the scene name.
+//
+// ERRORS vs WARNINGS
+//   A bad ROW never blocks the build: it is skipped or fixed (yellow warning that starts with SKIPPED or FIXED).
+//   Red errors are kept only for things that would break the scene or the batch: building inside Templates,
+//   a table with no readable rows, a batch table with no scene name, or two tables for the same scene.
+//
+// DIAMONDS
+//   Every level has exactly 3 diamonds. Do not write an Id: the builder numbers them 0, 1, 2 in table order
+//   (the save system needs a different number for each). Check warns when a level does not have 3.
+//
+// UPDATING A LEVEL YOU ALREADY BUILT (no new scene needed)
+//   Edit the table, Check, Build again in the same scene:
+//   - a row whose object already exists (same Name + Parent) REPLACES that object with the new values
+//   - a new row is added
+//   - "Update mode" ON: objects in the builder's containers that are NO LONGER in the table (row deleted or
+//     renamed) are LEFTOVERS. Check lists them, Build removes them (same Ctrl+Z as the build).
+//   Hand changes you made in the scene to a built object are lost when its row is rebuilt.
+//   "Clear level" deletes the builder's containers (Environment, PROPS and every Parent in the table) and all
+//   their children. It only deletes plain empty roots (Transform only, not a prefab), so template objects like
+//   LevelCore, StartPortal, End_Portal, LevelFrame are never deleted. It asks first and does not save.
 //
 // PROPS (prefabs in Assets/Prefabs/Props/): decoration only. They are the one exception to "Z = 0":
 //   give them the Z of their depth band (FG -4..-10, Frame +3..+6, Mid +6..+20, Far +20..+48, Floor below KillY).
@@ -89,6 +111,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private const string AutoBoxesKey = "Elemento.LevelTable.SketcherBoxes";
     private const string InboxKey = "Elemento.LevelTable.Inbox";
     private const string BuildSettingsKey = "Elemento.LevelTable.AddToBuildSettings";
+    private const string LeftoversKey = "Elemento.LevelTable.RemoveLeftovers";
     private const string MapKey = "Elemento.LevelTable.FolderMap";
     private const string DefaultInbox = "Assets/LevelTables";
     private const string BackupFolderName = "SceneBackups";
@@ -128,6 +151,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         public float CellOverride;  // 0 = keep the prefab's CellSize, otherwise set it on the block
         public bool Existing;
         public bool ParentGiven;    // the table wrote a Parent (false = the default was used)
+        public bool Skip;           // set by Check: this row has a problem and is left out of the build
         public string AssetPath;
         public GameObject Asset;
     }
@@ -189,6 +213,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private bool _sizeInUnits;
     private bool _autoSketcherBoxes = true;
     private bool _addToBuildSettings;
+    private bool _removeLeftovers = true;   // Update mode
     private string _inbox = DefaultInbox;
 
     [SerializeField] private int _tab;
@@ -241,6 +266,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _sizeInUnits = EditorPrefs.GetBool(UnitsKey, false);
         _autoSketcherBoxes = EditorPrefs.GetBool(AutoBoxesKey, true);
         _addToBuildSettings = EditorPrefs.GetBool(BuildSettingsKey, false);
+        _removeLeftovers = EditorPrefs.GetBool(LeftoversKey, true);
         _inbox = EditorPrefs.GetString(InboxKey, DefaultInbox);
         LoadMap();
         if (_queueState != 0 && QueueEntry() == null) _queueState = 0;   // queue lost (for example after a recompile)
@@ -265,7 +291,8 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         EditorGUILayout.HelpBox(
             "Scene: " + (string.IsNullOrEmpty(scene.name) ? "(none)" : scene.name) +
-            "\n1) Paste the table. 2) New scene from template (named after the table). 3) Check. 4) Build. 5) Look, then save (Ctrl+S).",
+            "\n1) Paste the table. 2) New scene from template (named after the table). 3) Check. 4) Build. 5) Look, then save (Ctrl+S)." +
+            "\nTweaking a level already built? Skip step 2: paste the new table here, Check, Build (Update mode replaces and cleans).",
             inTemplate ? MessageType.Error : MessageType.Info);
 
         using (new EditorGUILayout.HorizontalScope())
@@ -305,6 +332,15 @@ public class ElementoLevelTableBuilder : EditorWindow
             _checkOk = false;   // the table must be checked again with the new meaning
         }
 
+        EditorGUI.BeginChangeCheck();
+        _removeLeftovers = EditorGUILayout.ToggleLeft(
+            "Update mode: Build also removes LEFTOVERS (objects in Environment/PROPS/... that are no longer in the table)", _removeLeftovers);
+        if (EditorGUI.EndChangeCheck())
+        {
+            EditorPrefs.SetBool(LeftoversKey, _removeLeftovers);
+            _checkOk = false;
+        }
+
         using (new EditorGUILayout.HorizontalScope())
         {
             if (GUILayout.Button("1. Check table (changes nothing)", GUILayout.Height(28f))) Check();
@@ -314,6 +350,12 @@ public class ElementoLevelTableBuilder : EditorWindow
             {
                 if (GUILayout.Button("2. Build in this scene", GUILayout.Height(28f))) Build();
             }
+        }
+
+        using (new EditorGUI.DisabledScope(inTemplate))
+        {
+            if (GUILayout.Button("Clear level (deletes Environment, PROPS and the table's containers; keeps template objects)...", GUILayout.Height(20f)))
+                Defer(ClearLevel);
         }
 
         DrawReport();
@@ -1087,7 +1129,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 if (col.ContainsKey(k) && !Regex.IsMatch(get(k), @"^[\s\(\)\[\],;\-\d\.uU]*$")) { badCol = k; break; }
             if (badCol != null)
             {
-                report.Add(new Msg { Level = 2, Text = "Line " + lineNo + " (" + prefabCell + "): the " + badCol + " column has text (\"" + get(badCol) + "\"). Numbers only, like (12, 3, 0). Put words in Notes." });
+                report.Add(new Msg { Level = 1, Text = "SKIPPED line " + lineNo + " (" + prefabCell + "): the " + badCol + " column has text (\"" + get(badCol) + "\"). Numbers only, like (12, 3, 0). Put words in Notes." });
                 continue;
             }
 
@@ -1115,7 +1157,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             }
             if (positions.Count == 0)
             {
-                report.Add(new Msg { Level = 2, Text = "Line " + lineNo + " (" + prefabCell + "): position missing or not readable. Use Pos like (12, 3, 0)." });
+                report.Add(new Msg { Level = 1, Text = "SKIPPED line " + lineNo + " (" + prefabCell + "): position missing or not readable. Use Pos like (12, 3, 0)." });
                 continue;
             }
 
@@ -1165,7 +1207,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             string baseName = existing ? (label.Length > 0 ? label : "") : (label.Length > 0 ? label : prefabCell);
             if (existing && baseName.Length == 0)
             {
-                report.Add(new Msg { Level = 2, Text = "Line " + lineNo + ": @existing needs the object's name in the Name column." });
+                report.Add(new Msg { Level = 1, Text = "SKIPPED line " + lineNo + ": @existing needs the object's name in the Name column." });
                 continue;
             }
             int total = positions.Count * count;
@@ -1226,8 +1268,9 @@ public class ElementoLevelTableBuilder : EditorWindow
         if (m.Success) setCell = float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
         if (m.Success && setCell <= 0f)
         {
-            report.Add(new Msg { Level = 2, Text = who + ": CellSize must be above 0." });
-            return;
+            report.Add(new Msg { Level = 1, Text = "FIXED " + who + ": CellSize must be above 0, so it is ignored (the prefab's CellSize is kept)." });
+            it.Set = Regex.Replace(it.Set, @"\bCellSize\s*=\s*-?\d+(?:\.\d+)?\s*;?", "", RegexOptions.IgnoreCase);
+            setCell = 0f;
         }
 
         float cell = setCell > 0f ? setCell : nb.CellSize;
@@ -1240,11 +1283,12 @@ public class ElementoLevelTableBuilder : EditorWindow
             }
             else
             {
+                it.Cells = RoundCells(it.SizeV, 1f);
                 report.Add(new Msg
                 {
-                    Level = 2,
-                    Text = who + ": Size must be whole numbers of boxes (got " + Fmt(it.SizeV) +
-                           "). If the table is in world units, tick \"Size column is in WORLD UNITS\" in this window."
+                    Level = 1,
+                    Text = "FIXED " + who + ": Size " + Fmt(it.SizeV) + " is not whole boxes, so it was rounded to " + Fmt(it.Cells) +
+                           ". If the table is in world units, tick \"Size column is in WORLD UNITS\" in this window."
                 });
             }
             return;
@@ -1271,12 +1315,25 @@ public class ElementoLevelTableBuilder : EditorWindow
             return;
         }
 
+        // still no fit: round to the nearest box of the CellSize the table set, or of 0.25
+        float roundCell = setCell > 0f ? setCell : FineCell;
+        it.Cells = RoundCells(it.SizeV, roundCell);
+        if (setCell <= 0f) it.CellOverride = FineCell;
         report.Add(new Msg
         {
-            Level = 2,
-            Text = who + ": Size " + Fmt(it.SizeV) + " is not a multiple of " +
-                   (setCell > 0f ? "the CellSize you set (" + setCell.ToString("0.##", CultureInfo.InvariantCulture) + ")" : "0.25") + "."
+            Level = 1,
+            Text = "FIXED " + who + ": Size " + Fmt(it.SizeV) + " is not a multiple of " + roundCell.ToString("0.##", CultureInfo.InvariantCulture) +
+                   ", so it was rounded to the nearest " + roundCell.ToString("0.##", CultureInfo.InvariantCulture) + "u."
         });
+    }
+
+    // Nearest whole number of cells per given axis (at least 1). -1 stays -1 (axis not given).
+    private static Vector3 RoundCells(Vector3 size, float cell)
+    {
+        Vector3 c = new Vector3(-1f, -1f, -1f);
+        for (int a = 0; a < 3; a++)
+            if (size[a] >= 0f) c[a] = Mathf.Max(1, Mathf.RoundToInt(size[a] / cell));
+        return c;
     }
 
     // ---------- Inspector values ----------
@@ -1487,6 +1544,19 @@ public class ElementoLevelTableBuilder : EditorWindow
         AddMusicMessage(meta, pre);
         r.Report.InsertRange(Mathf.Min(1, r.Report.Count), pre);
 
+        if (r.Ok)
+        {
+            List<GameObject> left = FindLeftovers(scene, r.Items);
+            if (left.Count > 0)
+                r.Report.Insert(Mathf.Min(1, r.Report.Count), new Msg
+                {
+                    Level = _removeLeftovers ? 1 : 0,
+                    Text = "LEFTOVERS: " + left.Count + " object(s) in the scene are no longer in the table" +
+                           (_removeLeftovers ? " and WILL BE REMOVED by Build (Update mode is on): " : " and will stay (Update mode is off): ") +
+                           ListNames(left, 12)
+                });
+        }
+
         _report = r.Report;
         _items = r.Items;
         _toCreate = r.ToCreate; _toReplace = r.ToReplace; _toMove = r.ToMove; _newContainers = r.NewContainers;
@@ -1518,7 +1588,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         Dictionary<string, GameObject> assets = new Dictionary<string, GameObject>();
         HashSet<string> seenNames = new HashSet<string>();
         HashSet<string> newContainers = new HashSet<string>();
-        List<string> diamondIds = new List<string>();
+        int diamonds = 0;
         Dictionary<string, int> perParent = new Dictionary<string, int>();
         StringBuilder detail = new StringBuilder();
         HashSet<string> sizeMessages = new HashSet<string>();   // the same size problem is only reported once per row
@@ -1536,7 +1606,8 @@ public class ElementoLevelTableBuilder : EditorWindow
                 GameObject found = FindInScene(scene, objName);
                 if (found == null)
                 {
-                    report.Add(new Msg { Level = 2, Text = who + ": no object called \"" + objName + "\" in " + (referenceOnly ? "LEVEL_TEMPLATE" : "the open scene") + " to move." });
+                    report.Add(new Msg { Level = 1, Text = "SKIPPED " + who + ": no object called \"" + objName + "\" in " + (referenceOnly ? "LEVEL_TEMPLATE" : "the open scene") + " to move." });
+                    it.Skip = true;
                     continue;
                 }
                 it.Asset = null;
@@ -1549,12 +1620,18 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (!assets.TryGetValue(it.Prefab, out GameObject asset))
             {
                 string path = ResolvePrefab(it.Prefab, out string err);
-                if (path == null) { report.Add(new Msg { Level = 2, Text = who + ": " + err }); assets[it.Prefab] = null; continue; }
+                if (path == null) { report.Add(new Msg { Level = 1, Text = "SKIPPED " + who + ": " + err }); assets[it.Prefab] = null; it.Skip = true; continue; }
                 asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 assets[it.Prefab] = asset;
                 report.Add(new Msg { Level = 0, Text = "Prefab \"" + it.Prefab + "\" = " + path });
             }
-            if (asset == null) continue;
+            if (asset == null)
+            {
+                // same missing prefab as an earlier row (the reason is reported there)
+                it.Skip = true;
+                report.Add(new Msg { Level = 1, Text = "SKIPPED " + who + ": prefab \"" + it.Prefab + "\" not found (see above)." });
+                continue;
+            }
             it.Asset = asset;
             it.AssetPath = AssetDatabase.GetAssetPath(asset);
 
@@ -1571,7 +1648,14 @@ public class ElementoLevelTableBuilder : EditorWindow
 
             string parentKey = it.Parent + "/" + it.Label;
             if (!seenNames.Add(parentKey))
-                report.Add(new Msg { Level = 2, Text = who + ": two rows would create \"" + it.Label + "\" in " + it.Parent + ". Give one a different Step or Name." });
+            {
+                // two rows with the same name: this one gets " (2)", " (3)"... instead of replacing the first one
+                string baseLabel = it.Label;
+                int n = 2;
+                while (!seenNames.Add(it.Parent + "/" + baseLabel + " (" + n + ")")) n++;
+                it.Label = baseLabel + " (" + n + ")";
+                report.Add(new Msg { Level = 1, Text = "FIXED " + who + ": another row has the same name in " + it.Parent + ", so this one is called \"" + it.Label + "\"." });
+            }
 
             Transform existingParent = FindContainer(scene, it.Parent);
             if (existingParent == null) newContainers.Add(it.Parent.Split('/')[0]);
@@ -1603,10 +1687,17 @@ public class ElementoLevelTableBuilder : EditorWindow
 
             if (it.Material.Length > 0)
             {
-                if (assetBlock == null)
-                    report.Add(new Msg { Level = 1, Text = who + ": Material only works on NeonBlock prefabs. Ignored." });
+                // NeonBlock -> its visual. Shapes (Slope_45...) -> the renderers of their NeonShapeMesh. Anything else: ignored.
+                if (assetBlock == null && asset.GetComponentInChildren<NeonShapeMesh>(true) == null)
+                {
+                    report.Add(new Msg { Level = 1, Text = who + ": Material only works on NeonBlock and shape (NeonShapeMesh) prefabs. Ignored." });
+                    it.Material = "";
+                }
                 else if (FindMaterial(it.Material) == null)
-                    report.Add(new Msg { Level = 2, Text = who + ": material \"" + it.Material + "\" not found." });
+                {
+                    report.Add(new Msg { Level = 1, Text = "FIXED " + who + ": material \"" + it.Material + "\" not found, so the prefab keeps its own material." });
+                    it.Material = "";
+                }
             }
 
             ApplySet(asset, it.Set, false, who, report);
@@ -1617,20 +1708,22 @@ public class ElementoLevelTableBuilder : EditorWindow
                 Match m = Regex.Match(it.Set ?? "", @"NoteNumber\s*=\s*(\d+)", RegexOptions.IgnoreCase);
                 int note = m.Success ? int.Parse(m.Groups[1].Value) : 0;
                 if (note < 1 || note > 30) report.Add(new Msg { Level = 1, Text = who + ": Atom needs NoteNumber=1..30 (unique in the whole game)." });
-                else if (r.NoteNumbers.Contains(note)) report.Add(new Msg { Level = 2, Text = who + ": NoteNumber " + note + " is used twice in this table." });
+                else if (r.NoteNumbers.Contains(note)) report.Add(new Msg { Level = 1, Text = who + ": NoteNumber " + note + " is used twice in this table (each number should be unique in the whole game)." });
                 else r.NoteNumbers.Add(note);
             }
-            if (pn.StartsWith("diamond", StringComparison.Ordinal))
-            {
-                Match m = Regex.Match(it.Set ?? "", @"\bId\s*=\s*(\d+)", RegexOptions.IgnoreCase);
-                int id = m.Success ? int.Parse(m.Groups[1].Value) : 0;
-                if (id > 3) report.Add(new Msg { Level = 1, Text = who + ": the shop only counts Diamond Id 0 to 3." });
-                if (diamondIds.Contains(id.ToString())) report.Add(new Msg { Level = 2, Text = who + ": Diamond Id " + id + " is used twice in this table." });
-                diamondIds.Add(id.ToString());
-            }
+            if (asset.GetComponentInChildren<Diamond>(true) != null) diamonds++;
         }
 
         r.NewContainers = newContainers.Count;
+        if (diamonds != 3)
+            report.Add(new Msg
+            {
+                Level = 1,
+                Text = "This level has " + diamonds + " diamond" + (diamonds == 1 ? "" : "s") + ". Every level should have exactly 3 " +
+                       "(no Id needed: the builder numbers them 0, 1, 2 itself)."
+            });
+        int skipped = report.Count(m => m.Text.StartsWith("SKIPPED", StringComparison.Ordinal));
+        int fixedRows = report.Count(m => m.Text.StartsWith("FIXED", StringComparison.Ordinal));
 
         bool errors = report.Any(m => m.Level == 2);
         report.Insert(0, new Msg
@@ -1638,11 +1731,13 @@ public class ElementoLevelTableBuilder : EditorWindow
             Level = 0,
             Text = "TABLE RESULT: " + r.ToCreate + " prefabs to place (" + r.ToReplace + " replace objects of the same name), " +
                    r.ToMove + " existing objects to move, " + r.NewContainers + " new containers (" + string.Join(", ", newContainers) + ")." +
+                   "\nDiamonds: " + diamonds + (diamonds == 3 ? " (ok)" : " (should be 3)") +
+                   (skipped + fixedRows > 0 ? "\nRows skipped: " + skipped + "   Rows fixed automatically: " + fixedRows + "   (yellow messages below)" : "") +
                    "\nSize column read as: " + (inUnits ? "WORLD UNITS" : "BOXES (whole numbers)") + "." +
                    "\nPer parent: " + string.Join(", ", perParent.Select(kv => kv.Key + " " + kv.Value)) +
                    (forWindow ? "\nNothing has been changed yet. Cross-level checks (Atom numbers used in other levels) run in the Batch tab." : "")
         });
-        if (errors && forWindow) report.Insert(1, new Msg { Level = 2, Text = "Fix the errors below, then Check again. Build stays locked until there are none." });
+        if (errors && forWindow) report.Insert(1, new Msg { Level = 2, Text = "Build is locked by the red error(s) below. Yellow messages never block the build." });
         if (detail.Length > 0 && forWindow) report.Add(new Msg { Level = 0, Text = detail.ToString() });
 
         r.Ok = !errors && (r.ToCreate + r.ToMove) > 0;
@@ -1661,9 +1756,11 @@ public class ElementoLevelTableBuilder : EditorWindow
     private void Build()
     {
         Scene scene = SceneManager.GetActiveScene();
+        List<GameObject> leftovers = _removeLeftovers ? FindLeftovers(scene, _items) : new List<GameObject>();
         if (!EditorUtility.DisplayDialog("Build into \"" + scene.name + "\"?",
                 "This will:\n\n- place " + _toCreate + " prefabs (" + _toReplace + " replace objects with the same name)\n- move " + _toMove +
                 " existing objects\n- create " + _newContainers + " empty containers if missing" +
+                (leftovers.Count > 0 ? "\n- REMOVE " + leftovers.Count + " leftovers (no longer in the table): " + ListNames(leftovers, 8) : "") +
                 (_linkSpawn ? "\n- link the respawn spawn point if it is empty" : "") +
                 (_movePlayer ? "\n- move the Player to StartPortal/SpawnPoint" : "") +
                 MusicDialogLine(ReadMeta(_text)) +
@@ -1672,13 +1769,14 @@ public class ElementoLevelTableBuilder : EditorWindow
             return;
 
         List<Msg> log = new List<Msg>();
-        BuildItemsAsOneUndo(scene, _items, log, true, out int placed, out int moved, ReadMeta(_text).Music);
+        BuildItemsAsOneUndo(scene, _items, log, true, out int placed, out int moved, ReadMeta(_text).Music, leftovers);
 
         _report = log;
         _report.Insert(0, new Msg
         {
             Level = 0,
-            Text = "BUILT: " + placed + " prefabs placed, " + moved + " objects moved. The scene is NOT saved. " +
+            Text = "BUILT: " + placed + " prefabs placed, " + moved + " objects moved" +
+                   (leftovers.Count > 0 ? ", " + leftovers.Count + " leftovers removed" : "") + ". The scene is NOT saved. " +
                    "Look at it, run Elemento > Validate Current Level, then save with Ctrl+S."
         });
         _checkOk = false;
@@ -1686,14 +1784,21 @@ public class ElementoLevelTableBuilder : EditorWindow
     }
 
     // Places the checked items into "scene" as ONE undo step (one Ctrl+Z removes the whole build). Does not save.
-    private void BuildItemsAsOneUndo(Scene scene, List<Item> items, List<Msg> log, bool showProgress, out int placed, out int moved, string music = null)
+    private void BuildItemsAsOneUndo(Scene scene, List<Item> items, List<Msg> log, bool showProgress, out int placed, out int moved,
+                                     string music = null, List<GameObject> removeFirst = null)
     {
         Undo.IncrementCurrentGroup();
         int group = Undo.GetCurrentGroup();
         Undo.SetCurrentGroupName("Build level from table");
 
+        // Update mode: leftovers go first, in the same undo step as the build
+        if (removeFirst != null)
+            foreach (GameObject g in removeFirst)
+                if (g != null) Undo.DestroyObjectImmediate(g);
+
         placed = 0;
         moved = 0;
+        int diamondId = 0;      // every level has 3 diamonds: they get Id 0, 1, 2 in table order
 
         try
         {
@@ -1704,6 +1809,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                     EditorUtility.DisplayProgressBar("Building level", it.Label, (float)i / items.Count);
 
                 string who = "Line " + it.Line + " " + it.Label;
+                if (it.Skip || (!it.Existing && it.Asset == null)) continue;   // reported by Check
 
                 if (it.Existing)
                 {
@@ -1752,8 +1858,32 @@ public class ElementoLevelTableBuilder : EditorWindow
                     EditorUtility.SetDirty(nb);
                 }
 
+                // shapes (Slope_45...): the table material goes on every renderer that carries a NeonShapeMesh
+                if (nb == null && it.Material.Length > 0)
+                {
+                    Material mat = FindMaterial(it.Material);
+                    int painted = 0;
+                    if (mat != null)
+                        foreach (NeonShapeMesh shape in go.GetComponentsInChildren<NeonShapeMesh>(true))
+                        {
+                            Renderer rend = shape.GetComponent<Renderer>();
+                            if (rend == null) continue;
+                            Undo.RecordObject(rend, "Material");
+                            rend.sharedMaterial = mat;
+                            painted++;
+                        }
+                    if (painted == 0) log.Add(new Msg { Level = 1, Text = who + ": material not applied (no shape renderer found)." });
+                }
+
                 ApplySet(go, it.Set, true, who, log);
                 RebuildShapes(go);
+
+                Diamond diamond = go.GetComponentInChildren<Diamond>(true);
+                if (diamond != null)
+                {
+                    diamond.Id = diamondId++;
+                    EditorUtility.SetDirty(diamond);
+                }
                 placed++;
             }
 
@@ -1767,6 +1897,131 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(scene);
+    }
+
+    // ---------- UPDATE MODE / CLEAR LEVEL ----------
+
+    // A container the builder can own: a root object with only a Transform that is not a prefab instance
+    // (Environment, PROPS...). Template objects (LevelCore, StartPortal, End_Portal, LevelFrame...) are prefabs,
+    // so they never pass this test and are never cleared.
+    private static bool IsPlainContainer(GameObject g)
+    {
+        if (g == null) return false;
+        if (PrefabUtility.IsPartOfPrefabInstance(g)) return false;
+        return g.GetComponents<Component>().Length == 1;   // Transform only
+    }
+
+    // Root names the builder may own for this table: Environment, PROPS, and the first part of every Parent.
+    private static HashSet<string> ContainerRoots(List<Item> items)
+    {
+        HashSet<string> roots = new HashSet<string> { DefaultParent, PropsParent };
+        if (items != null)
+            foreach (Item it in items)
+                if (!it.Existing && !string.IsNullOrEmpty(it.Parent)) roots.Add(it.Parent.Split('/')[0]);
+        return roots;
+    }
+
+    // Objects inside the builder's containers that the table does not mention anymore.
+    // Plain empty groups (A/B sub-groups) are walked into, never removed themselves.
+    // Rows that were SKIPPED still protect their old object, and @existing names are always kept.
+    private static List<GameObject> FindLeftovers(Scene scene, List<Item> items)
+    {
+        List<GameObject> result = new List<GameObject>();
+        HashSet<string> expected = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> keepNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Item it in items)
+        {
+            if (it.Existing) keepNames.Add(it.Label);
+            else expected.Add(it.Parent + "/" + it.Label);
+        }
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (!ContainerRoots(items).Contains(root.name) || !IsPlainContainer(root)) continue;
+            CollectLeftovers(root.transform, root.name, expected, keepNames, result);
+        }
+        return result;
+    }
+
+    private static void CollectLeftovers(Transform parent, string path, HashSet<string> expected, HashSet<string> keepNames, List<GameObject> result)
+    {
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            Transform c = parent.GetChild(i);
+            string p = path + "/" + c.name;
+            if (expected.Contains(p) || keepNames.Contains(c.name)) continue;
+            if (IsPlainContainer(c.gameObject)) { CollectLeftovers(c, p, expected, keepNames, result); continue; }
+            result.Add(c.gameObject);
+        }
+    }
+
+    private static string ListNames(List<GameObject> list, int max)
+    {
+        string s = string.Join(", ", list.Take(max).Select(g => g.name));
+        return list.Count > max ? s + " ... (+" + (list.Count - max) + " more)" : s;
+    }
+
+    // Deletes the builder's containers and everything in them. Asks first, one Ctrl+Z, does not save.
+    private void ClearLevel()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        if (IsTemplatePath(scene.path))
+        {
+            EditorUtility.DisplayDialog("Clear level", "The open scene is in Templates. Clear level never touches the template.", "OK");
+            return;
+        }
+
+        // the table (if any) adds its own Parent names; reading it changes nothing
+        List<Item> items = new List<Item>();
+        if (!string.IsNullOrWhiteSpace(_text)) ReadTable(_text, new List<Msg>(), items);
+        HashSet<string> names = ContainerRoots(items);
+
+        List<GameObject> toDelete = new List<GameObject>();
+        List<string> kept = new List<string>();
+        int objects = 0;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (names.Contains(root.name) && IsPlainContainer(root))
+            {
+                toDelete.Add(root);
+                objects += root.GetComponentsInChildren<Transform>(true).Length - 1;
+            }
+            else kept.Add(root.name);
+        }
+
+        if (toDelete.Count == 0)
+        {
+            EditorUtility.DisplayDialog("Clear level", "Nothing to clear: no " + string.Join(" / ", names) +
+                                        " container in \"" + scene.name + "\".", "OK");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("Clear \"" + scene.name + "\"?",
+                "This will DELETE these containers and the " + objects + " objects inside them:\n  " + ListNames(toDelete, 10) +
+                "\n\nKept (template and other objects):\n  " + (kept.Count > 0 ? string.Join(", ", kept.Take(12)) + (kept.Count > 12 ? " ..." : "") : "(none)") +
+                "\n\nObjects moved by @existing rows (StartPortal, End_Portal...) stay where they are; the next Build moves them again." +
+                "\n\nIt does NOT save. One Ctrl+Z brings everything back.",
+                "Clear", "Cancel"))
+            return;
+
+        Undo.IncrementCurrentGroup();
+        int group = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Clear level");
+        foreach (GameObject g in toDelete) Undo.DestroyObjectImmediate(g);
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(scene);
+
+        _checkOk = false;   // counts changed: Check again before building
+        _report = new List<Msg>
+        {
+            new Msg
+            {
+                Level = 0,
+                Text = "CLEARED: " + toDelete.Count + " containers, " + objects + " objects. The scene is NOT saved (Ctrl+Z brings it back). " +
+                       "Press Check, then Build to place the table again."
+            }
+        };
+        Repaint();
     }
 
     // NeonShapeMesh (Slope_45 WedgeSize, Spike Radius/Height, Saw blade Radius) only rebuilds one editor step after
@@ -2082,7 +2337,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             }
         foreach (var kv in byNote.Where(kv => kv.Value.Count > 1))
             foreach (BatchEntry e in kv.Value)
-                e.Errors.Add("Atom NoteNumber " + kv.Key + " is also used in " + string.Join(", ", kv.Value.Where(o => o != e).Select(o => o.FileName)) +
+                e.Warnings.Add("Atom NoteNumber " + kv.Key + " is also used in " + string.Join(", ", kv.Value.Where(o => o != e).Select(o => o.FileName)) +
                              " (each number must be unique in the whole game).");
 
         // Atom numbers already saved in other level scenes (warning only: old test scenes may hold atoms too)

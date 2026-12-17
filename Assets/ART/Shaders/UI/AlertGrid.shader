@@ -1,6 +1,6 @@
 // AlertGrid: the background of the boss SYSTEM ALERT card (OVERHEAT.SYS and the next bosses).
-// One full screen UI image draws everything behind the texts:
-//   - a dark, almost opaque background with a red haze
+// One UI image (the card in the middle of the screen) draws everything behind the texts:
+//   - a dark solid background with a red haze
 //   - on the LEFT a grid of hollow squares that breaks apart toward the right (the edge crumbles)
 //   - broken squares drifting right, burning orange, shrinking and disappearing (same idea as NeonGridHeatMelt)
 //   - embers rising
@@ -10,14 +10,14 @@
 // Change the look in the MATERIAL, never in the code. Another boss = duplicate the material and change its colors.
 //
 // HOW IT IS DRIVEN (nothing to code)
-//   SystemAlertCard sends 5 numbers every frame: _Aspect, _CardTime, _FlowTime, _Flare, _Shatter.
+//   SystemAlertCard sends 5 values every frame: _RectSize, _CardTime, _FlowTime, _Flare, _Shatter.
 //   It uses its own clock because the game is frozen (Time.timeScale = 0) while the card is up,
 //   and Unity's shader clock (_Time) stops when the game is frozen.
-//   All sizes are in pixels of a 1080p screen, whatever the real screen size is.
+//   All sizes are in canvas pixels (1 px of a 1080p screen), whatever the card size is.
 //
 // NO BLOOM HERE: LevelUI is a Screen Space Overlay canvas, drawn after post processing, so every glow is drawn by this shader.
 //
-// SETUP: Image with NO sprite, Color white alpha 1, Raycast Target off, this material. The builder does it
+// SETUP: Image stretched inside the card Panel, NO sprite, Color white alpha 1, Raycast Target off, this material. The builder does it
 // (Elemento > UI > Build System Alert Card).
 Shader "Elemento/UI/AlertGrid"
 {
@@ -29,7 +29,7 @@ Shader "Elemento/UI/AlertGrid"
 
         [Header(Background)]
         _BgColor ("Background Color", Color) = (0.02, 0.008, 0.008, 1)
-        _BgAlpha ("Background Opacity (how much of the level is hidden)", Range(0, 1)) = 0.92
+        _BgAlpha ("Card Opacity (1 = solid)", Range(0, 1)) = 1
         _HazeColor ("Red Haze Color", Color) = (0.32, 0.03, 0.01, 1)
         _HazeAmount ("Red Haze Amount", Range(0, 1)) = 0.35
 
@@ -68,6 +68,7 @@ Shader "Elemento/UI/AlertGrid"
         _BracketLength ("Corner Bracket Length (px)", Range(10, 400)) = 120
         _FrameLine ("Line Width (px)", Range(0.5, 4)) = 1.5
         _EdgeLineAlpha ("Faint Border Lines", Range(0, 1)) = 0.25
+        _BorderAlpha ("Card Outline (the very edge of the card)", Range(0, 1)) = 0.6
 
         [Header(Alarm flash)]
         _FlareGrid ("Grid Flare on each flash", Range(0, 3)) = 1.2
@@ -77,7 +78,7 @@ Shader "Elemento/UI/AlertGrid"
         _ShatterFly ("How far the squares fly right (px)", Range(0, 600)) = 260
 
         [Header(Set by SystemAlertCard at runtime. Leave them)]
-        _Aspect ("Screen Aspect", Float) = 1.7778
+        _RectSize ("Card Size (px)", Vector) = (1560, 800, 0, 0)
         _CardTime ("Card Time", Float) = 0
         _FlowTime ("Flow Time", Float) = 0
         _Flare ("Flare", Range(0, 1)) = 0
@@ -137,10 +138,11 @@ Shader "Elemento/UI/AlertGrid"
                 float _BracketLength;
                 float _FrameLine;
                 float _EdgeLineAlpha;
+                float _BorderAlpha;
                 float _FlareGrid;
                 float4 _FlareTint;
                 float _ShatterFly;
-                float _Aspect;
+                float4 _RectSize;
                 float _CardTime;
                 float _FlowTime;
                 float _Flare;
@@ -187,8 +189,8 @@ Shader "Elemento/UI/AlertGrid"
             half4 frag(Varyings IN) : SV_Target
             {
                 float2 uv = IN.uv;
-                float2 S = float2(max(_Aspect, 0.1) * 1080.0, 1080.0);   // the screen in 1080p pixels
-                float2 s = uv * S;                                         // this pixel in 1080p pixels
+                float2 S = max(_RectSize.xy, float2(1.0, 1.0));   // the card in canvas pixels (1 = 1 px at 1080p)
+                float2 s = uv * S;                                 // this pixel inside the card
                 float px = max(fwidth(s.x), 0.0001);                       // 1 real screen pixel, for soft borders
 
                 float shatter = saturate(_Shatter);
@@ -331,11 +333,14 @@ Shader "Elemento/UI/AlertGrid"
                 float edgeH = LineMask(abs(c.y - I), w * 0.7, px) * smoothstep(0.1, 0.45, abs(uv.x - 0.5));
                 float edgeV = LineMask(abs(c.x - I), w * 0.7, px) * smoothstep(0.1, 0.45, abs(uv.y - 0.5));
 
-                float frame = saturate(max(max(armH, armV), max(armH2, armV2)) + cornerSq + (edgeH + edgeV) * _EdgeLineAlpha);
+                // the outline of the card itself
+                float border = LineMask(min(c.x, c.y), w * 1.5, px) * _BorderAlpha;
+
+                float frame = saturate(max(max(armH, armV), max(armH2, armV2)) + cornerSq + (edgeH + edgeV) * _EdgeLineAlpha + border);
                 float3 frameLight = _FrameColor.rgb * frame * _FrameAlpha * (1.0 - smoothstep(0.0, 0.4, shatter));
 
                 // ==================== 5) BACKGROUND, ALARM TINT, MIX ====================
-                float2 uc = (uv - 0.5) * float2(_Aspect, 1.0);
+                float2 uc = (uv - 0.5) * float2(S.x / S.y, 1.0);
                 float haze = _HazeAmount * (pow(saturate(1.0 - x), 1.5) * 0.7 + exp(-dot(uc, uc) * 3.0) * 0.5);
                 float3 bg = _BgColor.rgb + _HazeColor.rgb * haze;
 
