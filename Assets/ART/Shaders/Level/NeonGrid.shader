@@ -1,4 +1,4 @@
-// NeonGrid v2: Tron look. See-through glass inside, a bright white-hot core line, a soft glow around it,
+// NeonGrid v3: Tron look. See-through glass inside, a bright white-hot core line, a soft glow around it,
 // and a faint grid (one cell = one box). Change the look in the MATERIAL, never in the code.
 // MUSIC: raise "Music React" in a material and its lines pulse with the music (see the Music header).
 //
@@ -10,6 +10,12 @@
 //
 // USE IT ON: Unity's default Cube, scaled with the Transform (the NeonBlock script does it for you).
 // For other meshes, turn on "Use mesh UVs" (see the property at the bottom).
+//
+// v3 - DEPTH WRITE (fixes blocks drawing on top of each other)
+//   Before v3 the shader never wrote depth, so Unity had no idea which block was in front.
+//   It just painted whole objects in a guessed order, and a block behind could paint over a block in front.
+//   SOLID blocks (black fill, Cull Back): Depth Write = On, and set the material's Render Queue to 2000.
+//   GLASS / pure-light blocks (Cull Off, see-through): leave Depth Write = Off.
 Shader "Elemento/NeonGrid"
 {
     Properties
@@ -57,6 +63,10 @@ Shader "Elemento/NeonGrid"
         _FillAlpha ("Glass Opacity (Glass blend only)", Range(0, 1)) = 0.08
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (Off = see the back edges)", Float) = 0
 
+        [Header(Depth)]
+        // On = this block hides what is behind it (solid blocks). Off = see-through glass / pure light.
+        [Enum(Off, 0, On, 1)] _ZWrite ("Depth Write (On for solid blocks)", Float) = 0
+
         [Header(Mesh type)]
         [Toggle(_UV_MODE)] _UVMode ("Use mesh UVs instead of cube bounds", Float) = 0
 
@@ -75,7 +85,7 @@ Shader "Elemento/NeonGrid"
             Tags { "LightMode" = "UniversalForward" }
 
             Blend [_SrcBlend] [_DstBlend]
-            ZWrite Off
+            ZWrite [_ZWrite]
             Cull [_Cull]
 
             HLSLPROGRAM
@@ -106,6 +116,7 @@ Shader "Elemento/NeonGrid"
                 float _DstBlend;
                 float _FillAlpha;
                 float _Cull;
+                float _ZWrite;
                 float _UVMode;
                 float _LightGroup;
                 float _MusicReact;
