@@ -51,17 +51,7 @@ public enum SfxType
     TimeOrbMalus,    // the red orb: time added to the clock
 
     // added with the cache block (always add new events at the END of this list)
-    CacheFlush,      // one cache block exploding (plays for every block of the ripple, use MinInterval to thin it)
-
-    // added with the level End Card (always add new events at the END of this list)
-    CoreChipLight,   // a Core chip lights up on the card
-    CoreStamp,       // a NEW Core lands with its "+1 CORE" stamp
-    CircuitComplete, // all 3 Cores: the pulse runs around the circuit
-    NewBestStamp,    // the NEW BEST stamp
-    TimeDecrypt,     // a hidden Core time decrypts
-    EndCardOpen,     // the card boots in
-    MenuMove,        // the selection moves to another button
-    MenuConfirm      // a button is chosen
+    CacheFlush       // one cache block exploding (plays for every block of the ripple, use MinInterval to thin it)
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -92,7 +82,10 @@ public class Sfx : MonoBehaviour
     public static void Play(SfxType type)
     {
         if (Instance != null)
+        {
+            TellTheMusic(type);
             Instance.PlayInternal(type, 1f, 0f);
+        }
     }
 
     public static void PlayAt(SfxType type, Vector3 position)
@@ -193,7 +186,20 @@ public class Sfx : MonoBehaviour
         float closeness = 1f - distance / HearDistance;
         float pan = Mathf.Clamp(dx / (HearDistance * 0.5f), -1f, 1f) * MaxPan;
 
+        // only the sounds near the camera (in the closer half of HearDistance) move the music
+        if (closeness > 0.5f)
+            TellTheMusic(type);
+
         PlayInternal(type, closeness * closeness, pan);
+    }
+
+    // The music engine (if the scene has one) can answer some sounds: a dash opens the music a little, a death dips it...
+    // What it answers is chosen on the engine: "The music answers the game sounds" in its Inspector.
+    private static void TellTheMusic(SfxType type)
+    {
+        Elemento.Audio.ElementoMusicEngine music = Elemento.Audio.ElementoMusicEngine.Instance;
+        if (music != null)
+            music.NotifySfx(type);
     }
 
     // A new event with no clip yet plays the sound it used before, so nothing goes silent while you add clips
@@ -210,16 +216,6 @@ public class Sfx : MonoBehaviour
 
             case SfxType.TimeOrbMalus:
                 return SfxType.StarLost;
-
-            // End Card events (picked by name: replace them with real clips when they exist)
-            case SfxType.CoreChipLight: return SfxType.ChargeGain;
-            case SfxType.CoreStamp: return SfxType.PowerUp;
-            case SfxType.CircuitComplete: return SfxType.GateCross;
-            case SfxType.NewBestStamp: return SfxType.Checkpoint;
-            case SfxType.TimeDecrypt: return SfxType.TimeOrbCollect;
-            case SfxType.EndCardOpen: return SfxType.RechargeReturn;
-            case SfxType.MenuMove: return SfxType.LaneEnter;
-            case SfxType.MenuConfirm: return SfxType.RechargeUse;
             default:
                 return type;
         }

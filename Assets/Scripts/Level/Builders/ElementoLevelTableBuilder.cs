@@ -10,6 +10,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Elemento.Audio;
 
 // EDITOR ONLY. Menu: Elemento > Build Level From Table
 //
@@ -40,6 +41,12 @@ using UnityEngine.SceneManagement;
 //      Only used if it is a clean file name: letters, numbers, _ and - (no spaces or brackets).
 //   3. Batch only: the .md file name, if it is a clean file name.
 //   Optional lines "Folder: Assets/..." and "SizeMode: Boxes" / "SizeMode: Units" override the folder and size mode.
+//
+// MUSIC (optional line "Music: W1_Stage1_Cold_Filament_104bpm")
+//   The name of a MusicTrackAsset (the file name, or its Track Name). The start of a name is enough if only one
+//   track starts with it ("Music: W1_Stage1_Cold" finds W1_Stage1_Cold_Filament_104bpm).
+//   After the build, the track goes into the Track field of the music engine of the scene (LevelCore > Music),
+//   like dragging it there by hand. Check tells you which track it found. No Music line = the music is not touched.
 //   Lines like these are never read as table rows.
 //
 // TABLE COLUMNS (names are not case sensitive; extra columns are ignored)
@@ -133,6 +140,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         public bool? InUnits;        // from a "SizeMode:" line, or null
         public bool FromSketcher;    // LevelCore row with a clean scene name and the star times
         public string IgnoredNote;   // LevelCore Notes that was not a clean file name
+        public string Music;         // from a "Music:" line, or null (the track is not touched)
     }
 
     private class CheckResult
@@ -366,7 +374,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         return _meta;
     }
 
-    // Reads "Scene:", "Folder:", "SizeMode:" lines and the LevelCore row's Notes. Changes nothing.
+    // Reads "Scene:", "Folder:", "SizeMode:", "Music:" lines and the LevelCore row's Notes. Changes nothing.
     private static TableMeta ReadMeta(string text)
     {
         TableMeta meta = new TableMeta();
@@ -380,12 +388,13 @@ public class ElementoLevelTableBuilder : EditorWindow
 
             if (!t.Contains("|"))
             {
-                Match mm = Regex.Match(t, @"^(scene|folder|sizemode)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                Match mm = Regex.Match(t, @"^(scene|folder|sizemode|music)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mm.Success)
                 {
                     string key = mm.Groups[1].Value.ToLowerInvariant();
                     string val = Clean(mm.Groups[2].Value);
                     if (key == "scene" && ValidSceneName(val)) lineScene = val;
+                    else if (key == "music" && val.Length > 0) meta.Music = val;
                     else if (key == "folder" && val.Replace('\\', '/').StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
                         meta.Folder = val.Replace('\\', '/').TrimEnd('/');
                     else if (key == "sizemode")
@@ -1474,6 +1483,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 Text = "This table is for \"" + meta.SceneName + "\" but the open scene is \"" + scene.name +
                        "\". If that is a mistake, use \"New scene from template...\" (it is named after the table)."
             });
+        AddMusicMessage(meta, pre);
         r.Report.InsertRange(Mathf.Min(1, r.Report.Count), pre);
 
         _report = r.Report;
@@ -1655,12 +1665,13 @@ public class ElementoLevelTableBuilder : EditorWindow
                 " existing objects\n- create " + _newContainers + " empty containers if missing" +
                 (_linkSpawn ? "\n- link the respawn spawn point if it is empty" : "") +
                 (_movePlayer ? "\n- move the Player to StartPortal/SpawnPoint" : "") +
+                MusicDialogLine(ReadMeta(_text)) +
                 "\n\nIt does NOT save. One Ctrl+Z undoes the whole build.",
                 "Build", "Cancel"))
             return;
 
         List<Msg> log = new List<Msg>();
-        BuildItemsAsOneUndo(scene, _items, log, true, out int placed, out int moved);
+        BuildItemsAsOneUndo(scene, _items, log, true, out int placed, out int moved, ReadMeta(_text).Music);
 
         _report = log;
         _report.Insert(0, new Msg
@@ -1674,7 +1685,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     }
 
     // Places the checked items into "scene" as ONE undo step (one Ctrl+Z removes the whole build). Does not save.
-    private void BuildItemsAsOneUndo(Scene scene, List<Item> items, List<Msg> log, bool showProgress, out int placed, out int moved)
+    private void BuildItemsAsOneUndo(Scene scene, List<Item> items, List<Msg> log, bool showProgress, out int placed, out int moved, string music = null)
     {
         Undo.IncrementCurrentGroup();
         int group = Undo.GetCurrentGroup();
@@ -1746,6 +1757,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             }
 
             FinishTouches(scene, log);
+            SetSceneMusic(scene, music, log);
         }
         finally
         {
@@ -1783,7 +1795,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (!r.Report.Any(m => m.Level == 2)) log.Add(new Msg { Level = 2, Text = "Nothing to build in this table." });
             return false;
         }
-        BuildItemsAsOneUndo(scene, r.Items, log, false, out placed, out int _);
+        BuildItemsAsOneUndo(scene, r.Items, log, false, out placed, out int _, meta.Music);
         return true;
     }
 
@@ -2026,6 +2038,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                     else e.Errors.Add("No scene name: LevelCore Notes is empty or not a clean name, and the file name has spaces or symbols.");
                 }
                 if (meta.IgnoredNote != null) e.Warnings.Add("LevelCore Notes \"" + meta.IgnoredNote + "\" is not a clean file name, so it is ignored.");
+                if (meta.Music != null && FindTrack(meta.Music, out string musicProblem) == null) e.Warnings.Add(musicProblem);
 
                 if (scene != null)
                 {
@@ -2456,6 +2469,96 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (GUILayout.Button("Stop", GUILayout.Height(28f), GUILayout.Width(60f))) Defer(StopQueue);
         }
         EditorGUILayout.Space(4f);
+    }
+
+    // ---------- music ("Music:" line) ----------
+
+    // Finds a MusicTrackAsset by file name or Track Name (case ignored). Exact name first, then a unique start of a name.
+    private static MusicTrackAsset FindTrack(string name, out string problem)
+    {
+        problem = null;
+        string want = name.Trim();
+        if (want.EndsWith(".asset", StringComparison.OrdinalIgnoreCase)) want = want.Substring(0, want.Length - 6);
+        if (want.EndsWith(".js", StringComparison.OrdinalIgnoreCase)) want = want.Substring(0, want.Length - 3);
+        want = Path.GetFileName(want.Replace('\\', '/'));
+
+        var all = new List<MusicTrackAsset>();
+        foreach (string guid in AssetDatabase.FindAssets("t:MusicTrackAsset"))
+        {
+            MusicTrackAsset t = AssetDatabase.LoadAssetAtPath<MusicTrackAsset>(AssetDatabase.GUIDToAssetPath(guid));
+            if (t != null) all.Add(t);
+        }
+
+        foreach (MusicTrackAsset t in all)
+            if (string.Equals(t.name, want, StringComparison.OrdinalIgnoreCase) || string.Equals(t.TrackName, want, StringComparison.OrdinalIgnoreCase))
+                return t;
+
+        List<MusicTrackAsset> starts = all.Where(t => t.name.StartsWith(want, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (starts.Count == 1) return starts[0];
+
+        if (starts.Count > 1)
+            problem = "Music \"" + name + "\": " + starts.Count + " tracks start with this name (" + string.Join(", ", starts.Take(3).Select(t => t.name)) +
+                      "). Write the full name. The music will not be set.";
+        else
+            problem = "Music \"" + name + "\": no MusicTrackAsset with this name. Import it first (Elemento > Audio > Import Strudel Track). The music will not be set.";
+        return null;
+    }
+
+    // The engine that plays in this scene: the one inside LevelCore first, otherwise any engine.
+    private static ElementoMusicEngine FindSceneEngine(Scene scene)
+    {
+        ElementoMusicEngine any = null;
+        foreach (GameObject root in scene.GetRootGameObjects())
+            foreach (ElementoMusicEngine e in root.GetComponentsInChildren<ElementoMusicEngine>(true))
+            {
+                if (root.name.StartsWith("LevelCore", StringComparison.Ordinal)) return e;
+                if (any == null) any = e;
+            }
+        return any;
+    }
+
+    // One line for the Check report
+    private static void AddMusicMessage(TableMeta meta, List<Msg> msgs)
+    {
+        if (meta.Music == null) return;
+        MusicTrackAsset track = FindTrack(meta.Music, out string problem);
+        if (track == null) msgs.Add(new Msg { Level = 1, Text = problem });
+        else msgs.Add(new Msg { Level = 0, Text = "Music line found: the track \"" + track.name + "\" will go into LevelCore > Music after the build." });
+    }
+
+    private static string MusicDialogLine(TableMeta meta)
+    {
+        if (meta.Music == null) return "";
+        MusicTrackAsset track = FindTrack(meta.Music, out _);
+        return track != null ? "\n- set the music of the scene to " + track.name : "";
+    }
+
+    // After the build: puts the track in the engine's Track field (Undo works; on LevelCore it is a scene override).
+    private static void SetSceneMusic(Scene scene, string music, List<Msg> log)
+    {
+        if (string.IsNullOrEmpty(music)) return;
+
+        MusicTrackAsset track = FindTrack(music, out string problem);
+        if (track == null) { log.Add(new Msg { Level = 1, Text = problem }); return; }
+
+        ElementoMusicEngine engine = FindSceneEngine(scene);
+        if (engine == null)
+        {
+            log.Add(new Msg { Level = 1, Text = "Music \"" + track.name + "\": no ElementoMusicEngine in the scene (LevelCore > Music should have one). The music was not set." });
+            return;
+        }
+
+        SerializedObject so = new SerializedObject(engine);
+        SerializedProperty p = so.FindProperty("Track");
+        if (p == null) return;
+        if (p.objectReferenceValue == track)
+        {
+            log.Add(new Msg { Level = 0, Text = "Music: " + engine.name + " already plays " + track.name + "." });
+            return;
+        }
+        p.objectReferenceValue = track;
+        so.ApplyModifiedProperties();
+        log.Add(new Msg { Level = 0, Text = "Music: " + track.name + " set on " + engine.transform.root.name + (engine.transform.parent != null ? " > " + engine.name : "") + "." });
     }
 
     private void FinishTouches(Scene scene, List<Msg> log)

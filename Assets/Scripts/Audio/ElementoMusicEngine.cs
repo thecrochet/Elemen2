@@ -5,9 +5,10 @@ using UnityEngine.SceneManagement;
 namespace Elemento.Audio
 {
     /// <summary>
-    /// Standalone Phase 1 real-time procedural music engine for Elemento.
-    /// Drop onto LevelCore (or any scene GameObject), assign any imported MusicTrackAsset, and press Play.
+    /// Real-time procedural music engine for Elemento.
+    /// Lives on the "Music" child of LevelCore (or its own "Music" object), plays the MusicTrackAsset in its Track field.
     /// Zero GC allocations in Update() and OnAudioFilterRead(); safe for Pause Menu muffling (ignoreListenerPause = true).
+    /// Also sends _BeatPulse, _AudioSub, _AudioMid, _AudioHigh and _AudioVisualScale to every shader (for music-lit props).
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public class ElementoMusicEngine : MonoBehaviour
@@ -15,11 +16,21 @@ namespace Elemento.Audio
         public static ElementoMusicEngine Instance { get; private set; }
 
         [Header("Track")]
+        [Tooltip("The song of this scene. Empty = this engine stays silent (and steps aside if the scene has another engine with a track).")]
         public MusicTrackAsset Track;
+        [Tooltip("Off = the music waits until a script starts it (the tutorial does this).")]
         public bool PlayOnStart = true;
         [Range(0f, 1.5f)] public float MasterVolume = 0.8f;
-        [Tooltip("On = the MUSIC option of the pause menu changes the volume.")]
+        [Tooltip("On = the MUSIC option of the pause/main menu changes the volume.")]
         public bool FollowMusicOption = true;
+
+        [Header("Mix (on top of the reverb and delay of each layer)")]
+        [Tooltip("1 = like the track. 0 = no reverb. 2 = double.")]
+        [Range(0f, 2f)] public float ReverbMix = 1.0f;
+        [Tooltip("1 = like the track. 0 = no echo. 2 = double.")]
+        [Range(0f, 2f)] public float DelayMix = 1.0f;
+        [Tooltip("How muffled the music is behind the pause menu. Lower = more muffled.")]
+        [Range(80f, 2000f)] public float PauseCutoffHz = 260f;
 
         [Header("Reactive Momentum (Flow)")]
         [Tooltip("Optional player Transform. If left empty, auto-finds GameObject tagged 'Player' or named 'Player'.")]
@@ -31,14 +42,30 @@ namespace Elemento.Audio
         public bool OverrideFlowManually = false;
         [Range(0f, 1f)] public float ManualFlowSlider = 0.5f;
 
+        [Header("The music answers the game sounds (Sfx.Play)")]
+        [Tooltip("Master switch. Off = none of the 4 reactions below.")]
+        public bool ReactToSfx = true;
+        [Tooltip("Dash, pads, wall jumps, broken blocks, orbs, gates: the sound opens up a little (flow burst).")]
+        public bool FlowBurstOnMoves = true;
+        [Tooltip("Death sound: the music dips for a blink (never restarts).")]
+        public bool DeathDipOnDeath = true;
+        [Tooltip("Gate, checkpoint and power-up sounds unlock the next locked layer.\nKeep OFF in scenes where a script or an event already unlocks layers (the tutorial).")]
+        public bool UnlockLayerOnGates = false;
+        [Tooltip("Stomp / ground-pound impacts: the synth plays a short accent in the key of the song.")]
+        public bool AnswerHazardsInKey = true;
+
         [Header("Pause & Death Wink")]
         public bool MuffleOnTimeScaleZero = true;
         public float PauseMuffleSpeed = 8f;
         public float DeathDipDuration = 0.22f;
 
-        [Header("Beat Pulse & Rhythm Hooks (Phase 2 & 3 Ready)")]
+        [Header("Beat Pulse & Background Prop Glow")]
         public bool BroadcastBeatPulseShader = true;
         public float BeatPulseDecay = 7.5f;
+        [Tooltip("How quickly _AudioSub / _AudioMid / _AudioHigh fall back toward 0 between notes.")]
+        public float BandDecaySpeed = 6.0f;
+        [Tooltip("Glow strength of music-lit props when the Flashes option is OFF (1 = same as ON).")]
+        [Range(0f, 1f)] public float FlashesOffVisualScale = 0.28f;
 
         [Header("Light on the beat (OnLayerHeard, OnBarHeard)")]
         [Tooltip("Extra wait in milliseconds. 0 = wired headphones / speakers. Bluetooth headphones are late: try 150.")]
@@ -50,6 +77,9 @@ namespace Elemento.Audio
         [SerializeField] private float _effectiveBpm;
         [SerializeField, Range(0f, 1f)] private float _flowEnergy;
         [SerializeField, Range(0f, 1f)] private float _beatPulse;
+        [SerializeField, Range(0f, 1f)] private float _audioSub;
+        [SerializeField, Range(0f, 1f)] private float _audioMid;
+        [SerializeField, Range(0f, 1f)] private float _audioHigh;
         [SerializeField] private int _unlockedLayerCount;
 
         /// <summary>Fired on the main thread on every quarter-note beat: (barIndex, beatInBar 0..3).</summary>
@@ -61,6 +91,7 @@ namespace Elemento.Audio
         /// <summary>
         /// Like OnLayerHit, but on the frame where the hit comes OUT OF THE SPEAKERS (OnLayerHit comes earlier, when the sound is computed).
         /// (layerIndex, heardAt): heardAt is on the AudioClock.
+        /// Not sent in WebGL builds (the baked clip has no notes to follow), only OnBeat and OnBarHeard.
         /// </summary>
         public event Action<int, double> OnLayerHeard;
 
@@ -75,11 +106,23 @@ namespace Elemento.Audio
 
         public float FlowEnergy => _flowEnergy;
         public float BeatPulse => _beatPulse;
+        public float AudioSub => _audioSub;
+        public float AudioMid => _audioMid;
+        public float AudioHigh => _audioHigh;
         public int CurrentBar => _currentBar;
         public int CurrentBeat => _currentBeat;
         public float EffectiveBpm => _effectiveBpm;
 
+        /// <summary>Bar position with the fraction (3.5 = the middle of the 4th bar).</summary>
+        public double CurrentBarPosition => _usingWebGlClip ? _webglBarPos : (_dsp != null ? _dsp.CurrentBarPositionFloat : 0.0);
+
+        public bool IsPlaying => _usingWebGlClip ? (_source != null && _source.isPlaying) : (_dsp != null && _dsp.IsPlaying);
+
         private static readonly int BeatPulseShaderId = Shader.PropertyToID("_BeatPulse");
+        private static readonly int AudioSubShaderId = Shader.PropertyToID("_AudioSub");
+        private static readonly int AudioMidShaderId = Shader.PropertyToID("_AudioMid");
+        private static readonly int AudioHighShaderId = Shader.PropertyToID("_AudioHigh");
+        private static readonly int AudioVisualScaleShaderId = Shader.PropertyToID("_AudioVisualScale");
 
         private AudioSource _source;
         private AudioClip _silentCarrierClip;
@@ -101,8 +144,21 @@ namespace Elemento.Audio
         private double _clockOffset;         // dspTime minus the clock of the computer
         private bool _clockReady;
 
+        // WebGL fallback (Unity WebGL does not run OnAudioFilterRead: the baked clip of the track plays instead)
+        private bool _usingWebGlClip;
+        private double _webglBarPos;
+        private int _webglLastBeat = -1;
+
         private void Awake()
         {
+            // An empty engine steps aside when the scene already has an engine with a track.
+            // Example: the tutorial has its own "Music" object AND the one inside LevelCore: only the tutorial one plays.
+            if (Track == null && OtherEngineHasTrack())
+            {
+                Destroy(this);
+                return;
+            }
+
             if (Instance != null && Instance != this)
             {
                 // Music is already playing (carried from the last scene): give it our track, then leave.
@@ -112,6 +168,14 @@ namespace Elemento.Audio
                 return;
             }
             Instance = this;
+
+            // The old music script must not fight over the volume of the same AudioSource
+            MusicVolume oldScript = GetComponent<MusicVolume>();
+            if (oldScript != null && oldScript.enabled)
+            {
+                oldScript.enabled = false;
+                Debug.LogWarning($"[Music] '{name}' still has the old MusicVolume script: it is switched off. Remove it from the object.", this);
+            }
 
             int sampleRate = AudioSettings.outputSampleRate;
             if (sampleRate < 8000) sampleRate = 48000;
@@ -129,6 +193,18 @@ namespace Elemento.Audio
             _source.clip = _silentCarrierClip;
 
             FindPlayerIfNeeded();
+        }
+
+        // true when another engine in the loaded scenes has a track (only used when this one has none)
+        private bool OtherEngineHasTrack()
+        {
+            ElementoMusicEngine[] all = FindObjectsByType<ElementoMusicEngine>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != this && all[i].Track != null)
+                    return true;
+            }
+            return false;
         }
 
         private void Start()
@@ -149,7 +225,13 @@ namespace Elemento.Audio
 
             Instance = null;
             if (BroadcastBeatPulseShader)
+            {
                 Shader.SetGlobalFloat(BeatPulseShaderId, 0f);
+                Shader.SetGlobalFloat(AudioSubShaderId, 0f);
+                Shader.SetGlobalFloat(AudioMidShaderId, 0f);
+                Shader.SetGlobalFloat(AudioHighShaderId, 0f);
+                Shader.SetGlobalFloat(AudioVisualScaleShaderId, 1f);
+            }
         }
 
         /// <summary>Volume fade, on top of MasterVolume. 0 = silent, 1 = normal.</summary>
@@ -192,15 +274,32 @@ namespace Elemento.Audio
         }
 
         // Another engine woke up while this one plays: continue with its track. The same track just keeps going.
+        // An engine with no track changes nothing (it is only the spare one inside LevelCore).
         private void TakeOver(ElementoMusicEngine other)
         {
+            if (other.Track == null) return;
+
             MasterVolume = other.MasterVolume;
-            if (other.Track != null && other.PlayOnStart && other.Track != Track)
+            ReverbMix = other.ReverbMix;
+            DelayMix = other.DelayMix;
+            PauseCutoffHz = other.PauseCutoffHz;
+            if (other.PlayOnStart && other.Track != Track)
                 LoadTrack(other.Track, true);
         }
 
         /// <summary>Loads and starts a MusicTrackAsset with zero runtime audio-thread allocations.</summary>
         public void LoadTrack(MusicTrackAsset track, bool resetClock = true)
+        {
+            LoadTrackInternal(track, resetClock, -1.0, false);
+        }
+
+        /// <summary>Switches tracks at the exact same bar position while keeping Flow Energy (for A/B Compare).</summary>
+        public void LoadTrackSeamless(MusicTrackAsset track)
+        {
+            LoadTrackInternal(track, false, CurrentBarPosition, true);
+        }
+
+        private void LoadTrackInternal(MusicTrackAsset track, bool resetClock, double startBarPos, bool preserveFlow)
         {
             Track = track;
             if (track == null || _dsp == null) return;
@@ -216,16 +315,120 @@ namespace Elemento.Audio
                 initialActive[i] = track.Layers[i].StartActive;
 
             // Initialize flow energy to match the Strudel slider's default position
-            float denom = Mathf.Max(1f, track.FlowCutoffMax - track.FlowCutoffMin);
-            _flowEnergy = Mathf.Clamp01((track.FlowCutoffDefault - track.FlowCutoffMin) / denom);
+            if (!preserveFlow)
+            {
+                float denom = Mathf.Max(1f, track.FlowCutoffMax - track.FlowCutoffMin);
+                _flowEnergy = Mathf.Clamp01((track.FlowCutoffDefault - track.FlowCutoffMin) / denom);
+            }
 
-            _dsp.SetTrack(_compiled, initialActive, resetClock);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Browser build: play the baked clip of the track (Audio Studio Mixer > Bake), if there is one
+            if (track.WebGLFallbackClip != null)
+            {
+                _usingWebGlClip = true;
+                _dsp.IsPlaying = false;
+                _source.clip = track.WebGLFallbackClip;
+                _source.loop = track.LoopTrack;
+                _source.volume = OutputVolume();
+                _webglBarPos = startBarPos >= 0.0 ? (startBarPos % Math.Max(1, track.TotalBars)) : 0.0;
+                float secPerBar = 240f / Mathf.Max(40f, track.Bpm);
+                _source.time = Mathf.Clamp((float)(_webglBarPos * secPerBar), 0f, Mathf.Max(0f, track.WebGLFallbackClip.length - 0.02f));
+                _source.Play();
+                return;
+            }
+#endif
+            _usingWebGlClip = false;
+            if (_source.clip != _silentCarrierClip)
+                _source.clip = _silentCarrierClip;
+            _source.volume = 1f;
+
+            _dsp.SetTrack(_compiled, initialActive, resetClock, startBarPos);
             _dsp.MasterVolume = OutputVolume();
+            _dsp.ReverbTrim = ReverbMix;
+            _dsp.DelayTrim = DelayMix;
+            _dsp.PauseCutoffHz = PauseCutoffHz;
             _dsp.TargetFlowEnergy = _flowEnergy;
             _dsp.IsPlaying = true;
 
             if (!_source.isPlaying)
                 _source.Play();
+        }
+
+        /// <summary>Stops the music (LoadTrack starts it again).</summary>
+        public void StopPlayback()
+        {
+            if (_dsp != null)
+            {
+                _dsp.IsPlaying = false;
+                _dsp.ClearVoices();
+                _dsp.ClearHits();
+            }
+            if (_source != null && _source.isPlaying)
+                _source.Stop();
+        }
+
+        /// <summary>Jumps to a bar (0 = the first bar). For testing in the Audio Studio Mixer.</summary>
+        public void SeekToBar(double barPos)
+        {
+            if (Track == null) return;
+            if (_usingWebGlClip && _source != null && _source.clip != null)
+            {
+                float secPerBar = 240f / Mathf.Max(40f, Track.Bpm);
+                _webglBarPos = barPos % Mathf.Max(1, Track.TotalBars);
+                _source.time = Mathf.Clamp((float)(_webglBarPos * secPerBar), 0f, Mathf.Max(0f, _source.clip.length - 0.02f));
+            }
+            else if (_dsp != null)
+            {
+                _dsp.RequestSeekBar(barPos);
+                _dsp.ClearHits();   // the lights waiting for the old position must not fire
+            }
+        }
+
+        /// <summary>Turns one layer on or off. immediate = now, otherwise on the next bar line.</summary>
+        public void SetLayerActive(int layerIndex, bool active, bool immediate = true)
+        {
+            if (_dsp != null) _dsp.SetLayerActive(layerIndex, active, immediate);
+        }
+
+        /// <summary>True when the layer is on (or will be at the next bar line).</summary>
+        public bool IsLayerActive(int layerIndex)
+        {
+            return _dsp != null && _dsp.IsLayerQueuedActive(layerIndex);
+        }
+
+        /// <summary>Called by Sfx.cs every time a game sound plays, so the music can answer it (see the "answers" switches).</summary>
+        public void NotifySfx(SfxType type)
+        {
+            if (!ReactToSfx || _dsp == null) return;
+
+            switch (type)
+            {
+                case SfxType.Dash:
+                case SfxType.DashBoost:
+                case SfxType.PadLaunch:
+                case SfxType.WallJump:
+                case SfxType.BlockBreak:
+                case SfxType.TimeOrbCollect:
+                case SfxType.RechargeUse:
+                    if (FlowBurstOnMoves) AddFlowBurst(0.18f);
+                    break;
+
+                case SfxType.GateCross:
+                case SfxType.Checkpoint:
+                case SfxType.PowerUp:
+                    if (FlowBurstOnMoves) AddFlowBurst(0.28f);
+                    if (UnlockLayerOnGates) UnlockNextLayer();
+                    break;
+
+                case SfxType.Death:
+                    if (DeathDipOnDeath) TriggerDeathDip();
+                    break;
+
+                case SfxType.StompImpact:
+                case SfxType.GroundPoundImpact:
+                    if (AnswerHazardsInKey) _dsp.RequestInKeyHazardAccent(0.8f);
+                    break;
+            }
         }
 
         /// <summary>Unlocks the next locked Gate/Checkpoint layer cleanly on the next bar boundary.</summary>
@@ -284,6 +487,13 @@ namespace Elemento.Audio
         public void TriggerDeathDip()
         {
             _deathDipTimer = DeathDipDuration;
+        }
+
+        /// <summary>A short synth hit in the key of the song (what a stomp impact plays).</summary>
+        [ContextMenu("Test: In-Key Hazard Accent (Stomp)")]
+        public void TriggerInKeyHazardAccent()
+        {
+            if (_dsp != null) _dsp.RequestInKeyHazardAccent(0.85f);
         }
 
         [ContextMenu("Test: Add Flow Burst (+0.3)")]
@@ -347,19 +557,25 @@ namespace Elemento.Audio
                 float speed = SamplePlayerSpeed(Time.deltaTime);
                 float speedNorm = Mathf.Clamp01(speed / Mathf.Max(1f, RunSpeedRef));
                 if (speedNorm > _flowEnergy)
-                {
                     _flowEnergy = Mathf.MoveTowards(_flowEnergy, speedNorm, dt * FlowRiseRate);
-                }
                 else
-                {
                     _flowEnergy = Mathf.MoveTowards(_flowEnergy, speedNorm, dt * FlowDecayRate);
-                }
             }
 
             _fade = Mathf.MoveTowards(_fade, _fadeTarget, _fadeSpeed * dt);
 
+            // Browser build with a baked clip: a simpler clock, see UpdateWebGlFallback
+            if (_usingWebGlClip && Track != null)
+            {
+                UpdateWebGlFallback(dt);
+                return;
+            }
+
             // Push thread-safe targets to DSP
             _dsp.MasterVolume = OutputVolume();
+            _dsp.ReverbTrim = ReverbMix;
+            _dsp.DelayTrim = DelayMix;
+            _dsp.PauseCutoffHz = PauseCutoffHz;
             _dsp.TargetFlowEnergy = _flowEnergy;
             _dsp.TargetPauseMuffle = _pauseMuffle;
             _dsp.TargetDeathDip = deathDip;
@@ -395,8 +611,63 @@ namespace Elemento.Audio
             else
                 _beatPulse = Mathf.MoveTowards(_beatPulse, 0f, dt * BeatPulseDecay);
 
-            if (BroadcastBeatPulseShader)
-                Shader.SetGlobalFloat(BeatPulseShaderId, _beatPulse);
+            // The 3 bands: jump up at once, fall back smoothly
+            float bandDecay = dt * BandDecaySpeed;
+            _audioSub = Mathf.Max(_dsp.AudioSubEnergy, Mathf.MoveTowards(_audioSub, 0f, bandDecay));
+            _audioMid = Mathf.Max(_dsp.AudioMidEnergy, Mathf.MoveTowards(_audioMid, 0f, bandDecay));
+            _audioHigh = Mathf.Max(_dsp.AudioHighEnergy, Mathf.MoveTowards(_audioHigh, 0f, bandDecay));
+
+            BroadcastShaderTelemetry();
+        }
+
+        // Browser build: no live synth, so the beat comes from the time of the clip, and the bands are faked on each beat
+        private void UpdateWebGlFallback(float dt)
+        {
+            if (_source != null)
+                _source.volume = OutputVolume() * (1f - _pauseMuffle * 0.45f);
+
+            float effBpm = Track.Bpm;
+            _effectiveBpm = effBpm;
+            double secPerBar = 240.0 / Math.Max(40.0, effBpm);
+            if (_source != null && _source.isPlaying)
+                _webglBarPos = (_source.time / secPerBar) % Math.Max(1, Track.TotalBars);
+
+            _currentBar = (int)Math.Floor(_webglBarPos) % Math.Max(1, Track.TotalBars);
+            _currentBeat = Mathf.Clamp((int)Math.Floor((_webglBarPos - Math.Floor(_webglBarPos)) * 4.0), 0, 3);
+
+            if (_currentBeat != _webglLastBeat)
+            {
+                _webglLastBeat = _currentBeat;
+                _beatPulse = 1f;
+                _audioSub = 0.85f;
+                _audioMid = 0.55f + 0.3f * _flowEnergy;
+                _audioHigh = 0.4f + 0.5f * _flowEnergy;
+                OnBeat?.Invoke(_currentBar, _currentBeat);
+                if (_currentBeat == 0) OnBarHeard?.Invoke(AudioClock);
+            }
+            else
+            {
+                _beatPulse = Mathf.MoveTowards(_beatPulse, 0f, dt * BeatPulseDecay);
+                float d = dt * BandDecaySpeed;
+                _audioSub = Mathf.MoveTowards(_audioSub, 0f, d);
+                _audioMid = Mathf.MoveTowards(_audioMid, 0f, d);
+                _audioHigh = Mathf.MoveTowards(_audioHigh, 0f, d);
+            }
+
+            BroadcastShaderTelemetry();
+        }
+
+        // Sends the music values to every shader. With the Flashes option OFF, the glow is scaled down.
+        private void BroadcastShaderTelemetry()
+        {
+            if (!BroadcastBeatPulseShader) return;
+
+            float visScale = GameSettings.Flashes ? 1f : FlashesOffVisualScale;
+            Shader.SetGlobalFloat(BeatPulseShaderId, _beatPulse);
+            Shader.SetGlobalFloat(AudioSubShaderId, _audioSub);
+            Shader.SetGlobalFloat(AudioMidShaderId, _audioMid);
+            Shader.SetGlobalFloat(AudioHighShaderId, _audioHigh);
+            Shader.SetGlobalFloat(AudioVisualScaleShaderId, visScale);
         }
 
         // Unity computes the sound a few blocks ahead, and they wait in two lines before the speakers:
@@ -492,7 +763,7 @@ namespace Elemento.Audio
 
         private void OnAudioFilterRead(float[] data, int channels)
         {
-            if (_dsp != null)
+            if (_dsp != null && !_usingWebGlClip)
                 _dsp.ProcessBlock(data, channels, AudioSettings.dspTime);
         }
     }

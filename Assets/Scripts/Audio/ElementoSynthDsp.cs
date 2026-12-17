@@ -6,17 +6,16 @@ namespace Elemento.Audio
     /// <summary>
     /// Thread-safe, zero-allocation real-time synthesizer & step sequencer for Unity's OnAudioFilterRead().
     /// All buffers and voice pools are pre-allocated once on the main thread.
+    /// Also: Inspector DSP trims (Reverb/Delay/PauseCutoff), seamless bar seek, in-key hazard accents, and offline baking.
     /// </summary>
     public sealed class ElementoSynthDsp
     {
         private const int MaxSynthVoices = 28;
         private const int MaxDrumVoices = 12;
         public const int MaxTrackedLayers = 128;
-        private const int SupersawOscCount = 5;
         private const float TwoPi = 6.283185307179586f;
 
         private static readonly float[] SupersawDetune = { -0.011f, -0.0052f, 0f, 0.0055f, 0.0115f };
-        private static readonly float[] SupersawPan = { -0.55f, -0.25f, 0f, 0.25f, 0.55f };
 
         private struct SynthVoice
         {
@@ -214,7 +213,18 @@ namespace Elemento.Audio
         public volatile float TargetPauseMuffle = 0f; // 0 = open, 1 = muffled pause
         public volatile float TargetDeathDip = 0f;    // 0 = open, 1 = brief death dip
         public volatile float MasterVolume = 0.8f;
+        public volatile float ReverbTrim = 1.0f;      // Inspector DSP trim (0..2)
+        public volatile float DelayTrim = 1.0f;       // Inspector DSP trim (0..2)
+        public volatile float PauseCutoffHz = 260f;   // Inspector Pause LPF cutoff (80..2000)
         public volatile bool IsPlaying = true;
+
+        // Pending seek & in-key hazard accent requests (written on Main Thread, consumed on Audio Thread)
+        private int _seekPending;
+        private float _pendingSeekBar;
+        private int _hazardAccentPending;
+        private float _hazardAccentVelocity;
+        private volatile int _lastBassMidi = 33; // A1 default root for in-key hazard accents
+
         public void SetLayerActive(int layerIndex, bool active, bool immediate)
         {
             if (layerIndex < 0 || layerIndex >= MaxTrackedLayers) return;
@@ -235,10 +245,32 @@ namespace Elemento.Audio
             return Volatile.Read(ref _activeLayerFlags[layerIndex]) != 0;
         }
 
+        // Requests from the main thread: the audio thread does them at the start of its next block (~21 ms later)
+        public void RequestSeekBar(double barPos)
+        {
+            _pendingSeekBar = (float)Math.Max(0.0, barPos);
+            Volatile.Write(ref _seekPending, 1);
+        }
+
+        /// <summary>
+        /// Deterministic "Music Answers Hazards" accent: spawns a tight sub+fifth synth hit
+        /// in the current track's bass root key without disturbing the musical clock.
+        /// </summary>
+        public void RequestInKeyHazardAccent(float velocity = 0.85f)
+        {
+            _hazardAccentVelocity = Clamp(velocity, 0.1f, 1.5f);
+            Volatile.Write(ref _hazardAccentPending, 1);
+        }
+
         // Thread-safe telemetry read by Main Thread
         public volatile int CurrentBarIndex;
         public volatile int CurrentBeatInBar;
+        public volatile float CurrentBarPositionFloat;
         public volatile float EffectiveBpm;
+        public volatile float AudioSubEnergy;  // 0..1 low end: kicks + notes under 165 Hz
+        public volatile float AudioMidEnergy;  // 0..1 middle: snares, claps + notes from 165 to 740 Hz
+        public volatile float AudioHighEnergy; // 0..1 high: hats, rims + notes over 740 Hz
+
         private int _kickPulseCounter;
         private readonly int[] _layerHitCounters = new int[MaxTrackedLayers];   // one counter per layer: every note or drum hit it starts
 
@@ -411,7 +443,7 @@ namespace Elemento.Audio
             };
         }
 
-        public void SetTrack(CompiledTrack compiled, bool[] initialActive, bool resetClock = true)
+        public void SetTrack(CompiledTrack compiled, bool[] initialActive, bool resetClock = true, double startBarPos = -1.0)
         {
             _track = compiled;
             for (int i = 0; i < MaxTrackedLayers; i++)
@@ -438,13 +470,25 @@ namespace Elemento.Audio
                 }
             }
 
-            if (resetClock)
+            if (startBarPos >= 0.0 && compiled != null)
+            {
+                double wrapped = startBarPos % compiled.TotalBars;
+                if (wrapped < 0.0) wrapped += compiled.TotalBars;
+                _barPosition = wrapped;
+                _totalBarsElapsed = wrapped;
+                CurrentBarIndex = (int)Math.Floor(wrapped) % compiled.TotalBars;
+                CurrentBarPositionFloat = (float)wrapped;
+                _lastBeatIndex = -1;
+                ClearVoices();
+            }
+            else if (resetClock)
             {
                 _barPosition = 0.0;
                 _totalBarsElapsed = 0.0;
                 _lastBeatIndex = -1;
                 CurrentBarIndex = 0;
                 CurrentBeatInBar = 0;
+                CurrentBarPositionFloat = 0f;
                 ClearVoices();
             }
         }
@@ -457,16 +501,70 @@ namespace Elemento.Audio
 
         public int ConsumeKickPulses()
         {
-            return System.Threading.Interlocked.Exchange(ref _kickPulseCounter, 0);
+            return Interlocked.Exchange(ref _kickPulseCounter, 0);
         }
 
         // How many hits this layer started since the last call (read by the engine, on the main thread)
         public int ConsumeLayerHits(int layerIndex)
         {
             if (layerIndex < 0 || layerIndex >= MaxTrackedLayers) return 0;
-            return System.Threading.Interlocked.Exchange(ref _layerHitCounters[layerIndex], 0);
+            return Interlocked.Exchange(ref _layerHitCounters[layerIndex], 0);
         }
 
+        /// <summary>
+        /// Renders a full seamless loop of the compiled track offline (Editor-only WebGL fallback baker).
+        /// </summary>
+        public static float[] RenderOfflineStereo(MusicTrackAsset asset, int sampleRate = 44100, float flowEnergy = -1f, float reverbTrim = 1f, float delayTrim = 1f)
+        {
+            CompiledTrack compiled = Compile(asset);
+            if (compiled == null) return Array.Empty<float>();
+
+            var dsp = new ElementoSynthDsp(sampleRate);
+            int count = asset.Layers != null ? asset.Layers.Length : 0;
+            bool[] init = new bool[count];
+            for (int i = 0; i < count; i++) init[i] = asset.Layers[i].StartActive;
+
+            float flow = flowEnergy >= 0f
+                ? Clamp(flowEnergy, 0f, 1f)
+                : Clamp((asset.FlowCutoffDefault - asset.FlowCutoffMin) / Math.Max(1f, asset.FlowCutoffMax - asset.FlowCutoffMin), 0f, 1f);
+
+            dsp.SetTrack(compiled, init, true);
+            dsp.TargetFlowEnergy = flow;
+            dsp.MasterVolume = 0.9f;
+            dsp.ReverbTrim = reverbTrim;
+            dsp.DelayTrim = delayTrim;
+            dsp.IsPlaying = true;
+
+            float effBpm = compiled.Bpm * (1f + flow * compiled.FlowBpmBoostPercent);
+            double totalSec = (240.0 / Math.Max(40.0, effBpm)) * compiled.TotalBars;
+            int totalFrames = Math.Max(1024, (int)Math.Round(totalSec * sampleRate));
+
+            // Pre-roll 1 bar so reverb/delay tails wrap seamlessly when looping
+            int preRollFrames = Math.Min(totalFrames, (int)Math.Round((240.0 / Math.Max(40.0, effBpm)) * sampleRate));
+            float[] scratch = new float[1024 * 2];
+            int donePre = 0;
+            while (donePre < preRollFrames)
+            {
+                int chunk = Math.Min(1024, preRollFrames - donePre);
+                if (chunk != 1024) scratch = new float[chunk * 2];
+                dsp.ProcessBlock(scratch, 2, 0.0);
+                donePre += chunk;
+            }
+            dsp.RequestSeekBar(0.0);
+
+            float[] output = new float[totalFrames * 2];
+            float[] block = new float[1024 * 2];
+            int frameCursor = 0;
+            while (frameCursor < totalFrames)
+            {
+                int chunk = Math.Min(1024, totalFrames - frameCursor);
+                float[] target = chunk == 1024 ? block : new float[chunk * 2];
+                dsp.ProcessBlock(target, 2, 0.0);
+                Array.Copy(target, 0, output, frameCursor * 2, chunk * 2);
+                frameCursor += chunk;
+            }
+            return output;
+        }
         // blockTime = AudioSettings.dspTime of this block (only used to date the hits)
         public void ProcessBlock(float[] data, int channels, double blockTime = 0.0)
         {
@@ -478,14 +576,35 @@ namespace Elemento.Audio
             if (track == null || !IsPlaying)
             {
                 for (int i = 0; i < data.Length; i++) data[i] = 0f;
+                AudioSubEnergy = 0f;
+                AudioMidEnergy = 0f;
+                AudioHighEnergy = 0f;
                 return;
             }
 
+            // Apply pending seek from main thread cleanly
+            if (Interlocked.Exchange(ref _seekPending, 0) != 0)
+            {
+                double target = _pendingSeekBar % track.TotalBars;
+                if (target < 0.0) target += track.TotalBars;
+                _barPosition = target;
+                _lastBeatIndex = -1;
+                ClearVoices();
+            }
+
+            // Apply pending in-key hazard accent (deterministic StompImpact answer)
+            if (Interlocked.Exchange(ref _hazardAccentPending, 0) != 0)
+            {
+                SpawnInKeyHazardAccent(_hazardAccentVelocity);
+            }
             // Smooth reactive parameters per block
             float flowTarget = Clamp(TargetFlowEnergy, 0f, 1f);
             float pauseMuffle = Clamp(TargetPauseMuffle, 0f, 1f);
             float deathDip = Clamp(TargetDeathDip, 0f, 1f);
             float masterVol = Clamp(MasterVolume, 0f, 1.5f);
+            float revTrim = Clamp(ReverbTrim, 0f, 2f);
+            float delTrim = Clamp(DelayTrim, 0f, 2f);
+            float pauseHz = Clamp(PauseCutoffHz, 80f, 2000f);
 
             float effBpm = track.Bpm * (1f + flowTarget * track.FlowBpmBoostPercent * (1f - pauseMuffle));
             EffectiveBpm = effBpm;
@@ -494,7 +613,7 @@ namespace Elemento.Audio
             double barsPerSample = (effBpm / 240.0) * _invSampleRate;
             float targetFlowCutoff = ExpLerp(track.FlowCutoffMin, track.FlowCutoffMax, flowTarget);
             float muffleAmount = Math.Max(pauseMuffle, deathDip * 0.85f);
-            float targetMasterLpf = ExpLerp(18000f, 260f, muffleAmount);
+            float targetMasterLpf = ExpLerp(18000f, pauseHz, muffleAmount);
             float targetMasterGain = masterVol * (1f - pauseMuffle * 0.28f - deathDip * 0.25f);
 
             int totalBars = track.TotalBars;
@@ -575,6 +694,8 @@ namespace Elemento.Audio
                 }
 
                 _barPosition = nextBarPos;
+                CurrentBarPositionFloat = (float)_barPosition;
+
                 int beatNow = (int)Math.Floor((_barPosition - Math.Floor(_barPosition)) * 4.0);
                 if (beatNow < 0) beatNow = 0;
                 if (beatNow > 3) beatNow = 3;
@@ -634,8 +755,8 @@ namespace Elemento.Audio
                 float revOutL = ProcessReverbChannel(revInL + delOutL * 0.25f, _combL, _combIdxL, _combDampL, _apL, _apIdxL);
                 float revOutR = ProcessReverbChannel(revInR + delOutR * 0.25f, _combR, _combIdxR, _combDampR, _apR, _apIdxR);
 
-                float outL = dryL + delOutL * 0.55f + revOutL * 0.42f;
-                float outR = dryR + delOutR * 0.55f + revOutR * 0.42f;
+                float outL = dryL + delOutL * 0.55f * delTrim + revOutL * 0.42f * revTrim;
+                float outR = dryR + delOutR * 0.55f * delTrim + revOutR * 0.42f * revTrim;
 
                 // --- MASTER PAUSE / DEATH LOW-PASS FILTER ---
                 float lpCoeff = 1f - (float)Math.Exp(-TwoPi * _smoothMasterLpf * _invSampleRate);
@@ -658,6 +779,87 @@ namespace Elemento.Audio
                     data[baseIdx] = 0.5f * (finalL + finalR);
                 }
             }
+
+            // Compute zero-FFT 3-band telemetry once per audio block (~46 Hz, zero allocations)
+            float subE = 0f, midE = 0f, highE = 0f;
+            for (int v = 0; v < MaxSynthVoices; v++)
+            {
+                if (!_synthVoices[v].Active) continue;
+                float e = _synthVoices[v].EnvValue * _synthVoices[v].Gain * 2.4f;
+                float hz = _synthVoices[v].FreqHz;
+                if (hz < 165f) subE += e;
+                else if (hz < 740f) midE += e;
+                else highE += e;
+            }
+            for (int v = 0; v < MaxDrumVoices; v++)
+            {
+                if (!_drumVoices[v].Active) continue;
+                float env = (float)Math.Exp(-_drumVoices[v].TimeSec * 14f) * _drumVoices[v].Gain * 1.4f;
+                switch (_drumVoices[v].Kind)
+                {
+                    case DrumHitFlags.Kick: subE += env * 1.35f; break;
+                    case DrumHitFlags.Snare:
+                    case DrumHitFlags.Clap: midE += env; break;
+                    default: highE += env * 1.15f; break;
+                }
+            }
+            AudioSubEnergy = Clamp(subE, 0f, 1f);
+            AudioMidEnergy = Clamp(midE, 0f, 1f);
+            AudioHighEnergy = Clamp(highE, 0f, 1f);
+        }
+
+        private void SpawnInKeyHazardAccent(float velocity)
+        {
+            int rootMidi = ClampInt(_lastBassMidi, 28, 48);
+            int fifthMidi = rootMidi + 7;
+            SpawnAccentVoice(rootMidi, velocity * 0.55f, 0.16f);
+            SpawnAccentVoice(fifthMidi, velocity * 0.36f, 0.12f);
+        }
+
+        private void SpawnAccentVoice(int midiNote, float gain, float gateSec)
+        {
+            int slot = -1;
+            ulong oldestAge = ulong.MaxValue;
+            for (int i = 0; i < MaxSynthVoices; i++)
+            {
+                if (!_synthVoices[i].Active) { slot = i; break; }
+                if (_synthVoices[i].Age < oldestAge) { oldestAge = _synthVoices[i].Age; slot = i; }
+            }
+            if (slot < 0) slot = 0;
+
+            float freq = 440f * (float)Math.Pow(2.0, (midiNote - 69) / 12.0);
+            ref SynthVoice v = ref _synthVoices[slot];
+            v.Active = true;
+            v.LayerIndex = MaxTrackedLayers; // Always full gain (bypasses per-layer mute)
+            v.Orbit = 0;
+            v.Waveform = SynthWaveform.Sawtooth;
+            v.FreqHz = freq;
+            v.Phase0 = 0f;
+            v.Gain = gain;
+            v.EnvStage = 0;
+            v.EnvValue = 0f;
+            v.AttackRate = 1f / (0.004f * _sampleRate);
+            v.DecayRate = 1f / (0.14f * _sampleRate);
+            v.SustainLevel = 0.05f;
+            v.ReleaseRate = 1f / (0.10f * _sampleRate);
+            v.GateSamplesRemaining = (int)(gateSec * _sampleRate);
+            v.FollowsFlow = false;
+            v.BaseLpfHz = 950f;
+            v.LpfLfoSlowBars = 0f;
+            v.ResonanceQ = 2.8f;
+            v.HpfHz = 0f;
+            v.BpfHz = 0f;
+            v.SvLow = 0f;
+            v.SvBand = 0f;
+            v.HpfState = 0f;
+            v.HpfPrevIn = 0f;
+            v.Distort = 0.45f;
+            v.BitCrush = 0f;
+            v.DelayMix = 0f;
+            v.ReverbSend = 0.28f;
+            v.StaticPan = 0f;
+            v.PanLfoSlowBars = 0f;
+            v.Age = ++_voiceAgeCounter;
         }
 
         private void TriggerEventsInRange(CompiledTrack track, int barIdx, double startFrac, double endFrac, float effBpm)
@@ -689,7 +891,7 @@ namespace Elemento.Audio
                     double t = ev.NormalizedTime;
                     if (t >= startFrac && t < endFrac)
                     {
-                        if (li < MaxTrackedLayers) System.Threading.Interlocked.Increment(ref _layerHitCounters[li]);
+                        if (li < MaxTrackedLayers) Interlocked.Increment(ref _layerHitCounters[li]);
                         if (li < MaxTrackedLayers) WriteHit(li);
 
                         if (layer.Waveform == SynthWaveform.DrumKit || ev.DrumMask != DrumHitFlags.None)
@@ -698,6 +900,10 @@ namespace Elemento.Audio
                         }
                         if (ev.MidiNotes != null && ev.MidiNotes.Length > 0)
                         {
+                            // Track active bass root note so in-key hazard accents match the song's key
+                            if (ev.MidiNotes[0] >= 24 && ev.MidiNotes[0] <= 52)
+                                _lastBassMidi = ev.MidiNotes[0];
+
                             float gateSec = Math.Max(0.02f, ev.DurationBars * secPerBar * 0.88f);
                             float chordAtten = ev.MidiNotes.Length > 1 ? (1f / (float)Math.Sqrt(ev.MidiNotes.Length)) : 1f;
                             for (int n = 0; n < ev.MidiNotes.Length; n++)
@@ -715,7 +921,7 @@ namespace Elemento.Audio
             if ((mask & DrumHitFlags.Kick) != 0)
             {
                 SpawnDrumVoice(layerIndex, layer, DrumHitFlags.Kick);
-                System.Threading.Interlocked.Increment(ref _kickPulseCounter);
+                Interlocked.Increment(ref _kickPulseCounter);
                 if (layer.DuckDepth > 0.01f)
                 {
                     _duckEnv = 1f;

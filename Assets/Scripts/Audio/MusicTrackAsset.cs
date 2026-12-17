@@ -122,6 +122,10 @@ namespace Elemento.Audio
         [Header("Reactive Speed Tempo Boost")]
         [Range(0f, 0.15f)] public float FlowBpmBoostPercent = 0.06f;
 
+        [Header("WebGL Fallback (Optional Baked Clip)")]
+        [Tooltip("Unity WebGL does not run OnAudioFilterRead(). Use Elemento > Audio > Audio Studio Mixer to bake this track to a compressed AudioClip and assign it here for WebGL builds.")]
+        public AudioClip WebGLFallbackClip;
+
         [Header("Layers")]
         public MusicLayerData[] Layers = Array.Empty<MusicLayerData>();
     }
