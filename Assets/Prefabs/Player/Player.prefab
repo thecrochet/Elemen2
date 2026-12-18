@@ -976,7 +976,7 @@ MonoBehaviour:
   GroundPoundAction: {fileID: -1006178552820108221, guid: 6bc3fbc9c4da64a469990c67a32bbeab, type: 3}
   RunAction: {fileID: -7471211009204490832, guid: 6bc3fbc9c4da64a469990c67a32bbeab, type: 3}
   GravityFlipAction: {fileID: 7040659881675835329, guid: 6bc3fbc9c4da64a469990c67a32bbeab, type: 3}
-  GlideAction: {fileID: 0}
+  GlideAction: {fileID: -5292053976257502598, guid: 6bc3fbc9c4da64a469990c67a32bbeab, type: 3}
   PlayerCamera: {fileID: 0}
   IsSideScroller: 1
   FullSpeedStick: 1
@@ -1005,6 +1005,7 @@ MonoBehaviour:
   WallJumpControlLockTime: 0.15
   WallContactGraceTime: 0.1
   WallJumpReach: 0.3
+  WallJumpLookAhead: 0.1
   DashSpeed: 28
   DashDuration: 0.15
   DashCooldown: 0.25
@@ -1047,6 +1048,7 @@ MonoBehaviour:
   GlideBrake: 160
   GlideNeedsNewPress: 1
   GlideClosesOnWall: 1
+  GlideFoldNeedsPush: 1
   GlideWallPress: 3
   GlideOncePerAir: 1
   GlideMinOpenTime: 0.15

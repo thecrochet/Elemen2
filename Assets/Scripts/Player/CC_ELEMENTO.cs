@@ -151,6 +151,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // 0 = only a real push into the wall counts (the old behaviour). Good range: 0.2 to 0.5
     public float WallJumpReach = 0.3f;
 
+    // WALL JUMP LOOK-AHEAD: a jump pressed in the air while flying TOWARD a wall that you will reach before the
+    // press runs out (Jump Buffer Time) waits for the wall and becomes a WALL jump, instead of burning the double jump.
+    // This is the seconds of travel looked ahead (it never waits longer than the jump buffer). 0 = off (the old way:
+    // a press before the wall is a double jump).
+    public float WallJumpLookAhead = 0.1f;
+
     // ------------------------------------------------------------------
     // DASH SETTINGS
     // ------------------------------------------------------------------
@@ -320,10 +326,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // A sail that closes and opens again within this time (seconds) is still the same glide
     // (a quick release of the button, the edge of a wind zone). 0 = any close uses it up at once
     public float GlideReopenGrace = 0.12f;
-    // true = a glide you ALREADY used does not come back after a double jump (until you touch the ground
-    // or take an Air recharge orb). Double jump FIRST, then hold = your one glide, that is fine.
-    // Glide first, then double jump = no second glide. (Stops glide -> double jump -> glide again.)
-    public bool GlideLockedAfterDoubleJump = true;
+    // true = the glide is the SECOND HALF of the double jump: it only exists after you double jumped in this trip
+    // in the air. Double jump, keep holding (or press again later) and the sail opens once you fall.
+    // Air is ONE move: when the double jump diamond greys out, the glide is all you have left.
+    // (Every double jump, including the extra one from an Air orb, gives a fresh glide.)
+    // false = the glide works without a double jump (once per trip in the air).
+    public bool GlideNeedsDoubleJump = true;
 
     // ------------------------------------------------------------------
     // VAPOR SETTINGS (gravity flip, Metal Storm style)
@@ -478,7 +486,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private bool _glideLatched;    // true while gliding: the speed limit is frozen (pressing/releasing run does nothing)
     private float _glideSpeedCap;  // the horizontal speed limit chosen when the parachute opened
     private bool _glideSpent;      // the parachute was open and closed in this trip in the air (see GlideOncePerAir)
-    private bool _glideLockedByJump; // the double jump was used in this trip in the air (see GlideLockedAfterDoubleJump)
+    private bool _glideUnlocked;   // we double jumped in this trip in the air, so the glide exists (see GlideNeedsDoubleJump)
     private float _glideOpenTime;  // how long the parachute has been open in this trip in the air (all opens added up)
     private float _glideCloseTimer; // > 0 = the sail just closed: when it reaches 0 the glide is used up (see GlideReopenGrace)
 
@@ -1016,7 +1024,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideReady = false;
         _glideLatched = false;
         _glideSpent = false;   // touching the ground gives the glide back
-        _glideLockedByJump = false;
+        _glideUnlocked = false;
         _glideOpenTime = 0f;
         _glideCloseTimer = 0f;
 
@@ -1147,6 +1155,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // the parachute folded on a wall this frame (see GlideClosesOnWall)
         bool glideFoldedOnWall = false;
 
+        // the jump button was released in the air: the next press may open the parachute.
+        // Tracked even BEFORE we have the glide, so a jump that picks up Air mid-air (an Air gate)
+        // can still glide on the next press.
+        if (!jumpHeld)
+            _glideReady = true;
+
         // GLIDE (parachute): hold the glide button while falling and the fall speed is capped
         if (hasGlide && _water == null)
         {
@@ -1155,8 +1169,6 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             bool ownButton = GlideAction != null;
             bool glideHeld = ownButton ? GlideAction.action.IsPressed() : jumpHeld;
 
-            if (!jumpHeld)
-                _glideReady = true;
 
             float fallSpeed = -Vector3.Dot(vertical, up);
 
@@ -1167,7 +1179,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // the button is allowed (with the jump button: released once in the air first)
             bool buttonReady = ownButton || _glideReady || !GlideNeedsNewPress;
             // the parachute may OPEN (once per trip in the air when GlideOncePerAir is on)
-            bool canGlide = buttonReady && !(GlideOncePerAir && _glideSpent) && !_glideLockedByJump;
+            bool canGlide = buttonReady && !(GlideOncePerAir && _glideSpent) && (!GlideNeedsDoubleJump || _glideUnlocked);
 
             // holding glide on a wall still grabs it after the parachute is used up (it only stops it opening again)
             //   2.5D: touching the wall or within Wall Jump Reach, as long as we don't push away from it
@@ -1481,12 +1493,20 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         else if (hasWallJump && !isGrounded && _wallContactTimer > 0f)
         {
             ApplyWallJump(ref currentVelocity, _wallNormal);
+            _glideReady = true;   // a press in the air is a new press: holding it can glide
+        }
+        // 2b) a wall is just ahead and we will reach it before the press runs out: keep the press, it will be a
+        //     WALL jump on arrival (the double jump is not wasted). See WallJumpLookAhead.
+        else if (!isGrounded && WallJumpComing(currentVelocity))
+        {
+            return;
         }
         // 3) double jump: in the air, and the double jump is not used yet
         //    (an Air recharge orb adds extra jumps on top: double jump -> triple jump)
         else if (hasDoubleJump && (!_doubleJumpConsumed || _extraAirJumps > 0) && _coyoteTimer <= 0f)
         {
             ApplyJump(ref currentVelocity);
+            _glideReady = true;   // a press in the air is a new press: holding it can glide
             Sfx.Play(SfxType.DoubleJump);
             Vfx.PlayTinted(VfxType.DoubleJump, FeetPosition, _kinematicMotor.TransientRotation, PowerUpType.Air);
             RaiseMove(PowerUpType.Air, MorphDoubleJumpTime);
@@ -1502,11 +1522,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Used);
             }
 
-            // a glide already used in this trip does not come back after the double jump (see GlideLockedAfterDoubleJump).
-            // A double jump BEFORE any glide leaves the glide alone: with the glide on the jump button,
-            // "press again and keep holding" (double jump, then the sail) is the normal way to glide.
-            if (GlideLockedAfterDoubleJump && (_glideOpenTime > 0f || _glideLatched))
-                _glideLockedByJump = true;
+            // the double jump unlocks a fresh glide: keep holding and the sail opens once we fall (see GlideNeedsDoubleJump)
+            _glideUnlocked = true;
+            _glideSpent = false;
+            _glideOpenTime = 0f;
+            _glideCloseTimer = 0f;
         }
     }
 
@@ -1835,6 +1855,37 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         return true;
     }
 
+    // True if we fly toward a wall and will touch it (within Wall Jump Reach) before the buffered press runs out.
+    private bool WallJumpComing(Vector3 velocity)
+    {
+        if (!hasWallJump || WallJumpLookAhead <= 0f) return false;
+
+        Vector3 up = _kinematicMotor.CharacterUp;
+        Vector3 flat = Vector3.ProjectOnPlane(velocity, up);
+        float speed = flat.magnitude;
+        if (speed < 1f) return false;
+
+        // how far we travel before the press expires (never more than the look-ahead time)
+        float time = Mathf.Min(_jumpBufferTimer, WallJumpLookAhead);
+        float distance = speed * time + WallJumpReach;
+        if (time <= 0f) return false;
+
+        Vector3 direction = flat / speed;
+
+        int hitCount = _kinematicMotor.CharacterCollisionsSweep(
+            _kinematicMotor.TransientPosition, _kinematicMotor.TransientRotation,
+            direction, distance, out RaycastHit hit, _wallProbeHits);
+
+        if (hitCount <= 0) return false;
+        if (Mathf.Abs(Vector3.Dot(hit.normal, up)) >= 0.1f) return false;   // not a vertical wall
+
+        // the wall we just kicked off does not count
+        Vector3 normal = Vector3.ProjectOnPlane(hit.normal, up).normalized;
+        if (_wallJumpLockTimer > 0f && Vector3.Dot(normal, _lastWallJumpNormal) > 0.5f) return false;
+
+        return true;
+    }
+
     // the wall jump: we REPLACE the velocity (away from the wall + up)
     // (wallNormal points away from the wall, towards the player)
     private void ApplyWallJump(ref Vector3 currentVelocity, Vector3 wallNormal)
@@ -2028,8 +2079,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     private void GiveGlideBack()
     {
+        // (the unlock is kept: taking an orb mid-glide must not close the sail. The next double jump unlocks anyway.)
         _glideSpent = false;
-        _glideLockedByJump = false;
         _glideOpenTime = 0f;
         _glideCloseTimer = 0f;
     }
@@ -2758,7 +2809,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideReady = false;
         _glideLatched = false;
         _glideSpent = false;
-        _glideLockedByJump = false;
+        _glideUnlocked = false;
         _glideOpenTime = 0f;
         _glideCloseTimer = 0f;
         IsGliding = false;

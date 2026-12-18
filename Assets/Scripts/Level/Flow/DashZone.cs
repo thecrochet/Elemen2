@@ -8,7 +8,7 @@ using UnityEditor;
 //   Boost = the DASH RING. The moment the ball enters, it is thrown along the arrows at Boost Speed for Boost Time,
 //           like a dash (no gravity, it needs no power), and the dash is given back. When the boost ends the ball KEEPS
 //           Exit Speed for a moment (as long as the player keeps pushing the same way).
-//   Hold  = the BARREL. The ball is caught, hovers in the middle of the zone and waits. JUMP throws it along the arrows
+//   Hold  = the BARREL. The ball is caught, hovers in the middle of the zone and waits. DASH throws it along the arrows
 //           (Hold Launch Speed for Hold Launch Time, then it keeps Hold Exit Speed). After Hold Max Time it is thrown by itself.
 //           The dash is given back. The zone can sit on a moving platform or right in front of another one.
 //   Hint  = only the look (chevrons, no effect on the ball). Still used by level 1-6.
@@ -63,6 +63,10 @@ public class DashZone : MonoBehaviour
 
     // After this many seconds the zone throws the ball by itself (0 = waits for ever)
     public float HoldMaxTime = 4f;
+
+    // OFF (default) = only the DASH button throws the ball. ON = Jump throws it too (the old way).
+    [Tooltip("OFF = only the Dash button throws the ball out of the barrel. ON = the Jump button throws it too (old behaviour).")]
+    public bool JumpAlsoThrows = false;
 
     // Plays when the ball is boosted or caught (optional, Play On Awake off, Looping off)
     public ParticleSystem BoostEffect;
@@ -249,7 +253,7 @@ public class DashZone : MonoBehaviour
         }
         else if (Mode == ZoneMode.Hold)
         {
-            text += ": Jump throws it, " + HoldLaunchSpeed.ToString("0") + " u/s x " + HoldLaunchTime.ToString("0.00") + " s (auto after " + HoldMaxTime.ToString("0") + " s)";
+            text += ": " + (JumpAlsoThrows ? "Dash or Jump" : "Dash") + " throws it, " + HoldLaunchSpeed.ToString("0") + " u/s x " + HoldLaunchTime.ToString("0.00") + " s (auto after " + HoldMaxTime.ToString("0") + " s)";
         }
         else if (IsRemovedMode)
         {

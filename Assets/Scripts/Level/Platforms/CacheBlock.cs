@@ -22,7 +22,14 @@ using UnityEngine;
 // HIDDEN ITEMS: a collectible or a hazard placed INSIDE a cache block stays visible through the glass
 // but cannot be touched until the block explodes (Lock Items Inside).
 //
-// It does not hurt, kill or collect anything. It comes back when the player respawns,
+// FUSE (the explosion cube): the first touch also LIGHTS A FUSE (Fuse Time). Leave the cluster before it runs
+// out and it flushes harmlessly as always. Still touching it (or still within Blast Radius during a Leave Delay)
+// when the fuse ends = it DETONATES: the chain ripples out from where you are and every block kills the ball
+// if it is within Blast Radius of that block. The pulse speeds up while the fuse burns (the warning).
+// Dash / ground pound / Explode On Touch explosions are never lethal (they are the player's own attack).
+// Fuse Detonates OFF = the old harmless block.
+//
+// Apart from the fuse it does not hurt, kill or collect anything. It comes back when the player respawns,
 // unless the player reached a checkpoint after it exploded (same rule as the DashWall).
 //
 // SETUP (all on ONE object, the root):
@@ -55,6 +62,22 @@ public class CacheBlock : MonoBehaviour, IResettable
 
     [Tooltip("On = the trigger is resized from the solid collider when the game starts (and with the right click menu)")]
     public bool AutoFitTrigger = true;
+
+    [Header("Fuse (explosion cube)")]
+    [Tooltip("ON = touching the cluster lights a fuse: still on it (or near it) when the fuse ends = it detonates and kills the ball. OFF = the old harmless block")]
+    public bool FuseDetonates = true;
+
+    [Tooltip("Seconds from the FIRST touch of the cluster to the deadly detonation. Leaving before that = the normal harmless flush")]
+    public float FuseTime = 1.5f;
+
+    [Tooltip("A detonating block kills the ball if the ball is this close to the block's surface (world units, 0 = only when touching)")]
+    public float BlastRadius = 0.75f;
+
+    [Tooltip("The pulse speed at the very end of the fuse (it climbs from Armed Pulse Speed to this). Needs Armed Pulse on")]
+    public float FuseEndPulseSpeed = 60f;
+
+    [Tooltip("Optional: a CHILD Particle System played (on top of Break Effect) when the block DETONATES from the fuse")]
+    public ParticleSystem BlastEffect;
 
     [Header("Chain reaction")]
     [Tooltip("Seconds between one ring of the chain and the next (0.05 = a fast ripple)")]
@@ -96,6 +119,10 @@ public class CacheBlock : MonoBehaviour, IResettable
         public float LeaveTimer = -1f;   // > = 0: counting down to the explosion
         public CacheBlock LastLeft;      // where the ripple starts
         public float IgnoreLeaveUntil;   // right after a respawn, leaving does not count
+        public float FuseTimer = -1f;    // > = 0: the fuse is burning (seconds left)
+        public bool Lethal;              // this flush came from the fuse: the blocks kill the ball near them
+        public CacheBlock LastTouched;   // where the deadly ripple starts
+        public CC_ELEMENTO Player;
     }
 
     private static readonly int PulseAmountId = Shader.PropertyToID("_PulseAmount");
@@ -115,6 +142,8 @@ public class CacheBlock : MonoBehaviour, IResettable
     private BoxCollider _solid;
     private MaterialPropertyBlock _pulseBlock;
     private bool _pulseShown;
+    private float _pulseSpeedShown;
+    private Collider _playerBody;
 
     // hidden items (see LockItemsInside)
     private readonly List<Collider> _lockedItems = new List<Collider>(2);
@@ -212,6 +241,13 @@ public class CacheBlock : MonoBehaviour, IResettable
 
         _touches++;
         cluster.Touches++;
+        cluster.LastTouched = this;
+        cluster.Player = player;
+
+        // the FIRST touch lights the fuse (coming back on the cluster does NOT restart it)
+        if (!cluster.Armed && FuseDetonates && FuseTime > 0f && !ExplodeOnTouch)
+            cluster.FuseTimer = FuseTime;
+
         cluster.Armed = true;
         cluster.LeaveTimer = -1f;   // back on the cluster before the delay ran out: wait again
         SetClusterPulse(cluster, true);
@@ -260,9 +296,34 @@ public class CacheBlock : MonoBehaviour, IResettable
 
         if (_cluster == null) return;
 
+        bool leader = _cluster.Blocks.Count > 0 && _cluster.Blocks[0] == this;
+
+        // the first block of the cluster burns the FUSE for everyone
+        if (leader && _cluster.FuseTimer >= 0f && !_cluster.Flushing)
+        {
+            _cluster.FuseTimer -= Time.deltaTime;
+
+            // the warning: the pulse climbs faster and faster
+            float burnt = 1f - Mathf.Clamp01(_cluster.FuseTimer / Mathf.Max(0.01f, FuseTime));
+            SetClusterPulseSpeed(_cluster, Mathf.Lerp(ArmedPulseSpeed, FuseEndPulseSpeed, burnt * burnt));
+
+            if (_cluster.FuseTimer <= 0f)
+            {
+                _cluster.FuseTimer = -1f;
+
+                // still touching the cluster, or waiting out a Leave Delay nearby = DETONATE
+                if (_cluster.Touches > 0 || _cluster.LeaveTimer >= 0f)
+                {
+                    _cluster.Lethal = true;
+                    CacheBlock start = _cluster.Touches > 0 && _cluster.LastTouched != null ? _cluster.LastTouched
+                                     : (_cluster.LastLeft != null ? _cluster.LastLeft : this);
+                    StartFlush(_cluster, start);
+                }
+            }
+        }
+
         // the first block of the cluster counts the leave delay for everyone
-        if (_cluster.Blocks.Count > 0 && _cluster.Blocks[0] == this
-            && _cluster.LeaveTimer >= 0f && !_cluster.Flushing)
+        if (leader && _cluster.LeaveTimer >= 0f && !_cluster.Flushing)
         {
             _cluster.LeaveTimer -= Time.deltaTime;
 
@@ -315,6 +376,7 @@ public class CacheBlock : MonoBehaviour, IResettable
 
         cluster.Flushing = true;
         cluster.LeaveTimer = -1f;
+        cluster.FuseTimer = -1f;
 
         _queue.Clear();
         _depth.Clear();
@@ -353,6 +415,11 @@ public class CacheBlock : MonoBehaviour, IResettable
     {
         if (_isBroken) return;
 
+        // a fuse detonation kills the ball near THIS block (checked before the collider is switched off)
+        bool lethal = _cluster != null && _cluster.Lethal;
+        if (lethal)
+            BlastPlayer();
+
         _isBroken = true;
         SetVisibleAndSolid(false);
         ShowPulse(false);
@@ -362,7 +429,29 @@ public class CacheBlock : MonoBehaviour, IResettable
         if (BreakEffect != null)
             BreakEffect.Play();
 
+        if (lethal && BlastEffect != null)
+            BlastEffect.Play();
+
         Sfx.PlayAt(BreakSound, transform.position);
+    }
+
+    // Kills the ball if it is within Blast Radius of this block's surface
+    private void BlastPlayer()
+    {
+        CC_ELEMENTO player = _cluster.Player;
+        if (player == null || _solid == null || RespawnManager.Instance == null) return;
+        if (player.CurrentState == CharacterState.Dead || player.CurrentState == CharacterState.Finished) return;
+
+        if (_playerBody == null || _playerBody.gameObject != player.gameObject)
+            _playerBody = player.GetComponent<Collider>();
+
+        Bounds blast = _solid.bounds;
+        blast.Expand(Mathf.Max(0f, BlastRadius) * 2f);
+
+        bool hit = _playerBody != null ? blast.Intersects(_playerBody.bounds)
+                                       : blast.Contains(player.transform.position);
+        if (hit)
+            RespawnManager.Instance.KillPlayer();
     }
 
     // ------------------------------------------------------------------
@@ -513,11 +602,38 @@ public class CacheBlock : MonoBehaviour, IResettable
         }
     }
 
+    // The fuse warning: every block of the cluster pulses at this speed
+    private void SetClusterPulseSpeed(Cluster cluster, float speed)
+    {
+        for (int i = 0; i < cluster.Blocks.Count; i++)
+        {
+            CacheBlock block = cluster.Blocks[i];
+            if (block != null && !block._isBroken)
+                block.ShowPulseSpeed(speed);
+        }
+    }
+
+    private void ShowPulseSpeed(float speed)
+    {
+        if (!ArmedPulse || _renderers == null || !_pulseShown) return;
+        if (Mathf.Abs(speed - _pulseSpeedShown) < 0.5f) return;   // only when it really changed
+        _pulseSpeedShown = speed;
+
+        for (int i = 0; i < _renderers.Length; i++)
+        {
+            _renderers[i].GetPropertyBlock(_pulseBlock);
+            _pulseBlock.SetFloat(PulseAmountId, ArmedPulseAmount);
+            _pulseBlock.SetFloat(PulseSpeedId, speed);
+            _renderers[i].SetPropertyBlock(_pulseBlock);
+        }
+    }
+
     private void ShowPulse(bool on)
     {
         if (!ArmedPulse || _renderers == null) return;
         if (on == _pulseShown) return;
         _pulseShown = on;
+        _pulseSpeedShown = ArmedPulseSpeed;
 
         if (_pulseBlock == null)
             _pulseBlock = new MaterialPropertyBlock();
@@ -564,6 +680,9 @@ public class CacheBlock : MonoBehaviour, IResettable
         if (BreakEffect != null)
             BreakEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
+        if (BlastEffect != null)
+            BlastEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
         if (_cluster != null)
         {
             _cluster.Touches = 0;
@@ -572,6 +691,9 @@ public class CacheBlock : MonoBehaviour, IResettable
             _cluster.LeaveTimer = -1f;
             _cluster.LastLeft = null;
             _cluster.IgnoreLeaveUntil = Time.time + 0.1f;
+            _cluster.FuseTimer = -1f;
+            _cluster.Lethal = false;
+            _cluster.LastTouched = null;
         }
     }
 
