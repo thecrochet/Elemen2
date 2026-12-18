@@ -16,7 +16,8 @@ using UnityEngine.InputSystem;
 //      one move and lands on the gameplay camera's own view; then the gameplay camera takes over and control starts.
 //
 // While it plays: the ball is hidden (drawn at size 0) and its controls are off, the gameplay camera keeps computing
-// its view (so the dive can land on it) but does not read the mouse / stick, the pause menu is off.
+// its view (so the dive can land on it) but does not read the mouse / stick, the pause menu is off
+// (the old PauseMenu AND the cabinet menu ElementoMenu: both answer to Esc / Start, the same buttons as PRESS START).
 // (Execution order 100: its LateUpdate runs after BallVisuals, which puts the ball's normal size back every frame.)
 [DefaultExecutionOrder(100)]
 public class TitleScreen : MonoBehaviour
@@ -118,6 +119,8 @@ public class TitleScreen : MonoBehaviour
     private CinemachineInputAxisController _axis;
     private CinemachineVirtualCameraBase.StandbyUpdateMode _standby;
     private PauseMenu[] _pauses;
+    private CabinetMenu[] _cabinets;
+    private bool[] _cabinetWasOn;
     private CursorLockMode _cursorLock;
     private bool _cursorVisible;
     private InputActionReference[] _actions;
@@ -172,6 +175,15 @@ public class TitleScreen : MonoBehaviour
 
         _pauses = FindObjectsByType<PauseMenu>(FindObjectsSortMode.None);
         foreach (PauseMenu pause in _pauses) pause.enabled = false;
+
+        // the cabinet menu (ElementoMenu prefab) would open on the same Esc / Start as PRESS START
+        _cabinets = FindObjectsByType<CabinetMenu>(FindObjectsSortMode.None);
+        _cabinetWasOn = new bool[_cabinets.Length];
+        for (int i = 0; i < _cabinets.Length; i++)
+        {
+            _cabinetWasOn[i] = _cabinets[i].enabled;
+            _cabinets[i].enabled = false;
+        }
 
         _cursorLock = Cursor.lockState;
         _cursorVisible = Cursor.visible;
@@ -391,6 +403,9 @@ public class TitleScreen : MonoBehaviour
         if (_axis != null) _axis.enabled = true;
         if (_pauses != null)
             foreach (PauseMenu pause in _pauses) if (pause != null) pause.enabled = true;
+        if (_cabinets != null)
+            for (int i = 0; i < _cabinets.Length; i++)
+                if (_cabinets[i] != null && _cabinetWasOn[i]) _cabinets[i].enabled = true;
 
         UnlockInput();
         if (Current == this) Current = null;

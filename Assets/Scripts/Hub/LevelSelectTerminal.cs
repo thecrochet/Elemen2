@@ -10,7 +10,8 @@ using UnityEngine.SceneManagement;
 // Put this on an object that stays ACTIVE (the Canvas), and give it the panel to show and hide.
 //
 // Controls: up/down (arrows, W/S, d-pad, left stick), Enter/Space/A = run, Esc/Backspace/B = back.
-// While it is open the game is frozen (Time.timeScale = 0), so the ball ignores the buttons.
+// While it is open the game is frozen (Time.timeScale = 0), so the ball ignores the buttons,
+// and the pause menu (CabinetMenu) is switched off, so Esc only closes this screen.
 public class LevelSelectTerminal : MonoBehaviour
 {
     public static LevelSelectTerminal Instance { get; private set; }
@@ -50,6 +51,7 @@ public class LevelSelectTerminal : MonoBehaviour
     private bool _closing;
     private bool _cursorOn;
     private string _message = "";
+    private CabinetMenu _menu;       // the pause menu we switched off while open (null = none)
 
     private void Awake()
     {
@@ -89,6 +91,12 @@ public class LevelSelectTerminal : MonoBehaviour
         _message = "";
         _openedFrame = Time.frameCount;
         IsOpen = true;
+
+        // the pause menu must not also react to Escape / Start
+        _menu = FindFirstObjectByType<CabinetMenu>();
+        if (_menu != null && _menu.enabled) _menu.enabled = false;
+        else _menu = null;
+
         Time.timeScale = 0f;
         Panel.SetActive(true);
         Redraw();
@@ -119,6 +127,10 @@ public class LevelSelectTerminal : MonoBehaviour
 
         _closing = false;
         Time.timeScale = 1f;
+
+        // back on next frame: the Esc that closed this screen is already used
+        if (_menu != null) _menu.enabled = true;
+        _menu = null;
     }
 
     private void Update()
