@@ -231,11 +231,11 @@ Y is up, the lobby centre is the origin, North is +Z.
 - [x] 4B (Antigravity, `CURRENT_TASK_4B.md`) build the layout, hatches, lifts, fans, pads, ice, shafts
   - Placed `Air_Interior` (2 hatches, 3 lifts, `OneWay_Air_Lid` with `AllowDropThrough=false`, 2 fans, 2 gusts, 2 spots), `Water_Interior` (2 canopies, 3 static ice, 2 moving ice with `IceSurface`, 4 Vapor pads, 4 Ice pads, 3 spots), and 4 `GravityShaft` instances under `GravityShafts`.
   - Play Mode verified: `Lift_Lobby` carries player through `OneWay_Air_Lid` and leaves player standing on the lid (`y=0.01`); `Vapor_1_In` / `Ice_Pad_1_In` flip gravity and seam crossing `Canopy_1 -> Canopy_2` stays flipped; `FlipReady` is false on open Water chip floor & portal court and true inside all 4 new shafts; camera line-of-sight unblocked in Air tunnel (4.6 u), Water hall (4.6 u), and Secret D dome (3.1 u).
-- [ ] D Dark hub (section 10, brief `HUB_DARK_BRIEF.md`), before the fun pass
+- [x] D Dark hub (section 10, brief `HUB_DARK_BRIEF.md`), before the fun pass
   - [x] D1 (Claude Code, 2026-12-18) code, shaders, layout numbers, builder; tried in Play mode in an unsaved copy of HUB
-  - [ ] user clicks `Elemento/Hub/Prepare Dark Hub (step 1)` (writes `HubLayout.asset`, materials, `HubDark.prefab`)
-  - [ ] user opens HUB.unity and clicks `Elemento/Hub/Build Layout`
-  - [ ] D2 (Antigravity, `CURRENT_TASK_D2.md`) wiring, portal move, hint, platter, fog, Play-mode tests
+  - [x] user clicks `Elemento/Hub/Prepare Dark Hub (step 1)` (writes `HubLayout.asset`, materials, `HubDark.prefab`)
+  - [x] user opens HUB.unity and clicks `Elemento/Hub/Build Layout`
+  - [x] D2 (Antigravity, `CURRENT_TASK_D2.md`) wiring, portal move, hint, platter, fog, Play-mode tests (see section 10 D2 numbers)
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
 - [ ] 6 Verify (Console clean, every gap against the reach table, every lock, every respawn)
 
@@ -471,7 +471,15 @@ Walking (no run) the glide reaches about 21: run, or add a dash. The lilies are 
 Every layout block is solid now (alpha 1, depth write). The 8 `M_Hub_*` block materials become solid too.
 `M_Level_Air`, `M_Level_Water` and `M_IceSurface` already were.
 
+### D2 Play-mode measurements (Antigravity, 2026-12-18)
+- `ChargeSeconds` set to **8** on both `HubDark/Conductor_A` and `Conductor_B` (scene override, user decision).
+- **Light**: Spawn dark verified (`Alive=0`, dim lobby/CPU cube, subtle aurora, 4 chips outlines only, signs hidden). Each opened world raises `Alive` by `0.2`; `TestOpenedWorlds = 5` reaches `Alive = 1` within 15 s. `Flashes = false` suppresses burst flash power to `0`.
+- **Fire (no power)**: Neither pad visible at spawn (`Conductor_A` occluded by `CPU_Cube`, `Conductor_B` off-screen). One pad alone drains dark in `8.34 s` (including walk-off; `ChargeSeconds = 8`), fires discharge event, bridge stays closed. Run `A -> B`: `5.04 s` after leaving pad (`5.41 s` total, `36.5 %` charge left); `B -> A`: `3.92 s`. Both charged: arcs fire across gap, `Bridge_Fire_Gap` rises `-10.29 -> -0.51`, pads stay lit after 10 s, persists on Play reload with no arc. `FirePortal` opens `C:\FIRE\...` list; `Fire_Return` at `(-84.83, 0.05, 84.83)` is `4.29 u` from portal center, outside trigger (`extents 2.12`).
+- **Earth (dash)**: Dashing `Slide_Front_L`/`R` does nothing. Bypass attempts (jump, wall-kick, dash over/around both ends without keystone) reached max `d = 50.95` (back = 59) and max `y = 4.97`. Keystone dash collapses all 13 rocks in `0.56 s`, opens `Lock_Earth`, hides pile/platter/hint/dark face after 1 s.
+- **Air (ground pound)**: `0/50` unoccluded rays from lobby to under-lid `Air_Interior`; `Air_Hatch` blocks hole. Dash on `Air_Pin_1` does nothing. Ground-pounding all 3 pins lights traces 1–3, drops `Air_Hatch` (`y: -0.50 -> -14.50`), hides hatch & pins, frees hole.
+- **Water (double jump + glide)**: Without Air, max `y = 6.81` vs Lily 1 top `8.30` (stuck after Step 2). With Air: all 3 lily double-jumps succeed (`y = 10.0, 14.7, 19.4`); running double-jump + glide from Lily 3 lands at `d = 101.61` vs edge `92.25` (**`9.36 u` spare distance**). **FLAG (item 16)**: running double-jump + late dash (`0.50 s` after DJ) **without glide** from Lily 3 **reached `Water_TopLip`** (`d = 92.45` vs edge `92.25`, `y = 20.15`, by `0.20 u`; blocks not moved per brief). Earlier dash delays (`0.12 s` -> `d = 86.24`, `0.30 s` -> `d = 89.83`) fell short. Slamming `Contact_Water` opens `Lock_Water`; `Contact_Core` opens `Lock_Core` and stays on.
+- **Title screen (Boot with save)**: With 2 worlds open (`Alive = 0.40`), lobby grid, pedestal, pylon, CPU cube, and Earth rail are readable behind `EKA-87`. With 0 worlds open (`Alive = 0.00`), the upper half (sky/aurora) and CPU cube behind `EKA-87` become very dark / nearly flat black; only the bottom grid, pylon, and pedestal steps clearly read. Also noticed `"CHIPS: 0"` HUD text faintly showing behind `EKA-87`.
+
 ### Not verified
-- No human play test: reach numbers are calculated, the ball was teleported in the tests. D2 plays the routes.
-- The title screen uses the hub as its picture: it was not looked at in the dark.
-- The prefab as a saved file (its content was tested in the scene). GPU cost (the Editor ran at about 166 frames per second).
+- Human play-feel test (automated virtual gamepad inputs used in D2; GPU frame-rate profiling not measured).
+- Entering a Fire level and returning through the full pause/exit scene load back to `Fire_Return` (trigger clearance and spawn position were verified in `HUB.unity`).
