@@ -116,6 +116,20 @@ public class PowerUnlockCeremony : MonoBehaviour
     [Tooltip("Seconds on the whole level.")]
     [Min(0f)] public float RevealHoldTime = 1.2f;
 
+    [Header("Auto fit (the level is measured when the scene starts)")]
+    [Tooltip("On = when the scene starts, the level is measured (every renderer under the Fit Roots), then:\n" +
+             "- the light wave's Reach is set so it covers the whole level from the portal,\n" +
+             "- the Reveal View is placed so the whole level fits on screen with Reveal Field Of View.\n" +
+             "So you can rebuild the level as often as you want. Off = Reach and Reveal View stay as you set them.\n" +
+             "Right-click this component > Auto Fit Now to preview it in the editor (it moves the Reveal View).")]
+    public bool AutoFit = false;
+    [Tooltip("Root objects measured, by name (the Level Builder's containers).")]
+    public string[] FitRoots = { "Environment", "Hazards", "Interactables", "Platforms", "Collectibles", "PROPS" };
+    [Tooltip("Empty space kept around the level in the reveal shot (world units).")]
+    [Min(0f)] public float FitMargin = 4f;
+    [Tooltip("The light wave goes this much further than the farthest corner of the level (world units).")]
+    [Min(0f)] public float WaveExtra = 40f;
+
     [Header("Title (optional, replaces the portal dive)")]
     public TitleCard Title;
     [Tooltip("An empty object placed and turned like the camera that looks at the title.")]
@@ -154,6 +168,10 @@ public class PowerUnlockCeremony : MonoBehaviour
     private bool _whiteOut;                 // the last white: the flash no longer fades
 
     private CinemachineCamera _camera;      // null = no camera, or not taken over yet
+
+    // auto fit: the level as measured at the scene start (blocks may be eaten later, so it is measured early)
+    private Bounds _level;
+    private bool _hasLevel;
     private Vector3 _cameraPosition;        // where the camera is, without the shake
     private float _shakeLeft;
 
@@ -203,6 +221,8 @@ public class PowerUnlockCeremony : MonoBehaviour
     // that took about 9 ms in the middle of the break. Read them now, while the level loads, instead.
     private void Start()
     {
+        if (AutoFit) _hasLevel = MeasureLevel(out _level);
+
         PreloadSound(SfxType.GateCross);
         PreloadSound(SfxType.BlockBreak);
         PreloadSound(SfxType.PowerUp);
@@ -414,6 +434,13 @@ public class PowerUnlockCeremony : MonoBehaviour
         }
 
         // ---------------- 4) THE MACHINE WAKES UP + 5) REVEAL ----------------
+        // auto fit: the wave covers the whole level, the reveal frames it (measured at the scene start)
+        if (AutoFit && _hasLevel)
+        {
+            if (Wave != null) Wave.Reach = ReachFrom(breakPoint);
+            if (RevealView != null) FitRevealView(breakPoint.z);
+        }
+
         bool waved = Wave == null;
         float birth = 0f;
 
@@ -593,6 +620,85 @@ public class PowerUnlockCeremony : MonoBehaviour
         _camera.Follow = null;
         _camera.LookAt = null;
         _cameraPosition = _camera.transform.position;
+    }
+
+    // ------------------------------------------------------------------
+    // AUTO FIT
+    // ------------------------------------------------------------------
+    // The box around every renderer under the Fit Roots (particles, trails and lines are left out).
+    private bool MeasureLevel(out Bounds level)
+    {
+        level = new Bounds();
+        bool has = false;
+
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+        {
+            if (System.Array.IndexOf(FitRoots, root.name) < 0) continue;
+
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(false))
+            {
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+
+                if (!has) { level = r.bounds; has = true; }
+                else level.Encapsulate(r.bounds);
+            }
+        }
+
+        if (!has) Debug.LogWarning("PowerUnlockCeremony Auto Fit: nothing found under the Fit Roots. Reach and Reveal View stay as set.", this);
+        return has;
+    }
+
+    // From the wave's start point to the farthest corner of the level, plus Wave Extra
+    private float ReachFrom(Vector3 origin)
+    {
+        float far = 0f;
+        Vector3 min = _level.min, max = _level.max;
+
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 corner = new Vector2((i & 1) == 0 ? min.x : max.x, (i & 2) == 0 ? min.y : max.y);
+            far = Mathf.Max(far, Vector2.Distance(corner, new Vector2(origin.x, origin.y)));
+        }
+
+        return far + WaveExtra;
+    }
+
+    // Puts the Reveal View straight in front of the level, far enough for the whole level (+ margin) to fit
+    private void FitRevealView(float planeZ)
+    {
+        Camera view = Camera.main;
+        float aspect = view != null ? view.aspect : 16f / 9f;
+        float tan = Mathf.Tan(RevealFieldOfView * 0.5f * Mathf.Deg2Rad);
+
+        float halfWidth = _level.extents.x + FitMargin;
+        float halfHeight = _level.extents.y + FitMargin;
+        float distance = Mathf.Max(halfHeight / tan, halfWidth / (tan * aspect));
+
+        RevealView.SetPositionAndRotation(new Vector3(_level.center.x, _level.center.y, planeZ - distance), Quaternion.identity);
+
+        if (view != null && distance > view.farClipPlane * 0.9f)
+            Debug.LogWarning("PowerUnlockCeremony Auto Fit: the reveal camera is " + distance.ToString("0") + " units away, near or past the " +
+                             "camera Far Clip (" + view.farClipPlane.ToString("0") + "). Raise Reveal Field Of View or the camera's Far Clip.", this);
+    }
+
+    // Editor preview: measures the level now and moves the Reveal View (and shows the Reach in the Console)
+    [ContextMenu("Auto Fit Now")]
+    private void AutoFitNow()
+    {
+        if (!MeasureLevel(out _level)) return;
+        _hasLevel = true;
+
+        Transform center = PortalCenter != null ? PortalCenter : (PortalRoot != null ? PortalRoot.transform : transform);
+        Vector3 origin = center.position;
+
+#if UNITY_EDITOR
+        if (RevealView != null) UnityEditor.Undo.RecordObject(RevealView, "Auto Fit");
+#endif
+        if (RevealView != null) FitRevealView(origin.z);
+
+        Debug.Log("PowerUnlockCeremony Auto Fit: level from X " + _level.min.x.ToString("0.#") + " to " + _level.max.x.ToString("0.#") +
+                  ", Y " + _level.min.y.ToString("0.#") + " to " + _level.max.y.ToString("0.#") + ". Light wave Reach in game: about " +
+                  ReachFrom(origin).ToString("0") + (RevealView != null ? ". Reveal View moved to " + RevealView.position : "") + ".", this);
     }
 
     private void MoveCamera(Vector3 position, Quaternion rotation, float fieldOfView)

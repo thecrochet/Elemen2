@@ -107,6 +107,13 @@ using Elemento.Audio;
 // PROPS (prefabs in Assets/Prefabs/Props/): decoration only. They are the one exception to "Z = 0":
 //   give them the Z of their depth band (FG -4..-10, Frame +3..+6, Mid +6..+20, Far +20..+48, Floor below KillY).
 //   An empty Parent puts them in "PROPS" (not Environment). A prop left at Z = 0 gets a warning.
+//
+// GAMEPLAY Z OFFSETS (everything that is NOT a prop)
+//   Gameplay objects live at Z = 0. The Sketcher can push a block slightly back (+0.05, +0.10...) so two
+//   overlapping solid blocks stop z-fighting (flickering edges). The builder accepts that small offset.
+//   The limit is "Max gameplay Z" in the window (default 0.5, both directions).
+//   A row past the limit is placed AT the limit and gets a warning. Keep it at 0.5 or less: block colliders
+//   are 2 units deep, so a small offset still puts them under the ball at Z = 0.
 //   Count, DX, DY   optional: repeat an object Count times, moving DX, DY each time.
 //
 // FOR OTHER TOOLS
@@ -126,6 +133,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private const string InboxKey = "Elemento.LevelTable.Inbox";
     private const string BuildSettingsKey = "Elemento.LevelTable.AddToBuildSettings";
     private const string LeftoversKey = "Elemento.LevelTable.RemoveLeftovers";
+    private const string MaxZKey = "Elemento.LevelTable.MaxGameplayZ";
     private const string MapKey = "Elemento.LevelTable.FolderMap";
     private const string DefaultInbox = "Assets/LevelTables";
     private const string BackupFolderName = "SceneBackups";
@@ -230,6 +238,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private bool _autoSketcherBoxes = true;
     private bool _addToBuildSettings;
     private bool _removeLeftovers = true;   // Update mode
+    private float _maxGameplayZ = 0.5f;     // how far a non-prop may sit from Z = 0 (Sketcher z-fight offsets)
     private string _inbox = DefaultInbox;
 
     [SerializeField] private int _tab;
@@ -283,6 +292,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _autoSketcherBoxes = EditorPrefs.GetBool(AutoBoxesKey, true);
         _addToBuildSettings = EditorPrefs.GetBool(BuildSettingsKey, false);
         _removeLeftovers = EditorPrefs.GetBool(LeftoversKey, true);
+        _maxGameplayZ = EditorPrefs.GetFloat(MaxZKey, 0.5f);
         _inbox = EditorPrefs.GetString(InboxKey, DefaultInbox);
         LoadMap();
         if (_queueState != 0 && QueueEntry() == null) _queueState = 0;   // queue lost (for example after a recompile)
@@ -355,6 +365,16 @@ public class ElementoLevelTableBuilder : EditorWindow
         {
             EditorPrefs.SetBool(LeftoversKey, _removeLeftovers);
             _checkOk = false;
+        }
+
+        EditorGUI.BeginChangeCheck();
+        _maxGameplayZ = EditorGUILayout.Slider(new GUIContent("Max gameplay Z (±)",
+            "How far a NON-prop row may sit from Z = 0. The Sketcher uses small offsets (+0.05...) to stop overlapping blocks " +
+            "from flickering. Rows past this are placed at the limit, with a warning. Props are not affected."), _maxGameplayZ, 0f, 1f);
+        if (EditorGUI.EndChangeCheck())
+        {
+            EditorPrefs.SetFloat(MaxZKey, _maxGameplayZ);
+            _checkOk = false;   // the table must be checked again with the new limit
         }
 
         using (new EditorGUILayout.HorizontalScope())
@@ -1406,7 +1426,56 @@ public class ElementoLevelTableBuilder : EditorWindow
         return parts.Where(p => p.Length > 0).ToList();
     }
 
+    // Finds a field by name (any case). Also reads paths into lists and structs, like
+    // SpeedZones[0].FromX: the list grows to fit the number in [ ] if it is too short.
     private static SerializedProperty FindProp(SerializedObject so, string field)
+    {
+        if (field.IndexOf('.') >= 0 || field.IndexOf('[') >= 0) return FindPath(so, field);
+        return FindTopProp(so, field);
+    }
+
+    private static SerializedProperty FindPath(SerializedObject so, string path)
+    {
+        SerializedProperty cur = null;
+        foreach (string raw in path.Split('.'))
+        {
+            string seg = raw.Trim();
+            string name = seg;
+            int index = -1;
+            Match m = Regex.Match(seg, @"^(\w+)\s*\[\s*(\d+)\s*\]$");
+            if (m.Success) { name = m.Groups[1].Value; index = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture); }
+            else if (!Regex.IsMatch(seg, @"^\w+$")) return null;
+
+            SerializedProperty next = cur == null ? FindTopProp(so, name) : FindChildProp(cur, name);
+            if (next == null) return null;
+
+            if (index >= 0)
+            {
+                if (!next.isArray || next.propertyType == SerializedPropertyType.String || index > 999) return null;
+                if (next.arraySize <= index) next.arraySize = index + 1;
+                next = next.GetArrayElementAtIndex(index);
+            }
+            cur = next;
+        }
+        return cur;
+    }
+
+    private static SerializedProperty FindChildProp(SerializedProperty parent, string name)
+    {
+        SerializedProperty p = parent.FindPropertyRelative(name);
+        if (p != null) return p;
+        SerializedProperty it = parent.Copy();
+        SerializedProperty end = parent.GetEndProperty();
+        bool enter = true;
+        while (it.NextVisible(enter) && !SerializedProperty.EqualContents(it, end))
+        {
+            enter = false;
+            if (string.Equals(it.name, name, StringComparison.OrdinalIgnoreCase)) return parent.FindPropertyRelative(it.name);
+        }
+        return null;
+    }
+
+    private static SerializedProperty FindTopProp(SerializedObject so, string field)
     {
         SerializedProperty p = so.FindProperty(field);
         if (p != null) return p;
@@ -1462,6 +1531,12 @@ public class ElementoLevelTableBuilder : EditorWindow
     // apply = false: only test that every field exists and every value can be read (nothing is written).
     private static void ApplySet(GameObject target, string set, bool apply, string who, List<Msg> report)
     {
+        Component[] comps = target.GetComponentsInChildren<Component>(true);
+
+        // Lists filled by index (SpeedZones[0].FromX, SpeedZones[1].Speed...) end up with exactly the
+        // number of entries the table gives, so leftover entries from the prefab do not stay active.
+        Dictionary<string, int> listSizes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
         foreach (string pair in SplitPairs(set))
         {
             int eq = pair.IndexOf('=');
@@ -1477,13 +1552,19 @@ public class ElementoLevelTableBuilder : EditorWindow
                 continue;
             }
 
-            string compName = null, field = key;
-            int dot = key.IndexOf('.');
-            if (dot > 0) { compName = key.Substring(0, dot); field = key.Substring(dot + 1); }
+            Match lm = Regex.Match(key, @"^([\w\.]*?\w+)\s*\[\s*(\d+)\s*\]");
+            if (lm.Success)
+            {
+                string listKey = lm.Groups[1].Value;
+                int size = int.Parse(lm.Groups[2].Value, CultureInfo.InvariantCulture) + 1;
+                if (!listSizes.TryGetValue(listKey, out int had) || size > had) listSizes[listKey] = size;
+            }
+
+            SplitKey(comps, key, out string compName, out string field);
 
             bool done = false;
             string lastErr = null;
-            foreach (Component c in target.GetComponentsInChildren<Component>(true))
+            foreach (Component c in comps)
             {
                 if (c == null || c is Transform) continue;
                 if (compName != null && !string.Equals(c.GetType().Name, compName, StringComparison.OrdinalIgnoreCase)) continue;
@@ -1505,6 +1586,43 @@ public class ElementoLevelTableBuilder : EditorWindow
                     Text = who + ": " + key + "=" + val + " was NOT set. " +
                            (lastErr != null ? "Value " + lastErr + "." : "No field with that name on this prefab (check the prefab list).")
                 });
+        }
+
+        if (!apply) return;
+        foreach (KeyValuePair<string, int> kv in listSizes)
+        {
+            SplitKey(comps, kv.Key, out string compName, out string field);
+            foreach (Component c in comps)
+            {
+                if (c == null || c is Transform) continue;
+                if (compName != null && !string.Equals(c.GetType().Name, compName, StringComparison.OrdinalIgnoreCase)) continue;
+                SerializedObject so = new SerializedObject(c);
+                SerializedProperty p = FindProp(so, field);
+                if (p == null) continue;
+                if (p.isArray && p.propertyType != SerializedPropertyType.String && p.arraySize != kv.Value)
+                {
+                    p.arraySize = kv.Value;
+                    so.ApplyModifiedProperties();
+                }
+                break;
+            }
+        }
+    }
+
+    // "HeatWave.Speed" = component HeatWave, field Speed. But in "SpeedZones[0].FromX" the part before the
+    // dot is a list, not a component: when no component has that name, the whole key is the field path.
+    private static void SplitKey(Component[] comps, string key, out string compName, out string field)
+    {
+        compName = null;
+        field = key;
+        int dot = key.IndexOf('.');
+        int bracket = key.IndexOf('[');
+        if (dot <= 0 || (bracket >= 0 && bracket < dot)) return;
+        string name = key.Substring(0, dot);
+        if (comps.Any(c => c != null && string.Equals(c.GetType().Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            compName = name;
+            field = key.Substring(dot + 1);
         }
     }
 
@@ -1621,6 +1739,32 @@ public class ElementoLevelTableBuilder : EditorWindow
     // Reads the table and tests every row against "scene". Writes nothing.
     // referenceOnly = the scene is only a stand-in (LEVEL_TEMPLATE during Batch Check), so the
     // "open scene is in Templates" error is skipped.
+    // Non-prop rows: a small Z offset (Sketcher z-fight fix) is fine. Past "Max gameplay Z" the row is clamped to the limit.
+    private void CheckGameplayZ(Item it, string who, List<Msg> report)
+    {
+        float z = it.Pos.z;
+        if (Mathf.Abs(z) < 0.001f) return;
+
+        float max = Mathf.Max(0f, _maxGameplayZ);
+        string zs = z.ToString("0.###", CultureInfo.InvariantCulture);
+
+        if (Mathf.Abs(z) <= max + 0.0001f)
+        {
+            report.Add(new Msg { Level = 0, Text = who + ": Z offset " + zs + " (inside ±" + max.ToString("0.##", CultureInfo.InvariantCulture) + ", kept: stops overlapping blocks from flickering)." });
+            return;
+        }
+
+        float clamped = Mathf.Sign(z) * max;
+        it.Pos = new Vector3(it.Pos.x, it.Pos.y, clamped);
+        report.Add(new Msg
+        {
+            Level = 1,
+            Text = who + ": Z is " + zs + ", past the gameplay limit ±" + max.ToString("0.##", CultureInfo.InvariantCulture) +
+                                              ". It will be placed at Z = " + clamped.ToString("0.###", CultureInfo.InvariantCulture) +
+                                              ". Only props may sit far from Z = 0 (raise \"Max gameplay Z\" if you really need more)."
+        });
+    }
+
     private CheckResult RunCheck(string text, Scene scene, bool inUnits, bool referenceOnly, bool refreshIndex, bool forWindow)
     {
         CheckResult r = new CheckResult();
@@ -1649,8 +1793,8 @@ public class ElementoLevelTableBuilder : EditorWindow
         {
             string who = "Line " + it.Line + " " + it.Label;
 
-            if (it.Existing && Mathf.Abs(it.Pos.z) > 0.001f)
-                report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
+            if (it.Existing)
+                CheckGameplayZ(it, who, report);
 
             if (it.Existing)
             {
@@ -1695,8 +1839,8 @@ public class ElementoLevelTableBuilder : EditorWindow
                 if (Mathf.Abs(it.Pos.z) < 0.001f)
                     report.Add(new Msg { Level = 1, Text = who + ": " + it.Prefab + " is a prop at Z = 0 (the play plane). Give it the Z of its band (FG -4..-10, Mid +6..+20, Far +20..+48)." });
             }
-            else if (Mathf.Abs(it.Pos.z) > 0.001f)
-                report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
+            else
+                CheckGameplayZ(it, who, report);
 
             string parentKey = it.Parent + "/" + it.Label;
             if (!seenNames.Add(parentKey))

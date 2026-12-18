@@ -14,6 +14,10 @@
 Status: Part A done - waiting for the user to sketch FIRE_BOSS
 
 ## PART B (after user sketches FIRE_BOSS)
-- [ ] B1. Check sketcher build kept boss setup & list HeatMelter targets
-- [ ] B2. Set level-length-dependent values (`BossPowerOnWave.Reach`, `BossRevealView`)
-- [ ] B3. Play test all 6 ceremony checks + death/respawn check, exit Play mode, save
+- [x] Step 0a. Add `BossSystems/AlertCanvas` (Overlay, Sort 20, Scaler 1920x1080 Match 0, no Raycaster) & move `AlertCard` under it in BOTH `LEVEL_TEMPLATE_BOSS` and `FIRE_BOSS`
+- [x] Step 0b. Verify & fix `BossCeremony` and `HeatWave.RebuildWave` wiring in `FIRE_BOSS` (all already wired properly)
+- [x] B1. Check sketcher build kept boss setup, `HeatWave.EndX` = 2 before `BossCeremony`, & list `HeatMelter` targets
+- [x] B2. Set level-length-dependent values (`BossPowerOnWave.Reach`, `BossRevealView`)
+- [x] B3. Play test OVERHEAT alert card, death/respawn rebuild, and all 6 ceremony checks with screenshots; exit Play mode, save
+
+Status: Part A + Part B complete (FIRE_BOSS draft verified; redo B2 Reach/BossRevealView when level grows)
