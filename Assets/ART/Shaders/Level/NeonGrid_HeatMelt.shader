@@ -21,6 +21,10 @@
 //   blob. Now it draws the outline of every face of the shape, exactly like NeonGrid, and melts it like a block.
 //   Walkable faces (up to 60 degrees) get the Top Face Boost, so a slope is as bright as the floor.
 //   Depth Write can be switched On for solid blocks (same as NeonGrid v3).
+//
+// v3 - THE END OF THE BOSS: the celebration's light wave (PowerOnWave) runs over these blocks too, like on NeonGrid
+//   (a bright front, and what it lit stays visible from far). HeatWave moves its melt line back behind that light,
+//   so the melted squares grow back and the hot red cools down as the light passes.
 Shader "Elemento/NeonGridHeatMelt"
 {
     Properties
@@ -133,6 +137,20 @@ Shader "Elemento/NeonGridHeatMelt"
             // Globals, set by HeatWave every frame. Never set = 0, so other levels are untouched.
             float _HeatActive;   // 1 while a HeatWave exists in the scene
             float _HeatFrontX;   // world X of the heat front
+
+            // Globals, set by PowerOnWave (the light wave of a celebration). _ElementoWaveLook.x never set = 0 = off.
+            float4 _ElementoWave;       // xyz = where the wave starts, w = how far it is now
+            float4 _ElementoWaveLook;   // x = on, y = length of the bright front, z = strength of the front, w = 1: lit parts ignore the distance fade
+            float4 _ElementoWaveTint;   // rgb = color of the front
+
+            // x = powered on (0 or 1), y = the bright front (terrain only: a line of light that runs along the surface)
+            float2 PowerOnWave(float3 posWS)
+            {
+                float behind = _ElementoWave.w - distance(posWS, _ElementoWave.xyz);
+                float lit = saturate(behind * 0.5);
+                float front = lit * exp(-max(behind, 0.0) / max(_ElementoWaveLook.y, 0.01));
+                return float2(lit, front);
+            }
 
             struct Attributes
             {
@@ -325,6 +343,14 @@ Shader "Elemento/NeonGridHeatMelt"
 
                 float fade = saturate((_FadeEnd - IN.camDist) / max(_FadeEnd - _FadeStart, 0.001));
                 fade *= fade;
+
+                // the light wave: what it has powered on stays visible from very far (the camera pulls back)
+                float2 wave = float2(0.0, 0.0);
+                if (_ElementoWaveLook.x > 0.5)
+                {
+                    wave = PowerOnWave(IN.posWS);
+                    fade = max(fade, wave.x * _ElementoWaveLook.w);
+                }
                 col *= fade;
 
                 float alpha = saturate(_FillAlpha + core + halo * 0.5 + burn * 0.5) * fade;
@@ -332,6 +358,10 @@ Shader "Elemento/NeonGridHeatMelt"
                 float reveal = 1.0 - _ElementoGridHide;
                 col *= reveal;
                 alpha *= reveal;
+
+                // the front of the wave: brighter lines + a soft flash of the whole face
+                if (wave.y > 0.0)
+                    col += (col * _ElementoWaveLook.z + 0.05 * depthDim * reveal * fade) * _ElementoWaveTint.rgb * wave.y;
 
                 // the square shrinks toward its middle until nothing is left. Without a HeatWave: never clipped.
                 clip(lerp(1.0, alive - cheb + 0.001, active));

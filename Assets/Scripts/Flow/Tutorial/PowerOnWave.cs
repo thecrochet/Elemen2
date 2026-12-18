@@ -36,6 +36,10 @@ public class PowerOnWave : MonoBehaviour
 
     public bool IsPlaying { get; private set; }
 
+    // Where the wave started and how far its front is now (world units). Read by HeatWave to rebuild the melted level.
+    public Vector3 Origin => _origin;
+    public float Radius { get; private set; }
+
     private static readonly int WaveId = Shader.PropertyToID("_ElementoWave");
     private static readonly int LookId = Shader.PropertyToID("_ElementoWaveLook");
     private static readonly int TintId = Shader.PropertyToID("_ElementoWaveTint");
@@ -63,6 +67,7 @@ public class PowerOnWave : MonoBehaviour
         IsPlaying = true;
         _origin = origin;
         _time = 0f;
+        Radius = 0f;
 
         Shader.SetGlobalVector(WaveId, new Vector4(origin.x, origin.y, origin.z, 0f));
         Shader.SetGlobalVector(TintId, new Vector4(FrontColor.r, FrontColor.g, FrontColor.b, PropDelay));
@@ -79,6 +84,7 @@ public class PowerOnWave : MonoBehaviour
 
         _time = Mathf.Min(_time + Time.deltaTime, last);
         float radius = Reach * Mathf.Pow(_time / Duration, SpeedUp);
+        Radius = radius;
         Shader.SetGlobalVector(WaveId, new Vector4(_origin.x, _origin.y, _origin.z, radius));
     }
 }

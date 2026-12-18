@@ -45,6 +45,10 @@ public class PowerUnlockCeremony : MonoBehaviour
     [Tooltip("On = at the climax the ball takes the look of this element (Power). Off = the ball keeps its look.")]
     public bool ShowElementLook = false;
 
+    [Tooltip("Only with Show Element Look: after the power slate, the ball goes back to its BASE skin (with a small pop). " +
+             "Use it for the boss powers: the power is owned for good, and an owned power rests in the base skin.")]
+    public bool BackToBaseLook = false;
+
     [Header("The portal")]
     [Tooltip("The portal object, switched on and grown at the awakening. Leave it switched OFF in the scene.")]
     public GameObject PortalRoot;
@@ -400,6 +404,13 @@ public class PowerUnlockCeremony : MonoBehaviour
 
             _slate.Hide();
             _floating = true;
+        }
+
+        // the element look was only for the celebration: the ball rests in its base skin again
+        if (ShowElementLook && BackToBaseLook)
+        {
+            player.SetPower(PowerUpType.None);
+            if (_ball != null) _ball.RefreshSkin();
         }
 
         // ---------------- 4) THE MACHINE WAKES UP + 5) REVEAL ----------------

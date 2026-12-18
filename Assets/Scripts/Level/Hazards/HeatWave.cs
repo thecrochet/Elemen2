@@ -24,6 +24,11 @@ using UnityEditor;
 //   - After the checkpoint: it restarts Restart Gap units behind the checkpoint.
 //   - So every retry is identical, and the blocks come back by themselves.
 //
+// THE END (the Fire power celebration)
+//   CoolDown(): the wave stops for good, its embers and hum fade, the mouth closes and the wall sinks away.
+//   Plug it into PowerUnlockCeremony > On Ceremony Start. Then, if "Rebuild Wave" is set, the melt line runs
+//   BACK with the celebration's light wave: every melted block grows back (and cools) when the light reaches it.
+//
 // SETUP
 //   Use GameObject > Elemento > Hazards > Heat Wave (OVERHEAT). It builds the wall, the mouth and the embers
 //   under this object. Or put your own picture under it: its RIGHT edge must sit at local X = 0, with no collider.
@@ -123,6 +128,16 @@ public class HeatWave : MonoBehaviour, IResettable
     public float FarGap = 30f;
     public float NearGap = 4f;
 
+    [Header("Cool down (end of the boss, called by the celebration)")]
+    [Tooltip("Seconds for the wave to die: embers, hum and edge glow fade, the mouth closes, the wall sinks.")]
+    [Min(0.1f)] public float CoolTime = 2.5f;
+    [Tooltip("How far the wall sinks while it dies (world units). 0 = it stays where it is.")]
+    [Min(0f)] public float CoolSink = 30f;
+    [Tooltip("The PowerOnWave of the celebration. Its light rebuilds the melted blocks as it passes. Empty = they stay melted.")]
+    public PowerOnWave RebuildWave;
+    [Tooltip("The blocks come back this many units behind the light front (so the light reaches them first).")]
+    [Min(0f)] public float RebuildLag = 2f;
+
     // X of the front edge
     public float FrontX => transform.position.x;
 
@@ -135,6 +150,13 @@ public class HeatWave : MonoBehaviour, IResettable
     // units per second this frame (0 while it waits or the ball is dead)
     public float CurrentSpeed { get; private set; }
 
+    // X of the melt line: the same as the front during the race. During the rebuild it runs back to the left.
+    // The blocks (shader and HeatMelter) melt to the LEFT of this line.
+    public float MeltX { get; private set; }
+
+    // true once CoolDown was called: the wave never moves or kills again
+    public bool IsCooling { get; private set; }
+
     // the names of the shader globals, looked up once
     private static readonly int FrontXId = Shader.PropertyToID("_HeatFrontX");
     private static readonly int ActiveId = Shader.PropertyToID("_HeatActive");
@@ -145,16 +167,25 @@ public class HeatWave : MonoBehaviour, IResettable
     private bool _surgeTarget;
     private bool _wasSurging;
 
+    // cool down
+    private float _coolTimer;
+    private float _coolStartY;
+    private float _coolEmberRate;
+    private float _coolHumVolume;
+    private float _coolHumPitch;
+    private float _coolGlow;
+
     private void Awake()
     {
         Instance = this;
         _restartX = transform.position.x;
+        MeltX = transform.position.x;
     }
 
     private void OnEnable()
     {
         Shader.SetGlobalFloat(ActiveId, 1f);
-        Shader.SetGlobalFloat(FrontXId, FrontX + MeltFrontOffset);
+        Shader.SetGlobalFloat(FrontXId, MeltX + MeltFrontOffset);
     }
 
     private void OnDisable()
@@ -193,6 +224,12 @@ public class HeatWave : MonoBehaviour, IResettable
 
     private void Update()
     {
+        if (IsCooling)
+        {
+            UpdateCool(Time.deltaTime);
+            return;
+        }
+
         if (Player == null) return;
 
         bool alive = Player.CurrentState != CharacterState.Dead
@@ -275,9 +312,69 @@ public class HeatWave : MonoBehaviour, IResettable
         Vector3 position = transform.position;
         position.x = x;
         transform.position = position;
+        MeltX = x;
 
         // the blocks read it in their shader: one number for the whole level
         Shader.SetGlobalFloat(FrontXId, x + MeltFrontOffset);
+    }
+
+    // ------------------------------------------------------------------
+    // THE END: the wave dies, the level is rebuilt
+    // ------------------------------------------------------------------
+    // Plug into PowerUnlockCeremony > On Ceremony Start (or call it from any script). Safe to call twice.
+    public void CoolDown()
+    {
+        if (IsCooling) return;
+
+        IsCooling = true;
+        CurrentSpeed = 0f;
+        _surgeTarget = false;
+        _coolTimer = 0f;
+        _coolStartY = transform.position.y;
+        _coolEmberRate = Embers != null ? Embers.emission.rateOverTime.constant : 0f;
+        _coolHumVolume = Hum != null ? Hum.volume : 0f;
+        _coolHumPitch = Hum != null ? Hum.pitch : 1f;
+        _coolGlow = EdgeGlow != null ? EdgeGlow.alpha : 0f;
+    }
+
+    private void UpdateCool(float deltaTime)
+    {
+        _coolTimer += deltaTime;
+        float k = Mathf.Clamp01(_coolTimer / CoolTime);
+        float smooth = k * k * (3f - 2f * k);
+
+        // the mouth reads these two: it closes and calms down
+        Surge = Mathf.MoveTowards(Surge, 0f, deltaTime / CoolTime);
+        Intensity = Mathf.MoveTowards(Intensity, 0f, deltaTime / CoolTime);
+
+        if (Embers != null)
+        {
+            var emission = Embers.emission;
+            emission.rateOverTime = Mathf.Lerp(_coolEmberRate, 0f, smooth);
+        }
+
+        if (Hum != null)
+        {
+            Hum.volume = Mathf.Lerp(_coolHumVolume, 0f, smooth);
+            Hum.pitch = Mathf.Lerp(_coolHumPitch, HumMinPitch * 0.5f, smooth);   // it winds down like a fan
+        }
+
+        if (EdgeGlow != null)
+            EdgeGlow.alpha = Mathf.Lerp(_coolGlow, 0f, smooth);
+
+        // the wall sinks away (the X stays, only the picture goes down)
+        Vector3 position = transform.position;
+        position.y = _coolStartY - CoolSink * smooth;
+        transform.position = position;
+
+        // the rebuild: the melt line runs back with the light wave, never forward again
+        if (RebuildWave != null && RebuildWave.IsPlaying)
+        {
+            float x = RebuildWave.Origin.x - Mathf.Max(RebuildWave.Radius - RebuildLag, 0f);
+            if (x < MeltX) MeltX = x;
+        }
+
+        Shader.SetGlobalFloat(FrontXId, MeltX + MeltFrontOffset);
     }
 
     private float IntensityAt(float x)
@@ -337,6 +434,8 @@ public class HeatWave : MonoBehaviour, IResettable
     // SAVE: at the level start and at the checkpoint
     public void CommitState()
     {
+        if (IsCooling) return;
+
         if (_hasStartPoint && Player != null)
             _restartX = Player.BallCenterPosition.x - RestartGap;
     }
@@ -344,6 +443,8 @@ public class HeatWave : MonoBehaviour, IResettable
     // LOAD: after a death
     public void ResetObject()
     {
+        if (IsCooling) return;   // the race is over: nothing goes back
+
         SetX(_restartX);
         _delayTimer = 0f;
         Surge = 0f;
