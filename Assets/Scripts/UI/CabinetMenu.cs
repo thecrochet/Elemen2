@@ -12,6 +12,10 @@ using UnityEngine.UI;
 // Flow: Esc / gamepad Start -> cabinet screen with a flashing PRESS START -> terminal menu.
 // Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS (PowersPanel), CORES (stars and best
 // times), OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
+// ARCHIVE: Text notes open the reader page. Voice, Video and Image notes open the Archive Media Window (a popup).
+//
+// PAUSE: while the menu is open the game is FROZEN (Time.timeScale = 0, kept at 0 even if another script
+// tries to restart it) and the ball's buttons (move, jump, dash...) are switched off. Both come back when it closes.
 //
 // Put it on the menu CANVAS (never on the Cabinet child, which is hidden while you play).
 // The builder (GameObject > Elemento > UI > Cabinet Menu) creates everything and fills the slots.
@@ -93,6 +97,10 @@ public class CabinetMenu : MonoBehaviour
     public Button PreviousNoteButton;
     public Button ReaderBackButton;
     public Button NextNoteButton;
+
+    // the popup for Voice / Video / Image notes. Empty = every note opens the text reader.
+    public ArchiveMediaWindow MediaWindow;
+
     public TMP_Text ArchiveTitleText;
     public TMP_Text PreviewText;
     public TMP_Text NoteTitleText;
@@ -143,7 +151,7 @@ public class CabinetMenu : MonoBehaviour
 
     public bool IsPaused => _page != Page.Closed;
 
-    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options }
+    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options, Media }
 
     private static CabinetMenu _instance;
     private readonly HashSet<Button> _dim = new HashSet<Button>();   // missing notes
@@ -164,6 +172,11 @@ public class CabinetMenu : MonoBehaviour
     private Texture2D _scanlineTexture;
     private CursorLockMode _previousLockMode;
     private bool _previousCursorVisible;
+
+    // the ball's buttons switched off while the menu is open
+    private InputActionReference[] _playerActions;
+    private bool[] _actionWasOn;
+    private bool _leaving;   // a scene load or quit is on its way: stop holding the time at 0
 
     private bool InLevel =>
         Context == MenuContext.Level || (Context == MenuContext.Auto && LevelManager.Instance != null);
@@ -227,6 +240,9 @@ public class CabinetMenu : MonoBehaviour
         if (ToastGroup != null)
             ToastGroup.alpha = 0f;
 
+        if (MediaWindow != null)
+            MediaWindow.gameObject.SetActive(false);
+
         // two pause menus would both answer to Escape
         if (FindFirstObjectByType<PauseMenu>() != null)
             Debug.LogWarning("CabinetMenu: an old PauseMenu is still in this scene. Remove it (and its PausePanel).", this);
@@ -236,6 +252,9 @@ public class CabinetMenu : MonoBehaviour
     {
         Time.timeScale = 1f;
         AudioListener.pause = false;
+
+        // the actions are shared by every scene: never leave them switched off
+        ReleasePlayer();
 
         if (_instance == this) _instance = null;
 
@@ -296,6 +315,7 @@ public class CabinetMenu : MonoBehaviour
         }
 
         if (BigAtom != null) BigAtom.color = TextColor;
+        if (MediaWindow != null) MediaWindow.ApplyColors(TextColor, ScreenColor);
 
         if (ToastText != null)
         {
@@ -331,6 +351,10 @@ public class CabinetMenu : MonoBehaviour
         bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
         bool start = pad != null && pad.startButton.wasPressedThisFrame;
         bool back = escape || (pad != null && pad.buttonEast.wasPressedThisFrame);
+
+        // another script (a card, an old PauseMenu...) may set the time back to 1: keep the game frozen
+        if (_page != Page.Closed && !_resuming && !_leaving && Time.timeScale != 0f)
+            Time.timeScale = 0f;
 
         switch (_page)
         {
@@ -370,6 +394,12 @@ public class CabinetMenu : MonoBehaviour
                          (pad != null && pad.leftShoulder.wasPressedThisFrame)) ChangeNote(-1);
                 else if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
                          (pad != null && pad.rightShoulder.wasPressedThisFrame)) ChangeNote(1);
+                break;
+
+            case Page.Media:
+                // replay (A / Space) is read by the window itself
+                if (start) Close();
+                else if (back) Show(Page.Archive, Slot(_note));
                 break;
 
             case Page.Powers:
@@ -418,6 +448,7 @@ public class CabinetMenu : MonoBehaviour
             _resuming = false;
             Time.timeScale = 1f;
             AudioListener.pause = false;
+            ReleasePlayer();
         }
     }
 
@@ -502,6 +533,8 @@ public class CabinetMenu : MonoBehaviour
 
         Time.timeScale = 0f;
         AudioListener.pause = true;
+        _leaving = false;
+        FreezePlayer();
 
         _previousLockMode = Cursor.lockState;
         _previousCursorVisible = Cursor.visible;
@@ -528,6 +561,7 @@ public class CabinetMenu : MonoBehaviour
         _resuming = true;
 
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        if (MediaWindow != null) MediaWindow.Close();  // stops the media, the music comes back
         if (PowersPanel != null) PowersPanel.Hide();   // stops the 3D preview camera
         if (Cabinet != null) Cabinet.SetActive(false);
 
@@ -540,13 +574,16 @@ public class CabinetMenu : MonoBehaviour
         // leaving the POWERS page: the 3D preview camera stops
         if (_page == Page.Powers && page != Page.Powers && PowersPanel != null) PowersPanel.Hide();
 
+        // leaving the media window: the media stops, the music comes back
+        if (_page == Page.Media && page != Page.Media && MediaWindow != null) MediaWindow.Close();
+
         _page = page;
 
         SetActive(BootPage, page == Page.Boot);
         SetActive(MainPage, page == Page.Main);
         SetActive(CoresPage, page == Page.Cores);
         SetActive(ConfirmPage, page == Page.Confirm);
-        SetActive(ArchivePage, page == Page.Archive);
+        SetActive(ArchivePage, page == Page.Archive || page == Page.Media);   // the popup opens over the archive
         SetActive(ReaderPage, page == Page.Reader);
         SetActive(PowersPage, page == Page.Powers);
         SetActive(OptionsPage, page == Page.Options);
@@ -557,6 +594,7 @@ public class CabinetMenu : MonoBehaviour
         if (page == Page.Reader) FillReaderPage();
         if (page == Page.Powers) FillPowersPage();
         if (page == Page.Options) FillOptionsPage();
+        if (page == Page.Media) OpenMediaWindow();
 
         _shownSelection = null;
         Select(select != null ? select : DefaultButton(page));
@@ -580,6 +618,7 @@ public class CabinetMenu : MonoBehaviour
             case Page.Powers:
                 return PowersPanel != null && PowersPanel.FirstRow != null ? PowersPanel.FirstRow : PowersBackButton;
             case Page.Options: return MasterButton;
+            case Page.Media: return null;   // nothing selected: A / Space replays, it never clicks a slot behind
             default: return null;
         }
     }
@@ -692,7 +731,8 @@ public class CabinetMenu : MonoBehaviour
         string file = "FILE_" + number.ToString("00");
 
         if (NoteLibrary.IsRecovered(number))
-            PreviewText.text = file + ".LOG\n" + (note != null ? note.Title : "NO TEXT YET");
+            PreviewText.text = file + NoteLibrary.Extension(note != null ? note.Type : NoteLibrary.MediaType.Text) + "\n"
+                               + (note != null ? note.Title : "NO TEXT YET");
         else
             PreviewText.text = file + " [CORRUPTED]\n"
                                + (note != null ? "LOCATION: " + note.HiddenIn.ToString().ToUpperInvariant() : "LOCATION: ?");
@@ -703,7 +743,16 @@ public class CabinetMenu : MonoBehaviour
         if (!NoteLibrary.IsRecovered(number)) return;   // nothing to read yet
 
         _note = number;
-        Show(Page.Reader);
+        NoteLibrary.Note note = Notes != null ? Notes.Get(number) : null;
+
+        bool media = MediaWindow != null && note != null && note.Type != NoteLibrary.MediaType.Text;
+        Show(media ? Page.Media : Page.Reader);
+    }
+
+    private void OpenMediaWindow()
+    {
+        NoteLibrary.Note note = Notes != null ? Notes.Get(_note) : null;
+        MediaWindow.Open(_note, note, () => Show(Page.Archive, Slot(_note)));
     }
 
     // previous / next note among the recovered ones only
@@ -715,7 +764,11 @@ public class CabinetMenu : MonoBehaviour
             if (!NoteLibrary.IsRecovered(number)) continue;
 
             _note = number;
-            FillReaderPage();
+
+            // a Voice / Video / Image note opens its window instead of the text page
+            NoteLibrary.Note note = Notes != null ? Notes.Get(number) : null;
+            if (MediaWindow != null && note != null && note.Type != NoteLibrary.MediaType.Text) Show(Page.Media);
+            else FillReaderPage();
             return;
         }
     }
@@ -1039,12 +1092,15 @@ public class CabinetMenu : MonoBehaviour
 
     private void Load(string sceneName)
     {
+        _leaving = true;
         // the music fades out (0.15 s, the game stays paused), then the game unpauses and the scene loads
         Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(sceneName, true);
     }
 
     private void Quit()
     {
+        _leaving = true;
+        ReleasePlayer();
         Time.timeScale = 1f;
         PlayerPrefs.Save();
 
@@ -1053,5 +1109,51 @@ public class CabinetMenu : MonoBehaviour
 #else
         Application.Quit();
 #endif
+    }
+
+    // ------------------------------------------------------------------
+    // FREEZE THE BALL
+    // ------------------------------------------------------------------
+    // The ball's buttons are switched off while the menu is open (like the alert card and the power card do),
+    // so nothing can move it even if the time is restarted by another script. Only the actions that were ON
+    // are switched back on, so a card that switched one off keeps it off.
+    private void FreezePlayer()
+    {
+        CC_ELEMENTO player = FindFirstObjectByType<CC_ELEMENTO>();
+        if (player == null) return;
+
+        _playerActions = new[]
+        {
+            player.MoveAction, player.JumpAction, player.DashAction, player.GroundPoundAction,
+            player.RunAction, player.GravityFlipAction, player.GlideAction
+        };
+        _actionWasOn = new bool[_playerActions.Length];
+
+        for (int i = 0; i < _playerActions.Length; i++)
+        {
+            InputActionReference reference = _playerActions[i];
+            if (reference == null || reference.action == null) continue;
+
+            // two slots can share one action (glide = jump): switch it off once, remember it once
+            if (!reference.action.enabled) continue;
+
+            _actionWasOn[i] = true;
+            reference.action.Disable();
+        }
+    }
+
+    private void ReleasePlayer()
+    {
+        if (_playerActions == null) return;
+
+        for (int i = 0; i < _playerActions.Length; i++)
+        {
+            InputActionReference reference = _playerActions[i];
+            if (_actionWasOn[i] && reference != null && reference.action != null)
+                reference.action.Enable();
+        }
+
+        _playerActions = null;
+        _actionWasOn = null;
     }
 }

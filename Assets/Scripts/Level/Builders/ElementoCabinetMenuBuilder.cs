@@ -27,6 +27,7 @@ public static class ElementoCabinetMenuBuilder
             "- Cabinet: the bezel, the screen and scanlines\n" +
             "- 8 pages: Press Start, Main menu, Archive, Reader, Powers, Cores, Options, Confirm\n" +
             "- the POWERS panel (live 3D ball on the left, 6 rows on the right) and its PowersStage (switched off)\n" +
+            "- the ARCHIVE MEDIA WINDOW (switched off): popup for Voice / Video / Image notes, with an AudioSource and a VideoPlayer\n" +
             "- the 'file recovered' message\n";
 
         if (AssetDatabase.LoadAssetAtPath<NoteLibrary>(LibraryPath) == null)
@@ -205,6 +206,9 @@ public static class ElementoCabinetMenuBuilder
 
         // ---- the new POWERS page (same builder as GameObject > Elemento > UI > Powers Panel) ----
         ElementoPowersPanelBuilder.BuildInto(menu);
+
+        // ---- the popup for Voice / Video / Image notes (same builder as GameObject > Elemento > UI > Archive Media Window) ----
+        ElementoArchiveMediaBuilder.BuildInto(menu);
 
         if (Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include) == null)
         {

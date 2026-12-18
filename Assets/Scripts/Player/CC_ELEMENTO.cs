@@ -302,6 +302,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // the ball grabs the wall and does the normal wall slide (stick, then slide), no stick push needed.
     // Press jump = wall jump. Push AWAY from the wall = let go, the parachute opens again.
     public bool GlideClosesOnWall = true;
+    // true (recommended) = the sail only folds when you really TOUCH the wall AND push the stick into it.
+    //   Gliding past walls, columns and platform edges never closes the sail (same rule as the 3D Hub).
+    // false = in 2.5D the sail also folds when a wall is only within Wall Jump Reach and you are not pushing away
+    //   (easier wall grab, but the sail closes near every wall and that uses up your glide)
+    public bool GlideFoldNeedsPush = true;
     // While the parachute is folded on a wall, this small push keeps the ball against it (units per second)
     public float GlideWallPress = 3f;
     // true = ONE glide per trip in the air, like the double jump and the dash: once the parachute closes
@@ -315,9 +320,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // A sail that closes and opens again within this time (seconds) is still the same glide
     // (a quick release of the button, the edge of a wind zone). 0 = any close uses it up at once
     public float GlideReopenGrace = 0.12f;
-    // true = using the double jump locks the glide until you touch the ground (or take an Air recharge orb).
-    // Air is ONE budget per trip in the air: glide first and you still have the double jump,
-    // but once the double jump is used, the sail will not open again.
+    // true = a glide you ALREADY used does not come back after a double jump (until you touch the ground
+    // or take an Air recharge orb). Double jump FIRST, then hold = your one glide, that is fine.
+    // Glide first, then double jump = no second glide. (Stops glide -> double jump -> glide again.)
     public bool GlideLockedAfterDoubleJump = true;
 
     // ------------------------------------------------------------------
@@ -1168,7 +1173,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             //   2.5D: touching the wall or within Wall Jump Reach, as long as we don't push away from it
             //   3D (the Hub): only a REAL touch while pushing INTO the wall, so walls, railings and props
             //   we fly past or along don't fold the sail
-            bool wallFold = IsSideScroller
+            //   (Glide Fold Needs Push on = the 3D rule in 2.5D too)
+            bool wallFold = (IsSideScroller && !GlideFoldNeedsPush)
                 ? _wallContactTimer > 0f && Vector3.Dot(_moveInput, _wallNormal) <= 0.1f
                 : _wallTouchTimer > 0f && Vector3.Dot(_moveInput, -_wallNormal) > 0.5f;
 
@@ -1496,8 +1502,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Used);
             }
 
-            // the double jump uses up the glide too (until we land, see GlideLockedAfterDoubleJump)
-            if (GlideLockedAfterDoubleJump)
+            // a glide already used in this trip does not come back after the double jump (see GlideLockedAfterDoubleJump).
+            // A double jump BEFORE any glide leaves the glide alone: with the glide on the jump button,
+            // "press again and keep holding" (double jump, then the sail) is the normal way to glide.
+            if (GlideLockedAfterDoubleJump && (_glideOpenTime > 0f || _glideLatched))
                 _glideLockedByJump = true;
         }
     }
