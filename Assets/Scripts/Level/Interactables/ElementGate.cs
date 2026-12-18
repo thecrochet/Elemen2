@@ -51,6 +51,10 @@ public class ElementGate : MonoBehaviour, IResettable
     [Header("Visual (found by itself if empty)")]
     public Renderer GateRenderer;
 
+    // Sent when a gate gives the ball a power it does NOT own yet (the temporary, unstable power).
+    // The Power Card listens to it to show the power's instructions the first time.
+    public static event System.Action<PowerUpType> NewPowerCrossed;
+
     private static readonly int FlashId = Shader.PropertyToID("_Flash");
 
     private MaterialPropertyBlock _block;
@@ -107,6 +111,8 @@ public class ElementGate : MonoBehaviour, IResettable
         {
             player.SetPower(Element);
             Sfx.Play(SfxType.GateCross);
+
+            NewPowerCrossed?.Invoke(Element);
         }
 
         if (GrantsWallJump && !player.HasRunElectricity)

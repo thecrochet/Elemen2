@@ -37,6 +37,17 @@ public class LevelManager : MonoBehaviour, IResettable
     public string NextSceneName = "";
 
     // ------------------------------------------------------------------
+    // POWER CARD CHARGE. Only used by the Power Card (the first time a power portal is crossed).
+    // Charge % = levels before this one in the world / levels in the world (level 11 of 20 = 50 %).
+    // ------------------------------------------------------------------
+    [Header("Power Card charge")]
+    [Tooltip("Number of this level inside its world (1 = first level). 0 = not set: the card shows its Min Charge.")]
+    [Min(0)] public int LevelNumberInWorld = 0;
+
+    [Tooltip("How many levels this world has (20 by default).")]
+    [Min(1)] public int LevelsInWorld = 20;
+
+    // ------------------------------------------------------------------
     // STARS (time only, 0 to 3). Tune the three limits per level after playtests.
     // ------------------------------------------------------------------
     // false = no stars in this level (tutorial): nothing is saved, the HUD hides the star icons

@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e6739d45a6f8cc4088b6b24f8bf7bff, type: 3}
+  m_Name: PowerCard_IonSurge
+  m_EditorClassIdentifier: Assembly-CSharp::PowerCardData
+  Element: 4
+  Title: ION SURGE
+  Subtitle: // NEW POWER
+  LabCode: LAB // ARCADE_02
+  FileCode: 'FILE: PW-01 / UNSTABLE'
+  FigureLabel: "FIG.01 \u2014 POWER DIAGRAM"
+  DiagramRig: {fileID: 4496395606275237452, guid: 0c4b46cfa96b2ce42ab0f8f7b3e810b4, type: 3}
+  ChargeLabel: NEUTRON CHARGE
+  UseFixedCharge: 1
+  FixedCharge: 50
+  StatusLines:
+  - Label: E-SHELL
+    Badge: UNSTABLE
+    Warning: 1
+  - Label: SURFACE ADHESION
+    Badge: ON
+    Warning: 0
+  Note: Maintains charge on conductive surfaces.
+  Hint:
+  - Key: 0
+    KeyboardText: 
+    GamepadText: 
+    Word: HOLD
+  - Key: 1
+    KeyboardText: "\u2192"
+    GamepadText: "\u2192"
+    Word: +
+  - Key: 2
+    KeyboardText: 
+    GamepadText: 
+    Word: JUMP ON WALL
+  Accent: {r: 1, g: 0.851, b: 0.4, a: 1}

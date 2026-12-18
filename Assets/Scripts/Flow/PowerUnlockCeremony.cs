@@ -79,8 +79,25 @@ public class PowerUnlockCeremony : MonoBehaviour
     public float FlashTime = 0.6f;
 
     [Header("The big version (needs a Profile)")]
-    [Tooltip("Colors, rhythm and effects of this power. Empty = the old simple ceremony, and nothing below is used.")]
+    [Tooltip("Colors, rhythm and effects of this power. Empty = the profile of the chosen Power from 'Profile by power' below " +
+             "(if that slot is empty too: the old simple ceremony, and nothing below is used).")]
     public CeremonyProfile Profile;
+
+    [Header("Profile by power (fill once in the boss template)")]
+    [Tooltip("Used only when Profile is empty: the ceremony takes the profile of its Power from these slots.\n" +
+             "None = Base (electricity), Fire, Earth, Air, Water. So a boss only has to choose its Power.")]
+    public CeremonyProfile BaseProfile;
+    public CeremonyProfile FireProfile;
+    public CeremonyProfile EarthProfile;
+    public CeremonyProfile AirProfile;
+    public CeremonyProfile WaterProfile;
+    [Tooltip("Optional: the portal material of each power, put on the Portal Root's renderers at the scene start. " +
+             "Empty slot = the portal keeps its own material.")]
+    public Material BasePortalMaterial;
+    public Material FirePortalMaterial;
+    public Material EarthPortalMaterial;
+    public Material AirPortalMaterial;
+    public Material WaterPortalMaterial;
 
     [Tooltip("Fires when the ball starts to rise (the music starts to swell).")]
     public UnityEvent OnCeremonyStart;
@@ -182,6 +199,10 @@ public class PowerUnlockCeremony : MonoBehaviour
 
     private void Awake()
     {
+        // Profile empty: take the one of the chosen Power (and its portal material, if set)
+        if (Profile == null) Profile = ProfileFor(Power);
+        ApplyPortalMaterial(PortalMaterialFor(Power));
+
         if (PortalRoot != null)
         {
             _portalScale = PortalRoot.transform.localScale;
@@ -221,6 +242,8 @@ public class PowerUnlockCeremony : MonoBehaviour
     // that took about 9 ms in the middle of the break. Read them now, while the level loads, instead.
     private void Start()
     {
+        WarnIfBossSetupLooksWrong();
+
         if (AutoFit) _hasLevel = MeasureLevel(out _level);
 
         PreloadSound(SfxType.GateCross);
@@ -620,6 +643,62 @@ public class PowerUnlockCeremony : MonoBehaviour
         _camera.Follow = null;
         _camera.LookAt = null;
         _cameraPosition = _camera.transform.position;
+    }
+
+    // ------------------------------------------------------------------
+    // PROFILE BY POWER
+    // ------------------------------------------------------------------
+    private CeremonyProfile ProfileFor(PowerUpType power)
+    {
+        switch (power)
+        {
+            case PowerUpType.None: return BaseProfile;
+            case PowerUpType.Fire: return FireProfile;
+            case PowerUpType.Earth: return EarthProfile;
+            case PowerUpType.Air: return AirProfile;
+            case PowerUpType.Water: return WaterProfile;
+            default: return null;
+        }
+    }
+
+    private Material PortalMaterialFor(PowerUpType power)
+    {
+        switch (power)
+        {
+            case PowerUpType.None: return BasePortalMaterial;
+            case PowerUpType.Fire: return FirePortalMaterial;
+            case PowerUpType.Earth: return EarthPortalMaterial;
+            case PowerUpType.Air: return AirPortalMaterial;
+            case PowerUpType.Water: return WaterPortalMaterial;
+            default: return null;
+        }
+    }
+
+    private void ApplyPortalMaterial(Material material)
+    {
+        if (material == null || PortalRoot == null) return;
+
+        foreach (Renderer r in PortalRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r is ParticleSystemRenderer) continue;
+            r.sharedMaterial = material;
+        }
+    }
+
+    // A boss level (scene name ending with _BOSS) with a ceremony that would play the short version,
+    // or give the wall jump instead of an element: say it in the Console, once, at the scene start.
+    private void WarnIfBossSetupLooksWrong()
+    {
+        string scene = gameObject.scene.name;
+        if (!scene.EndsWith("_BOSS", System.StringComparison.OrdinalIgnoreCase)) return;
+
+        if (Profile == null)
+            Debug.LogWarning("PowerUnlockCeremony (" + scene + "): no Profile for Power " + Power + ". The SHORT ceremony will play " +
+                             "(no slate, no light wave, no reveal). Set Profile, or fill the '" + Power + "' slot of Profile by power.", this);
+
+        if (Power == PowerUpType.None)
+            Debug.LogWarning("PowerUnlockCeremony (" + scene + "): Power is None. This boss saves the base WALL JUMP, not an element. " +
+                             "Is that on purpose? (Fire boss = Fire, Earth boss = Earth...)", this);
     }
 
     // ------------------------------------------------------------------
