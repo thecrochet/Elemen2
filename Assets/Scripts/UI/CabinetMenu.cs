@@ -202,7 +202,12 @@ public class CabinetMenu : MonoBehaviour
         Hook(CoresButton, () => Show(Page.Cores));
         Hook(RestartButton, AskRestart);
         Hook(HubButton, AskHub);
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Browser builds cannot close the tab, so hide Quit from the layout and navigation.
+        if (QuitButton != null) QuitButton.gameObject.SetActive(false);
+#else
         Hook(QuitButton, AskQuit);
+#endif
         Hook(PreviousWorldButton, () => ChangeWorld(-1));
         Hook(NextWorldButton, () => ChangeWorld(1));
         Hook(BackButton, () => Show(Page.Main, CoresButton));
@@ -1025,7 +1030,7 @@ public class CabinetMenu : MonoBehaviour
 
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
-#else
+#elif !UNITY_WEBGL
         Application.Quit();
 #endif
     }

@@ -247,6 +247,15 @@ public class LevelEndCard : MonoBehaviour
         {
             if (Buttons[i] == null) continue;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Choice 4 is SAVE & QUIT, which cannot close a browser tab; hide it and relink explicit nav below.
+            if (i == 4)
+            {
+                Buttons[i].gameObject.SetActive(false);
+                continue;
+            }
+#endif
+
             _labels[i] = Buttons[i].GetComponentInChildren<TMP_Text>(true);
             _plainLabels[i] = _labels[i] != null ? _labels[i].text : "";
             _cursorLabels[i] = "> " + _plainLabels[i];
@@ -254,6 +263,10 @@ public class LevelEndCard : MonoBehaviour
             int choice = i;
             Buttons[i].onClick.AddListener(() => Choose(choice));
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        RelinkVisibleButtonNavigation();
+#endif
 
         PlaceMarks();
     }
@@ -940,6 +953,29 @@ public class LevelEndCard : MonoBehaviour
         }
     }
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+    private void RelinkVisibleButtonNavigation()
+    {
+        if (Buttons == null) return;
+
+        var visible = new System.Collections.Generic.List<Button>(Buttons.Length);
+        for (int i = 0; i < Buttons.Length; i++)
+        {
+            if (Buttons[i] != null && Buttons[i].gameObject.activeSelf)
+                visible.Add(Buttons[i]);
+        }
+
+        for (int i = 0; i < visible.Count; i++)
+        {
+            Navigation nav = visible[i].navigation;
+            if (nav.mode != Navigation.Mode.Explicit) continue;
+            nav.selectOnUp = visible[(i + visible.Count - 1) % visible.Count];
+            nav.selectOnDown = visible[(i + 1) % visible.Count];
+            visible[i].navigation = nav;
+        }
+    }
+#endif
+
     private static void Quit()
     {
         PlayerPrefs.Save();
@@ -948,7 +984,7 @@ public class LevelEndCard : MonoBehaviour
 #if UNITY_EDITOR
         // in the Editor, Application.Quit does nothing: stop the Play mode instead
         UnityEditor.EditorApplication.isPlaying = false;
-#else
+#elif !UNITY_WEBGL
         Application.Quit();
 #endif
     }

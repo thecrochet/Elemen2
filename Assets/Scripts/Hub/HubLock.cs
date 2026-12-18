@@ -94,6 +94,7 @@ public class HubLock : MonoBehaviour
         Invoke(nameof(HideNow), HideDelay);
     }
 
+    [UnityEngine.Scripting.Preserve]
     private void HideNow()
     {
         SetActive(HideWhenOpen, false);

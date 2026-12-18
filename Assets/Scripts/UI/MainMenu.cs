@@ -118,7 +118,12 @@ public class MainMenu : MonoBehaviour
         Hook(NewGameButton, OnNewGame);
         Hook(ContinueButton, OnContinue);
         Hook(OptionsButton, () => Show(Page.Options));
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Browser builds cannot exit the tab, so hide the Quit button cleanly.
+        if (QuitButton != null) QuitButton.gameObject.SetActive(false);
+#else
         Hook(QuitButton, Quit);
+#endif
 
         // Enter / click moves one step up (volumes wrap from 10 back to 0)
         Hook(MasterButton, () => ChangeOption(MasterButton, 1, true));
@@ -517,7 +522,7 @@ public class MainMenu : MonoBehaviour
 
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
-#else
+#elif !UNITY_WEBGL
         Application.Quit();
 #endif
     }

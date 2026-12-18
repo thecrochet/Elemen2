@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Elemento.Audio;
 using UnityEditor;
+using UnityEditor.Build.Profile;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -567,17 +568,24 @@ namespace Elemento.Editor
             if (GUILayout.Button("Bake All Tracks Used in Build Scenes...", GUILayout.Height(24)))
                 BakeAllUsedTracks();
             EditorGUI.EndDisabledGroup();
-            EditorGUILayout.LabelField("Finds every track the enabled Build Settings scenes use (without opening them), " +
+            EditorGUILayout.LabelField("Finds every track the enabled scenes in the active Build Profile (or Build Settings) use (without opening them), " +
                                        "and bakes only the missing or outdated ones (music changed since its last bake).", EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.EndVertical();
         }
 
+        // Reads the active Unity 6 Build Profile's scene list when available, falling back to global Build Settings.
+        internal static EditorBuildSettingsScene[] GetActiveBuildScenes()
+        {
+            BuildProfile profile = BuildProfile.GetActiveBuildProfile();
+            return profile != null ? profile.GetScenesForBuild() : EditorBuildSettings.scenes;
+        }
+
         private void BakeAllUsedTracks()
         {
-            // 1. every MusicTrackAsset the build scenes point to (engine Track, TutorialMusic Next Track, LevelCore overrides...)
+            // 1. every MusicTrackAsset the active Build Profile / Build Settings scenes point to (engine Track, TutorialMusic Next Track, LevelCore overrides...)
             var tracks = new List<MusicTrackAsset>();
             var usedBy = new Dictionary<MusicTrackAsset, List<string>>();
-            foreach (EditorBuildSettingsScene s in EditorBuildSettings.scenes)
+            foreach (EditorBuildSettingsScene s in GetActiveBuildScenes())
             {
                 if (!s.enabled || !File.Exists(s.path)) continue;
                 foreach (string dep in AssetDatabase.GetDependencies(s.path, true))
@@ -591,7 +599,7 @@ namespace Elemento.Editor
             }
             if (tracks.Count == 0)
             {
-                EditorUtility.DisplayDialog("Bake All Tracks", "No Build Settings scene uses a music track yet.", "OK");
+                EditorUtility.DisplayDialog("Bake All Tracks", "No enabled scene in the active Build Profile / Build Settings uses a music track yet.", "OK");
                 return;
             }
 
@@ -683,7 +691,7 @@ namespace Elemento.Editor
         }
 
         // renders one track, writes the .wav, imports it compressed, puts it in the track. Returns null, or what went wrong.
-        private static string BakeCore(MusicTrackAsset track, float revTrim, float delTrim)
+        internal static string BakeCore(MusicTrackAsset track, float revTrim, float delTrim)
         {
             string outAssetPath = BakedPath(track);
             float[] stereo = ElementoSynthDsp.RenderOfflineStereo(track, 44100, -1f, revTrim, delTrim);

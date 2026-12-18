@@ -37,8 +37,33 @@ public class PauseMenu : MonoBehaviour
         AudioListener.pause = false;
 
         if (PausePanel != null)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            HideWebGlQuitButtons();
+#endif
             PausePanel.SetActive(false);
+        }
     }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    private void HideWebGlQuitButtons()
+    {
+        Button[] buttons = PausePanel.GetComponentsInChildren<Button>(true);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            int calls = buttons[i].onClick.GetPersistentEventCount();
+            for (int c = 0; c < calls; c++)
+            {
+                if (buttons[i].onClick.GetPersistentTarget(c) == this &&
+                    buttons[i].onClick.GetPersistentMethodName(c) == nameof(QuitGame))
+                {
+                    buttons[i].gameObject.SetActive(false);
+                    break;
+                }
+            }
+        }
+    }
+#endif
 
     private void OnDestroy()
     {
@@ -136,7 +161,7 @@ public class PauseMenu : MonoBehaviour
 #if UNITY_EDITOR
         // in the Editor, Application.Quit does nothing: stop the Play mode instead
         UnityEditor.EditorApplication.isPlaying = false;
-#else
+#elif !UNITY_WEBGL
         Application.Quit();
 #endif
     }
