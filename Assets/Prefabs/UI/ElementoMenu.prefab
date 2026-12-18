@@ -3645,7 +3645,7 @@ RectTransform:
   m_GameObject: {fileID: 1045762336301446403}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0, y: 0, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 5249908904773751098}
@@ -3703,7 +3703,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 1
-  m_PresetInfoIsWorld: 1
+  m_PresetInfoIsWorld: 0
 --- !u!114 &1926494059304017077
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3743,7 +3743,7 @@ MonoBehaviour:
   Worlds:
   - Name: FIRE
     ScenePrefix: W1_L
-    LevelCount: 20
+    LevelCount: 16
   - Name: EARTH
     ScenePrefix: W2_L
     LevelCount: 20
