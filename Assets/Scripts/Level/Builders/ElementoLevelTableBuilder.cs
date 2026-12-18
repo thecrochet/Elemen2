@@ -1406,7 +1406,56 @@ public class ElementoLevelTableBuilder : EditorWindow
         return parts.Where(p => p.Length > 0).ToList();
     }
 
+    // Finds a field by name (any case). Also reads paths into lists and structs, like
+    // SpeedZones[0].FromX: the list grows to fit the number in [ ] if it is too short.
     private static SerializedProperty FindProp(SerializedObject so, string field)
+    {
+        if (field.IndexOf('.') >= 0 || field.IndexOf('[') >= 0) return FindPath(so, field);
+        return FindTopProp(so, field);
+    }
+
+    private static SerializedProperty FindPath(SerializedObject so, string path)
+    {
+        SerializedProperty cur = null;
+        foreach (string raw in path.Split('.'))
+        {
+            string seg = raw.Trim();
+            string name = seg;
+            int index = -1;
+            Match m = Regex.Match(seg, @"^(\w+)\s*\[\s*(\d+)\s*\]$");
+            if (m.Success) { name = m.Groups[1].Value; index = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture); }
+            else if (!Regex.IsMatch(seg, @"^\w+$")) return null;
+
+            SerializedProperty next = cur == null ? FindTopProp(so, name) : FindChildProp(cur, name);
+            if (next == null) return null;
+
+            if (index >= 0)
+            {
+                if (!next.isArray || next.propertyType == SerializedPropertyType.String || index > 999) return null;
+                if (next.arraySize <= index) next.arraySize = index + 1;
+                next = next.GetArrayElementAtIndex(index);
+            }
+            cur = next;
+        }
+        return cur;
+    }
+
+    private static SerializedProperty FindChildProp(SerializedProperty parent, string name)
+    {
+        SerializedProperty p = parent.FindPropertyRelative(name);
+        if (p != null) return p;
+        SerializedProperty it = parent.Copy();
+        SerializedProperty end = parent.GetEndProperty();
+        bool enter = true;
+        while (it.NextVisible(enter) && !SerializedProperty.EqualContents(it, end))
+        {
+            enter = false;
+            if (string.Equals(it.name, name, StringComparison.OrdinalIgnoreCase)) return parent.FindPropertyRelative(it.name);
+        }
+        return null;
+    }
+
+    private static SerializedProperty FindTopProp(SerializedObject so, string field)
     {
         SerializedProperty p = so.FindProperty(field);
         if (p != null) return p;
@@ -1462,6 +1511,12 @@ public class ElementoLevelTableBuilder : EditorWindow
     // apply = false: only test that every field exists and every value can be read (nothing is written).
     private static void ApplySet(GameObject target, string set, bool apply, string who, List<Msg> report)
     {
+        Component[] comps = target.GetComponentsInChildren<Component>(true);
+
+        // Lists filled by index (SpeedZones[0].FromX, SpeedZones[1].Speed...) end up with exactly the
+        // number of entries the table gives, so leftover entries from the prefab do not stay active.
+        Dictionary<string, int> listSizes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
         foreach (string pair in SplitPairs(set))
         {
             int eq = pair.IndexOf('=');
@@ -1477,13 +1532,19 @@ public class ElementoLevelTableBuilder : EditorWindow
                 continue;
             }
 
-            string compName = null, field = key;
-            int dot = key.IndexOf('.');
-            if (dot > 0) { compName = key.Substring(0, dot); field = key.Substring(dot + 1); }
+            Match lm = Regex.Match(key, @"^([\w\.]*?\w+)\s*\[\s*(\d+)\s*\]");
+            if (lm.Success)
+            {
+                string listKey = lm.Groups[1].Value;
+                int size = int.Parse(lm.Groups[2].Value, CultureInfo.InvariantCulture) + 1;
+                if (!listSizes.TryGetValue(listKey, out int had) || size > had) listSizes[listKey] = size;
+            }
+
+            SplitKey(comps, key, out string compName, out string field);
 
             bool done = false;
             string lastErr = null;
-            foreach (Component c in target.GetComponentsInChildren<Component>(true))
+            foreach (Component c in comps)
             {
                 if (c == null || c is Transform) continue;
                 if (compName != null && !string.Equals(c.GetType().Name, compName, StringComparison.OrdinalIgnoreCase)) continue;
@@ -1505,6 +1566,43 @@ public class ElementoLevelTableBuilder : EditorWindow
                     Text = who + ": " + key + "=" + val + " was NOT set. " +
                            (lastErr != null ? "Value " + lastErr + "." : "No field with that name on this prefab (check the prefab list).")
                 });
+        }
+
+        if (!apply) return;
+        foreach (KeyValuePair<string, int> kv in listSizes)
+        {
+            SplitKey(comps, kv.Key, out string compName, out string field);
+            foreach (Component c in comps)
+            {
+                if (c == null || c is Transform) continue;
+                if (compName != null && !string.Equals(c.GetType().Name, compName, StringComparison.OrdinalIgnoreCase)) continue;
+                SerializedObject so = new SerializedObject(c);
+                SerializedProperty p = FindProp(so, field);
+                if (p == null) continue;
+                if (p.isArray && p.propertyType != SerializedPropertyType.String && p.arraySize != kv.Value)
+                {
+                    p.arraySize = kv.Value;
+                    so.ApplyModifiedProperties();
+                }
+                break;
+            }
+        }
+    }
+
+    // "HeatWave.Speed" = component HeatWave, field Speed. But in "SpeedZones[0].FromX" the part before the
+    // dot is a list, not a component: when no component has that name, the whole key is the field path.
+    private static void SplitKey(Component[] comps, string key, out string compName, out string field)
+    {
+        compName = null;
+        field = key;
+        int dot = key.IndexOf('.');
+        int bracket = key.IndexOf('[');
+        if (dot <= 0 || (bracket >= 0 && bracket < dot)) return;
+        string name = key.Substring(0, dot);
+        if (comps.Any(c => c != null && string.Equals(c.GetType().Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            compName = name;
+            field = key.Substring(dot + 1);
         }
     }
 

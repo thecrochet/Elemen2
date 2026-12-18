@@ -298,6 +298,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // (or take an Air recharge orb). Stops climbing a single wall with wall jump + glide.
     // false = the parachute can open again as often as you want in the air (the old behaviour)
     public bool GlideOncePerAir = true;
+    // A glide shorter than this (seconds, all opens of this jump added up) does not use it up:
+    // an accidental tap or a sail that opens for a split second at the top of a jump is forgiven
+    public float GlideMinOpenTime = 0.15f;
+    // A sail that closes and opens again within this time (seconds) is still the same glide
+    // (a quick release of the button, the edge of a wind zone). 0 = any close uses it up at once
+    public float GlideReopenGrace = 0.12f;
 
     // ------------------------------------------------------------------
     // VAPOR SETTINGS (gravity flip, Metal Storm style)
@@ -446,6 +452,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private bool _glideLatched;    // true while gliding: the speed limit is frozen (pressing/releasing run does nothing)
     private float _glideSpeedCap;  // the horizontal speed limit chosen when the parachute opened
     private bool _glideSpent;      // the parachute was open and closed in this trip in the air (see GlideOncePerAir)
+    private float _glideOpenTime;  // how long the parachute has been open in this trip in the air (all opens added up)
+    private float _glideCloseTimer; // > 0 = the sail just closed: when it reaches 0 the glide is used up (see GlideReopenGrace)
 
     // wind (UpdraftFan and GustLane): the speed kept after leaving a gust
     private float _windKeepTimer;
@@ -966,6 +974,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideReady = false;
         _glideLatched = false;
         _glideSpent = false;   // touching the ground gives the glide back
+        _glideOpenTime = 0f;
+        _glideCloseTimer = 0f;
 
         // the air loops only exist in the air: turn them off when we touch the ground
         // (SetLoop does nothing if the loop is already off, so this costs nothing)
@@ -1117,13 +1127,22 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             bool canGlide = buttonReady && !(GlideOncePerAir && _glideSpent);
 
             // holding glide on a wall still grabs it after the parachute is used up (it only stops it opening again)
-            glideFoldedOnWall = GlideClosesOnWall && hasWallJump && glideHeld && buttonReady
-                                && _wallContactTimer > 0f
-                                && Vector3.Dot(_moveInput, _wallNormal) <= 0.1f;
+            //   2.5D: touching the wall or within Wall Jump Reach, as long as we don't push away from it
+            //   3D (the Hub): only a REAL touch while pushing INTO the wall, so walls, railings and props
+            //   we fly past or along don't fold the sail
+            bool wallFold = IsSideScroller
+                ? _wallContactTimer > 0f && Vector3.Dot(_moveInput, _wallNormal) <= 0.1f
+                : _wallTouchTimer > 0f && Vector3.Dot(_moveInput, -_wallNormal) > 0.5f;
+
+            glideFoldedOnWall = GlideClosesOnWall && hasWallJump && glideHeld && buttonReady && wallFold;
 
             if (glideHeld && !glideFoldedOnWall && (fallSpeed > 0f || inWind) && canGlide)
             {
                 IsGliding = true;
+
+                // the sail is open: count the glide time, and a close that was waiting is cancelled
+                _glideOpenTime += deltaTime;
+                _glideCloseTimer = 0f;
 
                 // freeze the horizontal speed limit at the moment the parachute opens
                 if (!_glideLatched)
@@ -1141,9 +1160,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             }
             else
             {
-                // the parachute was open and closes now: it is used up until we land (see GlideOncePerAir)
-                if (_glideLatched)
-                    _glideSpent = true;
+                // the parachute was open and closes now: after GlideReopenGrace it is used up until we land
+                // (only if it was open long enough to count, see GlideMinOpenTime)
+                if (_glideLatched && _glideOpenTime >= GlideMinOpenTime)
+                {
+                    _glideCloseTimer = Mathf.Max(GlideReopenGrace, 0.0001f);
+                }
+                else if (_glideCloseTimer > 0f)
+                {
+                    _glideCloseTimer -= deltaTime;
+                    if (_glideCloseTimer <= 0f)
+                        _glideSpent = true;
+                }
 
                 _glideLatched = false;   // the parachute is closed
                 Vfx.SetLoop(VfxType.GlideStream, false);
@@ -1876,6 +1904,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 if (!hasDoubleJump) return false;
                 _extraAirJumps = 1;
                 _glideSpent = false;   // the orb gives the glide back too
+                _glideOpenTime = 0f;
+                _glideCloseTimer = 0f;
                 return true;
 
             case PowerUpType.Water:
@@ -2527,6 +2557,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideReady = false;
         _glideLatched = false;
         _glideSpent = false;
+        _glideOpenTime = 0f;
+        _glideCloseTimer = 0f;
         IsGliding = false;
 
         _padLaunchSpeed = 0f;

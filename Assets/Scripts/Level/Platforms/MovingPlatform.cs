@@ -110,6 +110,16 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
     // StayAtEnd: hide the arrow once the one trip is done (there is no next ride)
     public bool HideArrowWhenDone = true;
 
+    // Optional: the Quad that uses the "Elemento/ElevatorArrow" shader. The script sends it a "Boost":
+    // the light wave speeds up while the platform shakes, and calms down during the ride.
+    public Renderer ArrowRenderer;
+
+    // How fast the arrow's Boost follows the platform (bigger = snappier)
+    public float ArrowBoostResponse = 6f;
+
+    // Boost while the platform is moving (0..1). The shake always goes up to 1.
+    [Range(0f, 1f)] public float ArrowBoostWhileMoving = 0.5f;
+
     private enum ElevatorState
     {
         WaitingAtStart,
@@ -145,6 +155,9 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
     private float _bumpTimer;       // counts down during the arrival clunk
     private Vector3 _bumpDirection; // the direction the platform was moving when it arrived
     private Vector3 _arrowStart;
+    private float _arrowBoost;
+    private MaterialPropertyBlock _arrowBlock;
+    private static readonly int BoostId = Shader.PropertyToID("_Boost");
 
     private void Start()
     {
@@ -418,9 +431,41 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
 
             SetArrowVisible(ArrowShouldShow());
         }
+
+        if (ArrowRenderer != null)
+        {
+            _arrowBoost = Mathf.MoveTowards(_arrowBoost, ArrowBoostTarget(), ArrowBoostResponse * Time.deltaTime);
+            SendArrowBoost();
+        }
     }
 
     // ---------- DIRECTION ARROW ----------
+    // 0 = waiting, up to 1 while it shakes before leaving, "ArrowBoostWhileMoving" during the ride
+    private float ArrowBoostTarget()
+    {
+        switch (_state)
+        {
+            case ElevatorState.Departing:
+            case ElevatorState.DepartingBack:
+                return StartDelay > 0.01f ? Mathf.Lerp(0.5f, 1f, 1f - Mathf.Clamp01(_timer / StartDelay)) : 1f;
+            case ElevatorState.GoingOut:
+            case ElevatorState.Returning:
+                return ArrowBoostWhileMoving;
+            default:
+                return 0f;
+        }
+    }
+
+    // MaterialPropertyBlock: each platform has its own Boost without copying the material (no garbage)
+    private void SendArrowBoost()
+    {
+        if (_arrowBlock == null)
+            _arrowBlock = new MaterialPropertyBlock();
+
+        ArrowRenderer.GetPropertyBlock(_arrowBlock);
+        _arrowBlock.SetFloat(BoostId, _arrowBoost);
+        ArrowRenderer.SetPropertyBlock(_arrowBlock);
+    }
     // Where the NEXT ride will take the ball
     private Vector3 NextRideDirection()
     {
@@ -532,6 +577,12 @@ public class MovingPlatform : MonoBehaviour, IMoverController, IResettable
         {
             DirectionArrow.localPosition = _arrowStart;
             SnapArrow();
+        }
+
+        if (ArrowRenderer != null)
+        {
+            _arrowBoost = 0f;
+            SendArrowBoost();
         }
     }
 
