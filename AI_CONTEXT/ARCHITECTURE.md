@@ -56,7 +56,7 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - `Core/RespawnManager`: 0.25 s respawn delay, `KillY` / `KillTopY`, commits/resets every `IResettable` at start and checkpoints.
 - `Core/Vfx`: singleton playing `FX_<VfxType>` children by enum (22 ball effects + tinted one-shots). Keep one active instance per scene.
 - `Core/Sfx`: 34 `SfxType` events with fallback logic.
-- `Core/PowerUpType`: ordered enum `Fire = 0, Air = 1, Earth = 2, Water = 3, None = 4, Aether = 5` (append only).
+- `PowerUpType` (file at `Assets/Scripts/PowerUpType.cs`, not in Core): ordered enum `Fire = 0, Air = 1, Earth = 2, Water = 3, None = 4, Aether = 5` (append only).
 - `Core/LevelLoadout` & `PowerMask`: scene loadout mask (`AllowedPowers`, `freeMode`, `unlockAll`) intersected with permanent `PowerSave` (`Unlocked_Powers`).
 
 ## Player & Camera
@@ -64,7 +64,15 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - `Player/BallVisuals`: rests in Base Spark (or Aether), morphs into element material during moves (`MoveStarted` + state morphing), dims when air charges are spent, pulses on recharge.
 - `Camera/CameraZoneBlender`: blends Cinemachine 3 Position Composer settings between `CameraZone` triggers.
 
+## UI cards (freeze the game while up)
+- `UI/SystemAlertCard` (boss intro, `AlertGrid` shader) and `UI/CabinetMenu` (pause/archive terminal menu).
+- `UI/PowerCard/PowerCard`: "NEW POWER" card, opens on `ElementGate.NewPowerCrossed` the first time per save file for each power
+  (`PowerCardSave`). Freezes time + level clock, Jump closes it (unfreeze in `LateUpdate`). One `PowerCardData` asset per power
+  (`Assets/Data/PowerCards/`), each pointing to a diagram rig prefab (`PowerDiagramRig` + `DiagramArc` / `DiagramSpinner` /
+  `DiagramCrosshair`) filmed into `RT_PowerDiagram`. Charge % = Fixed Charge or `LevelManager.LevelNumberInWorld` / `LevelsInWorld`.
+  Prefabs in `Assets/Prefabs/UI/PowerCard/`, builder `GameObject > Elemento > UI > Power Card`.
+
 ## Level Builders, Layers & Input
 - `NeonBlock`: procedural mesh + collider builder (`Anchor`: `TopLeft` on ground/ledge/one-way, `Center` on `DashWall`/moving/crumbling). Resize via whole-number `NeonBlock.Size`, never root `Transform.localScale`.
 - **Layers & Tags:** Default (0), Player (3), Destructible (6), Hazard (7), Interactable (8). **Zero custom tags**—never create or assign custom tags; scripts identify objects by component/interface.
-- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Stars_<sceneName>` (best Cores 0-3), `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`.
+- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Stars_<sceneName>` (best Cores 0-3), `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`, `HubOpen_<id>`, `PowerCard_<Element>` (1 = that power's card was seen).

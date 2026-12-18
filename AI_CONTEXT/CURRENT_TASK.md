@@ -1,178 +1,115 @@
-# CURRENT_TASK: Boss template + FIRE_BOSS celebration (OVERHEAT.SYS end, Fire power)
+# CURRENT_TASK: Power Card style pass (Ion Surge) + Thermal Burst (Fire) card
 
 Mode: build
 
-One chat for this task, in TWO PARTS with a stop between them. Never leave the Editor in Play mode.
-The user already did some of this by hand: before each step, CHECK if it is already done. If it is, tick it and move on.
-Checklist file: `AI_CONTEXT/BOSS_CHECKLIST.md` (create it at the start, tick items as they finish).
+One chat for this task, in TWO PHASES with a stop between them. Never leave the Editor in Play mode.
+The Power Card system already exists and the user has wired part of it by hand: before each step, CHECK what is already done. Keep it, don't rebuild.
+Checklist file: `AI_CONTEXT/POWERCARD_CHECKLIST.md` (create it at the start, tick items as they finish).
+
+Docs to read: AI_CONTEXT/CODING_RULES.md, and only the "UI cards" section of AI_CONTEXT/ARCHITECTURE.md.
+
+Analysis budget for this task: about 20 project lookups (it is a visual task with several style references). The references are listed below, so you don't need to search for them.
 
 ## Goal
-1. A clean boss template `LEVEL_TEMPLATE_BOSS` that every future boss is built from (Level Sketcher > Boss > Send to Builder).
-2. FIRE_BOSS upgraded in place: at the end of the heat wave race, the Fire power celebration plays:
-   the wave cools and sinks -> the ball glides to the Fire Core portal and charges -> flash -> slate "PYROLYSIS // CAPTURED"
-   with the ball in its Fire skin -> the ball goes back to its base skin -> a cold cyan light wave runs back over the level
-   and every block the wave ate grows back -> the camera pulls far back -> the ball dives into End_Portal -> finish screen.
-
-## Code: already done, do NOT write code
-The user drops these files in before you start (they come from Claude). Only check they compiled:
-`HeatWave.cs`, `HeatWaveMouth.cs`, `HeatMelter.cs` (Assets/Scripts/Level/Hazards), `PowerOnWave.cs`, `PowerSlate.cs`,
-`PowerSlateProfile.cs` (Assets/Scripts/Flow/Tutorial), `PowerUnlockCeremony.cs` (Assets/Scripts/Flow),
-`ElementoVisualLevelSketchere.cs` (Assets/Scripts/Level/Builders), `NeonGrid_HeatMelt.shader` (Assets/ART/Shaders/Level),
-`Portal_FireCore.shader` (new, Assets/ART/Shaders/Portal).
-If any script error shows in the Console: STOP and report it. Do not fix code.
+The user's verdict on the first build: **the fonts look weird, the ball is a flat bright yellow sphere instead of the base skin, the left side doesn't look like a secret blueprint, the card doesn't match our grid menus, and the texts are in the wrong places.**
+1. Phase 1: restyle the Ion Surge card (tutorial Base gate) to match `AI_CONTEXT/refs/powercard_ion_ref.webp`.
+2. Phase 2 (only after the user approves Phase 1): make the Thermal Burst (Fire) card from `AI_CONTEXT/refs/powercard_fire_ref.webp`.
+The images set the LOOK. Their texts are not final: use the texts below.
 
 ## Files you may touch
-- `Assets/Scenes/Levels/World1_Fire/LEVEL_TEMPLATE_BOSS.unity` (move it, see step A2) and `Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`
-- `Assets/Scenes/Levels/World1_Fire/LEVEL_TEMPLATE_BOSS 1.unity` (rename it, see step A3) and `Assets/Scenes/Levels/World1_Fire/FIRE_BOSS.unity`
-- `ProjectSettings/EditorBuildSettings.asset` (ONLY the 2 entries of step A4)
-- New: `Assets/ART/Materials/Portal/M_Portal_FireCore.mat` (create the folder if missing)
-- Edit: `Assets/Data/Ceremony/PowerSlate_Fire.asset` (texts only, step A6)
-- New: `AI_CONTEXT/BOSS_CHECKLIST.md`
-Nothing else. No prefab assets, no other materials, no code.
+- `Assets/Scripts/UI/PowerCard/` (all files: PowerCard, PowerCardData, PowerCardRow, PowerCardSave, PowerDiagramRig, DiagramArc, DiagramSpinner, DiagramCrosshair, PowerCardBuilder). New scripts go here too.
+- `Assets/Prefabs/UI/PowerCard/` (PowerCard.prefab, Rig_IonSurge.prefab, new Rig_ThermalBurst.prefab, RT_PowerDiagram, Art/)
+- `Assets/Data/PowerCards/` (PowerCard_IonSurge.asset, new PowerCard_ThermalBurst.asset)
+- New shaders: `Assets/ART/Shaders/UI/PowerCardGrid.shader`, `Assets/ART/Shaders/Ball/Ball_BaseSpark_Diagram.shader`, `Assets/ART/Shaders/Ball/Ball_Fire_Diagram.shader`
+- New materials: `Assets/ART/Materials/UI/M_UI_PowerCardGrid*.mat`, `Assets/ART/Materials/Ball/M_PC_Ball_*.mat`
+- Scenes (instance values only): `Assets/Scenes/Levels/Tutorial/W0_Tutorial.unity`, and for Phase 2 `Assets/Scenes/Levels/World1_Fire/test.unity` (put a Fire ElementGate there for the test)
+- TMP font assets (the user's Archivo Black / Rajdhani / Share Tech Mono): **ONLY with the user's OK** (step 1.1)
+- New: `AI_CONTEXT/POWERCARD_CHECKLIST.md`
+Read only (never edit): `Ball_BaseSpark.shader`, `Ball_Fire.shader`, `M_Ball_BaseSpark.mat`, `M_Ball_Fire.mat`, `AlertGrid.shader`, `SystemAlertCard.cs`, `CabinetMenu.cs`, `TitleGrid.shader`, `TitleScreen.cs`, `InputSystem_Player.inputactions`, `ElementGate.cs`, `LevelManager.cs`.
 
-Docs to read: AI_CONTEXT/CODING_RULES.md (nothing else: everything you need is below).
+## Style references (read these, don't search for others)
+- Arcade cabinet menu: `Assets/Scripts/UI/CabinetMenu.cs` (terminal colours TextColor (0.35, 0.95, 1), ScreenColor (0.01, 0.04, 0.09, 0.97)).
+- Tutorial title screen: `Assets/ART/Shaders/Title/TitleGrid.shader`, `M_Title_Grid.mat`, `Assets/Scripts/Flow/Title/TitleScreen.cs`.
+- Staying animated while frozen, and drawing glow without bloom: `Assets/ART/Shaders/UI/AlertGrid.shader` + `SystemAlertCard.cs`.
+
+## Rules for this task
+- Inspector first: texts, colours, sizes, rig positions and timings are fields or material properties, never code constants.
+- Builders: dialog first, only touch their own root, safe to run again.
+- The diagram camera renders only while the card is open. Zero allocations per frame.
+- Keep the gameplay rules: once per save file per power, game + level clock frozen, Jump closes after SkipAfter, unfreeze in LateUpdate.
 
 ---------------------------------------------------------------------------------------------------
-## PART A (now)
+## PHASE 1: Ion Surge
 
-### A1. Compile check
-`unity status`, then read the Console: 0 errors. Report any warning from the files above.
+### 1.0 Inventory (report it, then continue)
+Open W0_Tutorial. List what is linked / empty on PowerCard, Rig_IonSurge and PowerCard_IonSurge (short), and the Console errors/warnings from the PowerCard files.
 
-### A2. Move the template to where the Builder looks
-The Builder reads `Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`. Right now it sits in `Levels/World1_Fire`.
-Move it with `AssetDatabase.MoveAsset` (keeps its GUID). Skip if already there.
+### 1.1 Fonts: diagnose first
+Find out why they look wrong: wrong asset matched by the builder? LiberationSans fallback? bad SDF atlas or padding? bevel/glow too strong? Report the cause.
+Targets:
+- Title: **Archivo Black**, caps, characterSpacing -1..0, face #FFF8D6, bevel + outer glow #FFE97A ~60 %.
+- Subtitle and body: **Rajdhani SemiBold**, caps. `// NEW POWER` spacing 20 and about 70 % of the title size; body labels spacing 12; hint words spacing 8.
+- Tiny labels: **Share Tech Mono**, caps (the note is sentence case), spacing 6..10, cyan #8FE3FF at 85 %; the charge % uses the accent colour.
+If a font asset must be regenerated (SDF, padding big enough for bevel + glow, ASCII + `/ — → % ©`): ASK the user first.
 
-### A3. Give FIRE_BOSS its name back
-`Assets/Scenes/Levels/World1_Fire/LEVEL_TEMPLATE_BOSS 1.unity` IS the old FIRE_BOSS (a rename by accident).
-Rename it to `FIRE_BOSS.unity` with `AssetDatabase.RenameAsset`. Skip if FIRE_BOSS.unity already exists (then report both).
+### 1.2 Layout (1920 x 1080 canvas, match the reference)
+- Header: `LAB // ARCADE_02` top-left with a small square bullet; `FILE: PW-01 / UNSTABLE` top-right. Title + subtitle centred on one line; a long rule under them with a centre diamond and end ticks.
+- Left half: `FIG.01 — POWER DIAGRAM` (underlined); the diagram fills the left half **with no visible box** (drawn on the card, not a window); `SCALE 1:1` with a small ruler.
+- A thin vertical divider.
+- Right half: panel title (underlined), the status panel (charge row: % right-aligned, bar under it; then rows with a left icon, a right pill and thin separators), then the NOTE box.
+- Bottom: a rule with ticks; a centred hint box with bracket corners; a small `CONTROL HINT` label left of it on a leader line; footer `NEON ARCADE LAB — EXPERIMENTAL DIVISION` left and `© LAB SYSTEM v2.4 // STABLE` right; 3 page dots in the middle. The blinking "JUMP TO CONTINUE" must stay: your choice where, as long as it reads well.
+- Outer frame: thin cyan border, bright L corners, small `+` registration marks.
 
-### A4. Fix Build Settings (2 entries only, keep the order)
-Today two entries point to LEVEL_TEMPLATE_BOSS. Set them back:
-- entry 23 (right after `W1_L015`, before `W1_L19`) -> `Assets/Scenes/Levels/World1_Fire/FIRE_BOSS.unity`
-- entry 56 (right after the second `World1_Fire/W1_L01`, before `World2_Earth/W2_L05`) -> `Assets/Scenes/Levels/World1_Fire/W1_L18.unity`
-The template must NOT be in Build Settings. Use `EditorBuildSettings.scenes` (path + GUID), keep every `enabled` flag as it was.
+### 1.3 Background = our grid menus
+New UI shader `PowerCardGrid` + material, in the family of the cabinet screen and the title grid: dark navy, faint cyan major/minor grid, subtle scanlines/flicker, vignette, glow drawn in the shader. PowerCard sends it an unscaled clock (like SystemAlertCard → AlertGrid). Colours, opacity and spacing are material properties.
 
-### A5. Material M_Portal_FireCore
-New material in `Assets/ART/Materials/Portal/`, shader `Elemento/Portal/FireCore`, all default values. Skip if it exists.
+### 1.4 Left diagram = secret blueprint (rework Rig_IonSurge)
+- **All thin cyan line art** (wire edges, dashed construction lines, dimension ticks, scattered `+` marks, faint grid) **except the ball and the main trajectory**, which use the power's colour.
+- **Ball = the base skin**: a diagram copy of `Ball_BaseSpark` (it uses `_Time`, which stops while frozen) driven by an unscaled time sent from the rig → `M_PC_Ball_Base`. No flat yellow sphere.
+- Rings: thin, partly dashed, with ticks; `JUMP` and `CHARGE` labels on leader lines (rings turn, labels stay upright).
+- Wall: wireframe blueprint block (edges + inner hatching + height ticks); `WALL CONTACT` (leader line) and a vertical `WALL // SURFACE`.
+- Arcs: 3 dashed + 1 solid, with arrowheads, drawn in sequence (DiagramArc). A scanning crosshair (DiagramCrosshair).
+- Optional, if cheap: sparks on the ball (particles with useUnscaledTime).
+- No visible rectangle around the render: the camera background is transparent or the same as the card.
 
-### A6. PowerSlate_Fire (Assets/Data/Ceremony) - texts only, colours stay
+### 1.5 New data fields (defaults keep Ion working)
+On `PowerCardData`: `StatusTitle` (default `DATA // STATUS`), `TitleMaterial` override (empty = the PowerCard's material), and footer texts if you move them into data.
+Ion Surge data: `ION SURGE` / `// NEW POWER` / `NEUTRON CHARGE`, Fixed Charge 50; rows `E-SHELL` / `UNSTABLE` (warning) and `SURFACE ADHESION` / `ON`; note `Maintains charge on conductive surfaces.`; hint `HOLD [→] + [Jump] JUMP ON WALL`; accent #FFD966.
+
+### 1.6 Check and STOP
+Compile (0 new errors / warnings). Play W0_Tutorial with PowerCard > Always Show ON, cross the Base gate, screenshot the card next to the reference, exit Play mode, set Always Show back OFF.
+Report, write "Phase 1 done - waiting for user approval" in the checklist, and wait until the user says "Phase 2".
+
+---------------------------------------------------------------------------------------------------
+## PHASE 2: Thermal Burst (Fire), after approval
+
+### 2.1 Data `PowerCard_ThermalBurst.asset`
 | Field | Value |
 |---|---|
-| Title | `PYROLYSIS // CAPTURED` |
-| Title Scale | 0.75 |
-| Subtitle | `COMBUSTION COMPLETE` |
-| Stat Label | `MELTDOWN` |
-| Stat Value / Stat Suffix | 100 / `%` |
-| Callouts (4) | `EMBER // ORBITAL`, `FLAME INTEGRITY // STABLE`, `CORE CHARGE // NOMINAL`, `FLAME // ACTIVE` |
-| Corner Left / Corner Right | `SYS // PWR.02` / `F-01 // CAPTURED` |
-Check `Ceremony_Fire` > Slate = PowerSlate_Fire and Effects Prefab = CeremonyFX_Fire (report only, do not change).
+| Element | Fire |
+| Title / Subtitle | `THERMAL BURST` / `// NEW POWER` |
+| StatusTitle | `WALL // BREACH` |
+| ChargeLabel | `COMBUSTION CHARGE` |
+| UseFixedCharge | OFF (LevelManager rule: level 1 of a world → MinCharge 10 %) |
+| Status rows | `CORE IGNITED` / `UNSTABLE` (warning). Nothing else: no meltdown, no weakness. |
+| Note | `Creates openings through weakened walls.` |
+| Hint | (None) `PRESS` → (Dash) `DASH` = PRESS [X] DASH. The key text comes from the Dash binding (keyboard X, gamepad X/West). |
+| Accent | fire orange (about #FF7A2E); the bar can go orange → yellow if cheap |
+| TitleMaterial | new `M_PC_Title_Fire` (warm face, orange glow) |
+The frame, grid and labels stay cyan, like the reference.
+Input check: read `InputSystem_Player.inputactions` and report whether gamepad West is now on both Dash and GroudPound. Do NOT change bindings.
 
-### A7. Build the celebration kit in the TEMPLATE (`Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`)
-Everything lives under the root `BossSystems` (the Builder never clears it, the HeatMelter never eats it).
-Some of it already exists: keep what is there, add what is missing, set the values below.
+### 2.2 Rig `Rig_ThermalBurst.prefab` (start from the approved Ion rig)
+- Ball on the left with the Fire skin look (diagram copy of `Ball_Fire`, same unscaled-time method), fiery rings, label `BALL // IGNITION CORE`.
+- Almost straight dash lines (DiagramArc Height ≈ 0, small spread): 2 dashed + 1 solid with a `DASH` label. They go THROUGH the wall and continue on the other side with arrowheads.
+- Wall: a blueprint wireframe shaped like the breakable `DashWall` (`Assets/Prefabs/Level/Interactables/`, never the Platforms copy). Labels `WALL // BREACH` on top (with a leader line) and vertical.
+- A looping breach burst where the solid line hits the wall: sparks, embers and a crack flash, on unscaled time, in sync with the solid arc's draw.
 
-Hierarchy to reach:
-```
-BossSystems
-  AlertCard (exists, do not touch)
-  HeatWave (exists, keep this exact name)
-  HeatMelter (exists)
-  BossCeremony        <- PowerUnlockCeremony + Box Collider
-    CeremonyPortal    <- Quad, the portal the ball floats in
-  BossPowerOnWave     <- PowerOnWave
-  BossRevealView      <- empty, the far camera spot
-  BossFlash           <- instance of Assets/Prefabs/Tutorial/WhiteFlash.prefab (only if the scene has no white flash yet)
-```
-
-**CeremonyPortal** (child of BossCeremony): GameObject > 3D Object > Quad. Local Position (0, 3.5, 0.5), Rotation (0, 0, 0),
-Scale (6, 6, 1). REMOVE its Mesh Collider. Material `M_Portal_FireCore` (placeholder: each boss puts its own). Leave it ON.
-
-**BossCeremony**
-- Box Collider: Is Trigger ON, Center (0, 2.25, 0), Size (2.5, 4.5, 3)
-- PowerUnlockCeremony:
-
-| Field | Template value |
-|---|---|
-| Power | None (EVERY boss scene must set it: write this in the report) |
-| Hub Lock To Open | empty |
-| Message | empty |
-| Show Element Look | ON |
-| Back To Base Look | ON |
-| Portal Root | CeremonyPortal |
-| Portal Center | empty |
-| Hover Offset | (0, 0) |
-| Glide 0.8, Awaken 1.2, Climax 0.8, Hold 1 | |
-| Exit Sequence | the LevelExitSequence on `End_Portal` (or its child) |
-| Flash Group | the CanvasGroup of BossFlash (or the scene's existing white flash) |
-| Profile | empty (each boss sets it) |
-| Portal To Hide | empty |
-| Close Distance | 15 |
-| Slate Hold | 4.9 |
-| Wave | BossPowerOnWave |
-| Wave Delay | 0.35 |
-| Reveal View | BossRevealView |
-| Reveal Field Of View 42, Reveal Delay 0.7, Reveal Move Time 2.8, Reveal Hold Time 1.9 | |
-| Title / Title View | empty (no title: the normal exit, ball dives into End_Portal, finish screen) |
-| On Ceremony Start | + HeatWave object -> `HeatWave.CoolDown()` |
-
-**BossPowerOnWave** (PowerOnWave): Reach 600 (placeholder), Duration 4.8, Speed Up 2.6, Front Color (0.75, 1, 1.15, 1),
-Front Length 22, Front Strength 5, Prop Delay 25, Seen From Far ON.
-
-**BossRevealView**: Rotation (0, 0, 0), placeholder position (0, 8, -120). Each boss places it.
-
-**HeatWave** > Cool down section: Cool Time 2.5, Cool Sink 30, Rebuild Wave = BossPowerOnWave, Rebuild Lag 2.
-
-Save the template.
-
-### A8. Upgrade FIRE_BOSS in place (keeps its alert card and heat wave tuning)
-Open `FIRE_BOSS.unity`.
-1. Make the root `BossSystems` if missing. Move into it: the alert card objects, `HeatWave`, `HeatMelter`. Name check: `HeatWave` exactly.
-2. REMOVE the `BossReward` component (the ceremony saves Fire now, and respects Free mode).
-3. Build the same kit as A7 under BossSystems (copy the template objects or rebuild them), with these FIRE values:
-   - BossCeremony > PowerUnlockCeremony: **Power = Fire**, **Profile = Ceremony_Fire**
-   - CeremonyPortal material: M_Portal_FireCore
-4. DELETE the old level geometry: the blocks/walls/frame under `HeatMelter` and the loose level geometry
-   (`Block_1x1*`, `DashWall*`, `LevelFrame_40x14`, `ControlPrompt`). The user rebuilds the level from the Sketcher.
-   NEVER delete: BossSystems and its children, LevelCore, StartPortal, End_Portal, Player, cameras, UI, Checkpoints.
-   Print the list of what you deleted in the report.
-5. Save.
-
-### A9. STOP
-Report Part A (format below) and write in BOSS_CHECKLIST.md: "Part A done - waiting for the user to sketch FIRE_BOSS".
-The user now opens the Level Sketcher, sets World Fire, Boss ON, Scene Name FIRE_BOSS, places the HeatWave and BossCeremony
-markers, and Sends to Builder (Check + Build, Update mode, FIRE_BOSS open). Wait until the user says "Part B".
-
----------------------------------------------------------------------------------------------------
-## PART B (after the user rebuilt FIRE_BOSS from the Sketcher)
-
-### B1. Check the build kept the boss setup
-BossSystems is still there and complete (A7/A8 values unchanged), HeatWave EndX is 2 units before BossCeremony,
-Ceremony Power = Fire. Right-click HeatMelter > "List what will be eaten": report the counts.
-
-### B2. Values that depend on the level length (layout = your job)
-- `L` = BossCeremony X minus the X of the left-most block of the level.
-- BossPowerOnWave > Reach = L + 40.
-- BossRevealView: place it so the whole level fits on screen with Field Of View 42, looking straight along +Z
-  (centre X = middle of the level, Y = middle height of the level + 2, Z far enough back). Check with the ceremony's gizmo.
-
-### B3. Play test (Play mode, then EXIT Play mode)
-Race to the end (or move the player near BossCeremony with the wave already far behind) and screenshot:
-1. the wave stops, fades and sinks away,
-2. the ball glides into the Fire Core portal and charges,
-3. flash, slate `PYROLYSIS // CAPTURED`, ball in Fire skin,
-4. the ball pops back to its base skin,
-5. the cyan light runs left from the portal and the eaten blocks grow back behind it (red edges cool down),
-6. the camera pulls far back over the whole level, comes back, the ball dives into End_Portal, the finish screen shows.
-Also: die once during the race and check the eaten blocks come back in front of the wave (no regression).
-If blocks come back BEFORE the light reaches them: raise HeatWave > Rebuild Lag (try 6). If the light is too late: Duration 4.
-
-Save. 0 new errors, 0 new warnings.
+### 2.3 Wire and test
+Add the data to PowerCard > Cards (the prefab). In `test.unity`: make sure it has the PowerCard prefab, set LevelManager > Level Number In World = 1, place a Fire ElementGate on the path. Play with Always Show ON, screenshot, exit Play mode, set Always Show OFF. Save.
 
 ## Done when
-Template in Templates with the full kit, FIRE_BOSS named back and in Build Settings, W1_L18 back in Build Settings,
-the 6 play-test checks pass, Editor not in Play mode.
+Both cards match their references in look and layout, Ion keeps all its rules, Thermal Burst shows 10 % in test.unity, 0 new errors / warnings, Editor not in Play mode.
 
-## Report
-1. Files changed (`git status` first). 2. How to verify. 3. Inspector slots the user must wire by hand (at least:
-"each new boss: Power, Profile, portal material, Reach, RevealView"). 4. Assumptions, deleted objects list, anything
-unverified or surprising.
+## Report (each phase, AGENTS.md format)
+1. Files changed (`git status` first). 2. How to verify. 3. Inspector slots the user must wire by hand. 4. Assumptions; the font diagnosis; the input check; anything surprising.

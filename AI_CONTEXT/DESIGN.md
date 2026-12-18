@@ -20,6 +20,7 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
   - **Air:** Double Jump + Glide (`3 u/s` max fall speed). `[LOCKED][BUILT]`
   - **Water:** Gravity Flip (wall jump is no longer Water: see Electricity above). `[LOCKED][BUILT]`
 - **Progression & Gates:** Bosses permanently unlock powers (`Unlocked_Powers`); per-level `LevelLoadout` sets `AllowedPowers`. Crossing an `ElementGate` grants that element for the current run (resets to checkpoint/start state on death). `[LOCKED][BUILT]`
+- **Power Card:** the first time per save file a gate lends a power the player does not own, a "NEW POWER" blueprint card explains it (game and clock frozen, Jump closes). The lent power is unstable: its charge % is below 100 (tutorial Base gate 50 %; elsewhere levels before this one / levels in the world, minimum 10 %, max 99 %). Only the boss (or the tutorial celebration) gives 100 %. `[LOCKED][BUILT, style pass in progress]`
 - **Ball Morph & Cues:** Ball rests in gold Base Spark, morphs into the active element shader during moves, dims when mid-air charges are spent, and flashes when recharged (landing or `RechargeOrb`). `[LOCKED][BUILT]`
 - **Optional Sprint:** Toggleable Run button (`16 u/s` vs `11 u/s` walk) with subtle trail. `[BUILT]`
 
