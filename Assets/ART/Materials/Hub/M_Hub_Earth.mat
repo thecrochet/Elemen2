@@ -16,7 +16,7 @@ Material:
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
-  m_CustomRenderQueue: -1
+  m_CustomRenderQueue: 2000
   stringTagMap: {}
   disabledShaderPasses: []
   m_LockedProperties: 
@@ -28,21 +28,27 @@ Material:
     - _BackDim: 0.35
     - _CoreWhite: 0.35
     - _Cull: 2
-    - _DstBlend: 10
+    - _DstBlend: 0
     - _EdgeWidth: 0.05
-    - _FadeEnd: 140
-    - _FadeStart: 60
-    - _FillAlpha: 0.9
+    - _FadeEnd: 340
+    - _FadeStart: 110
+    - _FillAlpha: 1
     - _GlowStrength: 0.5
     - _GlowWidth: 0.2
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
-    - _SrcBlend: 5
+    - _SrcBlend: 1
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 1
+    - _ZoneLight: -1
     m_Colors:
     - _EdgeColor: {r: 0.33, g: 2.2, b: 0.66, a: 2.2}
     - _FillColor: {r: 0.0022500001, g: 0.015, b: 0.0045000003, a: 0.015}
