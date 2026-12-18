@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_CityCarpet_Air
+  m_Shader: {fileID: 4800000, guid: 09e167e51174014418a8fe3888c69423, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _EdgeWidth: 0.085
+    - _FogEndDist: 290
+    - _FogStartDist: 50
+    - _FogStrength: 0.78
+    - _StreetBrightness: 0.48
+    - _StreetScale: 9
+    - _TwinkleSpeed: 0.65
+    - _VoidFadeEnd: 0.34
+    - _VoidFadeStart: 0
+    - _WindowCellH: 0.46
+    - _WindowCellW: 0.52
+    - _WindowDensity: 0.19
+    m_Colors:
+    - _EdgeColor: {r: 0.063750006, g: 0.15300001, b: 0.19550002, a: 0.85}
+    - _FillColor: {r: 0.008, g: 0.013, b: 0.018, a: 1}
+    - _FogColor: {r: 0.042, g: 0.095, b: 0.125, a: 1}
+    - _GroundFillColor: {r: 0.01, g: 0.015, b: 0.022, a: 1}
+    - _GroundTraceColor: {r: 0.068, g: 0.1615, b: 0.2125, a: 0.85}
+    - _VoidColor: {r: 0.02, g: 0.027, b: 0.059, a: 1}
+    - _WindowColor: {r: 0.28, g: 0.62, b: 0.74, a: 1}
+    - _WindowHotColor: {r: 0.68, g: 0.88, b: 0.96, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

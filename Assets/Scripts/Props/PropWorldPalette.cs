@@ -31,6 +31,21 @@ public class PropWorldPalette : ScriptableObject
         [Tooltip("Material for soft floor glow pools under landmarks/hazards (M_GlowPool_<World>).")]
         public Material GlowPoolMaterial;
 
+        [Tooltip("Material for very far procedural city carpet (M_CityCarpet_<World>).")]
+        public Material CityCarpetMaterial;
+
+        [Tooltip("Material for soft atmospheric horizon haze band (M_HorizonHaze_<World>).")]
+        public Material HorizonHazeMaterial;
+
+        [Tooltip("Material for pure-shader floating dust motes (M_DustMotes_<World>).")]
+        public Material DustMotesMaterial;
+
+        [Tooltip("Material for depth-writing blurred foreground hardware silhouettes (M_FG_Blur_<World>).")]
+        public Material FgBlurredMaterial;
+
+        [Tooltip("Material for tall far skyline silhouettes at Z +40..+140 with extended fade range (M_FarSkyline_<World>).")]
+        public Material FarSkylineMaterial;
+
         [Tooltip("World void/fog tint used by DepthTint on distant props.")]
         public Color FogColor;
     }
@@ -103,6 +118,37 @@ public class PropWorldPalette : ScriptableObject
     public Material GetGlowPoolMaterial(PropWorld world)
     {
         return TryGetEntry(world, out WorldEntry entry) ? entry.GlowPoolMaterial : null;
+    }
+
+    public Material GetCityCarpetMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry) ? entry.CityCarpetMaterial : null;
+    }
+
+    public Material GetHorizonHazeMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry)
+            ? (entry.HorizonHazeMaterial != null ? entry.HorizonHazeMaterial : entry.HorizonGlowMaterial)
+            : null;
+    }
+
+    public Material GetDustMotesMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry) ? entry.DustMotesMaterial : null;
+    }
+
+    public Material GetFgBlurredMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry)
+            ? (entry.FgBlurredMaterial != null ? entry.FgBlurredMaterial : FgSilhouetteMaterial)
+            : FgSilhouetteMaterial;
+    }
+
+    public Material GetFarSkylineMaterial(PropWorld world)
+    {
+        return TryGetEntry(world, out WorldEntry entry)
+            ? (entry.FarSkylineMaterial != null ? entry.FarSkylineMaterial : entry.FarMaterial)
+            : null;
     }
 
     public Color GetFogColor(PropWorld world)

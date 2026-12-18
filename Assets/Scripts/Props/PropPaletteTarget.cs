@@ -26,6 +26,18 @@ public class PropPaletteTarget : MonoBehaviour
     [Tooltip("Quad renderers receiving the world GlowPool material (M_GlowPool_<World>).")]
     public Renderer[] GlowPoolRenderers;
 
+    [Tooltip("MeshRenderers receiving the world CityCarpet material (M_CityCarpet_<World>).")]
+    public Renderer[] CityCarpetRenderers;
+
+    [Tooltip("Quad renderers receiving the world HorizonHaze material (M_HorizonHaze_<World>).")]
+    public Renderer[] HorizonHazeRenderers;
+
+    [Tooltip("Quad renderers receiving the world DustMotes material (M_DustMotes_<World>).")]
+    public Renderer[] DustMotesRenderers;
+
+    [Tooltip("MeshRenderers receiving the world depth-writing FGBlurred material (M_FG_Blur_<World>).")]
+    public Renderer[] FgBlurredRenderers;
+
     [Tooltip("Optional DepthTint component refreshed after material swap.")]
     public DepthTint DepthTint;
 
@@ -39,6 +51,10 @@ public class PropPaletteTarget : MonoBehaviour
         Material flareMat = palette.GetNodeFlareMaterial(world);
         Material horizonMat = palette.GetHorizonGlowMaterial(world);
         Material glowPoolMat = palette.GetGlowPoolMaterial(world);
+        Material cityCarpetMat = palette.GetCityCarpetMaterial(world);
+        Material horizonHazeMat = palette.GetHorizonHazeMaterial(world);
+        Material dustMotesMat = palette.GetDustMotesMaterial(world);
+        Material fgBlurredMat = palette.GetFgBlurredMaterial(world);
 
         SwapArray(SurfaceRenderers, surfaceMat);
         SwapArray(LineRenderers, lineMat);
@@ -46,6 +62,10 @@ public class PropPaletteTarget : MonoBehaviour
         SwapArray(NodeFlareRenderers, flareMat);
         SwapArray(HorizonGlowRenderers, horizonMat);
         SwapArray(GlowPoolRenderers, glowPoolMat);
+        SwapArray(CityCarpetRenderers, cityCarpetMat);
+        SwapArray(HorizonHazeRenderers, horizonHazeMat);
+        SwapArray(DustMotesRenderers, dustMotesMat);
+        SwapArray(FgBlurredRenderers, fgBlurredMat);
 
         if (DepthTint != null && DepthTint.isActiveAndEnabled)
             DepthTint.SetWorld(world, palette);
