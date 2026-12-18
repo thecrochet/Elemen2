@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_UI_PowerCardGrid_Diagram
+  m_Shader: {fileID: 4800000, guid: 31ff33f07e8718749a9ffdd5cac25134, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BandAmount: 0.016
+    - _BandSpeed: 0.12
+    - _Boot: 1
+    - _BootGlitch: 0.6
+    - _CardTime: 0
+    - _CornerLength: 36
+    - _CornerWidth: 3
+    - _Curvature: 0.008
+    - _DiagramBrightness: 1
+    - _DimAlpha: 0.82
+    - _EdgeFade: 8
+    - _Flicker: 0.03
+    - _FrameAlpha: 0.55
+    - _FrameGlow: 0.06
+    - _HaloAmount: 0.6
+    - _HaloSize: 2
+    - _InnerAlpha: 0.14
+    - _Job: 1
+    - _MajorAlpha: 0.045
+    - _MajorCell: 100
+    - _MarkGap: 14
+    - _MinorAlpha: 0.022
+    - _MinorCell: 20
+    - _OutsideAlpha: 0.01
+    - _PulseAmount: 0.35
+    - _PulseSpeed: 260
+    - _ScanSpacing: 4
+    - _ScanStrength: 0.16
+    - _ScreenAlpha: 1
+    - _Vignette: 0.3
+    m_Colors:
+    - _FrameSize: {r: 1480, g: 914, b: 0, a: 0}
+    - _InnerInset: {r: 28, g: 16, b: 40, a: 0}
+    - _LineColor: {r: 0.24999997, g: 0.8, b: 1, a: 1}
+    - _RectSize: {r: 1920, g: 1080, b: 0, a: 0}
+    - _ScreenColor: {r: 0.01, g: 0.035, b: 0.06999998, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

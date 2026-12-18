@@ -18,8 +18,17 @@ public class PowerDiagramRig : MonoBehaviour
     [Tooltip("ON = the 3D labels of the rig take the Power Card's Mono font")]
     public bool UseCardMonoFont = true;
 
+    [Tooltip("Renderers whose material needs a clock that runs while the game is frozen (the ball: Ball_BaseSpark_Diagram)")]
+    public Renderer[] ClockRenderers;
+
+    private static readonly int DiagramTimeId = Shader.PropertyToID("_DiagramTime");
+    private MaterialPropertyBlock _block;
+    private float _time;
+
     private void Awake()
     {
+        _block = new MaterialPropertyBlock();
+
         if (DiagramCamera == null)
             DiagramCamera = GetComponentInChildren<Camera>(true);
 
@@ -27,6 +36,19 @@ public class PowerDiagramRig : MonoBehaviour
             Debug.LogWarning("PowerDiagramRig " + name + ": no camera in the rig, the diagram will stay empty.");
         else
             DiagramCamera.enabled = false;
+    }
+
+    // the rig is switched off with the card, so this only runs while the diagram is on screen
+    private void Update()
+    {
+        if (ClockRenderers == null) return;
+
+        _time += Time.unscaledDeltaTime;
+        _block.SetFloat(DiagramTimeId, _time);
+
+        for (int i = 0; i < ClockRenderers.Length; i++)
+            if (ClockRenderers[i] != null)
+                ClockRenderers[i].SetPropertyBlock(_block);
     }
 
     // called once when the Power Card makes the rig

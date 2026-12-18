@@ -9,11 +9,15 @@ public class PowerCardRow : MonoBehaviour
     public Image Icon;
     public TMP_Text Label;
 
+    [Tooltip("Icon of a normal line, and of a warning line. Empty = the Icon keeps its picture")]
+    public Sprite NormalIcon;
+    public Sprite WarningIcon;
+
     [Tooltip("The pill frame (hidden when the line has no badge)")]
     public Image BadgeFrame;
     public TMP_Text Badge;
 
-    public void Set(string label, string badge, Color colour, TMP_FontAsset font)
+    public void Set(string label, string badge, Color colour, TMP_FontAsset font, bool warning)
     {
         if (font != null)
         {
@@ -22,8 +26,11 @@ public class PowerCardRow : MonoBehaviour
         }
 
         Label.text = label;
-        Label.color = colour;
         Icon.color = colour;
+
+        // the label keeps the colour set in the prefab: only the icon and the pill take the line's colour
+        Sprite icon = warning ? WarningIcon : NormalIcon;
+        if (icon != null) Icon.sprite = icon;
 
         bool hasBadge = !string.IsNullOrEmpty(badge);
         BadgeFrame.gameObject.SetActive(hasBadge);

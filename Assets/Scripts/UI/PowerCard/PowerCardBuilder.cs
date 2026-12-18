@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using TMPro;
@@ -6,65 +7,70 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
 // GameObject > Elemento > UI > Power Card
+//   Makes the "NEW POWER" card system and puts one card in the open scene. Anything already there is never rebuilt.
 //
-// Builds the "NEW POWER" card system. It first shows a list of what it will make and asks.
-// Anything that already exists is NEVER rebuilt (your edits are safe): delete a file to rebuild it.
+// GameObject > Elemento > UI > Power Card (update look)
+//   Redraws the EXISTING card and the Ion Surge rig with the layout written below. The prefabs stay the same files,
+//   so every link (scenes, data) survives. Hand-made changes INSIDE these two prefabs are replaced.
+//
+// Both show a list of what they will do first and wait for OK.
 //
 //   Assets/Prefabs/UI/PowerCard/PowerCard.prefab        the card (Canvas + PowerCard script)
-//   Assets/Prefabs/UI/PowerCard/Rig_IonSurge.prefab     the Ion Surge diagram (ball, wall, arcs, rings, crosshair, camera)
+//   Assets/Prefabs/UI/PowerCard/Rig_IonSurge.prefab     the Ion Surge blueprint (ball, wall, arcs, rings, crosshair, camera)
 //   Assets/Prefabs/UI/PowerCard/RT_PowerDiagram.renderTexture
-//   Assets/Prefabs/UI/PowerCard/Art/                    4 small textures (frame, white, dash, grid) + 6 materials
-//                                                       + M_PC_Title (bevel + glow) if Archivo Black is found
+//   Assets/Prefabs/UI/PowerCard/Art/                    small generated shapes, line materials, the card's own 3 fonts
+//   Assets/ART/Materials/UI/M_UI_PowerCardGrid*.mat     the old-screen look (background, diagram, glass)
+//   Assets/ART/Materials/Ball/M_PC_Ball_Base.mat        the base ball skin, with a clock that runs while frozen
 //   Assets/Data/PowerCards/PowerCard_IonSurge.asset     the texts of the Ion Surge card (Base gate, 50 %)
-//   + one PowerCard in the open scene (if it has none)
 public static class PowerCardBuilder
 {
     private const string Root = "Assets/Prefabs/UI/PowerCard";
     private const string ArtFolder = Root + "/Art";
     private const string DataFolder = "Assets/Data/PowerCards";
+    private const string UiMaterials = "Assets/ART/Materials/UI";
+    private const string BallMaterials = "Assets/ART/Materials/Ball";
+    private const string FontFolder = "Assets/ART/Fonts";
 
     private const string CardPath = Root + "/PowerCard.prefab";
     private const string RigPath = Root + "/Rig_IonSurge.prefab";
     private const string RtPath = Root + "/RT_PowerDiagram.renderTexture";
     private const string DataPath = DataFolder + "/PowerCard_IonSurge.asset";
 
+    private const int RtWidth = 1120;
+    private const int RtHeight = 912;
+
     // colours of the reference
-    private static readonly Color Cyan = new Color(0.561f, 0.89f, 1f, 0.85f);
-    private static readonly Color CyanLine = new Color(0.561f, 0.89f, 1f, 0.45f);
+    private static readonly Color Cyan = new Color(0.561f, 0.89f, 1f, 0.85f);      // #8FE3FF at 85 %
+    private static readonly Color CyanLine = new Color(0.35f, 0.8f, 1f, 0.5f);
+    private static readonly Color CyanFaint = new Color(0.35f, 0.8f, 1f, 0.22f);
     private static readonly Color Gold = new Color(1f, 0.851f, 0.4f, 1f);
     private static readonly Color BodyColour = new Color(0.9f, 0.96f, 1f, 1f);
-    private static readonly Color PanelColour = new Color(0.024f, 0.043f, 0.063f, 0.95f);
+    private static readonly Color PanelColour = new Color(0.02f, 0.06f, 0.09f, 0.55f);
 
-    private static TMP_FontAsset _title, _body, _mono;
-
+    // ------------------------------------------------------------------
+    // MENUS
+    // ------------------------------------------------------------------
     [MenuItem("GameObject/Elemento/UI/Power Card", false, 40)]
     private static void Build()
     {
-        FindFonts();
-
         bool hasCard = File.Exists(CardPath);
         bool hasRig = File.Exists(RigPath);
-        bool hasRt = File.Exists(RtPath);
         bool hasData = File.Exists(DataPath);
         bool inScene = Object.FindFirstObjectByType<PowerCard>(FindObjectsInactive.Include) != null;
 
         StringBuilder what = new StringBuilder();
         what.AppendLine(Line(hasCard, "PowerCard.prefab (the card canvas + script)"));
-        what.AppendLine(Line(hasRig, "Rig_IonSurge.prefab (ball, wall, 4 arcs, 2 rings, crosshair, labels, camera)"));
-        what.AppendLine(Line(hasRt, "RT_PowerDiagram (960 x 640 Render Texture)"));
-        what.AppendLine(Line(File.Exists(ArtFolder + "/M_PC_Grid.mat"), "Art: 4 textures + 6 materials (+ title bevel/glow material)"));
+        what.AppendLine(Line(hasRig, "Rig_IonSurge.prefab (the blueprint diagram)"));
+        what.AppendLine(Line(File.Exists(RtPath), "RT_PowerDiagram (Render Texture)"));
         what.AppendLine(Line(hasData, "PowerCard_IonSurge data (Base gate, fixed 50 %)"));
         what.AppendLine(Line(inScene, "a PowerCard object in this scene"));
+        what.AppendLine("  + any missing font, shape or material of the card");
         what.AppendLine();
-        what.AppendLine("Fonts found:");
-        what.AppendLine("  Title (Archivo Black): " + (_title != null ? _title.name : "NOT FOUND"));
-        what.AppendLine("  Body (Rajdhani SemiBold): " + (_body != null ? _body.name : "NOT FOUND"));
-        what.AppendLine("  Mono (Share Tech Mono): " + (_mono != null ? _mono.name : "NOT FOUND"));
-        what.AppendLine();
-        what.AppendLine("Things already there are skipped, never replaced. Missing fonts can be dragged into the PowerCard later.");
+        what.AppendLine("Things already there are skipped, never replaced.");
 
         if (!EditorUtility.DisplayDialog("Build the Power Card?", what.ToString(), "Build", "Cancel")) return;
 
@@ -73,15 +79,16 @@ public static class PowerCardBuilder
         CreateFolder(DataFolder);
 
         Art art = MakeArt();
+        RenderTexture rt = MakeRenderTexture();
 
-        RenderTexture rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(RtPath);
-        if (rt == null)
+        if (!hasRig)
         {
-            rt = new RenderTexture(960, 640, 16, RenderTextureFormat.DefaultHDR) { name = "RT_PowerDiagram", antiAliasing = 2 };
-            AssetDatabase.CreateAsset(rt, RtPath);
+            GameObject root = new GameObject("Rig_IonSurge");
+            root.AddComponent<PowerDiagramRig>();
+            FillIonRig(root, art);
+            PrefabUtility.SaveAsPrefabAsset(root, RigPath);
+            Object.DestroyImmediate(root);
         }
-
-        PowerDiagramRig rig = hasRig ? AssetDatabase.LoadAssetAtPath<PowerDiagramRig>(RigPath) : MakeRig(art);
 
         PowerCardData data = AssetDatabase.LoadAssetAtPath<PowerCardData>(DataPath);
         if (data == null)
@@ -90,17 +97,32 @@ public static class PowerCardBuilder
             data.Element = PowerUpType.None;
             data.UseFixedCharge = true;
             data.FixedCharge = 50;
-            data.DiagramRig = rig;
+            data.DiagramRig = AssetDatabase.LoadAssetAtPath<PowerDiagramRig>(RigPath);
             AssetDatabase.CreateAsset(data, DataPath);
         }
 
-        GameObject cardPrefab = hasCard ? AssetDatabase.LoadAssetAtPath<GameObject>(CardPath) : MakeCard(art, rt, data);
+        if (!hasCard)
+        {
+            GameObject root = new GameObject("PowerCard");
+            Canvas canvas = root.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 90;
+            CanvasScaler scaler = root.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            root.AddComponent<PowerCard>().Cards = new[] { data };
+
+            FillCard(root, art, rt);
+            PrefabUtility.SaveAsPrefabAsset(root, CardPath);
+            Object.DestroyImmediate(root);
+        }
 
         AssetDatabase.SaveAssets();
 
-        if (!inScene && cardPrefab != null)
+        if (!inScene)
         {
-            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(cardPrefab);
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(CardPath));
             Undo.RegisterCreatedObjectUndo(instance, "Create Power Card");
             EditorSceneManager.MarkSceneDirty(instance.scene);
             Selection.activeGameObject = instance;
@@ -109,9 +131,59 @@ public static class PowerCardBuilder
         Debug.Log("Power Card built. Prefabs in " + Root + ", data in " + DataFolder + ".");
     }
 
+    [MenuItem("GameObject/Elemento/UI/Power Card (update look)", false, 41)]
+    private static void UpdateLook()
+    {
+        if (!File.Exists(CardPath) || !File.Exists(RigPath))
+        {
+            EditorUtility.DisplayDialog("Power Card", "There is no Power Card yet. Use GameObject > Elemento > UI > Power Card first.", "OK");
+            return;
+        }
+
+        string what =
+            "CHANGED\n"
+            + "  PowerCard.prefab: everything inside the 'Card' object is redrawn\n"
+            + "  Rig_IonSurge.prefab: everything inside is redrawn (blueprint)\n"
+            + "  RT_PowerDiagram: size " + RtWidth + " x " + RtHeight + "\n"
+            + "  M_PC_Title, M_PC_LineGold, M_PC_LineCyan, M_PC_LineCyanDash: new colours (only if not done yet)\n\n"
+            + "CREATED IF MISSING\n"
+            + "  3 fonts only for the card (PC_..._SDF), small generated shapes, M_PC_Subtitle\n"
+            + "  M_UI_PowerCardGrid, _Diagram, _Glass, M_PC_Ball_Base\n\n"
+            + "DELETED\n"
+            + "  No file. But hand-made changes INSIDE the two prefabs are replaced.\n\n"
+            + "The scene, the shared fonts and the card's texts and timings are not touched.";
+
+        if (!EditorUtility.DisplayDialog("Update the look of the Power Card?", what, "Update", "Cancel")) return;
+
+        Art art = MakeArt();
+        RenderTexture rt = MakeRenderTexture();
+
+        GameObject rig = PrefabUtility.LoadPrefabContents(RigPath);
+        ClearChildren(rig.transform);
+        FillIonRig(rig, art);
+        PrefabUtility.SaveAsPrefabAsset(rig, RigPath);
+        PrefabUtility.UnloadPrefabContents(rig);
+
+        GameObject card = PrefabUtility.LoadPrefabContents(CardPath);
+        Transform old = card.transform.Find("Card");
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        FillCard(card, art, rt);
+        PrefabUtility.SaveAsPrefabAsset(card, CardPath);
+        PrefabUtility.UnloadPrefabContents(card);
+
+        AssetDatabase.SaveAssets();
+        Debug.Log("Power Card: look updated.");
+    }
+
     private static string Line(bool exists, string text)
     {
         return (exists ? "  (already there) " : "  + ") + text;
+    }
+
+    private static void ClearChildren(Transform parent)
+    {
+        for (int i = parent.childCount - 1; i >= 0; i--)
+            Object.DestroyImmediate(parent.GetChild(i).gameObject);
     }
 
     private static void CreateFolder(string path)
@@ -124,166 +196,191 @@ public static class PowerCardBuilder
     }
 
     // ------------------------------------------------------------------
-    // FONTS (searched by name in the whole project)
-    // ------------------------------------------------------------------
-    private static void FindFonts()
-    {
-        _title = _body = _mono = null;
-
-        foreach (string guid in AssetDatabase.FindAssets("t:TMP_FontAsset"))
-        {
-            TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(guid));
-            if (font == null) continue;
-
-            string name = font.name.ToLowerInvariant().Replace(" ", "").Replace("-", "").Replace("_", "");
-
-            if (name.Contains("archivo") && name.Contains("black")) _title = font;
-            else if (name.Contains("rajdhani") && (_body == null || name.Contains("semibold"))) _body = font;
-            else if (name.Contains("sharetech")) _mono = font;
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // ART: textures + materials
+    // ART: fonts, shapes, materials
     // ------------------------------------------------------------------
     private struct Art
     {
-        public Sprite Frame, White;
-        public Material LineGold, LineCyan, LineCyanDash, Ball, Grid, Wall, Title;
+        public TMP_FontAsset TitleFont, BodyFont, MonoFont;
+        public Sprite Frame, White, Pill, Warning, Square;
+        public Material Title, Subtitle;
+        public Material LineGold, LineCyan, LineCyanDash, Ball;
+        public Material Screen, Diagram, Glass;
     }
 
     private static Art MakeArt()
     {
         Art art = new Art();
 
-        // 16 x 16, 2 px border: a sliced frame for every box of the card
-        art.Frame = MakeSprite("T_PC_Frame", 16, 16, (x, y) =>
-            x < 2 || y < 2 || x > 13 || y > 13 ? Color.white : Color.clear, new Vector4(3, 3, 3, 3));
+        // the card's own fonts (the shared ones miss the long dash, the arrow and the copyright sign)
+        string letters = "";
+        for (int c = 32; c < 127; c++) letters += (char)c;
+        letters += "\u2014\u00A9";
 
-        art.White = MakeSprite("T_PC_White", 4, 4, (x, y) => Color.white, Vector4.zero);
+        art.TitleFont = MakeFont("ArchivoBlack-Regular", "PC_ArchivoBlack_SDF", 72, 12, 1024, 1024, letters + "\u2192");
+        art.BodyFont = MakeFont("Rajdhani-SemiBold", "PC_Rajdhani_SemiBold_SDF", 64, 9, 512, 1024, letters);
+        art.MonoFont = MakeFont("ShareTechMono-Regular", "PC_ShareTechMono_SDF", 56, 8, 512, 1024, letters);
+        // only Archivo Black has the arrow: the other two borrow it
+        Borrow(art.BodyFont, art.TitleFont);
+        Borrow(art.MonoFont, art.TitleFont);
+
+        art.Frame = MakeSprite("T_PC_Frame", 16, 16, (x, y) =>
+            x < 2 || y < 2 || x > 13 || y > 13 ? Color.white : Color.clear, new Vector4(3, 3, 3, 3), FilterMode.Point);
+        art.White = MakeSprite("T_PC_White", 4, 4, (x, y) => Color.white, Vector4.zero, FilterMode.Point);
+        art.Pill = MakeSprite("T_PC_Pill", 48, 48, PillPixel, new Vector4(23, 23, 23, 23), FilterMode.Bilinear);
+        art.Warning = MakeSprite("T_PC_Warning", 64, 64, WarningPixel, Vector4.zero, FilterMode.Bilinear);
+
+        // a small hollow square in a bigger empty picture, so it looks lighter than the warning sign
+        art.Square = MakeSprite("T_PC_Square", 48, 48, (x, y) =>
+        {
+            int d = Mathf.Max(Mathf.Abs(x * 2 - 47), Mathf.Abs(y * 2 - 47)) / 2;
+            return d <= 14 && d > 11 ? Color.white : Color.clear;
+        }, Vector4.zero, FilterMode.Bilinear);
 
         Texture2D dash = MakeTexture("T_PC_Dash", 16, 4, (x, y) => x < 9 ? Color.white : Color.clear);
 
-        Color dark = new Color(0.024f, 0.043f, 0.063f, 1f);
-        Color line = new Color(0.07f, 0.19f, 0.24f, 1f);
-        Texture2D grid = MakeTexture("T_PC_Grid", 64, 64, (x, y) => x == 0 || y == 0 ? line : dark);
-
-        Shader lineShader = Shader.Find("Sprites/Default");
-        Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
-
-        art.LineGold = MakeMaterial("M_PC_LineGold", lineShader, m => m.color = new Color(3f, 2.4f, 0.9f, 1f));
-        art.LineCyan = MakeMaterial("M_PC_LineCyan", lineShader, m => m.color = new Color(1f, 2.2f, 2.8f, 1f));
-        art.LineCyanDash = MakeMaterial("M_PC_LineCyanDash", lineShader, m =>
+        Shader line = Shader.Find("Sprites/Default");
+        art.LineGold = MakeMaterial(ArtFolder, "M_PC_LineGold", line, m => m.color = new Color(3f, 2.4f, 0.9f, 1f));
+        art.LineCyan = MakeMaterial(ArtFolder, "M_PC_LineCyan", line, m => m.color = new Color(1f, 2.2f, 2.8f, 1f));
+        art.LineCyanDash = MakeMaterial(ArtFolder, "M_PC_LineCyanDash", line, m =>
         {
             m.mainTexture = dash;
             m.color = new Color(0.8f, 1.8f, 2.3f, 0.9f);
         });
-        art.Ball = MakeMaterial("M_PC_Ball", unlit, m => m.SetColor("_BaseColor", new Color(4f, 3f, 1.1f, 1f)));
-        art.Grid = MakeMaterial("M_PC_Grid", unlit, m =>
+        if (art.LineCyanDash != null && art.LineCyanDash.mainTextureScale == Vector2.one)
         {
-            m.SetTexture("_BaseMap", grid);
-            m.SetTextureScale("_BaseMap", new Vector2(15f, 10f));
-        });
-        art.Wall = MakeMaterial("M_PC_Wall", unlit, m =>
-        {
-            m.SetTexture("_BaseMap", grid);
-            m.SetTextureScale("_BaseMap", new Vector2(2f, 12f));
-            m.SetColor("_BaseColor", new Color(1.6f, 2.6f, 3.2f, 1f));
-        });
-
-        if (_title != null)
-        {
-            string path = ArtFolder + "/M_PC_Title.mat";
-            art.Title = AssetDatabase.LoadAssetAtPath<Material>(path);
-
-            if (art.Title == null)
-            {
-                // a copy of the font's own material (same atlas), with the reference's bevel + glow
-                art.Title = new Material(_title.material) { name = "M_PC_Title" };
-                Shader full = Shader.Find("TextMeshPro/Distance Field");
-                if (full != null) art.Title.shader = full;
-
-                art.Title.SetColor("_FaceColor", new Color(1f, 0.973f, 0.839f, 1f));   // #FFF8D6
-
-                art.Title.EnableKeyword("BEVEL_ON");
-                art.Title.SetFloat("_Bevel", 0.6f);
-                art.Title.SetFloat("_BevelOffset", 0f);
-                art.Title.SetFloat("_BevelWidth", 0.12f);
-                art.Title.SetFloat("_BevelClamp", 0f);
-                art.Title.SetFloat("_BevelRoundness", 0.2f);
-
-                art.Title.EnableKeyword("GLOW_ON");
-                art.Title.SetColor("_GlowColor", new Color(1f, 0.914f, 0.478f, 0.6f)); // #FFE97A 60 %
-                art.Title.SetFloat("_GlowOffset", 0f);
-                art.Title.SetFloat("_GlowInner", 0.05f);
-                art.Title.SetFloat("_GlowOuter", 0.35f);
-                art.Title.SetFloat("_GlowPower", 0.75f);
-
-                AssetDatabase.CreateAsset(art.Title, path);
-            }
+            art.LineCyanDash.mainTextureScale = new Vector2(2.5f, 1f);   // shorter dashes, like a technical drawing
+            EditorUtility.SetDirty(art.LineCyanDash);
         }
+        // the first version was near white: blueprint cyan instead. A colour you changed by hand is kept
+        Recolour(art.LineGold, new Color(3f, 2.4f, 0.9f, 1f), new Color(1.3f, 1.1f, 0.5f, 1f));
+        Recolour(art.LineCyan, new Color(1f, 2.2f, 2.8f, 1f), new Color(0.22f, 0.68f, 1f, 1f));
+        Recolour(art.LineCyanDash, new Color(0.8f, 1.8f, 2.3f, 0.9f), new Color(0.5f, 0.9f, 1.1f, 1f));
+
+        Shader screen = Shader.Find("Elemento/UI/PowerCardGrid");
+        CreateFolder(UiMaterials);
+        art.Screen = MakeMaterial(UiMaterials, "M_UI_PowerCardGrid", screen, m => m.SetFloat("_Job", 0f));
+        art.Diagram = MakeMaterial(UiMaterials, "M_UI_PowerCardGrid_Diagram", screen, m => m.SetFloat("_Job", 1f));
+        art.Glass = MakeMaterial(UiMaterials, "M_UI_PowerCardGrid_Glass", screen, m => m.SetFloat("_Job", 2f));
+
+        art.Ball = MakeMaterial(BallMaterials, "M_PC_Ball_Base", Shader.Find("Elemento/Ball/BaseSpark Diagram"), m =>
+        {
+            Material skin = AssetDatabase.LoadAssetAtPath<Material>(BallMaterials + "/M_Ball_BaseSpark.mat");
+            if (skin != null) m.CopyPropertiesFromMaterial(skin);   // the values of the real ball
+        });
+
+        art.Title = GlowMaterial("M_PC_Title", art.TitleFont, m =>
+        {
+            m.SetColor("_FaceColor", new Color(1f, 0.973f, 0.839f, 1f));     // #FFF8D6
+            m.EnableKeyword("BEVEL_ON");
+            m.SetFloat("_Bevel", 0.35f);
+            m.SetFloat("_BevelWidth", 0.1f);
+            m.SetFloat("_BevelRoundness", 0.4f);
+            m.SetFloat("_Diffuse", 0.06f);                                    // was 0.5: it turned the cream face beige
+            m.SetFloat("_Ambient", 0.75f);
+            m.SetFloat("_SpecularPower", 0.5f);                               // was 2: hard white edges
+            m.SetColor("_GlowColor", new Color(1f, 0.914f, 0.478f, 0.6f));    // #FFE97A 60 %
+            m.SetFloat("_GlowOffset", 0f);
+            m.SetFloat("_GlowInner", 0.03f);
+            m.SetFloat("_GlowOuter", 0.55f);
+            m.SetFloat("_GlowPower", 0.35f);
+        });
+        art.Subtitle = GlowMaterial("M_PC_Subtitle", art.BodyFont, m =>
+        {
+            m.SetColor("_FaceColor", Color.white);
+            m.SetColor("_GlowColor", new Color(0.35f, 0.8f, 1f, 0.35f));
+            m.SetFloat("_GlowOffset", 0f);
+            m.SetFloat("_GlowInner", 0.02f);
+            m.SetFloat("_GlowOuter", 0.6f);
+            m.SetFloat("_GlowPower", 0.6f);
+        });
 
         return art;
     }
 
-    private static Texture2D MakeTexture(string name, int w, int h, System.Func<int, int, Color> pixel)
+    private static TMP_FontAsset MakeFont(string source, string name, int size, int padding, int width, int height, string letters)
     {
-        string path = ArtFolder + "/" + name + ".png";
+        string path = ArtFolder + "/" + name + ".asset";
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
+        if (font != null) return font;
 
-        if (!File.Exists(path))
+        Font ttf = AssetDatabase.LoadAssetAtPath<Font>(FontFolder + "/" + source + ".ttf");
+        if (ttf == null)
         {
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    tex.SetPixel(x, y, pixel(x, y));
-
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(path);
-
-            TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            importer.textureType = TextureImporterType.Default;
-            importer.wrapMode = TextureWrapMode.Repeat;
-            importer.filterMode = FilterMode.Bilinear;
-            importer.mipmapEnabled = false;
-            importer.alphaIsTransparency = true;
-            importer.SaveAndReimport();
+            Debug.LogWarning("PowerCardBuilder: font file missing: " + FontFolder + "/" + source + ".ttf");
+            return null;
         }
 
-        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        font = TMP_FontAsset.CreateFontAsset(ttf, size, padding, GlyphRenderMode.SDFAA, width, height,
+            AtlasPopulationMode.Dynamic, false);
+        font.name = name;
+        AssetDatabase.CreateAsset(font, path);
+
+        font.material.name = name + " Material";
+        font.atlasTexture.name = name + " Atlas";
+        AssetDatabase.AddObjectToAsset(font.material, font);
+        AssetDatabase.AddObjectToAsset(font.atlasTexture, font);
+
+        if (!font.TryAddCharacters(letters, out string missing))
+            Debug.LogWarning("PowerCardBuilder: " + name + " has no room or no shape for: " + missing);
+
+        font.atlasPopulationMode = AtlasPopulationMode.Static;   // finished: nothing is added while playing
+        EditorUtility.SetDirty(font);
+        EditorUtility.SetDirty(font.atlasTexture);
+        EditorUtility.SetDirty(font.material);
+        AssetDatabase.SaveAssets();
+        return font;
     }
 
-    private static Sprite MakeSprite(string name, int w, int h, System.Func<int, int, Color> pixel, Vector4 border)
+    private static void Borrow(TMP_FontAsset font, TMP_FontAsset from)
     {
-        string path = ArtFolder + "/" + name + ".png";
+        if (font == null || from == null) return;
+        if (font.fallbackFontAssetTable == null) font.fallbackFontAssetTable = new List<TMP_FontAsset>();
+        if (font.fallbackFontAssetTable.Contains(from)) return;
 
-        if (!File.Exists(path))
-        {
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    tex.SetPixel(x, y, pixel(x, y));
-
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(path);
-
-            TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            importer.textureType = TextureImporterType.Sprite;
-            importer.spriteImportMode = SpriteImportMode.Single;
-            importer.spriteBorder = border;
-            importer.filterMode = FilterMode.Point;
-            importer.mipmapEnabled = false;
-            importer.alphaIsTransparency = true;
-            importer.SaveAndReimport();
-        }
-
-        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        font.fallbackFontAssetTable.Add(from);
+        EditorUtility.SetDirty(font);
     }
 
-    private static Material MakeMaterial(string name, Shader shader, System.Action<Material> setup)
+    // a text material with glow, tied to one font. Set up only once per font: your later changes are kept
+    private static Material GlowMaterial(string name, TMP_FontAsset font, System.Action<Material> setup)
     {
+        if (font == null) return null;
+
         string path = ArtFolder + "/" + name + ".mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material != null && material.GetTexture("_MainTex") == font.atlasTexture) return material;
+
+        bool isNew = material == null;
+        if (isNew) material = new Material(font.material) { name = name };
+
+        material.shader = Shader.Find("TextMeshPro/Distance Field");
+        material.SetTexture("_MainTex", font.atlasTexture);
+        material.SetFloat("_TextureWidth", font.atlasWidth);
+        material.SetFloat("_TextureHeight", font.atlasHeight);
+        material.SetFloat("_GradientScale", font.atlasPadding + 1);
+        material.SetFloat("_WeightNormal", font.normalStyle);
+        material.SetFloat("_WeightBold", font.boldStyle);
+        material.EnableKeyword("GLOW_ON");
+        setup(material);
+
+        if (isNew) AssetDatabase.CreateAsset(material, path);
+        else EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    private static void Recolour(Material material, Color from, Color to)
+    {
+        if (material == null) return;
+        Color now = material.color;
+        if (Mathf.Abs(now.r - from.r) + Mathf.Abs(now.g - from.g) + Mathf.Abs(now.b - from.b) > 0.01f) return;
+
+        material.color = to;
+        EditorUtility.SetDirty(material);
+    }
+
+    private static Material MakeMaterial(string folder, string name, Shader shader, System.Action<Material> setup)
+    {
+        string path = folder + "/" + name + ".mat";
         Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (material != null) return material;
 
@@ -299,124 +396,431 @@ public static class PowerCardBuilder
         return material;
     }
 
-    // ------------------------------------------------------------------
-    // THE ION SURGE RIG (a small 3D scene, units: the ball is about 1)
-    // camera: orthographic size 3.2 for a 960 x 640 texture = x from -4.8 to 4.8, y from -3.2 to 3.2
-    // ------------------------------------------------------------------
-    private static PowerDiagramRig MakeRig(Art art)
+    private static RenderTexture MakeRenderTexture()
     {
-        GameObject root = new GameObject("Rig_IonSurge");
-        PowerDiagramRig rig = root.AddComponent<PowerDiagramRig>();
+        RenderTexture rt = AssetDatabase.LoadAssetAtPath<RenderTexture>(RtPath);
 
-        // camera
-        GameObject camObject = new GameObject("DiagramCamera");
-        camObject.transform.SetParent(root.transform, false);
-        camObject.transform.localPosition = new Vector3(0f, 0f, -10f);
-        Camera cam = camObject.AddComponent<Camera>();
+        if (rt == null)
+        {
+            rt = new RenderTexture(RtWidth, RtHeight, 16, RenderTextureFormat.DefaultHDR) { name = "RT_PowerDiagram", antiAliasing = 2 };
+            SetUpGlow(rt);
+            AssetDatabase.CreateAsset(rt, RtPath);
+        }
+        else if (rt.width != RtWidth || rt.height != RtHeight || !rt.useMipMap)
+        {
+            rt.Release();
+            rt.width = RtWidth;
+            rt.height = RtHeight;
+            SetUpGlow(rt);
+            EditorUtility.SetDirty(rt);
+        }
+
+        return rt;
+    }
+
+    // Unity keeps smaller copies of the picture: PowerCardGrid reads them as a soft glow
+    private static void SetUpGlow(RenderTexture rt)
+    {
+        rt.useMipMap = true;
+        rt.autoGenerateMips = true;
+        rt.filterMode = FilterMode.Trilinear;
+    }
+
+    // a rounded box outline, 2.5 px thick
+    private static Color PillPixel(int x, int y)
+    {
+        float d = new Vector2(x - 23.5f, y - 23.5f).magnitude;
+        float line = 1f - Mathf.Clamp01(Mathf.Abs(d - 21.5f) - 0.75f);
+        return new Color(1f, 1f, 1f, line);
+    }
+
+    // a triangle outline with a "!" inside
+    private static Color WarningPixel(int x, int y)
+    {
+        Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+        float d = Mathf.Min(Edge(p, new Vector2(4, 7), new Vector2(60, 7)),
+            Mathf.Min(Edge(p, new Vector2(4, 7), new Vector2(32, 57)), Edge(p, new Vector2(60, 7), new Vector2(32, 57))));
+        d = Mathf.Min(d, Edge(p, new Vector2(32, 25), new Vector2(32, 39)));
+        d = Mathf.Min(d, Edge(p, new Vector2(32, 16), new Vector2(32, 17)));
+        return new Color(1f, 1f, 1f, 1f - Mathf.Clamp01(d - 2f));
+    }
+
+    private static float Edge(Vector2 p, Vector2 a, Vector2 b)
+    {
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, b - a) / (b - a).sqrMagnitude);
+        return (p - Vector2.Lerp(a, b, t)).magnitude;
+    }
+
+    private static string WritePng(string name, int w, int h, System.Func<int, int, Color> pixel)
+    {
+        string path = ArtFolder + "/" + name + ".png";
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                tex.SetPixel(x, y, pixel(x, y));
+
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
+        AssetDatabase.ImportAsset(path);
+        return path;
+    }
+
+    private static Texture2D MakeTexture(string name, int w, int h, System.Func<int, int, Color> pixel)
+    {
+        string path = ArtFolder + "/" + name + ".png";
+
+        if (!File.Exists(path))
+        {
+            WritePng(name, w, h, pixel);
+            TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Default;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.SaveAndReimport();
+        }
+
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    private static Sprite MakeSprite(string name, int w, int h, System.Func<int, int, Color> pixel, Vector4 border, FilterMode filter)
+    {
+        string path = ArtFolder + "/" + name + ".png";
+
+        if (!File.Exists(path))
+        {
+            WritePng(name, w, h, pixel);
+            TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spriteBorder = border;
+            importer.filterMode = filter;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+        }
+
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    // ------------------------------------------------------------------
+    // THE ION SURGE BLUEPRINT (a small flat scene, filmed by an orthographic camera)
+    // The picture is 9.58 x 7.8 units: x from -4.79 to 4.79, y from -3.9 to 3.9. 1 unit = 73 px on the card.
+    // Everything is cyan line art, except the ball and the main trajectory (the power's colour).
+    // ------------------------------------------------------------------
+    private static readonly Vector2 BallAt = new Vector2(-1.96f, -0.82f);
+
+    private static void FillIonRig(GameObject root, Art art)
+    {
+        PowerDiagramRig rig = root.GetComponent<PowerDiagramRig>();
+        rig.DiagramCamera = MakeCamera(root.transform);
+
+        // construction lines: axes of the ball, ground, limits, scattered marks
+        DiagramLineArt plan = LineArt(root.transform, "Blueprint_Construction", Vector3.forward * 2f, art.LineCyan, 0.1f, 0.6f);
+        plan.Segments = new[]
+        {
+            Seg(BallAt.x - 2.25f, BallAt.y, 1.9f, BallAt.y, 0.014f, 0.1f, 0.35f),
+            Seg(BallAt.x, BallAt.y - 2.25f, BallAt.x, BallAt.y + 2.25f, 0.014f, 0.1f, 0.35f),
+            Seg(-0.75f, -3.3f, 3.95f, -3.3f, 0.016f, 0.16f, 0.6f),
+            Seg(-2.3f, 3.5f, 1.95f, 3.5f, 0.014f, 0.16f, 0.3f),
+            Seg(1.07f, -3.7f, 1.07f, 3.5f, 0.014f, 0.16f, 0.22f),
+            Seg(BallAt.x, -3.3f, BallAt.x, BallAt.y - 2.25f, 0.014f, 0f, 0.15f),
+            Seg(1.9f, 0.75f, 1.2f, 0.75f, 0.014f, 0.06f, 0.5f),
+        };
+        plan.Crosses = new[]
+        {
+            Mark(-4.1f, 2.97f, 0.24f, true, 0.5f), Mark(0.11f, 2.97f, 0.24f, true, 0.5f), Mark(-1.96f, 1.56f, 0.28f, true, 0.7f),
+            Mark(0.97f, -0.82f, 0.26f, true, 0.7f), Mark(-0.1f, -2.57f, 0.24f, true, 0.6f), Mark(-3.91f, -2.57f, 0.24f, true, 0.6f),
+            Mark(-3.7f, 1.75f, 0.1f, false, 0.6f), Mark(-3.3f, -2.3f, 0.12f, false, 0.6f), Mark(-1.0f, -2.2f, 0.1f, false, 0.6f),
+            Mark(0.75f, 1.0f, 0.1f, false, 0.5f), Mark(1.5f, -2.2f, 0.12f, false, 0.5f), Mark(-0.4f, 2.1f, 0.1f, false, 0.4f),
+        };
+
+        MakeWall(root.transform, art);
+        Transform ball = MakeBall(root.transform, art, rig);
+
+        // rings: each one turns at its own speed
+        Vector3 centre = new Vector3(BallAt.x, BallAt.y, 0.2f);
+
+        DiagramLineArt core = LineArt(root.transform, "Ring_Core", centre, art.LineGold, 0.35f, 0.4f);
+        core.Rings = new[]
+        {
+            Arc(0.9f, 10f, 150f, 0.07f, 0f, 0.6f), Arc(0.9f, 172f, 118f, 0.07f, 0f, 0.6f), Arc(0.9f, 302f, 56f, 0.07f, 0f, 0.6f),
+            Arc(0.82f, 0f, 360f, 0.014f, 0f, 0.8f),
+        };
+        Spin(core, 26f, 0.02f);
+
+        DiagramLineArt arcs = LineArt(root.transform, "Ring_Arcs", centre, art.LineGold, 0.5f, 0.4f);
+        arcs.Rings = new[]
+        {
+            Arc(1.05f, 20f, 62f, 0.024f, 0f, 0.8f), Arc(1.05f, 200f, 50f, 0.024f, 0f, 0.8f),
+            Arc(1.15f, 112f, 46f, 0.04f, 0f, 0.55f), Arc(1.15f, 292f, 36f, 0.04f, 0f, 0.55f),
+        };
+        Spin(arcs, -48f, 0f);
+
+        DiagramLineArt dashed = LineArt(root.transform, "Ring_Dashed", centre, art.LineCyan, 0.3f, 0.6f);
+        dashed.Rings = new[] { Arc(1.42f, 0f, 360f, 0.016f, 0.09f, 0.75f), Arc(1.5f, 40f, 70f, 0.03f, 0f, 0.6f), Arc(1.5f, 220f, 40f, 0.03f, 0f, 0.6f) };
+        Spin(dashed, 14f, 0f);
+
+        DiagramLineArt outer = LineArt(root.transform, "Ring_Outer", centre, art.LineCyan, 0.2f, 0.7f);
+        outer.Rings = new[] { Arc(1.95f, 8f, 152f, 0.016f, 0f, 0.6f), Arc(1.95f, 176f, 168f, 0.016f, 0f, 0.6f), Arc(1.7f, 0f, 360f, 0.012f, 0f, 0.25f) };
+        outer.Segments = new DiagramLineArt.Segment[36];
+        for (int i = 0; i < 36; i++)
+        {
+            Vector3 dir = Polar(1f, i * 10f);
+            float inside = i % 9 == 0 ? 1.76f : (i % 3 == 0 ? 1.84f : 1.89f);
+            outer.Segments[i] = Seg(dir.x * inside, dir.y * inside, dir.x * 1.95f, dir.y * 1.95f, 0.014f, 0f, 0.6f);
+        }
+        Spin(outer, -7f, 0f);
+
+        // trajectories: 3 tries in dashes, then the real one
+        Vector2[] from = { new Vector2(-1.52f, 0.12f), new Vector2(-1.36f, 0.02f), new Vector2(-1.18f, -0.14f), new Vector2(-1.3f, -1.05f) };
+        Vector2[] to = { new Vector2(1.98f, 2.9f), new Vector2(1.98f, 2.2f), new Vector2(1.98f, 1.5f), new Vector2(1.98f, 0.75f) };
+        float[] bends = { 0.75f, 0.6f, 0.45f, -0.7f };
+        Transform mainHit = null;
+
+        for (int i = 0; i < from.Length; i++)
+        {
+            bool solid = i == from.Length - 1;
+            string id = solid ? "Main" : (i + 1).ToString();
+            Transform start = Empty("From_" + id, root.transform, from[i]).transform;
+            Transform end = Empty("Hit_" + id, root.transform, to[i]).transform;
+            if (solid) mainHit = end;
+            MakeArc(root.transform, "Arc_" + id, start, end, bends[i], 0.7f + i * 0.25f, solid, art);
+        }
+
+        // labels and their leader lines (they don't turn with the rings, so they stay readable)
+        DiagramLineArt leaders = LineArt(root.transform, "Leader_Lines", Vector3.zero, art.LineCyan, 0.9f, 0.4f);
+        leaders.Segments = new[]
+        {
+            Seg(-3.91f, 2.36f, -1.7f, 2.36f, 0.016f, 0f, 0.6f),
+            Seg(0.62f, 0.42f, -0.07f, 0.42f, 0.016f, 0f, 0.8f), Seg(-0.07f, 0.42f, -0.4f, 0.1f, 0.016f, 0f, 0.8f),
+            Seg(0.45f, -1.8f, -0.5f, -1.8f, 0.016f, 0f, 0.8f), Seg(-0.5f, -1.8f, -1.0f, -1.38f, 0.016f, 0f, 0.8f),
+            Seg(4.7f, 2.52f, 3.45f, 2.52f, 0.016f, 0f, 0.8f), Seg(3.45f, 2.52f, 2.98f, 2.12f, 0.016f, 0f, 0.8f),
+        };
+        GameObject[] labels =
+        {
+            Label(root.transform, art, "Label_Ball", "BALL // NEUTRON CORE", new Vector2(-3.83f, 2.53f), 2.2f),
+            Label(root.transform, art, "Label_JUMP", "JUMP", new Vector2(0.06f, 0.58f), 2.2f),
+            Label(root.transform, art, "Label_CHARGE", "CHARGE", new Vector2(-0.4f, -1.64f), 2.2f),
+            Label(root.transform, art, "Label_WallContact", "WALL CONTACT", new Vector2(3.48f, 2.67f), 1.6f),
+            Label(root.transform, art, "Label_WallSurface", "WALL // SURFACE", new Vector2(3.75f, -1.6f), 2.3f),
+        };
+        labels[4].transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+
+        MakeCrosshair(root.transform, art, new[] { (Vector2)BallAt, new Vector2(0.11f, 2.97f), (Vector2)mainHit.localPosition, new Vector2(-3.1f, -1.9f) });
+        MakeSparks(root.transform, ball.localPosition, art);
+
+        PowerCardBoot boot = root.GetComponent<PowerCardBoot>();
+        if (boot == null) boot = root.AddComponent<PowerCardBoot>();
+        boot.Steps = new PowerCardBoot.Step[labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+            boot.Steps[i] = Step(labels[i], 0.9f + i * 0.12f, 0.3f, PowerCardBoot.Style.Type);
+    }
+
+    private static Camera MakeCamera(Transform root)
+    {
+        GameObject go = Empty("DiagramCamera", root, new Vector3(0f, 0f, -10f));
+        Camera cam = go.AddComponent<Camera>();
         cam.orthographic = true;
-        cam.orthographicSize = 3.2f;
+        cam.orthographicSize = 3.9f;
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.016f, 0.031f, 0.047f, 1f);
+        cam.backgroundColor = new Color(0f, 0f, 0f, 0f);     // the card ADDS this picture: black = nothing, so no box is visible
         cam.nearClipPlane = 0.1f;
         cam.farClipPlane = 30f;
         cam.allowHDR = true;
         cam.enabled = false;
-        cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;   // bloom from your global volume
-        rig.DiagramCamera = cam;
+        UniversalAdditionalCameraData extra = cam.GetUniversalAdditionalCameraData();
+        extra.renderPostProcessing = false;                  // the glow is drawn by PowerCardGrid, much cheaper than bloom
+        extra.renderShadows = false;
+        return cam;
+    }
 
-        // blueprint grid behind everything
-        Primitive(PrimitiveType.Quad, "GridBackdrop", root.transform, new Vector3(0f, 0f, 5f), new Vector3(10f, 6.8f, 1f), art.Grid);
+    private static Transform MakeBall(Transform root, Art art, PowerDiagramRig rig)
+    {
+        GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        ball.name = "Ball (base skin)";
+        ball.transform.SetParent(root, false);
+        ball.transform.localPosition = BallAt;
+        ball.transform.localRotation = Quaternion.Euler(20f, 30f, 0f);
+        ball.transform.localScale = Vector3.one * 1.3f;
+        Object.DestroyImmediate(ball.GetComponent<Collider>());
 
-        // ball
-        GameObject ball = Primitive(PrimitiveType.Sphere, "Ball (swap for your ball)", root.transform,
-            new Vector3(-2.7f, -1.4f, 0f), Vector3.one * 0.9f, art.Ball);
+        MeshRenderer renderer = ball.GetComponent<MeshRenderer>();
+        Plain(renderer, art.Ball);
+        rig.ClockRenderers = new Renderer[] { renderer };
+        return ball.transform;
+    }
 
-        // rings around the ball
-        GameObject inner = Empty("RingInner", root.transform, ball.transform.localPosition);
-        Line(inner.transform, "Circle", Circle(0.75f, 48), true, 0.035f, art.LineGold);
-        Line(inner.transform, "Tick", new[] { new Vector3(0.62f, 0f, 0f), new Vector3(0.9f, 0f, 0f) }, false, 0.03f, art.LineGold);
-        DiagramSpinner innerSpin = inner.AddComponent<DiagramSpinner>();
-        innerSpin.DegreesPerSecond = 70f;
-        innerSpin.PulseAmount = 0.04f;
+    // a wireframe block seen a little from the left: side face, front face, hatching, height scale
+    private static void MakeWall(Transform root, Art art)
+    {
+        const float left = 2.04f, mid = 2.65f, right = 3.21f, bottom = -3.3f, topLeft = 3.5f, top = 3.75f;
 
-        GameObject outer = Empty("RingOuter", root.transform, ball.transform.localPosition);
-        Line(outer.transform, "Circle", Circle(1.1f, 64), true, 0.025f, art.LineCyanDash).textureMode = LineTextureMode.Tile;
-        Transform jump = Label(outer.transform, "Label_JUMP", "JUMP", Polar(1.45f, 55f), 2f, TextAlignmentOptions.Center).transform;
-        Transform charge = Label(outer.transform, "Label_CHARGE", "CHARGE", Polar(1.5f, -35f), 2f, TextAlignmentOptions.Center).transform;
-        DiagramSpinner outerSpin = outer.AddComponent<DiagramSpinner>();
-        outerSpin.DegreesPerSecond = -18f;
-        outerSpin.KeepUpright = new[] { jump, charge };
-
-        // wall (the block is the part to swap for a prop)
-        GameObject wall = Empty("Wall", root.transform, new Vector3(2.9f, 0f, 0f));
-        Primitive(PrimitiveType.Cube, "Block (swap for a prop)", wall.transform, Vector3.zero, new Vector3(0.9f, 6f, 0.9f), art.Wall);
-        Line(wall.transform, "Outline", new[]
+        GameObject wall = Empty("Wall", root, new Vector3(0f, 0f, 1f));
+        DiagramLineArt edges = LineArt(wall.transform, "Edges", Vector3.zero, art.LineCyan, 0.15f, 0.4f);
+        edges.Segments = new[]
         {
-            new Vector3(-0.45f, -3f, -0.46f), new Vector3(-0.45f, 3f, -0.46f),
-            new Vector3(0.45f, 3f, -0.46f), new Vector3(0.45f, -3f, -0.46f),
-        }, true, 0.025f, art.LineCyan);
-
-        // where the arcs land on the wall face
-        float face = 2.9f - 0.45f - 0.03f;
-        float[] heights = { 2.1f, 1.4f, 0.7f, -0.1f };
-        float[] bends = { 1.7f, 1.35f, 1.0f, 0.85f };
-        Transform[] hits = new Transform[heights.Length];
-
-        for (int i = 0; i < heights.Length; i++)
-        {
-            hits[i] = Empty("Hit_" + (i + 1), root.transform, new Vector3(face, heights[i], 0f)).transform;
-
-            bool solid = i == heights.Length - 1;
-            GameObject arcObject = new GameObject(solid ? "Arc_Main" : "Arc_" + (i + 1));
-            arcObject.transform.SetParent(root.transform, false);
-
-            LineRenderer lr = SetupLine(arcObject.AddComponent<LineRenderer>(), solid ? 0.045f : 0.025f, solid ? art.LineGold : art.LineCyanDash);
-            lr.textureMode = LineTextureMode.Tile;
-            lr.useWorldSpace = true;
-
-            GameObject head = Empty("Head", arcObject.transform, Vector3.zero);
-            float size = solid ? 0.2f : 0.13f;
-            Line(head.transform, "Chevron", new[]
-            {
-                new Vector3(-size, size * 0.7f, 0f), Vector3.zero, new Vector3(-size, -size * 0.7f, 0f),
-            }, false, solid ? 0.045f : 0.03f, solid ? art.LineGold : art.LineCyan);
-
-            DiagramArc arc = arcObject.AddComponent<DiagramArc>();
-            arc.From = ball.transform;
-            arc.To = hits[i];
-            arc.Height = bends[i];
-            arc.Delay = i * 0.2f;
-            arc.DrawTime = solid ? 0.8f : 0.6f;
-            arc.HoldTime = solid ? 1.2f : 1.4f;
-            arc.ArrowHead = head.transform;
-        }
-
-        // labels
-        Label(root.transform, "Label_Ball", "BALL // NEUTRON CORE", new Vector3(-3.5f, 0.2f, 0f), 2.2f, TextAlignmentOptions.Left);
-        Label(root.transform, "Label_WallContact", "WALL CONTACT", new Vector3(0.6f, 2.75f, 0f), 2.2f, TextAlignmentOptions.Left);
-        Line(root.transform, "Leader_WallContact", new[] { new Vector3(1.9f, 2.6f, 0f), new Vector3(face, hits[0].localPosition.y + 0.05f, 0f) },
-            false, 0.02f, art.LineCyan);
-        GameObject side = Label(root.transform, "Label_WallSurface", "WALL // SURFACE", new Vector3(3.65f, 0f, 0f), 2.2f, TextAlignmentOptions.Center);
-        side.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-
-        // crosshair that scans the drawing
-        GameObject cross = Empty("Crosshair", root.transform, ball.transform.localPosition);
-        Line(cross.transform, "Ring", Circle(0.2f, 24), true, 0.02f, art.LineCyan);
-        Line(cross.transform, "H", new[] { new Vector3(-0.32f, 0f, -0.1f), new Vector3(0.32f, 0f, -0.1f) }, false, 0.02f, art.LineCyan);
-        Line(cross.transform, "V", new[] { new Vector3(0f, -0.32f, -0.1f), new Vector3(0f, 0.32f, -0.1f) }, false, 0.02f, art.LineCyan);
-        DiagramCrosshair crosshair = cross.AddComponent<DiagramCrosshair>();
-        crosshair.Points = new[]
-        {
-            Empty("Scan_1", root.transform, new Vector3(-2.7f, -1.4f, -1f)).transform,
-            Empty("Scan_2", root.transform, new Vector3(-0.2f, 1.8f, -1f)).transform,
-            Empty("Scan_3", root.transform, new Vector3(face, -0.1f, -1f)).transform,
-            Empty("Scan_4", root.transform, new Vector3(-1.2f, -2.4f, -1f)).transform,
+            Seg(left, bottom, left, topLeft, 0.026f, 0f, 1f), Seg(mid, bottom, mid, top, 0.022f, 0f, 0.95f), Seg(right, bottom, right, top, 0.022f, 0f, 0.9f),
+            Seg(left, topLeft, mid, top, 0.022f, 0f, 1f), Seg(mid, top, right, top, 0.022f, 0f, 1f), Seg(left, bottom, right, bottom, 0.022f, 0f, 1f),
         };
 
-        GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, RigPath);
-        Object.DestroyImmediate(root);
+        List<DiagramLineArt.Segment> hatch = new List<DiagramLineArt.Segment>();
+        const int rows = 30;
+        for (int i = 1; i < rows; i++)
+        {
+            float t = (float)i / rows;
+            float a = Mathf.Lerp(bottom, topLeft, t);
+            float b = Mathf.Lerp(bottom, top, t);
+            float light = i % 5 == 0 ? 0.5f : 0.22f;
+            hatch.Add(Seg(left, a, mid, b, 0.013f, 0f, light + 0.1f));
+            hatch.Add(Seg(mid, b, right, b, 0.013f, i % 2 == 0 ? 0.05f : 0f, light));
+        }
+        for (int i = 1; i < 5; i++)
+        {
+            float t = i / 5f;
+            hatch.Add(Seg(Mathf.Lerp(left, mid, t), bottom, Mathf.Lerp(left, mid, t), Mathf.Lerp(topLeft, top, t), 0.013f, 0f, 0.35f));
+            if (i % 2 == 1) hatch.Add(Seg(Mathf.Lerp(mid, right, t), bottom, Mathf.Lerp(mid, right, t), top, 0.013f, 0.12f, 0.35f));
+        }
+        LineArt(wall.transform, "Hatching", Vector3.zero, art.LineCyan, 0.4f, 0.6f).Segments = hatch.ToArray();
 
-        return saved.GetComponent<PowerDiagramRig>();
+        // height scale on the right + small bolts on the front face
+        List<DiagramLineArt.Segment> scale = new List<DiagramLineArt.Segment> { Seg(3.45f, bottom, 3.45f, 3.5f, 0.014f, 0.14f, 0.7f) };
+        for (int i = 0; i <= 14; i++)
+        {
+            float y = Mathf.Lerp(bottom, 3.5f, i / 14f);
+            float half = i % 7 == 0 ? 0.09f : 0.045f;
+            scale.Add(Seg(3.45f - half, y, 3.45f + half, y, 0.016f, 0f, 0.8f));
+        }
+        DiagramLineArt ruler = LineArt(wall.transform, "Height_Scale", Vector3.zero, art.LineCyan, 0.6f, 0.4f);
+        ruler.Segments = scale.ToArray();
+        ruler.Crosses = new[]
+        {
+            Mark(3.07f, 2.9f, 0.16f, true, 0.8f), Mark(3.07f, 1.6f, 0.16f, true, 0.8f), Mark(3.07f, 0.1f, 0.16f, true, 0.8f),
+            Mark(3.07f, -0.8f, 0.16f, true, 0.8f), Mark(3.07f, -2.3f, 0.16f, true, 0.8f),
+        };
+    }
+
+    private static void MakeArc(Transform root, string name, Transform from, Transform to, float height, float delay, bool solid, Art art)
+    {
+        GameObject go = Empty(name, root, Vector3.zero);
+        LineRenderer lr = SetupLine(go.AddComponent<LineRenderer>(), solid ? 0.036f : 0.022f, solid ? art.LineGold : art.LineCyanDash);
+        lr.textureMode = LineTextureMode.Tile;
+        lr.useWorldSpace = true;
+
+        float size = solid ? 0.22f : 0.15f;
+        DiagramLineArt head = LineArt(go.transform, "Head", Vector3.zero, solid ? art.LineGold : art.LineCyan, 0f, 0f);
+        head.Segments = new[]
+        {
+            Seg(-size, size * 0.5f, 0.02f, 0f, solid ? 0.055f : 0.032f, 0f, 1f), Seg(-size, -size * 0.5f, 0.02f, 0f, solid ? 0.055f : 0.032f, 0f, 1f),
+            Seg(-size * 0.7f, 0f, 0.02f, 0f, solid ? 0.09f : 0.05f, 0f, 1f),
+        };
+
+        DiagramArc arc = go.AddComponent<DiagramArc>();
+        arc.From = from;
+        arc.To = to;
+        arc.Height = height;
+        arc.Delay = delay;
+        arc.DrawTime = solid ? 0.8f : 0.6f;
+        arc.HoldTime = solid ? 1.6f : 1.8f;      // all four loops last 2.4 s, so they stay in order
+        arc.ArrowHead = head.transform;
+    }
+
+    private static void MakeCrosshair(Transform root, Art art, Vector2[] places)
+    {
+        DiagramLineArt lines = LineArt(root, "Crosshair", new Vector3(places[0].x, places[0].y, -1f), art.LineCyan, 0f, 0f);
+        lines.Rings = new[] { Arc(0.2f, 0f, 360f, 0.02f, 0f, 1f), Arc(0.29f, 20f, 50f, 0.02f, 0f, 0.8f), Arc(0.29f, 200f, 50f, 0.02f, 0f, 0.8f) };
+        lines.Segments = new[]
+        {
+            Seg(-0.4f, 0f, -0.1f, 0f, 0.018f, 0f, 1f), Seg(0.1f, 0f, 0.4f, 0f, 0.018f, 0f, 1f),
+            Seg(0f, -0.4f, 0f, -0.1f, 0.018f, 0f, 1f), Seg(0f, 0.1f, 0f, 0.4f, 0.018f, 0f, 1f),
+        };
+
+        DiagramCrosshair scan = lines.gameObject.AddComponent<DiagramCrosshair>();
+        scan.Points = new Transform[places.Length];
+        for (int i = 0; i < places.Length; i++)
+            scan.Points[i] = Empty("Scan_" + (i + 1), root, new Vector3(places[i].x, places[i].y, -1f)).transform;
+    }
+
+    // a few electric sparks leaving the ball. Unscaled time: they live while the game is frozen
+    private static void MakeSparks(Transform root, Vector3 at, Art art)
+    {
+        GameObject go = Empty("FX_BallSparks", root, at);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystem.MainModule main = ps.main;
+        main.useUnscaledTime = true;
+        main.duration = 2f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.55f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.4f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.04f);
+        main.maxParticles = 20;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 16f;
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 0.62f;
+        shape.radiusThickness = 0.1f;
+
+        ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        Gradient gradient = new Gradient();
+        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+        fade.color = gradient;
+
+        ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.lengthScale = 2f;
+        renderer.velocityScale = 0.08f;
+        renderer.sharedMaterial = art.LineGold;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // ---- small rig helpers ----
+    private static DiagramLineArt.Segment Seg(float x1, float y1, float x2, float y2, float width, float dash, float light)
+    {
+        return new DiagramLineArt.Segment { From = new Vector2(x1, y1), To = new Vector2(x2, y2), Width = width, Dash = dash, Brightness = light };
+    }
+
+    private static DiagramLineArt.Ring Arc(float radius, float start, float sweep, float width, float dash, float light)
+    {
+        return new DiagramLineArt.Ring { Radius = radius, StartAngle = start, Sweep = sweep, Width = width, Dash = dash, Brightness = light };
+    }
+
+    private static DiagramLineArt.Cross Mark(float x, float y, float size, bool circle, float light)
+    {
+        return new DiagramLineArt.Cross { Position = new Vector2(x, y), Size = size, Circle = circle, Brightness = light };
+    }
+
+    private static DiagramLineArt LineArt(Transform parent, string name, Vector3 position, Material material, float delay, float drawTime)
+    {
+        GameObject go = Empty(name, parent, position);
+        go.AddComponent<MeshFilter>();
+        Plain(go.AddComponent<MeshRenderer>(), material);
+        DiagramLineArt art = go.AddComponent<DiagramLineArt>();
+        art.Delay = delay;
+        art.DrawTime = drawTime;
+        return art;
+    }
+
+    private static void Plain(MeshRenderer renderer, Material material)
+    {
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+    }
+
+    private static void Spin(DiagramLineArt ring, float degreesPerSecond, float pulse)
+    {
+        DiagramSpinner spinner = ring.gameObject.AddComponent<DiagramSpinner>();
+        spinner.DegreesPerSecond = degreesPerSecond;
+        spinner.PulseAmount = pulse;
     }
 
     private static Vector3 Polar(float radius, float degrees)
@@ -425,49 +829,12 @@ public static class PowerCardBuilder
         return new Vector3(Mathf.Cos(r) * radius, Mathf.Sin(r) * radius, 0f);
     }
 
-    private static Vector3[] Circle(float radius, int count)
-    {
-        Vector3[] points = new Vector3[count];
-        for (int i = 0; i < count; i++)
-            points[i] = Polar(radius, i * 360f / count);
-        return points;
-    }
-
     private static GameObject Empty(string name, Transform parent, Vector3 localPosition)
     {
         GameObject go = new GameObject(name);
         go.transform.SetParent(parent, false);
         go.transform.localPosition = localPosition;
         return go;
-    }
-
-    private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 position, Vector3 scale, Material material)
-    {
-        GameObject go = GameObject.CreatePrimitive(type);
-        go.name = name;
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = position;
-        go.transform.localScale = scale;
-        Object.DestroyImmediate(go.GetComponent<Collider>());
-
-        MeshRenderer renderer = go.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        return go;
-    }
-
-    private static LineRenderer Line(Transform parent, string name, Vector3[] points, bool loop, float width, Material material)
-    {
-        GameObject go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-
-        LineRenderer lr = SetupLine(go.AddComponent<LineRenderer>(), width, material);
-        lr.useWorldSpace = false;
-        lr.loop = loop;
-        lr.positionCount = points.Length;
-        lr.SetPositions(points);
-        return lr;
     }
 
     private static LineRenderer SetupLine(LineRenderer lr, float width, Material material)
@@ -482,47 +849,37 @@ public static class PowerCardBuilder
         return lr;
     }
 
-    private static GameObject Label(Transform parent, string name, string text, Vector3 position, float size, TextAlignmentOptions align)
+    private static GameObject Label(Transform parent, Art art, string name, string text, Vector2 position, float size)
     {
-        GameObject go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = new Vector3(position.x, position.y, -0.5f);
-
+        GameObject go = Empty(name, parent, new Vector3(position.x, position.y, -0.5f));
         TextMeshPro tmp = go.AddComponent<TextMeshPro>();
-        if (_mono != null) tmp.font = _mono;
+        if (art.MonoFont != null) tmp.font = art.MonoFont;
         tmp.text = text;
         tmp.fontSize = size;
         tmp.color = Cyan;
-        tmp.alignment = align;
-        tmp.characterSpacing = 8f;
+        tmp.alignment = TextAlignmentOptions.Left;
+        tmp.characterSpacing = 6f;
         tmp.textWrappingMode = TextWrappingModes.NoWrap;
-        tmp.rectTransform.sizeDelta = new Vector2(4f, 0.5f);
-        tmp.rectTransform.pivot = align == TextAlignmentOptions.Left ? new Vector2(0f, 0.5f) : new Vector2(0.5f, 0.5f);
+        tmp.rectTransform.sizeDelta = new Vector2(4f, 0.4f);
+        tmp.rectTransform.pivot = new Vector2(0f, 0.5f);
         tmp.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         return go;
     }
 
     // ------------------------------------------------------------------
-    // THE CARD (Canvas 1920 x 1080)
+    // THE CARD (Canvas 1920 x 1080). Positions are pixels from the corner of the 1480 x 914 frame.
     // ------------------------------------------------------------------
-    private static GameObject MakeCard(Art art, RenderTexture rt, PowerCardData data)
+    private static void FillCard(GameObject root, Art art, RenderTexture rt)
     {
-        GameObject root = new GameObject("PowerCard");
-        Canvas canvas = root.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 90;
-        CanvasScaler scaler = root.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-
-        PowerCard card = root.AddComponent<PowerCard>();
-        card.Cards = new[] { data };
+        PowerCard card = root.GetComponent<PowerCard>();
         card.DiagramTexture = rt;
-        card.TitleFont = _title;
+        card.TitleFont = art.TitleFont;
         card.TitleMaterial = art.Title;
-        card.BodyFont = _body;
-        card.MonoFont = _mono;
+        card.SubtitleMaterial = art.Subtitle;
+        card.BodyFont = art.BodyFont;
+        card.MonoFont = art.MonoFont;
+
+        List<PowerCardBoot.Step> steps = new List<PowerCardBoot.Step>();
 
         // everything that shows/hides
         RectTransform cardRect = Ui("Card", root.transform);
@@ -531,98 +888,123 @@ public static class PowerCardBuilder
         card.CardGroup.interactable = false;
         card.CardGroup.blocksRaycasts = false;
 
-        Image dim = Ui("Dim", cardRect).gameObject.AddComponent<Image>();
-        Stretch(dim.rectTransform);
-        dim.color = new Color(0f, 0f, 0f, 0.72f);
+        // the old screen: dark level behind, grid, frame, corners (all drawn by one shader)
+        Image screen = Ui("Screen (PowerCardGrid)", cardRect).gameObject.AddComponent<Image>();
+        Stretch(screen.rectTransform);
+        screen.material = art.Screen;
+        screen.raycastTarget = false;
 
         RectTransform frame = Ui("Frame", cardRect);
-        Place(frame, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600f, 920f));
-        frame.gameObject.AddComponent<Image>().color = PanelColour;
-        Border(frame, art, CyanLine);
-        Corners(frame, art);
+        Place(frame, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1480f, 914f));
 
-        // header
-        card.LabCodeText = Text(frame, "LabCode", "LAB // ARCADE_02", 22f, Cyan, TextAlignmentOptions.Left, 8f, TL(40, -28, 600, 30));
-        card.FileCodeText = Text(frame, "FileCode", "FILE: PW-01 / UNSTABLE", 22f, Cyan, TextAlignmentOptions.Right, 8f, TR(-40, -28, 600, 30));
+        // ---- header ----
+        GameObject bullet = Bar(frame, art, "Bullet", TL(37, -25, 9, 9), Cyan).gameObject;
+        card.LabCodeText = Text(frame, "LabCode", "LAB // ARCADE_02", 18f, Cyan, TextAlignmentOptions.Left, 8f, TL(56, -15, 500, 30));
+        card.FileCodeText = Text(frame, "FileCode", "FILE: PW-01 / UNSTABLE", 18f, Cyan, TextAlignmentOptions.Right, 8f, TR(-56, -15, 500, 30));
 
         RectTransform titleRow = Ui("TitleRow", frame);
-        Place(titleRow, new Vector2(0.5f, 1f), new Vector2(0f, -125f), new Vector2(1500f, 120f));
-        HorizontalLayoutGroup titleLayout = titleRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-        titleLayout.childAlignment = TextAnchor.MiddleCenter;
-        titleLayout.spacing = 28f;
-        titleLayout.childControlWidth = titleLayout.childControlHeight = true;
-        titleLayout.childForceExpandWidth = titleLayout.childForceExpandHeight = false;
+        Place(titleRow, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -88f), new Vector2(1380f, 90f));
+        HorizontalLayoutGroup titleLayout = Row(titleRow, 26f, TextAnchor.MiddleCenter);
+        titleLayout.childForceExpandWidth = false;
+        card.TitleText = Text(titleRow, "Title", "ION SURGE", 68f, Color.white, TextAlignmentOptions.Center, -0.5f, null);
+        card.SubtitleText = Text(titleRow, "Subtitle", "// NEW POWER", 48f, BodyColour, TextAlignmentOptions.Center, 20f, null);
 
-        card.TitleText = Text(titleRow, "Title", "ION SURGE", 96f, Color.white, TextAlignmentOptions.Center, -0.5f, null);
-        card.SubtitleText = Text(titleRow, "Subtitle", "// NEW POWER", 66f, BodyColour, TextAlignmentOptions.Center, 20f, null);
+        RectTransform ruleTop = Rule(frame, art, "RuleTop", 131f);
 
-        Bar(frame, art, "RuleTop", TL(40, -195, 1520, 2), CyanLine);
-
-        // left: diagram
-        card.FigureText = Text(frame, "Figure", "FIG.01 — POWER DIAGRAM", 22f, Cyan, TextAlignmentOptions.Left, 8f, TL(60, -222, 700, 30));
+        // ---- left: the diagram, drawn on the card (no box) ----
         RawImage diagram = Ui("Diagram", frame).gameObject.AddComponent<RawImage>();
-        SetRect(diagram.rectTransform, TL(40, -262, 760, 507));
+        SetRect(diagram.rectTransform, TL(30, -190, 700, 570));
         diagram.texture = rt;
-        Border(diagram.rectTransform, art, new Color(0.561f, 0.89f, 1f, 0.25f));
+        diagram.material = art.Diagram;
+        diagram.raycastTarget = false;
         card.DiagramImage = diagram;
 
-        Bar(frame, art, "RuleMiddle", TL(830, -222, 2, 560), CyanLine);
+        card.FigureText = Text(frame, "Figure", "FIG.01 \u2014 POWER DIAGRAM", 20f, Cyan, TextAlignmentOptions.Left, 8f, TL(74, -187, 500, 30));
+        RectTransform figureLine = Bar(frame, art, "FigureLine", TL(74, -218, 272, 1.5f), CyanLine).rectTransform;
 
-        // right: data / status
-        TMP_Text dataTitle = Text(frame, "DataTitle", "DATA // STATUS", 30f, Cyan, TextAlignmentOptions.Left, 12f, TL(870, -218, 650, 40));
+        RectTransform scale = Group(frame, "Scale", TL(94, -694, 160, 40));
+        TMP_Text scaleText = Text(scale, "ScaleText", "SCALE 1:1", 16f, Cyan, TextAlignmentOptions.Left, 8f, TL(0, 0, 160, 22));
+        Bar(scale, art, "Ruler", TL(0, -31, 100, 1.5f), Cyan);
+        for (int i = 0; i <= 10; i++)
+        {
+            float height = i % 5 == 0 ? 14f : 7f;
+            Bar(scale, art, "Tick" + i, TL(i * 10f - 0.75f, -31.75f + height * 0.5f, 1.5f, height), Cyan);
+        }
 
-        RectTransform panel = Ui("StatusPanel", frame);
-        SetRect(panel, TL(870, -268, 690, 370));
-        panel.gameObject.AddComponent<Image>().color = new Color(0.04f, 0.075f, 0.1f, 0.85f);
-        Border(panel, art, new Color(0.561f, 0.89f, 1f, 0.3f));
+        RectTransform divider = Group(frame, "Divider", TL(730, -169, 20, 559));
+        Bar(divider, art, "Line", TL(9.25f, 0, 1.5f, 559), CyanLine);
+        Bar(divider, art, "TickTop", TL(5, 0, 10, 1.5f), Cyan);
+        Bar(divider, art, "TickMiddle", TL(3, -279, 14, 1.5f), Cyan);
+        Bar(divider, art, "TickBottom", TL(5, -557.5f, 10, 1.5f), Cyan);
 
-        card.ChargeLabelText = Text(panel, "ChargeLabel", "NEUTRON CHARGE", 34f, BodyColour, TextAlignmentOptions.Left, 12f, TL(30, -28, 420, 50));
-        card.ChargePercentText = Text(panel, "ChargePercent", "0%", 64f, Gold, TextAlignmentOptions.Right, 2f, TR(-30, -14, 220, 76));
+        // ---- right: data / status ----
+        card.StatusTitleText = Text(frame, "StatusTitle", "DATA // STATUS", 20f, Cyan, TextAlignmentOptions.Left, 8f, TL(841, -191, 500, 30));
+        RectTransform statusLine = Bar(frame, art, "StatusLine", TL(841, -222, 176, 1.5f), CyanLine).rectTransform;
 
-        Image barBack = Bar(panel, art, "ChargeBarBack", TL(30, -104, 630, 14), new Color(1f, 0.851f, 0.4f, 0.15f));
-        Image fill = Ui("ChargeFill", barBack.rectTransform).gameObject.AddComponent<Image>();
-        Stretch(fill.rectTransform);
+        RectTransform panel = Group(frame, "StatusPanel", TL(838, -252, 546, 342));
+        Image panelFill = panel.gameObject.AddComponent<Image>();
+        panelFill.color = PanelColour;
+        panelFill.raycastTarget = false;
+        Border(panel, art, CyanFaint);
+        Brackets(panel, art, 10f, CyanLine);
+
+        Image chargeIcon = Bar(panel, art, "ChargeIcon", TL(20, -38, 24, 24), Cyan);
+        chargeIcon.sprite = art.Square;
+        card.ChargeLabelText = Text(panel, "ChargeLabel", "NEUTRON CHARGE", 31f, BodyColour, TextAlignmentOptions.Left, 12f, TL(58, -26, 340, 48));
+        card.ChargePercentText = Text(panel, "ChargePercent", "0%", 54f, Gold, TextAlignmentOptions.Right, 2f, TR(-24, -14, 180, 68));
+
+        RectTransform bar = Group(panel, "ChargeBar", TL(58, -90, 464, 18));
+        Image barBack = bar.gameObject.AddComponent<Image>();
+        barBack.sprite = art.White;
+        barBack.color = new Color(1f, 0.851f, 0.4f, 0.1f);
+        barBack.raycastTarget = false;
+        Border(bar, art, CyanLine);
+        Image fill = Ui("ChargeFill", bar).gameObject.AddComponent<Image>();
+        fill.rectTransform.anchorMin = Vector2.zero;
+        fill.rectTransform.anchorMax = Vector2.one;
+        fill.rectTransform.offsetMin = new Vector2(4f, 4f);
+        fill.rectTransform.offsetMax = new Vector2(-4f, -4f);
         fill.sprite = art.White;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Horizontal;
         fill.fillOrigin = (int)Image.OriginHorizontal.Left;
         fill.fillAmount = 0.5f;
         fill.color = Gold;
+        fill.raycastTarget = false;
         card.ChargeFill = fill;
 
-        Bar(panel, art, "RuleCharge", TL(30, -140, 630, 1), new Color(0.561f, 0.89f, 1f, 0.2f));
+        Bar(panel, art, "RuleCharge", TL(12, -136, 522, 1.5f), CyanFaint);
 
         RectTransform rows = Ui("StatusRows", panel);
-        SetRect(rows, TL(30, -158, 630, 200));
+        SetRect(rows, TL(12, -138, 522, 204));
         VerticalLayoutGroup rowLayout = rows.gameObject.AddComponent<VerticalLayoutGroup>();
-        rowLayout.spacing = 16f;
         rowLayout.childControlWidth = rowLayout.childControlHeight = true;
         rowLayout.childForceExpandWidth = true;
         rowLayout.childForceExpandHeight = false;
         card.StatusRoot = rows;
         card.RowTemplate = MakeRow(rows, art);
 
-        // note
-        RectTransform note = Ui("NoteBox", frame);
-        SetRect(note, TL(870, -660, 690, 110));
-        Border(note, art, new Color(0.561f, 0.89f, 1f, 0.3f));
-        TMP_Text noteTitle = Text(note, "NoteTitle", "NOTE", 18f, Cyan, TextAlignmentOptions.Left, 8f, TL(22, -12, 200, 24));
-        card.NoteText = Text(note, "Note", "Maintains charge on conductive surfaces.", 24f, Cyan, TextAlignmentOptions.TopLeft, 4f, TL(48, -44, 620, 56));
+        // ---- note ----
+        RectTransform note = Group(frame, "NoteBox", TL(838, -628, 546, 100));
+        Border(note, art, CyanFaint);
+        Brackets(note, art, 16f, CyanLine);
+        TMP_Text noteTitle = Text(note, "NoteTitle", "NOTE", 15f, Cyan, TextAlignmentOptions.Left, 8f, TL(18, -10, 200, 22));
+        card.NoteText = Text(note, "Note", "Maintains charge on conductive surfaces.", 20f, Cyan, TextAlignmentOptions.TopLeft, 6f, TL(38, -40, 490, 52));
         card.NoteText.textWrappingMode = TextWrappingModes.Normal;
 
-        Bar(frame, art, "RuleBottom", TL(40, -785, 1520, 2), CyanLine);
+        // ---- bottom: control hint ----
+        RectTransform ruleBottom = Rule(frame, art, "RuleBottom", 756f);
 
-        // bottom: control hint
         RectTransform hint = Ui("HintBox", frame);
-        Place(hint, new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(400f, 76f));
-        hint.gameObject.AddComponent<Image>().color = new Color(0.04f, 0.075f, 0.1f, 0.9f);
-        Border(hint, art, new Color(0.561f, 0.89f, 1f, 0.6f));
-        HorizontalLayoutGroup hintLayout = hint.gameObject.AddComponent<HorizontalLayoutGroup>();
-        hintLayout.padding = new RectOffset(32, 32, 10, 10);
-        hintLayout.spacing = 18f;
-        hintLayout.childAlignment = TextAnchor.MiddleCenter;
-        hintLayout.childControlWidth = hintLayout.childControlHeight = true;
-        hintLayout.childForceExpandWidth = hintLayout.childForceExpandHeight = false;
+        Place(hint, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 100f), new Vector2(480f, 66f));
+        CanvasGroup hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
+        Image hintFill = hint.gameObject.AddComponent<Image>();
+        hintFill.color = new Color(0.02f, 0.08f, 0.12f, 0.9f);
+        hintFill.raycastTarget = false;
+        Border(hint, art, CyanLine);
+        Brackets(hint, art, 16f, new Color(0.561f, 0.89f, 1f, 1f));
+        HorizontalLayoutGroup hintLayout = Row(hint, 16f, TextAnchor.MiddleCenter);
+        hintLayout.padding = new RectOffset(28, 28, 10, 10);
         ContentSizeFitter hintFit = hint.gameObject.AddComponent<ContentSizeFitter>();
         hintFit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
         hintFit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -633,69 +1015,123 @@ public static class PowerCardBuilder
         keyFrame.sprite = art.Frame;
         keyFrame.type = Image.Type.Sliced;
         keyFrame.color = Cyan;
-        HorizontalLayoutGroup keyLayout = key.gameObject.AddComponent<HorizontalLayoutGroup>();
-        keyLayout.padding = new RectOffset(14, 14, 6, 6);
-        keyLayout.childAlignment = TextAnchor.MiddleCenter;
-        keyLayout.childControlWidth = keyLayout.childControlHeight = true;
-        keyLayout.childForceExpandWidth = keyLayout.childForceExpandHeight = false;
+        keyFrame.raycastTarget = false;
+        Row(key, 0f, TextAnchor.MiddleCenter).padding = new RectOffset(12, 12, 4, 4);
         LayoutElement keySize = key.gameObject.AddComponent<LayoutElement>();
-        keySize.minWidth = 56f;
-        keySize.minHeight = 56f;
-        Text(key, "Key", "A", 30f, BodyColour, TextAlignmentOptions.Center, 0f, null);
+        keySize.minWidth = 46f;
+        keySize.minHeight = 46f;
+        Text(key, "Key", "A", 26f, BodyColour, TextAlignmentOptions.Center, 0f, null);
         card.KeyTemplate = key.gameObject;
 
-        card.WordTemplate = Text(hint, "WordTemplate", "JUMP ON WALL", 36f, BodyColour, TextAlignmentOptions.Center, 8f, null);
+        card.WordTemplate = Text(hint, "WordTemplate", "JUMP ON WALL", 32f, BodyColour, TextAlignmentOptions.Center, 8f, null);
 
-        // footer
-        TMP_Text footer = Text(frame, "Footer", "NEON ARCADE LAB — EXPERIMENTAL DIVISION", 18f, Cyan, TextAlignmentOptions.Left, 8f, BL(40, 22, 700, 26));
-        card.ContinueText = Text(frame, "Continue", "JUMP TO CONTINUE", 24f, Cyan, TextAlignmentOptions.Right, 12f, BR(-40, 20, 500, 30));
+        RectTransform control = Group(frame, "ControlHint", TL(268, -826, 170, 30));
+        TMP_Text controlText = Text(control, "ControlHintText", "CONTROL HINT", 16f, Cyan, TextAlignmentOptions.Left, 8f, TL(4, 0, 166, 22));
+        Bar(control, art, "Leader", TL(0, -25, 170, 1.5f), CyanLine);
+        Bar(control, art, "LeaderDot", TL(168, -23, 6, 6), Cyan);
 
-        card.BodyTexts = new[] { dataTitle };
-        card.MonoTexts = new[] { noteTitle, footer };
+        card.ContinueText = Text(frame, "Continue", "JUMP TO CONTINUE", 24f, BodyColour, TextAlignmentOptions.Right, 12f, TR(-56, -798, 340, 32));
 
-        card.ApplyFonts();   // so the prefab already shows your fonts
+        // ---- footer ----
+        card.FooterLeftText = Text(frame, "FooterLeft", "NEON ARCADE LAB \u2014 EXPERIMENTAL DIVISION", 15f, Cyan, TextAlignmentOptions.Left, 8f, BL(40, 8, 600, 26));
+        card.FooterRightText = Text(frame, "FooterRight", "\u00A9 LAB SYSTEM v2.4 // STABLE", 15f, Cyan, TextAlignmentOptions.Right, 8f, BR(-40, 8, 600, 26));
+
+        RectTransform dots = Group(frame, "PageDots", TL(708, -887, 64, 12));
+        Bar(dots, art, "Dot1", TL(0, 0, 11, 11), new Color(0.35f, 0.9f, 1f, 1f));
+        for (int i = 1; i < 3; i++)
+        {
+            Image dot = Bar(dots, art, "Dot" + (i + 1), TL(i * 26f, 0, 11, 11), CyanLine);
+            dot.sprite = art.Frame;
+            dot.type = Image.Type.Sliced;
+        }
+
+        // ---- glass: scanlines over everything ----
+        Image glass = Ui("Glass (PowerCardGrid)", frame).gameObject.AddComponent<Image>();
+        Stretch(glass.rectTransform);
+        glass.material = art.Glass;
+        glass.raycastTarget = false;
+
+        card.ScreenGraphics = new Graphic[] { screen, diagram, glass };
+        card.BodyTexts = new TMP_Text[0];
+        card.MonoTexts = new[] { noteTitle, scaleText, controlText };
+
+        // ---- boot-up order ----
+        steps.Add(Step(ruleTop.gameObject, 0.3f, 0.35f, PowerCardBoot.Style.Stretch));
+        steps.Add(Step(card.TitleText.gameObject, 0.35f, 0.35f, PowerCardBoot.Style.Fade));
+        steps.Add(Step(card.SubtitleText.gameObject, 0.5f, 0.35f, PowerCardBoot.Style.Type));
+        steps.Add(Step(bullet, 0.3f, 0.1f, PowerCardBoot.Style.Stretch));
+        steps.Add(Step(card.LabCodeText.gameObject, 0.35f, 0.35f, PowerCardBoot.Style.Type));
+        steps.Add(Step(card.FileCodeText.gameObject, 0.45f, 0.35f, PowerCardBoot.Style.Type));
+        steps.Add(Step(divider.gameObject, 0.5f, 0.3f, PowerCardBoot.Style.Fade));
+        steps.Add(Step(figureLine.gameObject, 0.5f, 0.3f, PowerCardBoot.Style.Stretch));
+        steps.Add(Step(card.FigureText.gameObject, 0.5f, 0.4f, PowerCardBoot.Style.Type));
+        steps.Add(Step(statusLine.gameObject, 0.6f, 0.3f, PowerCardBoot.Style.Stretch));
+        steps.Add(Step(card.StatusTitleText.gameObject, 0.6f, 0.3f, PowerCardBoot.Style.Type));
+        steps.Add(Step(panel.gameObject, 0.6f, 0.3f, PowerCardBoot.Style.Fade));
+        steps.Add(Step(rows.gameObject, 0.85f, 0.25f, PowerCardBoot.Style.ChildrenFade));
+        steps.Add(Step(note.gameObject, 1.0f, 0.25f, PowerCardBoot.Style.Fade));
+        steps.Add(Step(card.NoteText.gameObject, 1.1f, 0.5f, PowerCardBoot.Style.Type));
+        steps.Add(Step(scale.gameObject, 0.9f, 0.25f, PowerCardBoot.Style.Fade));
+        steps.Add(Step(ruleBottom.gameObject, 0.4f, 0.35f, PowerCardBoot.Style.Stretch));
+        steps.Add(Step(control.gameObject, 1.0f, 0.25f, PowerCardBoot.Style.Fade));
+        steps.Add(Step(hintGroup.gameObject, 1.05f, 0.3f, PowerCardBoot.Style.Fade));
+        steps.Add(Step(card.FooterLeftText.gameObject, 0.6f, 0.5f, PowerCardBoot.Style.Type));
+        steps.Add(Step(card.FooterRightText.gameObject, 0.7f, 0.4f, PowerCardBoot.Style.Type));
+        steps.Add(Step(dots.gameObject, 0.8f, 0.2f, PowerCardBoot.Style.Fade));
+        cardRect.gameObject.AddComponent<PowerCardBoot>().Steps = steps.ToArray();
+
+        card.ApplyFonts();   // so the prefab already shows its fonts
         cardRect.gameObject.SetActive(false);
-
-        GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, CardPath);
-        Object.DestroyImmediate(root);
-        return saved;
     }
 
     private static PowerCardRow MakeRow(Transform parent, Art art)
     {
         RectTransform row = Ui("RowTemplate", parent);
-        LayoutElement rowSize = row.gameObject.AddComponent<LayoutElement>();
-        rowSize.preferredHeight = 52f;
-        HorizontalLayoutGroup layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-        layout.spacing = 18f;
-        layout.childAlignment = TextAnchor.MiddleLeft;
-        layout.childControlWidth = layout.childControlHeight = true;
-        layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+        row.gameObject.AddComponent<CanvasGroup>();
+        row.gameObject.AddComponent<LayoutElement>().preferredHeight = 102f;
+        HorizontalLayoutGroup layout = Row(row, 16f, TextAnchor.MiddleLeft);
+        layout.padding = new RectOffset(8, 12, 0, 0);
 
         PowerCardRow script = row.gameObject.AddComponent<PowerCardRow>();
 
         Image icon = Ui("Icon", row).gameObject.AddComponent<Image>();
-        icon.sprite = art.Frame;
-        icon.type = Image.Type.Sliced;
+        icon.sprite = art.Square;
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
         LayoutElement iconSize = icon.gameObject.AddComponent<LayoutElement>();
-        iconSize.preferredWidth = iconSize.minWidth = 16f;
-        iconSize.preferredHeight = iconSize.minHeight = 16f;
+        iconSize.preferredWidth = iconSize.minWidth = 24f;
+        iconSize.preferredHeight = iconSize.minHeight = 24f;
         script.Icon = icon;
+        script.NormalIcon = art.Square;
+        script.WarningIcon = art.Warning;
 
-        script.Label = Text(row, "Label", "SURFACE ADHESION", 32f, Cyan, TextAlignmentOptions.Left, 12f, null);
+        script.Label = Text(row, "Label", "SURFACE ADHESION", 31f, BodyColour, TextAlignmentOptions.Left, 12f, null);
         script.Label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
         RectTransform badge = Ui("Badge", row);
         Image badgeFrame = badge.gameObject.AddComponent<Image>();
-        badgeFrame.sprite = art.Frame;
+        badgeFrame.sprite = art.Pill;
         badgeFrame.type = Image.Type.Sliced;
-        HorizontalLayoutGroup badgeLayout = badge.gameObject.AddComponent<HorizontalLayoutGroup>();
-        badgeLayout.padding = new RectOffset(16, 16, 4, 4);
-        badgeLayout.childAlignment = TextAnchor.MiddleCenter;
-        badgeLayout.childControlWidth = badgeLayout.childControlHeight = true;
-        badgeLayout.childForceExpandWidth = badgeLayout.childForceExpandHeight = false;
+        badgeFrame.pixelsPerUnitMultiplier = 1.4f;
+        badgeFrame.raycastTarget = false;
+        Row(badge, 0f, TextAnchor.MiddleCenter).padding = new RectOffset(20, 20, 5, 5);
+        LayoutElement badgeSize = badge.gameObject.AddComponent<LayoutElement>();
+        badgeSize.minWidth = 92f;
+        badgeSize.minHeight = 34f;
         script.BadgeFrame = badgeFrame;
-        script.Badge = Text(badge, "BadgeText", "ON", 20f, Cyan, TextAlignmentOptions.Center, 8f, null);
+        script.Badge = Text(badge, "BadgeText", "ON", 18f, Cyan, TextAlignmentOptions.Center, 8f, null);
+
+        // thin line under the row
+        Image line = Ui("Separator", row).gameObject.AddComponent<Image>();
+        line.sprite = art.White;
+        line.color = CyanFaint;
+        line.raycastTarget = false;
+        line.rectTransform.anchorMin = Vector2.zero;
+        line.rectTransform.anchorMax = new Vector2(1f, 0f);
+        line.rectTransform.pivot = new Vector2(0.5f, 0f);
+        line.rectTransform.sizeDelta = new Vector2(0f, 1.5f);
+        line.rectTransform.anchoredPosition = Vector2.zero;
+        line.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
 
         return script;
     }
@@ -710,11 +1146,25 @@ public static class PowerCardBuilder
     private static R BL(float x, float y, float w, float h) => new R { Anchor = new Vector2(0, 0), Pivot = new Vector2(0, 0), Pos = new Vector2(x, y), Size = new Vector2(w, h) };
     private static R BR(float x, float y, float w, float h) => new R { Anchor = new Vector2(1, 0), Pivot = new Vector2(1, 0), Pos = new Vector2(x, y), Size = new Vector2(w, h) };
 
+    private static PowerCardBoot.Step Step(GameObject target, float delay, float duration, PowerCardBoot.Style how)
+    {
+        return new PowerCardBoot.Step { Target = target, Delay = delay, Duration = duration, How = how };
+    }
+
     private static RectTransform Ui(string name, Transform parent)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(parent, false);
         return (RectTransform)go.transform;
+    }
+
+    // a box with a Canvas Group, so the boot-up can fade it as one piece
+    private static RectTransform Group(Transform parent, string name, R rect)
+    {
+        RectTransform rt = Ui(name, parent);
+        SetRect(rt, rect);
+        rt.gameObject.AddComponent<CanvasGroup>();
+        return rt;
     }
 
     private static void SetRect(RectTransform rect, R r)
@@ -725,9 +1175,10 @@ public static class PowerCardBuilder
         rect.sizeDelta = r.Size;
     }
 
-    private static void Place(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
+    private static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
     {
-        rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
+        rect.anchorMin = rect.anchorMax = anchor;
+        rect.pivot = pivot;
         rect.anchoredPosition = position;
         rect.sizeDelta = size;
     }
@@ -737,6 +1188,16 @@ public static class PowerCardBuilder
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;
         rect.offsetMin = rect.offsetMax = Vector2.zero;
+    }
+
+    private static HorizontalLayoutGroup Row(RectTransform rect, float spacing, TextAnchor align)
+    {
+        HorizontalLayoutGroup layout = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.spacing = spacing;
+        layout.childAlignment = align;
+        layout.childControlWidth = layout.childControlHeight = true;
+        layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+        return layout;
     }
 
     private static TextMeshProUGUI Text(Transform parent, string name, string text, float size, Color colour,
@@ -767,6 +1228,31 @@ public static class PowerCardBuilder
         return image;
     }
 
+    // a long horizontal line with end ticks and a small diamond in the middle. It stretches from its centre
+    private static RectTransform Rule(Transform frame, Art art, string name, float y)
+    {
+        RectTransform rule = Ui(name, frame);
+        Place(rule, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -y), new Vector2(1420f, 16f));
+
+        Centre(rule, art, "Line", 0f, 1420f, 1.5f, CyanLine);
+        Centre(rule, art, "Middle", 0f, 130f, 2.5f, Cyan);
+        float[] ticks = { -709f, -680f, -490f, 250f, 440f, 680f, 709f };
+        foreach (float x in ticks) Centre(rule, art, "Tick", x, 1.5f, Mathf.Abs(x) > 700f ? 16f : 9f, Cyan);
+
+        Image diamond = Centre(rule, art, "Diamond", 0f, 11f, 11f, new Color(0.561f, 0.89f, 1f, 1f));
+        diamond.sprite = art.Frame;
+        diamond.type = Image.Type.Sliced;
+        diamond.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        return rule;
+    }
+
+    private static Image Centre(RectTransform parent, Art art, string name, float x, float w, float h, Color colour)
+    {
+        Image image = Bar(parent, art, name, default, colour);
+        Place(image.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x, 0f), new Vector2(w, h));
+        return image;
+    }
+
     // a thin frame drawn over a box (a child, so the box keeps its own fill)
     private static void Border(RectTransform box, Art art, Color colour)
     {
@@ -774,25 +1260,25 @@ public static class PowerCardBuilder
         Stretch(border.rectTransform);
         border.sprite = art.Frame;
         border.type = Image.Type.Sliced;
+        border.pixelsPerUnitMultiplier = 1.4f;
         border.color = colour;
         border.raycastTarget = false;
         border.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
     }
 
-    // the four bright L corners of the frame
-    private static void Corners(RectTransform frame, Art art)
+    // four small bright L corners, just outside a box
+    private static void Brackets(RectTransform box, Art art, float length, Color colour)
     {
-        Color bright = new Color(0.561f, 0.89f, 1f, 1f);
-        Vector2[] anchors = { new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 0), new Vector2(1, 0) };
-
-        for (int i = 0; i < anchors.Length; i++)
+        for (int i = 0; i < 8; i++)
         {
-            Vector2 a = anchors[i];
-            float sx = a.x == 0 ? 1f : -1f;
-            float sy = a.y == 0 ? 1f : -1f;
-
-            Bar(frame, art, "Corner" + i + "_H", new R { Anchor = a, Pivot = a, Pos = new Vector2(-6f * sx, -6f * sy), Size = new Vector2(48f, 3f) }, bright);
-            Bar(frame, art, "Corner" + i + "_V", new R { Anchor = a, Pivot = a, Pos = new Vector2(-6f * sx, -6f * sy), Size = new Vector2(3f, 48f) }, bright);
+            Vector2 a = new Vector2(i % 2, i / 2 % 2);
+            bool flat = i < 4;
+            Vector2 outside = new Vector2(a.x == 0 ? -3f : 3f, a.y == 0 ? -3f : 3f);
+            Image part = Bar(box, art, "Bracket" + i, new R
+            {
+                Anchor = a, Pivot = a, Pos = outside, Size = flat ? new Vector2(length, 2f) : new Vector2(2f, length)
+            }, colour);
+            part.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
         }
     }
 }

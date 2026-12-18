@@ -53,11 +53,15 @@ public class PowerCardData : ScriptableObject
     public string FileCode = "FILE: PW-01 / UNSTABLE";
     public string FigureLabel = "FIG.01 — POWER DIAGRAM";
 
+    [Tooltip("The title's look for this power (bevel + glow colour). Empty = the Power Card's own Title Material")]
+    public Material TitleMaterial;
+
     [Header("Left: diagram")]
     [Tooltip("The rig prefab filmed on the left. Empty = the left side stays empty")]
     public PowerDiagramRig DiagramRig;
 
     [Header("Right: data / status")]
+    public string StatusTitle = "DATA // STATUS";
     public string ChargeLabel = "NEUTRON CHARGE";
 
     [Tooltip("ON = always show Fixed Charge (the tutorial Base gate = 50). OFF = worked out from the level number (LevelManager)")]
@@ -80,6 +84,10 @@ public class PowerCardData : ScriptableObject
         new HintPart { Key = HintKey.Move, KeyboardText = "→", GamepadText = "→", Word = "+" },
         new HintPart { Key = HintKey.Jump, Word = "JUMP ON WALL" },
     };
+
+    [Header("Footer")]
+    public string FooterLeft = "NEON ARCADE LAB — EXPERIMENTAL DIVISION";
+    public string FooterRight = "© LAB SYSTEM v2.4 // STABLE";
 
     [Header("Colour")]
     [Tooltip("Charge %, charge bar and warning lines (#FFD966 for the base electricity)")]

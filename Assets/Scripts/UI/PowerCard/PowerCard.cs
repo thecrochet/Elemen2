@@ -35,6 +35,9 @@ public class PowerCard : MonoBehaviour
 
     [Min(0.01f)] public float FadeTime = 0.25f;
 
+    [Tooltip("Seconds for the old screen to switch on (the order of the texts is in Power Card Boot, on the Card object)")]
+    [Min(0.05f)] public float BootTime = 0.9f;
+
     [Header("Input (both optional)")]
     [Tooltip("The button that closes the card. Empty = the Jump action of the player")]
     public InputActionReference CloseAction;
@@ -52,12 +55,19 @@ public class PowerCard : MonoBehaviour
     [Tooltip("Where rigs are placed: far from the level so the game camera never sees them")]
     public Vector3 RigPosition = new Vector3(0f, -10000f, 0f);
 
+    [Header("Old screen")]
+    [Tooltip("Images with a PowerCardGrid material (background, diagram, glass). Each one gets its own copy and the card's clock")]
+    public Graphic[] ScreenGraphics;
+
     [Header("Fonts (applied when the game starts)")]
     [Tooltip("Archivo Black")]
     public TMP_FontAsset TitleFont;
 
     [Tooltip("The title's material preset (bevel + glow). Empty = the font's own material")]
     public Material TitleMaterial;
+
+    [Tooltip("The subtitle's material preset (soft glow). Empty = the font's own material")]
+    public Material SubtitleMaterial;
 
     [Tooltip("Rajdhani SemiBold")]
     public TMP_FontAsset BodyFont;
@@ -80,16 +90,19 @@ public class PowerCard : MonoBehaviour
     public TMP_Text LabCodeText;
     public TMP_Text FileCodeText;
     public TMP_Text FigureText;
+    public TMP_Text StatusTitleText;
+    public TMP_Text FooterLeftText;
+    public TMP_Text FooterRightText;
     public TMP_Text ChargeLabelText;
     public TMP_Text ChargePercentText;
     public Image ChargeFill;
     public TMP_Text NoteText;
     public TMP_Text ContinueText;
 
-    [Tooltip("Other Rajdhani texts (DATA // STATUS...)")]
+    [Tooltip("Other Rajdhani texts")]
     public TMP_Text[] BodyTexts;
 
-    [Tooltip("Other Share Tech Mono texts (NOTE, footer...)")]
+    [Tooltip("Other Share Tech Mono texts (NOTE, CONTROL HINT...)")]
     public TMP_Text[] MonoTexts;
 
     [Tooltip("Where the status rows go (under the charge block)")]
@@ -109,6 +122,10 @@ public class PowerCard : MonoBehaviour
     [Tooltip("Plays when the card opens (Play On Awake OFF)")]
     public AudioSource OpenSound;
 
+    private static readonly int RectSizeId = Shader.PropertyToID("_RectSize");
+    private static readonly int CardTimeId = Shader.PropertyToID("_CardTime");
+    private static readonly int BootId = Shader.PropertyToID("_Boot");
+
     private enum State { Hidden, Open, Closing }
 
     private State _state = State.Hidden;
@@ -116,6 +133,7 @@ public class PowerCard : MonoBehaviour
     private PowerDiagramRig[] _rigs;
     private PowerDiagramRig _activeRig;
     private PowerCardRow[] _rows = new PowerCardRow[0];
+    private Material[] _screenMaterials = new Material[0];
     private GameObject[] _hintObjects = new GameObject[0];
     private TMP_Text[] _keyTexts = new TMP_Text[0];
     private PowerCardData.HintPart[] _keyParts = new PowerCardData.HintPart[0];
@@ -169,7 +187,41 @@ public class PowerCard : MonoBehaviour
         if (WordTemplate != null) WordTemplate.gameObject.SetActive(false);
 
         ApplyFonts();
+        CopyScreenMaterials();
         MakeRigs();
+    }
+
+    // own copies, so the project's materials are never changed by the game
+    private void CopyScreenMaterials()
+    {
+        int count = ScreenGraphics != null ? ScreenGraphics.Length : 0;
+        _screenMaterials = new Material[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            Graphic graphic = ScreenGraphics[i];
+            if (graphic == null || !graphic.material.HasProperty(BootId)) continue;
+
+            _screenMaterials[i] = new Material(graphic.material) { name = graphic.material.name + " (card)" };
+            graphic.material = _screenMaterials[i];
+        }
+    }
+
+    // the screen's own clock: Unity's shader clock stops while the game is frozen
+    private void DriveScreen()
+    {
+        float boot = Mathf.Clamp01(_time / BootTime);
+
+        for (int i = 0; i < _screenMaterials.Length; i++)
+        {
+            Material material = _screenMaterials[i];
+            if (material == null) continue;
+
+            Rect rect = ScreenGraphics[i].rectTransform.rect;
+            material.SetVector(RectSizeId, new Vector4(rect.width, rect.height, 0f, 0f));
+            material.SetFloat(CardTimeId, _time);
+            material.SetFloat(BootId, boot);
+        }
     }
 
     // rigs are made now (hidden) for the powers not seen yet, so nothing is created when the gate is crossed
@@ -199,6 +251,7 @@ public class PowerCard : MonoBehaviour
         if (TitleText != null && TitleMaterial != null) TitleText.fontSharedMaterial = TitleMaterial;
 
         SetFont(SubtitleText, BodyFont);
+        if (SubtitleText != null && SubtitleMaterial != null) SubtitleText.fontSharedMaterial = SubtitleMaterial;
         SetFont(ChargeLabelText, BodyFont);
         SetFont(ChargePercentText, BodyFont);
         SetFont(ContinueText, BodyFont);
@@ -208,6 +261,9 @@ public class PowerCard : MonoBehaviour
         SetFont(LabCodeText, MonoFont);
         SetFont(FileCodeText, MonoFont);
         SetFont(FigureText, MonoFont);
+        SetFont(StatusTitleText, MonoFont);
+        SetFont(FooterLeftText, MonoFont);
+        SetFont(FooterRightText, MonoFont);
         SetFont(NoteText, MonoFont);
         SetAll(MonoTexts, MonoFont);
 
@@ -263,10 +319,15 @@ public class PowerCard : MonoBehaviour
         Color accent = _current.Accent;
 
         TitleText.text = _current.Title;
+        Material titleLook = _current.TitleMaterial != null ? _current.TitleMaterial : TitleMaterial;
+        if (titleLook != null) TitleText.fontSharedMaterial = titleLook;
         SubtitleText.text = _current.Subtitle;
         LabCodeText.text = _current.LabCode;
         FileCodeText.text = _current.FileCode;
         FigureText.text = _current.FigureLabel;
+        if (StatusTitleText != null) StatusTitleText.text = _current.StatusTitle;
+        if (FooterLeftText != null) FooterLeftText.text = _current.FooterLeft;
+        if (FooterRightText != null) FooterRightText.text = _current.FooterRight;
         ChargeLabelText.text = _current.ChargeLabel;
         NoteText.text = _current.Note;
         NoteText.gameObject.SetActive(!string.IsNullOrEmpty(_current.Note));
@@ -290,11 +351,13 @@ public class PowerCard : MonoBehaviour
         }
         if (_activeRig != null) _activeRig.Begin(DiagramTexture);
 
+        _time = 0f;
+        DriveScreen();
+
         CardGroup.alpha = 0f;
         CardGroup.gameObject.SetActive(true);
         if (ContinueText != null) ContinueText.alpha = 0f;
 
-        _time = 0f;
         _state = State.Open;
         _keyState = -1;
         Freeze();
@@ -334,7 +397,7 @@ public class PowerCard : MonoBehaviour
             _rows[i].gameObject.SetActive(used);
             if (!used) continue;
 
-            _rows[i].Set(lines[i].Label, lines[i].Badge, lines[i].Warning ? accent : Cyan, null);
+            _rows[i].Set(lines[i].Label, lines[i].Badge, lines[i].Warning ? accent : Cyan, null, lines[i].Warning);
         }
     }
 
@@ -383,6 +446,7 @@ public class PowerCard : MonoBehaviour
         if (_state == State.Hidden) return;
 
         _time += Time.unscaledDeltaTime;
+        DriveScreen();
 
         if (_state == State.Open)
         {
@@ -559,6 +623,9 @@ public class PowerCard : MonoBehaviour
     private void OnDestroy()
     {
         if (_state == State.Open) Release();
+
+        for (int i = 0; i < _screenMaterials.Length; i++)
+            if (_screenMaterials[i] != null) Destroy(_screenMaterials[i]);
     }
 
     // ------------------------------------------------------------------
