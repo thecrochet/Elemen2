@@ -619,3 +619,24 @@ Checklist (tick as done, resume here):
 - Corner "87" uses Montserrat SemiBold SDF (font added by the user before the builder ran).
 - The TitleCamera copies the gameplay camera OutputChannel (the brain listens to Channel01 only).
 - `PowerUnlockCeremony.cs` (outside the allowed folders) is not changed: only scene values of the ceremony.
+
+## POLISH1 Video intro, no skip, small chunks, dark ball (started 2026-12-18)
+Agent tools: `AgentScripts/P1_*.cs` (P1_Play = rehearsal with temporary values, P1_Apply = writes the final values). Screenshots: `Recordings/POLISH1/`.
+
+- [x] Code: `IntroSequence` (black + no bloom also with the video, fade without the dark dip, pause menu locked when `AllowSkip` is off), `IntroCube` + shader (small chunks), `Ball_Broken` (`_RimCover`, default 0)
+- [x] Rehearsal in Play mode (values not saved): video -> cube centre 0.08 px off, 5 px more than 1 px off, no non-black frame before the video
+- [x] `INTRO.unity` is out of the build list (was already removed in commit 0d29767)
+- [x] User OK, then `P1_Apply.Run` (scene, two ball materials, render texture)
+- [x] Checked with the saved values: chunks, ball on the pad and in the well, ceremony, 0 bytes in IntroCube.Update, SRP Batcher code 0
+- [x] Video run frame by frame with the saved values (`frames_saved_values.csv`): Boot -> video -> cube, every frame is black, video or cube; no flash
+- [x] One build: `Builds/POLISH1/EKA87.exe` (2026-12-18, Succeeded, 0 errors, 1 old warning). The first try failed on `GlideSailBuilder.cs` (Editor code without guard): `#if UNITY_EDITOR` added with the user OK. STOPPED for the user.
+
+**Found**
+- `IntroVideo` used `Assets/Video/INTRO_LOGO.mp4` (old file), not the replaced `Assets/Cinematics/INTRO_LOGO.mp4`.
+- `IntroVideo/Video`: the Aspect Ratio Fitter was saved at 1000 (should be 1.7778): the video was a line 2 pixels high.
+- `IntroRenderTexture` is 256 x 256: the old `INTRO.unity` really is low resolution. The tutorial does not use it: its video texture is 1920 x 1080, bilinear, no mipmaps.
+- The Editor Game view was 1527 x 859: the picture is scaled there, not 1:1.
+- "Already seen" rule: the intro plays once per launch of the game (a static flag, not saved). Loading the tutorial again in the same session shows the pieces on the floor. Not changed.
+- Unity pauses every VideoPlayer while the Editor window is in the background (tested with a bare player too): keep Unity in front to see the video.
+- Spark ball: `_ElectricColor` (1.5, 1.1, 0.25) = half, `_RimStrength` 2.2 (was 0.8) keeps the gold on the rim; `_GlassAlpha` 0.08, `_RimPower` 7, `_RimCover` 0.9, `_CoreStrength` 0.1. Aether: the same with `_RimStrength` 1.4.
+- `Assets/Video/INTRO_LOGO.mp4` (old copy) is no longer used by any scene. Kept.

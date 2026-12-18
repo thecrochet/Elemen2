@@ -2747,7 +2747,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &324371468
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2777,7 +2777,7 @@ VideoPlayer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 324371467}
   m_Enabled: 1
-  m_VideoClip: {fileID: 32900000, guid: 65926b3f6d1f651468fb2e0ded727479, type: 3}
+  m_VideoClip: {fileID: 32900000, guid: 0912b56c2dab73e4aa1d237a05cad53d, type: 3}
   m_TargetCameraAlpha: 1
   m_TargetCamera3DLayout: 0
   m_TargetCamera: {fileID: 0}
@@ -8322,9 +8322,15 @@ MonoBehaviour:
   Size: 2
   FloorBelow: 4.5
   UseLogoColor: 1
-  LogoColor: {r: 0.91, g: 0.91, b: 0.91, a: 1}
+  LogoColor: {r: 0.97, g: 0.97, b: 0.97, a: 1}
   Pieces: 26
   Seed: 87
+  SmallChunkCount: 60
+  SmallSizeRange: {x: 0.06, y: 0.25}
+  SmallLaunchBoost: 1.4
+  SmallBounce: 2
+  SmallPushBoost: 2
+  SmallMaxX: 13
   Spread: 7
   Disorder: 0.9
   FloorHalfDepth: 1
@@ -8480,7 +8486,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0.5}
   m_AnchorMax: {x: 1, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 1.445}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1158415769
 MonoBehaviour:
@@ -8495,7 +8501,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.AspectRatioFitter
   m_AspectMode: 1
-  m_AspectRatio: 1000
+  m_AspectRatio: 1.7777778
 --- !u!114 &1158415770
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8509,7 +8515,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RawImage
   m_Material: {fileID: 0}
-  m_Color: {r: 0.827451, g: 0.827451, b: 0.827451, a: 1}
+  m_Color: {r: 0.81, g: 0.81, b: 0.81, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -15973,9 +15979,9 @@ MonoBehaviour:
   CubeTopY: -52
   BlackOverlay: {fileID: 0}
   LogoGroup: {fileID: 0}
-  IntroVideo: {fileID: 0}
-  VideoGroup: {fileID: 0}
-  VideoImage: {fileID: 0}
+  IntroVideo: {fileID: 324371469}
+  VideoGroup: {fileID: 324371471}
+  VideoImage: {fileID: 1158415770}
   VideoFadeTime: 0.2
   Cube: {fileID: 1149600278}
   OnLogoGone:
@@ -15995,15 +16001,15 @@ MonoBehaviour:
         m_CallState: 2
   OrbitFromLogo: 1
   LogoYaw: 45
-  LogoPitch: 34
+  LogoPitch: 35.264
   LogoFieldOfView: 3
-  LogoViewWidth: 30.7
-  LogoOffset: {x: -44.4, y: 3.4}
+  LogoViewWidth: 30.77
+  LogoOffset: {x: -43.97, y: 3.56}
   LogoHold: 0.8
   OrbitTime: 3.5
   EndFieldOfView: 28.07586
   EndLookOffset: {x: 0, y: -1.096, z: 0.167}
-  MatchSplash: 1
+  MatchSplash: 0
   SplashCubeCenter: {x: 0.4746, y: 0.4999}
   SplashCubeHeight: 0.1539
   SplashAspect: 1.7777778
@@ -16011,7 +16017,7 @@ MonoBehaviour:
   SplashBlackBackground: 1
   SplashNoBloom: 1
   PlayIntro: 1
-  AllowSkip: 1
+  AllowSkip: 0
   CubeHold: 0.5
   PostImpactHold: 1
   BlendTime: 0

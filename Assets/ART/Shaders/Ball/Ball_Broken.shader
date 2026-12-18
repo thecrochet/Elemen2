@@ -28,6 +28,7 @@ Shader "Elemento/Ball/Broken"
         [HDR] _RimColor ("Rim Color", Color) = (0.9, 0.5, 1.5, 1)
         _RimPower ("Rim Sharpness (more = thinner)", Range(0.5, 12)) = 5
         _RimStrength ("Rim Strength", Range(0, 4)) = 1
+        _RimCover ("Rim Opacity (0 = only adds light, 1 = also seen on a white background)", Range(0, 1)) = 0
         _PieceRim ("Rim Light on the Pieces", Range(0, 2)) = 0.12
 
         [Header(Glitch)]
@@ -79,6 +80,7 @@ Shader "Elemento/Ball/Broken"
                 float4 _RimColor;
                 float _RimPower;
                 float _RimStrength;
+                float _RimCover;
                 float _PieceRim;
                 float _GlitchEvery;
                 float _GlitchTime;
@@ -192,6 +194,10 @@ Shader "Elemento/Ball/Broken"
 
                 // the thin outline of the ball: always there, also in the pitch black
                 float rim = pow(1.0 - v.facing, _RimPower) * _RimStrength;
+
+                // on a bright background, added light cannot be seen: the rim also hides what is behind it
+                col *= 1.0 - saturate(rim * 2.0) * _RimCover;
+                col.a = lerp(col.a, 1.0, saturate(rim * 2.0) * _RimCover);
                 col.rgb += lerp(_RimColor.rgb, _ElectricColor.rgb * 0.4, _Electric * (0.4 + 0.6 * power)) * rim;
                 col.rgb += lerp(_RimColor.rgb, _ElectricColor.rgb * 0.3, _Electric) * flash * 0.35;
 

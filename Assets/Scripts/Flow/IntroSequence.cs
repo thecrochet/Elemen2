@@ -120,18 +120,20 @@ public class IntroSequence : MonoBehaviour
     [Tooltip("The cube fades in from black in this time (seconds), before Logo Hold starts.")]
     [Min(0f)] public float SplashFadeIn = 0.25f;
 
-    [Tooltip("On = the camera clears to pure black (like the splash) while the logo is seen, then back to its own colour during the move.")]
+    [Tooltip("On = the camera clears to pure black (like the splash and the video) while the logo is seen, then back to its own colour " +
+             "during the move. Works with Match Splash and with the video.")]
     public bool SplashBlackBackground = true;
 
-    [Tooltip("On = no bloom glow around the cube while the logo is seen (the splash has none). The glow comes back " +
-             "during the move. Done with a temporary volume made in code: no profile asset is changed.")]
+    [Tooltip("On = no bloom glow around the cube while the logo is seen (the splash and the video have none). The glow comes back " +
+             "during the move. Done with a temporary volume made in code: no profile asset is changed. Works with Match Splash and with the video.")]
     public bool SplashNoBloom = true;
 
     [Header("Switches")]
     [Tooltip("Turn off to skip the intro while building the level.")]
     public bool PlayIntro = true;
 
-    [Tooltip("Any key, mouse button or gamepad button skips to gameplay.")]
+    [Tooltip("On = any key, mouse button or gamepad button skips to gameplay. Off = nothing skips the intro, and the pause menu " +
+             "cannot open until it is over (its RESTART would skip the intro too).")]
     public bool AllowSkip = true;
 
     [Header("Timing (seconds)")]
@@ -190,6 +192,7 @@ public class IntroSequence : MonoBehaviour
     private bool _backgroundChanged;
     private Volume _noBloom;            // made in Start when SplashNoBloom is on, removed at the end of the move
     private VolumeProfile _noBloomProfile;
+    private CabinetMenu _menu;          // the pause menu, switched off while the intro cannot be skipped
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -235,16 +238,19 @@ public class IntroSequence : MonoBehaviour
         _camera = CameraView.GameCamera();
         _motor = Player.GetComponent<KinematicCharacterMotor>();
         LockInput();
+        if (!AllowSkip) LockMenu();
 
         // park the ball high in the sky, and keep it there
         Vector3 groundPos = GetGroundCenter();
         HoldPlayerAt(groundPos + Vector3.up * SkyDropHeight);
 
         // the splash ends on black: the first picture is black too, and the cube fades in on it
-        if (MatchSplash && OrbitFromLogo)
-        {
-            if (Cube != null) Cube.SetFade(SplashFadeIn > 0f ? 0f : 1f);
+        if (MatchSplash && OrbitFromLogo && Cube != null)
+            Cube.SetFade(SplashFadeIn > 0f ? 0f : 1f);
 
+        // around the logo (splash or video) everything is pure black, without any glow
+        if (OrbitFromLogo && (MatchSplash || IntroVideo != null))
+        {
             if (SplashBlackBackground && _camera != null)
             {
                 _cameraBackground = _camera.backgroundColor;
@@ -296,8 +302,12 @@ public class IntroSequence : MonoBehaviour
 
         if (VideoGroup != null && VideoGroup.alpha > 0f)
         {
-            // the last picture of the video is still there: the real cube appears through it, on the same pixels
-            for (float t = 0f; t < VideoFadeTime; t += Time.deltaTime)
+            // the last picture of the video is still there: the real cube appears through it, on the same pixels.
+            // The black image behind the video goes first: two see-through images on top of each other would darken the cube.
+            if (VideoImage != null && VideoImage.enabled) HideBehindVideo();
+
+            // (one long frame must not eat the fade: a step is at most 1/30 s)
+            for (float t = 0f; t < VideoFadeTime; t += Mathf.Min(Time.deltaTime, 1f / 30f))
             {
                 VideoGroup.alpha = 1f - t / VideoFadeTime;
                 yield return null;
@@ -445,6 +455,15 @@ public class IntroSequence : MonoBehaviour
         IntroVideo.errorReceived -= onError;
     }
 
+    private void HideBehindVideo()
+    {
+        Graphic[] images = VideoGroup.GetComponentsInChildren<Graphic>();
+        for (int i = 0; i < images.Length; i++)
+        {
+            if (images[i] != VideoImage) images[i].enabled = false;
+        }
+    }
+
     private void LogoGone()
     {
         if (_logoGone) return;
@@ -536,6 +555,7 @@ public class IntroSequence : MonoBehaviour
 
         ReleasePlayer(GetGroundCenter());
         UnlockInput();
+        UnlockMenu();
     }
 
     private Vector3 GetGroundCenter()
@@ -700,6 +720,18 @@ public class IntroSequence : MonoBehaviour
             if (_wasEnabled[i]) _actions[i].action.Enable();
         }
         _locked = false;
+    }
+
+    private void LockMenu()
+    {
+        _menu = FindFirstObjectByType<CabinetMenu>();   // finds it only when it is switched on
+        if (_menu != null) _menu.enabled = false;
+    }
+
+    private void UnlockMenu()
+    {
+        if (_menu != null) _menu.enabled = true;
+        _menu = null;
     }
 
     private static bool AnyPress()

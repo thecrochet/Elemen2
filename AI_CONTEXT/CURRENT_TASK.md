@@ -1,51 +1,40 @@
-# CURRENT_TASK — POLISH1: seamless video intro, no skip, small chunks, dark ball (build)
+# CURRENT_TASK — POLISH2: callout prompts, PRESS START keys, fade to black into the HUB title (build)
 
 Mode: build
-Docs to read: `AI_CONTEXT/TUTORIAL_PLAN.md` (only sections T2c, T2d, FIX5 point 4, CINE1), `CODING_RULES.md`
-Files you may touch: see "Allowed files" below. Build Settings exception (named by this task): remove `Assets/Cinematics/INTRO.unity` from the scene list.
+Docs to read: `AI_CONTEXT/TUTORIAL_PLAN.md` (only sections T2a, T2c, CINE3, POLISH1), `CODING_RULES.md`, `KNOWN_ISSUES.md` (item 8, input conflicts)
+Files you may touch: see "Allowed files" below.
 
-Agent: Claude Code. Scene: `Assets/Scenes/Levels/Tutorial/W0_Tutorial.unity`.
-Add a "POLISH1" section with a tick checklist at the end of `TUTORIAL_PLAN.md` and keep it updated, so a new session can resume.
-Note: `TUTORIAL_BRIEF.md` 5.4 says the intro "allows skipping": this task overrides it (no skip).
+Agent: Claude Code. Do POLISH1 first. Add a "POLISH2" section with a tick checklist at the end of `TUTORIAL_PLAN.md` and keep it updated.
+Input: never change bindings in `InputSystem_Player.inputactions`; if Esc / Start is shared with another action that would fire on the title, report it.
 
 ## Rules
-- No git writes. Do not edit `ProjectSettings/` or `Packages/`, except the scene list in `ProjectSettings/EditorBuildSettings.asset`.
+- No git writes. Do not edit `ProjectSettings/` or `Packages/`.
 - Before running any builder/editor script that creates or changes assets or scenes, list what it will create/change and WAIT for the user's OK.
-- Prefer Inspector values. Every new number goes in the Inspector with a tooltip.
-- 0 GC per frame from new code. Flashes OFF must still be safe.
-- Agent tools go in `AgentScripts/` (ignored by git).
+- Prefer Inspector values; every new number in the Inspector with a tooltip. 0 GC per frame. Flashes OFF: nothing blinks.
 
 ## Allowed files
-`Assets/Scripts/Flow/IntroSequence.cs`, `Assets/Scripts/Flow/Tutorial/IntroCube.cs` (and any file of the intro), `IntroCube.shader`, `Ball_Broken.shader`, `M_Ball_BrokenAether.mat`, `M_Ball_BrokenSpark.mat`, `Assets/Scenes/Boot.unity`, `Boot.cs`, `W0_Tutorial.unity`, the video's import settings and render texture, `EditorBuildSettings.asset` (scene list only), `TUTORIAL_PLAN.md`.
+`Assets/Scripts/Flow/Tutorial/**` (TutorialSign, HesitationHint, ButtonPrompt…), a new `CalloutPrompt` prefab + material in the tutorial folders, `Assets/Scripts/Flow/Title/**`, `Assets/ART/Shaders/Title/**`, `Assets/ART/Materials/Title/**`, `MainMenu.cs`, `W0_Tutorial.unity`, `HUB.unity`, `TUTORIAL_PLAN.md`.
 
-## 1. Video intro, no cut, no black frame
-The user will (or did) untick Player Settings > Splash Image > Show Splash Screen and replace `INTRO_LOGO.mp4` with a new H.264 Baseline copy (same name, same GUID). The video is 1920x1080, 29.97 fps, 7.0 s: black, "MADE WITH Unity" builds in, then it zooms to the Unity cube alone, centred, and HOLDS it still to the end.
+## 1. Hint prompts become a small callout from the ball
+Keep ALL the timing of today (a hint shows only if the player hesitates or fails, hides for good once the action is done, device-aware). Only the look changes. Reference: the user's mock-up "[A] JUMP": a thin line leaves the ball (small dot on the ball's edge), goes up diagonally, then runs horizontally under a short label.
+- Label: Share Tech Mono (already in `Assets/ART/Fonts/TMP/`), uppercase, `[A] JUMP` / `[SPACE] JUMP`, `[A] WALL JUMP`, `[RT] RUN` / `[SHIFT] RUN` (from the real bindings, as `ButtonPrompt` does today). Small and clean: about 26 px high at 1080p (a bit bigger than the mock-up), cold white-cyan at reduced alpha, a soft glow only.
+- Appear: the line draws out of the ball (about 0.25 s), then the label fades/types in. Hide: the reverse. Flashes OFF: plain fades.
+- It follows the ball smoothly in screen space, flips to the other side when near a screen edge, never covers the ball, always fully on screen.
+- Inspector: font size, line lengths and angle, offsets, colours, draw/hide times, follow smoothing. Make it ONE reusable prefab `CalloutPrompt` used by the 3 hints; the old big signs are switched off, not deleted.
 
-Goal: Boot → W0_Tutorial → the video plays → on its held last frame our cube replaces it on the exact same pixels → orbit / dolly → the ball breaks the cube. **No visible cut, no black or coloured flash frame anywhere** (pure black before the video's first frame is fine because the video itself starts black).
-- Use the T2d video path of `IntroSequence` again (it was switched off in CINE1): `Intro/IntroVideo` on, `IntroVideo` / `VideoGroup` / `VideoImage` filled, `MatchSplash` off. Keep everything CINE1 added that still helps (black camera background, no bloom during the logo, fade steps capped at 1/30 s) and keep the CINE1 cube height (`FloorBelow` 4.5) and the break.
-- The video must be prepared (first frame decoded) before anything is shown; the screen stays black until then. Boot's camera is black too; check there is no non-black frame between Boot and the first video frame.
-- Recalibrate the cube to the video's LAST frame (T2d measured 640 px different at 1080p; do at least as well) and re-check after the CINE1 changes (cube now floats 4.5 u up).
-- Resolution: render texture = 1920x1080 (or the screen size), bilinear, no mipmaps, no compression; the RawImage covers the screen 1:1. Find why it looks pixelated in Play mode: report whether it is the Game view scale or a real low resolution, and fix it if real. Video importer: no transcode that lowers quality.
-- The video's audio: keep it as it was in T2d (report if it has sound).
-- `Assets/Cinematics/INTRO.unity` (old separate scene, its `VideoSceneTransition` still loads the dead name `00_Tutorial`): take it OUT of the build list. Do not delete the file.
+## 2. PRESS START opens only with Start
+On the HUB title, today any key or button works. Only these may open it: gamepad Start, and the keyboard key bound to the pause/menu action (Esc today). Read the binding from the input actions (the action the pause menu uses) so a rebind still works. Everything else does nothing. Change the label if needed so the screen tells the truth for the last device used (e.g. "PRESS START" / "PRESS ESC"); report what you chose.
 
-## 2. The intro cannot be skipped
-No key or button may skip the intro or the cube break: everyone sees it in full. Add an Inspector toggle `AllowSkip` on `IntroSequence` (OFF in W0_Tutorial). Report what the "already seen" rule of T2d does today, and do not change it without asking.
-
-## 3. Small chunks that fly further
-Today the cube breaks into 26 big pieces that land and can be pushed (FIX5). Add a second set of SMALL chunks:
-- Inspector: `SmallChunkCount` (start 60), `SmallSizeRange` (about 0.06–0.25 u), `SmallLaunchBoost` (they are lighter: faster, higher, wider spread), `SmallBounce` (1–2 small bounces before resting), `SmallPushBoost` (the ball kicks them further than the big ones).
-- They land on the floor, stay, and can be pushed like the big pieces, never through the floor or off the pad's top surface unless pushed off its edge.
-- Same technique as today (moved by the shader from one number + the small float texture for pushes), one or two draw calls, no colliders, no Rigidbody, nothing created after Awake.
-
-## 4. Dark ball (tutorial only)
-The two tutorial ball materials (`M_Ball_BrokenAether`, `M_Ball_BrokenSpark`) are too lit. Target (user's screenshot): same colour, but only the CONTOUR of the ball glows (a thin bright rim), and the centre is almost transparent, with the aether cracks faintly visible inside.
-- First check whether the current `Ball_Broken` properties can already do it. If yes, only change the two materials and report the values.
-- If not, add to `Ball_Broken.shader`: `RimPower`, `RimStrength`, `FillOpacity` (start about 0.08), `InnerCrackStrength`. The ball must stay readable against black and on the grey splash cube; keep the halo light of the ball unchanged.
-- Do NOT change `M_Ball_BaseSpark` (gold ball after the ceremony) or any ball outside W0_Tutorial. Check the ceremony (charge, shell shatter) still looks right.
+## 3. Clean fade to black between the tutorial reveal and the HUB title
+Today, after the frame closes, the frozen level picture and grid cross-fade into the HUB and it looks messy. New end of the reveal:
+1. the outer frame closes (as now);
+2. the frozen level picture, its grid and the lead-in lines fade to BLACK (`FadeOut` about 0.6 s);
+3. hold black (`BlackHold` about 0.3 s): the HUB is activated here, its hitch hidden;
+4. the HUB title fades in from black (frame, text, grid floor; `FadeIn` about 0.8 s);
+5. then PRESS START appears.
+Put `EndMode` (FadeToBlack / CrossFade = today) and the 3 times in the Inspector, default FadeToBlack. Flashes OFF unchanged (fades only).
 
 ## Done when
-- Screenshots in `Recordings/POLISH1/`: video first frame, video last frame vs. our cube (same pixels), mid-orbit, the break with small chunks in the air, chunks resting, chunks pushed, the dark ball on the pad and in the well.
-- Frame-by-frame capture of Boot → video → cube swap in the Editor: list any frame that is not black/video/cube.
-- Console 0/0, 0 GC from new code, SRP Batcher compatible.
-- ONE build in `Builds/POLISH1/`, then STOP and give the user a short checklist (first launch with no save: watch for any cut or flash; can't skip; chunks; ball).
+- Screenshots in `Recordings/POLISH2/`: each of the 3 callouts on keyboard and on gamepad, a callout near a screen edge, the reveal at frame closed / black / title fading in / PRESS START.
+- Proof that other keys and buttons do nothing on the title and that Start / Esc work.
+- Console 0/0, 0 GC from new code. ONE build in `Builds/POLISH2/`, then STOP with a short user checklist.

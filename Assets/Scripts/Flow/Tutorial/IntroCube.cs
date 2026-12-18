@@ -28,6 +28,21 @@ public class IntroCube : MonoBehaviour
     [Tooltip("Another number = other pieces.")]
     public int Seed = 87;
 
+    [Header("Small chunks (a second set, lighter: they fly further)")]
+    [Tooltip("How many small chunks fly out with the big pieces. 0 = none.")]
+    [Range(0, 200)] public int SmallChunkCount = 60;
+    [Tooltip("Smallest and biggest size of a small chunk (world units).")]
+    public Vector2 SmallSizeRange = new Vector2(0.06f, 0.25f);
+    [Tooltip("They jump this many times faster than the big pieces and spread this many times wider.")]
+    [Min(0.1f)] public float SmallLaunchBoost = 1.4f;
+    [Tooltip("Small bounces before a chunk rests (the second one is much lower).")]
+    [Range(1, 2)] public int SmallBounce = 2;
+    [Tooltip("The ball kicks them this many times harder than the big pieces.")]
+    [Min(0f)] public float SmallPushBoost = 2f;
+    [Tooltip("No small chunk lands or gets pushed further than this to the left or right (from the middle of the cube). " +
+             "Keep it inside the floor, so none of them hangs in the air.")]
+    [Min(0.1f)] public float SmallMaxX = 13f;
+
     [Header("Where they land (from the middle of the cube)")]
     [Tooltip("The pieces spread this far to the left and to the right.")]
     [Min(0f)] public float Spread = 7f;
@@ -84,6 +99,7 @@ public class IntroCube : MonoBehaviour
     private Vector2[] _offset;     // how far it was pushed
     private Vector2[] _slideDir;
     private float[] _yaw, _speed, _side;
+    private bool[] _small;         // a small chunk: kicked harder
     private bool[] _touching;      // the ball touches it now: one push per touch
     private CC_ELEMENTO _ball;
     private Vector3 _lastBall;
@@ -210,7 +226,7 @@ public class IntroCube : MonoBehaviour
         float speed = rolling.magnitude;
         float aboveFloor = ball.y - FloorY;
         bool onFloor = aboveFloor > -0.5f && aboveFloor < 1.5f;
-        float maxX = Spread + Disorder;
+        float bigMaxX = Spread + Disorder;
         bool changed = false;
 
         for (int i = 0; i < _restPos.Length; i++)
@@ -229,7 +245,7 @@ public class IntroCube : MonoBehaviour
                     _touching[i] = true;
                     Vector2 roll = rolling / speed;
                     Vector2 radial = distance2 > 1e-6f ? away / Mathf.Sqrt(distance2) : roll;
-                    float kick = PushStrength * speed;
+                    float kick = PushStrength * speed * (_small[i] ? SmallPushBoost : 1f);
 
                     // only when the ball rolls toward the piece, and never slower than it already slides
                     if (Vector2.Dot(roll, radial) > 0f && kick > _speed[i])
@@ -252,6 +268,7 @@ public class IntroCube : MonoBehaviour
             _speed[i] = Mathf.Max(0f, _speed[i] - Friction * dt);
 
             // it stays on the floor
+            float maxX = _small[i] ? SmallMaxX : bigMaxX;
             _offset[i].x = Mathf.Clamp(_restPos[i].x + _offset[i].x, -maxX, maxX) - _restPos[i].x;
             _offset[i].y = Mathf.Clamp(_restPos[i].z + _offset[i].y, _zRange[i].x, _zRange[i].y) - _restPos[i].z;
 
@@ -280,12 +297,13 @@ public class IntroCube : MonoBehaviour
         var center = new List<Vector4>();    // xyz = middle of the piece, w = jump speed
         var turn = new List<Vector4>();      // xyz = axis, w = angle until it lies flat
         var rest = new List<Vector4>();      // x, y = move along X and Z, z = height of the middle on the floor, w = time of the landing
-        var slot = new List<Vector2>();      // x = number of the piece (its pixel in the push texture), -1 = the whole cube
+        var slot = new List<Vector2>();      // x = number of the piece (its pixel in the push texture), -1 = the whole cube, y = 1: bounces twice
         var triangles = new List<int>();
         var restPos = new List<Vector3>();
         var halfSize = new List<float>();
         var stop = new List<float>();
         var zRange = new List<Vector2>();
+        var small = new List<bool>();
         _end = 0f;
 
         // left pieces land on the left, right pieces on the right, at regular steps so they do not pile up
@@ -298,9 +316,15 @@ public class IntroCube : MonoBehaviour
         }
         System.Array.Sort(keys, order);
 
-        for (int rank = 0; rank < order.Length; rank++)
+        // the small chunks come after the big pieces and have their own random numbers: the big pieces stay the same as without them
+        var bigRandom = random;
+        var smallRandom = new System.Random(Seed + 1);
+
+        for (int rank = 0; rank < order.Length + SmallChunkCount; rank++)
         {
-            List<Side> piece = CutPiece(middles, order[rank], half);
+            bool isSmall = rank >= order.Length;
+            random = isSmall ? smallRandom : bigRandom;
+            List<Side> piece = isSmall ? SmallChunk(random, half) : CutPiece(middles, order[rank], half);
             if (piece.Count < 4) continue;
 
             // the middle of the piece, and its biggest side: it will lie on that one
@@ -341,17 +365,32 @@ public class IntroCube : MonoBehaviour
                 }
             }
 
-            // most pieces land behind the line of the ball, so they do not hide it
-            float place = (rank + 0.5f) / order.Length * 2f - 1f;
-            float targetX = Mathf.Sign(place) * Mathf.Pow(Mathf.Abs(place), 1.3f) * Spread + Next(random, -Disorder, Disorder);
-            float targetZ = random.NextDouble() < 0.72 ? FloorHalfDepth : -FloorHalfDepth;
             float zMin = -FloorHalfDepth - near, zMax = FloorHalfDepth - far;
+            float targetX, targetZ, jump;
+            if (isSmall)
+            {
+                // anywhere on the floor, further than the big ones
+                float place = Next(random, -1f, 1f);
+                targetX = Mathf.Sign(place) * Mathf.Pow(Mathf.Abs(place), 0.8f) * Spread * SmallLaunchBoost + Next(random, -Disorder, Disorder);
+                targetX = Mathf.Clamp(targetX, -SmallMaxX, SmallMaxX);
+                targetZ = Next(random, -FloorHalfDepth, FloorHalfDepth);
+                jump = Next(random, JumpSpeed.x, JumpSpeed.y) * SmallLaunchBoost;
+            }
+            else
+            {
+                // most pieces land behind the line of the ball, so they do not hide it
+                float place = (rank + 0.5f) / order.Length * 2f - 1f;
+                targetX = Mathf.Sign(place) * Mathf.Pow(Mathf.Abs(place), 1.3f) * Spread + Next(random, -Disorder, Disorder);
+                targetZ = random.NextDouble() < 0.72 ? FloorHalfDepth : -FloorHalfDepth;
+                jump = Next(random, JumpSpeed.x, JumpSpeed.y);
+            }
             targetZ = zMin < zMax ? Mathf.Clamp(targetZ, zMin, zMax) : 0f;
 
-            float jump = Next(random, JumpSpeed.x, JumpSpeed.y);
             float restY = FloorY + height;
             float land = (jump + Mathf.Sqrt(Mathf.Max(0f, jump * jump + 2f * Gravity * (middle.y - restY)))) / Gravity;
             float bounceTime = 2f * Bounce * (Gravity * land - jump) / Gravity;
+            bool twice = isSmall && SmallBounce > 1;
+            if (twice) bounceTime *= 1f + Bounce;   // the second bounce starts with the speed left by the first one
             _end = Mathf.Max(_end, land + bounceTime + AfterGlow);
 
             flat.ToAngleAxis(out float degrees, out Vector3 axis);
@@ -368,10 +407,11 @@ public class IntroCube : MonoBehaviour
             float tone = (float)random.NextDouble();
 
             // for the push (same numbers as the shader's "stop")
-            var slotData = new Vector2(restPos.Count, 0f);
+            var slotData = new Vector2(restPos.Count, twice ? 1f : 0f);
             restPos.Add(new Vector3(targetX, restY, targetZ));
             halfSize.Add(wide * 0.7f);
-            stop.Add(land + 2f * Bounce * (Gravity * land - jump) / Gravity);
+            stop.Add(land + bounceTime);
+            small.Add(isSmall);
             zRange.Add(zMin < zMax ? new Vector2(zMin, zMax) : Vector2.zero);
 
             foreach (Side side in piece)
@@ -431,6 +471,7 @@ public class IntroCube : MonoBehaviour
         _halfSize = halfSize.ToArray();
         _stop = stop.ToArray();
         _zRange = zRange.ToArray();
+        _small = small.ToArray();
         _offset = new Vector2[pieces];
         _slideDir = new Vector2[pieces];
         _yaw = new float[pieces];
@@ -440,7 +481,10 @@ public class IntroCube : MonoBehaviour
 
         // the shader moves the pieces: a box that always holds them, so Unity never hides them too early
         // (taller by twice the gap: the box is centred on the cube, and the floor is lower)
-        mesh.bounds = new Bounds(Vector3.zero, new Vector3((Spread + Disorder) * 2f + Size * 2f, Size * 6f + FloorBelow * 2f, Size * 2f));
+        float reachX = SmallChunkCount > 0 ? Mathf.Max(Spread + Disorder, SmallMaxX) : Spread + Disorder;
+        float topJump = JumpSpeed.y * (SmallChunkCount > 0 ? Mathf.Max(1f, SmallLaunchBoost) : 1f);
+        float reachY = Mathf.Max(Size * 3f + FloorBelow, Size + topJump * topJump / (2f * Gravity));
+        mesh.bounds = new Bounds(Vector3.zero, new Vector3(reachX * 2f + Size * 2f, reachY * 2f, Size * 2f));
         mesh.UploadMeshData(true);
         return mesh;
     }
@@ -464,6 +508,34 @@ public class IntroCube : MonoBehaviour
             }
         }
         return middles;
+    }
+
+    // A small chunk somewhere inside the cube: a crooked box whose top is smaller than its bottom and shifted (so its sides stay flat)
+    private List<Side> SmallChunk(System.Random random, float half)
+    {
+        float size = Next(random, SmallSizeRange.x, SmallSizeRange.y);
+        Vector3 scale = new Vector3(Next(random, 0.6f, 1f), Next(random, 0.45f, 0.9f), Next(random, 0.5f, 1f)) * (size * 0.5f);
+        float top = Next(random, 0.35f, 0.85f);
+        Vector3 shift = new Vector3(Next(random, -0.4f, 0.4f), 0f, Next(random, -0.4f, 0.4f));
+        Quaternion turned = Quaternion.Euler(Next(random, 0f, 360f), Next(random, 0f, 360f), Next(random, 0f, 360f));
+        float room = Mathf.Max(0f, half - size);
+        Vector3 place = new Vector3(Next(random, -room, room), Next(random, -room, room), Next(random, -room, room));
+
+        List<Side> sides = WholeCube(1f);
+        foreach (Side side in sides)
+        {
+            for (int i = 0; i < side.Points.Count; i++)
+            {
+                Vector3 p = side.Points[i];
+                if (p.y > 0f) p = new Vector3(p.x * top, p.y, p.z * top) + shift;
+                side.Points[i] = place + turned * Vector3.Scale(p, scale);
+            }
+
+            // the new direction of the side (its corners are in order, so this always points out)
+            side.Normal = Vector3.Cross(side.Points[1] - side.Points[0], side.Points[2] - side.Points[0]).normalized;
+            side.Outer = false;
+        }
+        return sides;
     }
 
     private static List<Side> WholeCube(float half)

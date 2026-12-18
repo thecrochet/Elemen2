@@ -83,7 +83,7 @@ Shader "Elemento/Tutorial/IntroCube"
                 float4 middle     : TEXCOORD1;   // xyz = middle of the piece, w = jump speed
                 float4 turn       : TEXCOORD2;   // xyz = axis, w = angle until it lies flat
                 float4 rest       : TEXCOORD3;   // xy = move along X and Z, z = height of the middle on the floor, w = time of the landing
-                float2 slot       : TEXCOORD4;   // x = number of the piece in the push texture, -1 = the whole cube
+                float2 slot       : TEXCOORD4;   // x = number of the piece in the push texture, -1 = the whole cube, y = 1: bounces twice
             };
 
             struct Varyings
@@ -110,14 +110,18 @@ Shader "Elemento/Tutorial/IntroCube"
 
                 // one small bounce after the landing (0.28 = Bounce in IntroCube.cs)
                 float up = 0.28 * (_Gravity * land - jump);
-                float stop = max(land + 2.0 * up / _Gravity, 1e-4);
+                float bounce1 = 2.0 * up / _Gravity;                          // seconds in the air: first bounce, then second one (small chunks)
+                float up2 = 0.28 * up * IN.slot.y;
+                float stop = max(land + bounce1 + 2.0 * up2 / _Gravity, 1e-4);
 
                 float k = saturate(_Age / stop);
                 float glide = 1.0 - (1.0 - k) * (1.0 - k);
 
                 float t = _Age - land;
                 float fall = IN.middle.y + jump * _Age - 0.5 * _Gravity * _Age * _Age;
-                float hop = IN.rest.z + max(0.0, up * t - 0.5 * _Gravity * t * t);
+                float t2 = t - bounce1;
+                float hop = IN.rest.z + (t2 < 0.0 ? max(0.0, up * t - 0.5 * _Gravity * t * t)
+                                                  : max(0.0, up2 * t2 - 0.5 * _Gravity * t2 * t2));
 
                 float3 middle;
                 middle.x = IN.middle.x + IN.rest.x * glide;
