@@ -1,21 +1,32 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
-// HesitationHint: shows a TutorialSign ONLY when the player looks stuck. A player who understands never sees it.
+// HesitationHint: shows a hint (the CalloutPrompt, or a TutorialSign) ONLY when the player looks stuck. A player who understands never sees it.
 //
-//   - The sign appears when the ball spent "Wait Seconds" inside the Zone (the time adds up if it leaves and comes back),
+//   - The hint appears when the ball spent "Wait Seconds" inside the Zone (the time adds up if it leaves and comes back),
 //     OR when it fell "Fail Count" times into one of the Fail Zones (the catch floor under a gap).
 //   - It fades away for good as soon as the ball reaches the Pass Zone. A respawn does not bring it back (on purpose).
 //
 // SETUP: this object + one child with a Box Collider (Is Trigger) per zone. Do not rotate the zones.
 // The sign can stay switched OFF in the scene: this script switches it on when it is needed.
-// This script fades the text itself, so the sign's own Box Collider is not used anymore.
+// Callout filled = the small callout from the ball is used and the sign stays off.
+// This script fades the sign's text itself, so the sign's own Box Collider is not used anymore.
 [DisallowMultipleComponent]
 public class HesitationHint : MonoBehaviour
 {
-    [Tooltip("The sign to show (leave it switched off in the scene).")]
+    [Tooltip("The sign to show (leave it switched off in the scene). Not used when Callout is filled.")]
     public TutorialSign Sign;
 
+    [Header("Callout (replaces the sign)")]
+    [Tooltip("The CalloutPrompt of the scene (one for all the hints). Empty = the old sign is shown.")]
+    public CalloutPrompt Callout;
+    [Tooltip("The text of the callout. {button} = the button of the action below, on the device in use.")]
+    public string CalloutText = "[{button}] JUMP";
+    [Tooltip("The action whose button is shown. Empty = the Button of the Sign.")]
+    public InputActionReference CalloutButton;
+
+    [Header("Player")]
     [Tooltip("The ball. Taken from the RespawnManager if empty.")]
     public CC_ELEMENTO Player;
 
@@ -57,9 +68,11 @@ public class HesitationHint : MonoBehaviour
         if (Sign != null)
             _label = Sign.Label != null ? Sign.Label : Sign.GetComponentInChildren<TMP_Text>(true);
 
-        if (Player == null || _label == null || Zone == null || PassZone == null)
+        if (Callout != null && CalloutButton == null && Sign != null) CalloutButton = Sign.Button;
+
+        if (Player == null || (_label == null && Callout == null) || Zone == null || PassZone == null)
         {
-            Debug.LogWarning("HesitationHint: the Player, Sign, Zone or Pass Zone slot is empty.", this);
+            Debug.LogWarning("HesitationHint: the Player, Callout / Sign, Zone or Pass Zone slot is empty.", this);
             enabled = false;
             return;
         }
@@ -73,10 +86,13 @@ public class HesitationHint : MonoBehaviour
             _fails[i] = ReadBox(FailZones[i]);
 
         // the sign waits in the dark, and it must not react to the ball by itself
-        if (Sign.TryGetComponent(out BoxCollider signBox))
-            signBox.enabled = false;
+        if (Sign != null)
+        {
+            if (Sign.TryGetComponent(out BoxCollider signBox))
+                signBox.enabled = false;
 
-        Sign.gameObject.SetActive(false);
+            Sign.gameObject.SetActive(false);
+        }
     }
 
     // the box in world space. The collider is then switched off: physics has nothing to do with it.
@@ -93,6 +109,12 @@ public class HesitationHint : MonoBehaviour
     {
         if (!_passed) Watch();
 
+        if (Callout != null)
+        {
+            UpdateCallout();
+            return;
+        }
+
         Fade();
 
         // passed and invisible: this hint has nothing left to do
@@ -101,6 +123,20 @@ public class HesitationHint : MonoBehaviour
             Sign.gameObject.SetActive(false);
             enabled = false;
         }
+    }
+
+    // The callout does its own drawing and fading: we only say when. It is shared, so wait until it is free.
+    private void UpdateCallout()
+    {
+        if (IsShown && Callout.Owner == null)
+            Callout.Show(this, Player, CalloutButton != null ? CalloutButton.action : null, CalloutText);
+
+        if (_passed) enabled = false;   // OnDisable hides it, for good
+    }
+
+    private void OnDisable()
+    {
+        if (Callout != null) Callout.Hide(this);
     }
 
     private void Watch()
@@ -132,6 +168,8 @@ public class HesitationHint : MonoBehaviour
         if (_waited >= WaitSeconds || (FailCount > 0 && _failed >= FailCount))
         {
             IsShown = true;
+            if (Callout != null) return;
+
             Sign.gameObject.SetActive(true);   // its Awake writes the message and makes the text invisible
             _label.alpha = 0f;
         }

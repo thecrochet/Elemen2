@@ -4,11 +4,14 @@ using UnityEngine.InputSystem;
 // ButtonPrompt: knows which device the player is using RIGHT NOW (keyboard or gamepad),
 // and gives the name of the button of an action on that device ("Space" or "A" for Jump).
 //
-// It is not a component: nothing to place in a scene. TutorialSign uses it.
+// It is not a component: nothing to place in a scene. TutorialSign, CalloutPrompt and the title's MainMenu use it.
 // The names come from the real bindings of the Input Actions asset, so they follow any change made there.
 public static class ButtonPrompt
 {
     public static bool UsingGamepad { get; private set; }
+
+    // false until the player has touched a keyboard or a gamepad once
+    public static bool DeviceKnown { get; private set; }
 
     // Raised once each time the player goes from the keyboard to a gamepad, or back
     public static event System.Action DeviceChanged;
@@ -20,6 +23,7 @@ public static class ButtonPrompt
     private static void Init()
     {
         UsingGamepad = false;
+        DeviceKnown = false;
         DeviceChanged = null;
     }
 
@@ -44,6 +48,13 @@ public static class ButtonPrompt
         // only a keyboard or a gamepad counts: a mouse that moves a little must not change the signs
         bool gamepad = device is Gamepad;
         if (!gamepad && !(device is Keyboard)) return;
+        SetDevice(gamepad);
+    }
+
+    // Also called by a screen where few actions are on (PRESS START): it sees every key and button itself
+    public static void SetDevice(bool gamepad)
+    {
+        DeviceKnown = true;
         if (gamepad == UsingGamepad) return;
 
         UsingGamepad = gamepad;

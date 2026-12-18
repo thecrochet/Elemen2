@@ -10,6 +10,9 @@ using UnityEngine.UI;
 //   3) the OUTER frame is drawn on: from the 2 anchors on the level (StartAnchor, EndAnchor) straight neon lines grow at
 //      a constant speed, horizontal first to the side of the frame, then up and down, turn 90 degrees at the corners and
 //      meet at the middle of the top and bottom edges.
+//   4) End Mode = Fade To Black (default): everything fades to black, the HUB is switched on behind the black (its hitch
+//      is hidden there), its title fades in from black, then PRESS START appears. The end.
+// End Mode = Cross Fade (the older ending):
 //   4) the frame is closed: the HUB is switched on UNDER the frozen picture (its hitch is hidden there, the lines wait).
 //      Once the HUB's TitleScreen is ready the frozen picture fades to it, with the lead-in lines from the level.
 //   5) StepDelay later the INNER frame draws on the same way, then the crosshairs, corner overshoots and ruler ticks.
@@ -19,6 +22,8 @@ using UnityEngine.UI;
 // It keeps itself alive through the scene change (DontDestroyOnLoad) and deletes itself at the end.
 public class TitleReveal : MonoBehaviour
 {
+    public enum RevealEnd { FadeToBlack, CrossFade }
+
     [Header("Scene")]
     [Tooltip("The scene of the title (must be in the Build Settings).")]
     public string HubSceneName = "HUB";
@@ -47,12 +52,22 @@ public class TitleReveal : MonoBehaviour
     [Tooltip("How far the head's light reaches (canvas units).")]
     [Min(0.5f)] public float HeadSize = 10f;
 
+    [Header("End of the reveal")]
+    [Tooltip("Fade To Black = picture and lines go to black, then the HUB title fades in. Cross Fade = the frozen picture melts into the HUB.")]
+    public RevealEnd EndMode = RevealEnd.FadeToBlack;
+    [Tooltip("Fade To Black: seconds for the frozen picture and the lines to go to black.")]
+    [Min(0.01f)] public float FadeOut = 0.6f;
+    [Tooltip("Fade To Black: shortest time in full black. It stays black longer if the HUB is not ready.")]
+    [Min(0f)] public float BlackHold = 0.3f;
+    [Tooltip("Fade To Black: seconds for the HUB title to come out of the black.")]
+    [Min(0.01f)] public float FadeIn = 0.8f;
+
     [Header("Timing (seconds)")]
     [Tooltip("Time from Play() to the first line: the camera pull-back of the ceremony (its Title Move Time).")]
     [Min(0f)] public float PullBackTime = 4f;
-    [Tooltip("Once the HUB is ready, the frozen picture (and the lead-in lines) fade to it in this time.")]
+    [Tooltip("Cross Fade only: once the HUB is ready, the frozen picture (and the lead-in lines) fade to it in this time.")]
     [Min(0.05f)] public float FrozenFadeTime = 0.5f;
-    [Tooltip("At the end the drawn lines cross-fade into the HUB's own frame.")]
+    [Tooltip("Cross Fade only: at the end the drawn lines cross-fade into the HUB's own frame.")]
     [Min(0.01f)] public float HandOverTime = 0.15f;
     [Tooltip("Safety: give up waiting for the HUB after this long.")]
     [Min(1f)] public float ReadyTimeout = 8f;
@@ -117,6 +132,13 @@ public class TitleReveal : MonoBehaviour
 
         HubFadeIn.AnnounceLeave();   // the music moves on to the hub track (no white screen)
 
+        if (EndMode == RevealEnd.FadeToBlack)
+        {
+            yield return EndThroughBlack(outerClosed);
+            Destroy(gameObject);
+            yield break;
+        }
+
         // ---- 3..5) one clock runs every line ----
         float clock = 0f;
         float fade = 0f;
@@ -168,6 +190,70 @@ public class TitleReveal : MonoBehaviour
         if (title != null) title.FrameFormed();
 
         Destroy(gameObject);
+    }
+
+    // Outer frame -> black -> the HUB's title out of the black. Only fades: the same with Flashes OFF.
+    private IEnumerator EndThroughBlack(float outerClosed)
+    {
+        // ---- the outer frame draws on and closes ----
+        for (float clock = 0f; clock < outerClosed; clock += Step())
+        {
+            if (Trace != null) Trace.SetTime(clock, 1f, 1f);
+            yield return null;
+        }
+
+        // ---- the picture (with its grid) and every line go to black ----
+        for (float t = 0f; t < FadeOut; t += Step())
+        {
+            float light = 1f - Smooth(t / FadeOut);
+            if (Frozen != null) Frozen.color = new Color(light, light, light, 1f);
+            if (Trace != null) Trace.SetTime(outerClosed, light, light);
+            yield return null;
+        }
+        if (Trace != null) Trace.SetTime(outerClosed, 0f, 0f);
+        if (Frozen != null)
+        {
+            Frozen.texture = null;   // a plain black image now
+            Frozen.color = Color.black;
+            Frozen.enabled = true;
+        }
+        yield return null;           // one black frame on screen before the hitch of the new scene
+
+        // ---- black: the HUB is switched on behind it ----
+        TitleScreen.RequestTitle(true);
+        if (_load != null) _load.allowSceneActivation = true;
+
+        float held = 0f;
+        while (held < BlackHold || !HubReady())
+        {
+            held += Step();
+            if (held > ReadyTimeout) break;
+            yield return null;
+        }
+
+        // ---- the title, complete, comes out of the black ----
+        TitleScreen title = TitleScreen.Current;
+        if (title != null) title.ShowComplete();
+        yield return null;
+
+        for (float t = 0f; t < FadeIn; t += Step())
+        {
+            if (Frozen != null) Frozen.color = new Color(0f, 0f, 0f, 1f - Smooth(t / FadeIn));
+            yield return null;
+        }
+        if (Frozen != null) Frozen.enabled = false;
+        if (title != null) title.FrameFormed();   // PRESS START comes next
+    }
+
+    private static bool HubReady()
+    {
+        return TitleScreen.Current != null && TitleScreen.Current.Ready;
+    }
+
+    // the first frames of a new scene are long: slow down instead of jumping
+    private static float Step()
+    {
+        return Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
     }
 
     // ------------------------------------------------------------------

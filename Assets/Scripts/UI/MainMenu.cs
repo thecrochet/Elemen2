@@ -46,6 +46,14 @@ public class MainMenu : MonoBehaviour
     [Tooltip("On = the screen fades in from black when the menu starts. Off for the title of the hub (it is already on screen).")]
     public bool FadeInAtStart = true;
 
+    [Header("Press start")]
+    [Tooltip("The pause action (Gameplay/PauseGame). Filled = ONLY its buttons leave PRESS START (gamepad Start, Esc on the keyboard, or their rebinds). Empty = any button, as before.")]
+    public InputActionReference StartAction;
+    [Tooltip("With Start Action: the text. {button} = its button on the last device used.")]
+    public string StartMessage = "PRESS {button}";
+    [Tooltip("The name written for the gamepad Start button (some pads call it Menu or Options).")]
+    public string GamepadStartName = "START";
+
     [Header("Look")]
     public Color TextColor = new Color(0.35f, 0.95f, 1f, 1f);
     public Color ScreenColor = new Color(0.01f, 0.04f, 0.09f, 1f);
@@ -102,6 +110,7 @@ public class MainMenu : MonoBehaviour
     private bool _loading;
     private bool _hasSave;
     private bool _fullscreen;
+    private bool _startSwitchedOn;   // the pause action was off: we switch it off again when we leave
     private GameObject _shownSelection;
     private readonly Dictionary<Button, string> _labels = new Dictionary<Button, string>();
 
@@ -141,6 +150,43 @@ public class MainMenu : MonoBehaviour
 
         if (FadeGroup != null && FadeInAtStart)
             StartCoroutine(Fade(1f, 0f));
+    }
+
+    private void OnEnable()
+    {
+        if (StartAction == null) return;
+
+        _startSwitchedOn = !StartAction.action.enabled;
+        if (_startSwitchedOn) StartAction.action.Enable();
+
+        // nothing touched yet, but a pad is plugged in: talk to the pad (the first key press corrects it)
+        if (!ButtonPrompt.DeviceKnown && Gamepad.current != null) ButtonPrompt.SetDevice(true);
+
+        ButtonPrompt.DeviceChanged += WriteStartMessage;
+        WriteStartMessage();
+    }
+
+    private void OnDisable()
+    {
+        ButtonPrompt.DeviceChanged -= WriteStartMessage;
+        if (_startSwitchedOn && StartAction != null) StartAction.action.Disable();
+        _startSwitchedOn = false;
+    }
+
+    // "PRESS START" or "PRESS ESC": the real button, on the last device used. Only runs on a change.
+    private void WriteStartMessage()
+    {
+        if (PressStartText == null || StartAction == null) return;
+
+        string button = null;
+        if (ButtonPrompt.UsingGamepad)
+        {
+            foreach (InputBinding binding in StartAction.action.bindings)
+                if (binding.effectivePath == "<Gamepad>/start") button = GamepadStartName;
+        }
+        if (button == null) button = ButtonPrompt.NameOf(StartAction.action);
+
+        PressStartText.text = StartMessage.Replace("{button}", button.ToUpperInvariant());
     }
 
     private void Hook(Button button, UnityEngine.Events.UnityAction action)
@@ -210,7 +256,9 @@ public class MainMenu : MonoBehaviour
             case Page.Boot:
                 Blink();
 
-                if (AnyPress(keyboard, pad))
+                if (StartAction != null) WatchDevice(keyboard, pad);
+
+                if (StartAction != null ? StartAction.action.WasPressedThisFrame() : AnyPress(keyboard, pad))
                 {
                     if (StartGoesStraightIn && EnterHubRequested != null) EnterHub();
                     else GoTo(Page.Main);
@@ -254,6 +302,19 @@ public class MainMenu : MonoBehaviour
     {
         _pendingPage = page;
         _hasPending = true;
+    }
+
+    // Any key or button tells which device is in use (the text follows it), even the ones that do nothing here
+    private static void WatchDevice(Keyboard keyboard, Gamepad pad)
+    {
+        if (keyboard != null && keyboard.anyKey.wasPressedThisFrame) ButtonPrompt.SetDevice(false);
+
+        if (pad != null && (pad.startButton.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame
+            || pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame
+            || pad.buttonWest.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame
+            || pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame
+            || pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame
+            || pad.leftStick.up.wasPressedThisFrame || pad.leftStick.down.wasPressedThisFrame)) ButtonPrompt.SetDevice(true);
     }
 
     private static bool AnyPress(Keyboard keyboard, Gamepad pad)

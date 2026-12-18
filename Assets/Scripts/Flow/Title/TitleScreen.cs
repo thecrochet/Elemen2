@@ -106,6 +106,7 @@ public class TitleScreen : MonoBehaviour
     private bool _waitForReveal;     // the frame comes from the reveal's lines
     private bool _straightIn;        // PRESS START goes straight in (coming from the tutorial)
     private bool _frameFormed;
+    private bool _complete;          // the reveal showed the whole title out of the black: no light-up
     private bool _entering;
     private int _lateUpdates;
 
@@ -222,6 +223,16 @@ public class TitleScreen : MonoBehaviour
         _frameFormed = true;
     }
 
+    // The reveal ends in black (TitleReveal, Fade To Black): put everything in place behind it, it fades in as one picture.
+    // FrameFormed() is called once the black is gone.
+    public void ShowComplete()
+    {
+        _complete = true;
+        Frame.SetLines(1f, 1f, 1f);
+        Frame.SetTitle(1f, 1f);
+        SetGrid(1f);
+    }
+
     private void EnterHub()
     {
         _entering = true;
@@ -279,7 +290,7 @@ public class TitleScreen : MonoBehaviour
         Frame.SetLines(1f, 1f, 1f);
 
         bool flicker = GameSettings.Flashes;
-        for (float t = 0f; t < TitleDelay + TitleTime; t += Time.deltaTime)
+        for (float t = 0f; !_complete && t < TitleDelay + TitleTime; t += Time.deltaTime)
         {
             float k = Mathf.Clamp01((t - TitleDelay) / TitleTime);
             float light = !flicker ? Smooth(k) : k >= 1f ? 1f : k * (Mathf.Sin(k * 22f) > -0.2f ? 1f : 0.15f);

@@ -640,3 +640,30 @@ Agent tools: `AgentScripts/P1_*.cs` (P1_Play = rehearsal with temporary values, 
 - Unity pauses every VideoPlayer while the Editor window is in the background (tested with a bare player too): keep Unity in front to see the video.
 - Spark ball: `_ElectricColor` (1.5, 1.1, 0.25) = half, `_RimStrength` 2.2 (was 0.8) keeps the gold on the rim; `_GlassAlpha` 0.08, `_RimPower` 7, `_RimCover` 0.9, `_CoreStrength` 0.1. Aether: the same with `_RimStrength` 1.4.
 - `Assets/Video/INTRO_LOGO.mp4` (old copy) is no longer used by any scene. Kept.
+
+## POLISH2 Callout prompts, PRESS START keys, fade through black (started 2026-12-18)
+Agent tools: `AgentScripts/P2_*.cs` (`P2_Callout.Run` / `P2_Title.Run` = Play mode rehearsals, nothing saved; `P2_Callout.Apply` / `ApplyHub` = write the prefab and the scenes). Screenshots: `Recordings/POLISH2/`.
+
+- [x] Code: `CalloutPrompt` + shader `CalloutLine`, `HesitationHint` (Callout slots), `ButtonPrompt.SetDevice`, `MainMenu` (Start Action), `TitleReveal` (End Mode, 3 times), `TitleScreen.ShowComplete`. Compiles 0/0
+- [x] Callout rehearsal (not saved): 3 hints, gamepad + keyboard, 5 screen edges, hides for good after the pass, 0 bytes in LateUpdate
+- [x] Font: real `[` `]` glyphs added to `ShareTechMono_SDF.asset` (it was a Static atlas of 74 characters without them). No shader brackets
+- [x] Title rehearsal: fade through black, PRESS START keys
+- [x] User OK (2026-12-18), then `P2_Font.Apply`, `P2_Callout.Apply`, `P2_Callout.ApplyHub`
+- [x] One check with the saved values, screenshots `Recordings/POLISH2/final_*`
+- [ ] User test in Play mode, with the real ceremony and a real gamepad
+- [ ] Build `Builds/POLISH2/`: skipped for now (user, 2026-12-18)
+
+**How it works**
+- One `Flow/CalloutPrompt` (prefab) is shared by the 3 `HesitationHint`. Filled `Callout` slot = callout, empty = the old sign. Timing of the hints unchanged.
+- `MainMenu.StartAction` (Gameplay/PauseGame) = the only way out of PRESS START. Empty = any button, as before. The text follows the last device: PRESS START / PRESS ESC; with a pad plugged in and nothing touched yet: PRESS START.
+- `TitleReveal.EndMode` FadeToBlack: the frame goes to black with the picture and the lines; the HUB is activated behind the black; the whole title fades in as one picture, without the neon light-up (Boot keeps the light-up).
+
+**Measured (Editor, saved values, virtual devices)**
+- Label 32 units high in all, font size 28. 0 bytes in 200 `CalloutPrompt.LateUpdate` and 200 `MainMenu.Update`. Label on screen at 5 edges, 126 units from the middle of the ball.
+- 116 keys, 15 pad buttons / triggers and 2 mouse buttons do nothing; only Esc and Start open it. On the menu pages Esc still means "back".
+- Black: brightest pixel 0/255, about 1.3 s in the Editor instead of 0.3 (it waits for the HUB to load; screenshots slow it too).
+
+**Found**
+- The HUB has no pause menu (no `PauseMenu`, no `CabinetMenu`), so Esc / Start clash with nothing on the title. If a `CabinetMenu` is added to the HUB, `TitleScreen` must switch it off during the title: it opens on the same buttons.
+- Binding clash (not changed): gamepad West = Dash and Attack. GroudPound is on East.
+- Saving HUB also wrote default values of newer script fields (music settings) into the scene.

@@ -966,6 +966,9 @@ MonoBehaviour:
   PlayOnStart: 1
   MasterVolume: 0.8
   FollowMusicOption: 1
+  ReverbMix: 1
+  DelayMix: 1
+  PauseCutoffHz: 260
   PlayerTransform: {fileID: 533558154}
   WalkSpeedRef: 11
   RunSpeedRef: 16
@@ -973,18 +976,36 @@ MonoBehaviour:
   FlowDecayRate: 0.42
   OverrideFlowManually: 0
   ManualFlowSlider: 0.5
+  ReactToSfx: 1
+  FlowBurstOnMoves: 1
+  DeathDipOnDeath: 1
+  UnlockLayerOnGates: 0
+  AnswerHazardsInKey: 1
   MuffleOnTimeScaleZero: 1
   PauseMuffleSpeed: 8
   DeathDipDuration: 0.22
   BroadcastBeatPulseShader: 1
   BeatPulseDecay: 7.5
+  BandDecaySpeed: 6
+  FlashesOffVisualScale: 0.28
+  SceneFadeOutTime: 0.15
   ExtraLatencyMs: 0
+  WebMusic: 0
+  WebChunkMs: 80
+  WebChunksAhead: 4
+  TestWebStreamingInEditor: 0
   _currentBar: 0
   _currentBeat: 0
   _effectiveBpm: 0
   _flowEnergy: 0
   _beatPulse: 0
+  _audioSub: 0
+  _audioMid: 0
+  _audioHigh: 0
   _unlockedLayerCount: 0
+  _webLiveSynth: 0
+  _webSynthMs: 0
+  _webGaps: 0
 --- !u!82 &34773666
 AudioSource:
   m_ObjectHideFlags: 0
@@ -4118,11 +4139,15 @@ Material:
     - _GridSize: 2
     - _GridWidth: 0.02
     - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 2.2, g: 0.484, b: 0.11000001, a: 2.2}
     - _FillColor: {r: 0.015, g: 0.0033, b: 0.00075, a: 0.015}
@@ -10809,11 +10834,16 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 0.44000003, g: 2.2, b: 1.98, a: 2.2}
     - _FillColor: {r: 0.003, g: 0.015, b: 0.013499999, a: 0.015}
@@ -11788,11 +11818,15 @@ Material:
     - _GridSize: 2
     - _GridWidth: 0.02
     - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 1.32, g: 0.33, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.009000001, g: 0.0022500001, b: 0.015, a: 0.015}
@@ -13864,11 +13898,16 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 0.11000001, g: 0.88000005, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.00075, g: 0.006, b: 0.015, a: 0.015}
@@ -18145,11 +18184,16 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 1.6500001, g: 1.8700001, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.0112499995, g: 0.01275, b: 0.015, a: 0.015}
@@ -27827,11 +27871,16 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 1.6500001, g: 1.8700001, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.0112499995, g: 0.01275, b: 0.015, a: 0.015}
@@ -32204,11 +32253,15 @@ Material:
     - _GridSize: 2
     - _GridWidth: 0.02
     - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 0.11000001, g: 0.88000005, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.00075, g: 0.006, b: 0.015, a: 0.015}
@@ -33673,11 +33726,15 @@ Material:
     - _GridSize: 2
     - _GridWidth: 0.02
     - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 2.2, g: 1.7600001, b: 0.66, a: 2.2}
     - _FillColor: {r: 0.015, g: 0.012, b: 0.0045000003, a: 0.015}
@@ -34496,6 +34553,9 @@ MonoBehaviour:
   FadeTime: 0.4
   PulseInsteadOfBlink: 1
   FadeInAtStart: 0
+  StartAction: {fileID: 7389161451101989784, guid: 6bc3fbc9c4da64a469990c67a32bbeab, type: 3}
+  StartMessage: PRESS {button}
+  GamepadStartName: START
   TextColor: {r: 0, g: 0.898, b: 1, a: 1}
   ScreenColor: {r: 0.094, g: 0.106, b: 0.11, a: 0}
   Font: {fileID: 11400000, guid: b87a8cdf543b022439ae1398c48df265, type: 2}
@@ -34876,11 +34936,16 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 2.2, g: 2.2, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.015, g: 0.015, b: 0.015, a: 0.015}
@@ -42920,11 +42985,15 @@ Material:
     - _GridSize: 2
     - _GridWidth: 0.02
     - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 0.33, g: 2.2, b: 0.66, a: 2.2}
     - _FillColor: {r: 0.0022500001, g: 0.015, b: 0.0045000003, a: 0.015}
@@ -46782,11 +46851,16 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 0.44000003, g: 1.6500001, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.003, g: 0.0112499995, b: 0.015, a: 0.015}
@@ -53645,11 +53719,15 @@ Material:
     - _GridSize: 2
     - _GridWidth: 0.02
     - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 1.32, g: 1.98, b: 2.2, a: 2.2}
     - _FillColor: {r: 0.009000001, g: 0.013499999, b: 0.015, a: 0.015}
@@ -55073,11 +55151,16 @@ Material:
     - _GridAmount: 0.35
     - _GridSize: 2
     - _GridWidth: 0.02
+    - _LightGroup: 0
+    - _MusicBand: 0
+    - _MusicFaces: 0
+    - _MusicReact: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 5
     - _TopBoost: 1.5
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 0, g: 1.98, b: 2.2, a: 2.2}
     - _FillColor: {r: 0, g: 0.013499999, b: 0.015, a: 0.015}
