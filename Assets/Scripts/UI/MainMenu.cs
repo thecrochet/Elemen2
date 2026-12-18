@@ -243,7 +243,12 @@ public class MainMenu : MonoBehaviour
     // ------------------------------------------------------------------
     private void Update()
     {
-        if (_loading) return;
+        if (_loading)
+        {
+            // Start was pressed but the hub is not ready yet (title over the tutorial): PRESS START keeps breathing
+            if (StartGoesStraightIn && _page == Page.Boot) Blink();
+            return;
+        }
 
         Keyboard keyboard = Keyboard.current;
         Gamepad pad = Gamepad.current;

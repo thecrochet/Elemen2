@@ -10,6 +10,7 @@ using UnityEngine.InputSystem;
 //   1) the frame: from Boot it draws itself out of the black; from the tutorial the reveal's lines become it
 //   2) crosshairs and ruler ticks grow, "EKA-87" and the corner "87" light up
 //   3) PRESS START (the MainMenu copy inside the frame) breathes about once a second
+//      (TitleReveal, Title Over World: PRESS START was already pressed over the tutorial, 1 to 4 are skipped)
 //   4) from the tutorial: PRESS START goes straight in. From Boot: the menu pages (Continue / New Game / Options / Quit);
 //      CONTINUE goes in, NEW GAME loads the tutorial (MainMenu does it)
 //   5) going in: the real ball materializes on the floor (glitch shell), the camera dives forward through the frame in
@@ -108,6 +109,7 @@ public class TitleScreen : MonoBehaviour
     private bool _straightIn;        // PRESS START goes straight in (coming from the tutorial)
     private bool _frameFormed;
     private bool _complete;          // the reveal showed the whole title out of the black: no light-up
+    private bool _startPressed;      // PRESS START was pressed over the tutorial world: straight to the ball and the dive
     private bool _entering;
     private int _lateUpdates;
 
@@ -239,7 +241,16 @@ public class TitleScreen : MonoBehaviour
     // FrameFormed() is called once the black is gone.
     public void ShowComplete()
     {
+        ShowComplete(1f, 1f, false);
+    }
+
+    // The same under the frozen picture of the tutorial (TitleReveal, Title Over World): the name and the details get the
+    // look they have over there. startPressed = no second PRESS START, FrameFormed() starts the ball and the dive.
+    public void ShowComplete(float titleScale, float detailAlpha, bool startPressed)
+    {
         _complete = true;
+        _startPressed = startPressed;
+        Frame.SetEmphasis(titleScale, detailAlpha);
         Frame.SetLines(1f, 1f, 1f);
         Frame.SetTitle(1f, 1f);
         SetGrid(1f);
@@ -310,6 +321,13 @@ public class TitleScreen : MonoBehaviour
             yield return null;
         }
         Frame.SetTitle(1f, 1f);
+
+        if (_startPressed)
+        {
+            yield return Dive(1f);
+            HandOver();
+            yield break;
+        }
 
         for (float t = 0f; t < PressStartDelay; t += Time.deltaTime)
             yield return null;

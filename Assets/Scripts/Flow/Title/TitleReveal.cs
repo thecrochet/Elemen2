@@ -10,7 +10,13 @@ using UnityEngine.UI;
 //   3) the OUTER frame is drawn on: from the 2 anchors on the level (StartAnchor, EndAnchor) straight neon lines grow at
 //      a constant speed, horizontal first to the side of the frame, then up and down, turn 90 degrees at the corners and
 //      meet at the middle of the top and bottom edges.
-//   4) End Mode = Fade To Black (default): everything fades to black, the HUB is switched on behind the black (its hitch
+// End Mode = Title Over World (POLISH3): no freeze at 2), no black, the HUB stays hidden until Start is pressed.
+//   4) the frame is closed: the live world dims to a faint skyline behind it (World Dim), the inner frame draws on, the
+//      name fades in, then PRESS START. The camera drifts very slowly. The ceremony's own exit timer is stopped here.
+//   5) Start: the picture is frozen (title included: nothing seems to happen), the HUB is switched on UNDER it, with the
+//      same frame and the same name at the same place. Then the frozen picture dissolves: only the world behind changes.
+// End Mode = Fade To Black:
+//   4) everything fades to black, the HUB is switched on behind the black (its hitch
 //      is hidden there), its title fades in from black, then PRESS START appears. The end.
 // End Mode = Cross Fade (the older ending):
 //   4) the frame is closed: the HUB is switched on UNDER the frozen picture (its hitch is hidden there, the lines wait).
@@ -22,7 +28,7 @@ using UnityEngine.UI;
 // It keeps itself alive through the scene change (DontDestroyOnLoad) and deletes itself at the end.
 public class TitleReveal : MonoBehaviour
 {
-    public enum RevealEnd { FadeToBlack, CrossFade }
+    public enum RevealEnd { FadeToBlack, CrossFade, TitleOverWorld }
 
     [Header("Scene")]
     [Tooltip("The scene of the title (must be in the Build Settings).")]
@@ -53,7 +59,7 @@ public class TitleReveal : MonoBehaviour
     [Min(0.5f)] public float HeadSize = 10f;
 
     [Header("End of the reveal")]
-    [Tooltip("Fade To Black = picture and lines go to black, then the HUB title fades in. Cross Fade = the frozen picture melts into the HUB.")]
+    [Tooltip("Fade To Black = picture and lines go to black, then the HUB title fades in. Cross Fade = the frozen picture melts into the HUB. Title Over World = the title stays over the dimmed tutorial, the HUB only appears after Start.")]
     public RevealEnd EndMode = RevealEnd.FadeToBlack;
     [Tooltip("Fade To Black: seconds for the frozen picture and the lines to go to black.")]
     [Min(0.01f)] public float FadeOut = 0.6f;
@@ -62,12 +68,44 @@ public class TitleReveal : MonoBehaviour
     [Tooltip("Fade To Black: seconds for the HUB title to come out of the black.")]
     [Min(0.01f)] public float FadeIn = 0.8f;
 
+    [Header("Title Over World: links (children of this canvas)")]
+    [Tooltip("Full-screen black image UNDER the lines and the title: it dims the world.")]
+    public Image Dim;
+    [Tooltip("The frame and the name (a copy of the HUB's, its object switched OFF in the scene).")]
+    public TitleFrame Title;
+    [Tooltip("The PRESS START page (a MainMenu, its object switched OFF in the scene).")]
+    public MainMenu Menu;
+    [Tooltip("The ceremony that plays this reveal: its exit timer is stopped once the frame is closed. Found by itself if empty.")]
+    public PowerUnlockCeremony Ceremony;
+
+    [Header("Title Over World: look")]
+    [Tooltip("Light left on the tutorial world behind the title (1 = as bright as after the climax, 0 = black).")]
+    [Range(0f, 1f)] public float WorldDim = 0.25f;
+    [Tooltip("Speed of the slow camera drift behind the title (world units per second). 0 = still.")]
+    [Min(0f)] public float DriftSpeed = 0.3f;
+    [Tooltip("The drift goes this far to each side, then comes back (world units).")]
+    [Min(0.1f)] public float DriftRange = 20f;
+    [Tooltip("Size of the name EKA-87 on this first title (1 = the size of the HUB title).")]
+    [Range(0.5f, 2f)] public float TitleScale = 1.35f;
+    [Tooltip("Strength of the details of the frame: crosshairs, ticks, dots, corner overshoots (1 = as on the HUB title).")]
+    [Range(0f, 1f)] public float DetailAlpha = 0.5f;
+
+    [Header("Title Over World: timing (seconds)")]
+    [Tooltip("The world dims in this time, from the moment the frame is closed.")]
+    [Min(0.05f)] public float DimTime = 1.2f;
+    [Tooltip("The crosshairs and the ticks grow.")]
+    [Min(0.05f)] public float DetailTime = 0.6f;
+    [Tooltip("The name fades in (no flicker, the same with Flashes OFF).")]
+    [Min(0.05f)] public float TitleTime = 1f;
+    [Tooltip("From the complete name to PRESS START.")]
+    [Min(0f)] public float PressStartDelay = 0.5f;
+
     [Header("Timing (seconds)")]
     [Tooltip("Time from Play() to the first line: the camera pull-back of the ceremony (its Title Move Time).")]
     [Min(0f)] public float PullBackTime = 4f;
     [Tooltip("Cross Fade only: once the HUB is ready, the frozen picture (and the lead-in lines) fade to it in this time.")]
     [Min(0.05f)] public float FrozenFadeTime = 0.5f;
-    [Tooltip("Cross Fade only: at the end the drawn lines cross-fade into the HUB's own frame.")]
+    [Tooltip("Title Over World: after Start, the tutorial dissolves into the HUB (about 0.6). Cross Fade: the drawn lines cross-fade into the HUB's own frame (0.15).")]
     [Min(0.01f)] public float HandOverTime = 0.15f;
     [Tooltip("Safety: give up waiting for the HUB after this long.")]
     [Min(1f)] public float ReadyTimeout = 8f;
@@ -75,6 +113,15 @@ public class TitleReveal : MonoBehaviour
     private bool _playing;
     private AsyncOperation _load;
     private RenderTexture _shot;
+    private bool _startPressed;
+    private Transform _drifting;         // the camera that drifts behind the title (null = no drift)
+    private Vector3 _driftFrom;
+    private float _driftClock;
+
+    private const float TakeOverTime = 0.15f;   // the traced lines become the frame (same lines: nothing is seen)
+    private const float SmoothFrame = 1f / 30f; // the HUB has settled after 3 frames in a row shorter than this
+    private const float SettleTimeout = 1.5f;
+
     private readonly WaitForEndOfFrame _endOfFrame = new WaitForEndOfFrame();
 
     private void Awake()
@@ -84,10 +131,18 @@ public class TitleReveal : MonoBehaviour
 
         if (Frozen != null) Frozen.enabled = false;
         if (Trace != null) Trace.SetTime(0f, 0f, 0f);
+        if (Dim != null) Dim.enabled = false;
+
+        if (EndMode == RevealEnd.TitleOverWorld && (Trace == null || Frozen == null || Dim == null || Title == null || Menu == null))
+        {
+            Debug.LogWarning("TitleReveal: Title Over World needs Trace, Frozen, Dim, Title and Menu. Fade To Black is used instead.", this);
+            EndMode = RevealEnd.FadeToBlack;
+        }
     }
 
     private void OnDestroy()
     {
+        if (Menu != null) Menu.EnterHubRequested -= OnStartPressed;
         if (_shot != null)
         {
             _shot.Release();
@@ -125,10 +180,27 @@ public class TitleReveal : MonoBehaviour
         // ---- 2) freeze the last picture, plan every line on it ----
         yield return _endOfFrame;
         Camera camera = CameraView.GameCamera();
-        Freeze();
-
         float outerClosed = 0f, end = 0f;
-        if (Trace != null) Plan(camera, out outerClosed, out end);
+
+        if (EndMode == RevealEnd.TitleOverWorld)
+        {
+            // the world stays live. Everything that costs time is switched on now, invisible, while nothing moves.
+            MakeShot();
+            Title.gameObject.SetActive(true);
+            Title.SetEmphasis(TitleScale, DetailAlpha);
+            Title.SetBackground(0f, 0f, 0f);
+            Title.SetLines(0f, 0f, 0f);
+            Title.SetTitle(0f, 0f);
+
+            Plan(camera, false, out outerClosed, out end);
+            HubFadeIn.AnnounceLeave();   // the music moves on to the hub track (no white screen)
+            yield return StayOverWorld(outerClosed, end);
+            Destroy(gameObject);
+            yield break;
+        }
+
+        Freeze();
+        if (Trace != null) Plan(camera, true, out outerClosed, out end);
 
         HubFadeIn.AnnounceLeave();   // the music moves on to the hub track (no white screen)
 
@@ -245,6 +317,150 @@ public class TitleReveal : MonoBehaviour
         if (title != null) title.FrameFormed();   // PRESS START comes next
     }
 
+    // ------------------------------------------------------------------
+    // TITLE OVER WORLD: the title over the live tutorial, the HUB only after Start. Only fades: the same with Flashes OFF.
+    // ------------------------------------------------------------------
+    private IEnumerator StayOverWorld(float outerClosed, float end)
+    {
+        // ---- the outer frame draws on, over the live world (the camera stands still: the lines start on the level) ----
+        float clock = 0f;
+        for (; clock < outerClosed; clock += Step())
+        {
+            Trace.SetTime(clock, 1f, 1f);
+            yield return null;
+        }
+
+        // ---- closed: the title stays here now. The world and the lead-in lines dim, the inner frame draws on ----
+        StayHere();
+        Dim.color = Color.clear;
+        Dim.enabled = true;
+
+        for (float t = 0f; t < DimTime || clock < end; t += Step(), clock += Step())
+        {
+            float k = Smooth(t / DimTime);
+            Dim.color = new Color(0f, 0f, 0f, (1f - WorldDim) * k);
+            Trace.SetTime(clock, 1f, 1f - k);
+            yield return null;
+        }
+        Dim.color = new Color(0f, 0f, 0f, 1f - WorldDim);
+
+        // ---- the same lines, drawn by the frame itself from now on ----
+        for (float t = 0f; t < TakeOverTime; t += Step())
+        {
+            float k = t / TakeOverTime;
+            Title.SetLines(1f, 0f, k);
+            Trace.SetTime(end, 1f - k, 0f);
+            yield return null;
+        }
+        Trace.SetTime(end, 0f, 0f);
+        Trace.enabled = false;
+
+        // ---- the details and the name ----
+        for (float t = 0f; t < DetailTime || t < TitleTime; t += Step())
+        {
+            float light = Smooth(t / TitleTime);
+            Title.SetLines(1f, Smooth(t / DetailTime), 1f);
+            Title.SetTitle(light, light);
+            yield return null;
+        }
+        Title.SetLines(1f, 1f, 1f);
+        Title.SetTitle(1f, 1f);
+
+        for (float t = 0f; t < PressStartDelay; t += Step())
+            yield return null;
+
+        // ---- PRESS START ----
+        CursorLockMode cursorLock = Cursor.lockState;   // the menu frees the cursor: the HUB gets it back as it was
+        bool cursorVisible = Cursor.visible;
+        Menu.StartGoesStraightIn = true;
+        Menu.EnterHubRequested += OnStartPressed;
+        Menu.gameObject.SetActive(true);
+
+        // the HUB is not loaded yet: the title just stays (Unity stops at 0.9 until the scene may be switched on)
+        while (!_startPressed || (_load != null && _load.progress < 0.9f))
+            yield return null;
+
+        // ---- Start: freeze the picture, title included. Nothing seems to happen. ----
+        yield return _endOfFrame;
+        _drifting = null;
+        Freeze();
+        Frozen.transform.SetAsLastSibling();   // above the title
+        yield return null;
+
+        Title.gameObject.SetActive(false);
+        Menu.gameObject.SetActive(false);
+        Dim.enabled = false;
+        Cursor.lockState = cursorLock;
+        Cursor.visible = cursorVisible;
+
+        // ---- the HUB is switched on under it (its hitch is hidden), with the same frame and name ----
+        TitleScreen.RequestTitle(true);
+        if (_load != null) _load.allowSceneActivation = true;
+        else SceneManager.LoadScene(HubSceneName);
+
+        for (float t = 0f; !HubReady() && t < ReadyTimeout; t += Step())
+            yield return null;
+
+        TitleScreen title = TitleScreen.Current;
+        if (title != null) title.ShowComplete(TitleScale, DetailAlpha, true);
+
+        // its first frames are long: dissolve only once they run smoothly
+        int smooth = 0;
+        for (float t = 0f; smooth < 3 && t < SettleTimeout; t += Time.unscaledDeltaTime)
+        {
+            yield return null;
+            smooth = Time.unscaledDeltaTime < SmoothFrame ? smooth + 1 : 0;
+        }
+
+        // ---- the dissolve: the frame and the name are the same in both pictures, only the world behind changes ----
+        for (float t = 0f; t < HandOverTime; t += Step())
+        {
+            Frozen.color = new Color(1f, 1f, 1f, 1f - Smooth(t / HandOverTime));
+            yield return null;
+        }
+        Frozen.enabled = false;
+        if (title != null) title.FrameFormed();   // the ball, the dive
+    }
+
+    // The title waits here for the player: nothing else may leave the level or open a menu
+    private void StayHere()
+    {
+        // the ceremony would turn the screen white and load the HUB at the end of its Title Hold Time
+        if (Ceremony == null) Ceremony = FindAnyObjectByType<PowerUnlockCeremony>();
+        if (Ceremony != null) Ceremony.StopAllCoroutines();
+        if (LevelManager.Instance != null) LevelManager.Instance.DelayNextLevel(1e7f);
+
+        // Esc / Start are for PRESS START only
+        foreach (PauseMenu pause in FindObjectsByType<PauseMenu>(FindObjectsSortMode.None)) pause.enabled = false;
+        foreach (CabinetMenu cabinet in FindObjectsByType<CabinetMenu>(FindObjectsSortMode.None)) cabinet.enabled = false;
+
+        // the ceremony has left the gameplay camera without a target: it stays where we put it
+        CC_ELEMENTO player = FindAnyObjectByType<CC_ELEMENTO>();
+        if (player != null && player.PlayerCamera != null && DriftSpeed > 0f)
+        {
+            _drifting = player.PlayerCamera.transform;
+            _driftFrom = _drifting.position;
+            _driftClock = 0f;
+        }
+    }
+
+    private void OnStartPressed()
+    {
+        _startPressed = true;
+    }
+
+    private void Update()
+    {
+        if (_drifting == null) return;
+
+        // to one side, slowly back, to the other side. The first seconds ease in (the speed goes up from 0).
+        const float ease = 3f;
+        _driftClock += Time.deltaTime;
+        float t = _driftClock < ease ? _driftClock * _driftClock / (2f * ease) : _driftClock - ease * 0.5f;
+        float side = DriftRange * Mathf.Sin(t * DriftSpeed / DriftRange);
+        _drifting.position = _driftFrom + _drifting.right * side;
+    }
+
     private static bool HubReady()
     {
         return TitleScreen.Current != null && TitleScreen.Current.Ready;
@@ -259,7 +475,8 @@ public class TitleReveal : MonoBehaviour
     // ------------------------------------------------------------------
     // THE DRAWING: every line, with the time it starts. Straight, horizontal or vertical, at one speed.
     // ------------------------------------------------------------------
-    private void Plan(Camera camera, out float outerClosed, out float end)
+    // details = also the crosshairs, overshoots and ticks (off: the TitleFrame grows them itself)
+    private void Plan(Camera camera, bool details, out float outerClosed, out float end)
     {
         Rect rect = Trace.rectTransform.rect;
         TitleLayout.Frame f = TitleLayout.Read(FrameLayout, rect.height);
@@ -289,8 +506,7 @@ public class TitleReveal : MonoBehaviour
 
         // 5b) crosshairs, corner overshoots and their faint extensions, glow dots, ruler ticks: all together
         start = innerClosed + StepDelay;
-        end = Details(f, start);
-        end = Mathf.Max(end, innerClosed);
+        end = details ? Mathf.Max(Details(f, start), innerClosed) : innerClosed;
 
         Trace.Build();
         Trace.SetTime(0f, 1f, 1f);
@@ -404,7 +620,7 @@ public class TitleReveal : MonoBehaviour
     {
         if (Frozen == null) return;
 
-        _shot = new RenderTexture(Mathf.Max(Screen.width, 1), Mathf.Max(Screen.height, 1), 0, RenderTextureFormat.ARGB32);
+        MakeShot();
         ScreenCapture.CaptureScreenshotIntoRenderTexture(_shot);
 
         Frozen.texture = _shot;
@@ -412,6 +628,21 @@ public class TitleReveal : MonoBehaviour
         Frozen.uvRect = SystemInfo.graphicsUVStartsAtTop ? new Rect(0f, 1f, 1f, -1f) : new Rect(0f, 0f, 1f, 1f);
         Frozen.color = Color.white;
         Frozen.enabled = true;
+    }
+
+    // The texture of the frozen picture, in the size of the screen (made again only if the size changed)
+    private void MakeShot()
+    {
+        int width = Mathf.Max(Screen.width, 1), height = Mathf.Max(Screen.height, 1);
+        if (_shot != null && _shot.width == width && _shot.height == height) return;
+
+        if (_shot != null)
+        {
+            _shot.Release();
+            Destroy(_shot);
+        }
+        _shot = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
+        _shot.Create();
     }
 
     private static float Smooth(float t)

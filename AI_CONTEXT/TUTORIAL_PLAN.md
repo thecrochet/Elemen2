@@ -667,3 +667,24 @@ Agent tools: `AgentScripts/P2_*.cs` (`P2_Callout.Run` / `P2_Title.Run` = Play mo
 - The HUB has no pause menu (no `PauseMenu`, no `CabinetMenu`), so Esc / Start clash with nothing on the title. If a `CabinetMenu` is added to the HUB, `TitleScreen` must switch it off during the title: it opens on the same buttons.
 - Binding clash (not changed): gamepad West = Dash and Attack. GroudPound is on East.
 - Saving HUB also wrote default values of newer script fields (music settings) into the scene.
+
+## POLISH3 Title over the tutorial world, HUB only after Start (started 2026-12-18)
+Agent tools: `AgentScripts/P3_*.cs` (`P3_Build.Fresh` = builds the title in the open scene, never saves; `P3_Rehearse` = Play mode rehearsals). Screenshots and frame lists: `Recordings/POLISH3/`.
+
+- [x] Code (user OK 2026-12-18): `TitleReveal` (End Mode TitleOverWorld), `TitleScreen.ShowComplete` (straight to the dive), `TitleFrame.SetEmphasis` + shader `_DetailAlpha`, `MainMenu` (PRESS START keeps pulsing while the HUB loads). Compiles 0/0
+- [x] Rehearsal, Flashes OFF, every frame around Start read: no black frame, the name does not move
+- [x] Rehearsal, Flashes ON, the real ceremony from its trigger: the title stays after the old exit timer, the HUB opens after Start
+- [x] User OK (2026-12-18), World Dim 0.4, `W0_Tutorial.unity` saved (`P3_Build.BuildAndSave`)
+- [x] One check with the saved values: real ceremony, Flashes OFF (`Recordings/POLISH3/final_flashes_off_*`)
+- [ ] Build: not asked
+
+**How it works**
+- The world stays live: a black layer (`TitleReveal/Dim`) under the lines dims it, so motes and arcs are dimmed too. `TitleReveal/Title` and `TitleReveal/PressStart` are copies of the HUB objects.
+- Frame closed: the reveal stops the ceremony (its timer would turn the screen white and load the HUB) and the cabinet menu (same Esc / Start).
+- Start: the picture is frozen with the title in it, the HUB is activated under it, shows the same frame and name, then the frozen picture dissolves.
+
+**Measured (Editor, 1280 x 720)**
+- Worst frame at the hand-over 951 ms (rehearsal) and 2240 ms (saved scene), under the frozen picture (nothing moves). During the dissolve: 10.6 ms at most. 0 bytes in 200 `TitleReveal.Update` and 200 `MainMenu.Update`.
+
+**Found**
+- Opening HUB.unity logs a missing prefab: `HubDark` (guid 084ba300db214cd4eabe8f855426f16f). It was there before this task. Not changed.

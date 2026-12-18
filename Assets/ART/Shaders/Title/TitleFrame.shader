@@ -30,6 +30,7 @@ Shader "Elemento/Title/TitleFrame"
         _CoreColor ("Hot core colour", Color) = (0.91, 1, 1, 1)
         _AxisAlpha ("Crosshair strength", Range(0, 1)) = 0.22
         _TickAlpha ("Ticks strength", Range(0, 1)) = 0.55
+        _DetailAlpha ("Inner details strength, crosshairs ticks dots overshoot (TitleFrame.cs)", Range(0, 1)) = 1
 
         [Header(Background)]
         _BgCenter ("Charcoal, centre", Color) = (0.125, 0.141, 0.145, 1)
@@ -83,6 +84,7 @@ Shader "Elemento/Title/TitleFrame"
                 half4 _CoreColor;
                 float _AxisAlpha;
                 float _TickAlpha;
+                float _DetailAlpha;
                 half4 _BgCenter;
                 half4 _BgEdge;
                 float _Noise;
@@ -149,10 +151,12 @@ Shader "Elemento/Title/TitleFrame"
                 float over = _Overshoot * s * _Detail;
 
                 // ---- the double frame ----
-                float dOuter = RectLines(p, c, hs, over, _Draw);
-                float dInner = RectLines(p, c, hs - inset, over * 0.6, _Draw);
-                half3 light = NeonTube(dOuter, _LineWidth, _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength);
-                light += NeonTube(dInner, _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * 0.8;
+                // (drawn without and with the corner overshoots: _DetailAlpha only makes the overshoots lighter)
+                half3 plain = NeonTube(RectLines(p, c, hs, 0.0, _Draw), _LineWidth, _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength);
+                plain += NeonTube(RectLines(p, c, hs - inset, 0.0, _Draw), _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * 0.8;
+                half3 light = NeonTube(RectLines(p, c, hs, over, _Draw), _LineWidth, _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength);
+                light += NeonTube(RectLines(p, c, hs - inset, over * 0.6, _Draw), _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * 0.8;
+                light = lerp(plain, light, _DetailAlpha);
                 light *= step(0.0005, _Draw);   // not drawn yet: no dots at the middle of the sides
 
                 // ---- crosshairs, the faint extensions of the frame lines, glow dots ----
@@ -170,12 +174,12 @@ Shader "Elemento/Title/TitleFrame"
                 dExt = min(dExt, TitleSegment(p, c + float2(hs.x, -corner.y), c + float2(hs.x, -far.y)));
                 dExt = min(dExt, TitleSegment(p, c + float2(-hs.x, -corner.y), c + float2(-hs.x, -far.y)));
                 float faint = min(dAxis, dExt);
-                light += NeonTube(faint, 1.0, _Glow * 0.35, _LineColor.rgb, _LineColor.rgb, 0.3) * (_AxisAlpha * step(0.001, _Detail));
+                light += NeonTube(faint, 1.0, _Glow * 0.35, _LineColor.rgb, _LineColor.rgb, 0.3) * (_AxisAlpha * _DetailAlpha * step(0.001, _Detail));
 
                 float2 q = p - c;
                 float dDot = min(min(length(q - float2(0, hs.y)), length(q + float2(0, hs.y))),
                                  min(length(q - float2(hs.x, 0)), length(q + float2(hs.x, 0))));
-                light += _CoreColor.rgb * exp(-dDot / 4.0) * 0.9 * _Detail;
+                light += _CoreColor.rgb * exp(-dDot / 4.0) * 0.9 * _Detail * _DetailAlpha;
 
                 // ---- ruler ticks, hanging inside the inner frame ----
                 float2 inner = hs - inset;
@@ -188,7 +192,7 @@ Shader "Elemento/Title/TitleFrame"
                 dTick = min(dTick, Ticks(q.x, q.y + (inner.y - gap), railX, tickStep, tickLength));      // bottom rail, ticks up
                 dTick = min(dTick, Ticks(q.y, q.x + (inner.x - gap), railY, tickStep, tickLength));      // left, middle third
                 dTick = min(dTick, Ticks(q.y, (inner.x - gap) - q.x, railY, tickStep, tickLength));      // right, middle third
-                light += NeonTube(dTick, 1.1, 3.0, _LineColor.rgb, _LineColor.rgb, 0.25) * _TickAlpha;
+                light += NeonTube(dTick, 1.1, 3.0, _LineColor.rgb, _LineColor.rgb, 0.25) * (_TickAlpha * _DetailAlpha);
 
                 // ---- the charcoal background ----
                 float2 box = abs(q) - hs;

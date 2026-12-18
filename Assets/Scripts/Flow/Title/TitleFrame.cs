@@ -21,6 +21,7 @@ public class TitleFrame : MonoBehaviour
 
     private static readonly int DrawId = Shader.PropertyToID("_Draw");
     private static readonly int DetailId = Shader.PropertyToID("_Detail");
+    private static readonly int DetailAlphaId = Shader.PropertyToID("_DetailAlpha");
     private static readonly int BackgroundId = Shader.PropertyToID("_Background");
     private static readonly int InsideDimId = Shader.PropertyToID("_InsideDim");
     private static readonly int PassId = Shader.PropertyToID("_Pass");
@@ -90,6 +91,14 @@ public class TitleFrame : MonoBehaviour
     {
         if (_copy != null) _copy.SetFloat(PassId, scale);
         if (Content != null) Content.localScale = new Vector3(scale, scale, 1f);
+    }
+
+    // The first title, after the tutorial: a bigger name (1 = normal) and lighter details (crosshairs, ticks, dots,
+    // corner overshoots; 1 = normal). Never called = the normal look.
+    public void SetEmphasis(float titleScale, float detailAlpha)
+    {
+        if (_copy != null) _copy.SetFloat(DetailAlphaId, detailAlpha);
+        if (TitleGroup != null) TitleGroup.transform.localScale = new Vector3(titleScale, titleScale, 1f);
     }
 
     public void SetTitle(float title, float corner)
