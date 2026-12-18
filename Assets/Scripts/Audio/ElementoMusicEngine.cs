@@ -13,6 +13,9 @@ namespace Elemento.Audio
     ///
     /// Changing scene: game scripts call ElementoMusicEngine.LoadSceneWithFade("W1_L02") instead of SceneManager.LoadScene.
     /// The music fades out for "Scene Fade Out Time" (0.15 s), then the scene loads: no click from a note cut in the middle.
+    ///
+    /// Web builds (browser): OnAudioFilterRead does not exist there. With "Web Music" = Live Synth, the same synth is computed
+    /// in small pieces by WebMusicStreamer (Editor + Web only). PC builds never run any of that code: it is not even compiled in.
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public class ElementoMusicEngine : MonoBehaviour
@@ -79,6 +82,18 @@ namespace Elemento.Audio
         [Tooltip("Extra wait in milliseconds. 0 = wired headphones / speakers. Bluetooth headphones are late: try 150.")]
         [Range(-50f, 300f)] public float ExtraLatencyMs = 0f;
 
+        public enum WebMusicMode { LiveSynth, BakedClip }
+
+        [Header("Web build only (browser). PC builds ignore this block.")]
+        [Tooltip("Live Synth = the same synth as on PC, computed in small pieces: layers, Flow, death dip, stomp accents and note lights all work.\nBaked Clip = the old recording (WebGLFallbackClip of the track): nothing reacts.")]
+        public WebMusicMode WebMusic = WebMusicMode.LiveSynth;
+        [Tooltip("Length of each piece in milliseconds. Bigger = fewer seams between pieces.")]
+        [Range(40f, 200f)] public float WebChunkMs = 80f;
+        [Tooltip("Pieces computed in advance. More = safer against stutters, but the music reacts later.\nDelay = Web Chunk Ms x this (80 x 4 = 0.32 s).")]
+        [Range(2, 8)] public int WebChunksAhead = 4;
+        [Tooltip("EDITOR ONLY. On = Play Mode uses the web method, to hear the seams and see the cost before building.\nSet it BEFORE pressing Play. Never used in any build.")]
+        public bool TestWebStreamingInEditor = false;
+
         [Header("Live Runtime Readout (Read-Only)")]
         [SerializeField] private int _currentBar;
         [SerializeField] private int _currentBeat;
@@ -89,6 +104,12 @@ namespace Elemento.Audio
         [SerializeField, Range(0f, 1f)] private float _audioMid;
         [SerializeField, Range(0f, 1f)] private float _audioHigh;
         [SerializeField] private int _unlockedLayerCount;
+        [Tooltip("Web method only: true when the music is computed in pieces.")]
+        [SerializeField] private bool _webLiveSynth;
+        [Tooltip("Web method only: milliseconds per frame spent computing the music. Under 2 is comfortable.")]
+        [SerializeField] private float _webSynthMs;
+        [Tooltip("Web method only: how many times the music ran dry (a gap was heard). Should stay 0 while playing.")]
+        [SerializeField] private int _webGaps;
 
         /// <summary>Fired on the main thread on every quarter-note beat: (barIndex, beatInBar 0..3).</summary>
         public event Action<int, int> OnBeat;
@@ -99,7 +120,7 @@ namespace Elemento.Audio
         /// <summary>
         /// Like OnLayerHit, but on the frame where the hit comes OUT OF THE SPEAKERS (OnLayerHit comes earlier, when the sound is computed).
         /// (layerIndex, heardAt): heardAt is on the AudioClock.
-        /// Not sent in WebGL builds (the baked clip has no notes to follow), only OnBeat and OnBarHeard.
+        /// Web builds: sent with Web Music = Live Synth. Not sent with Baked Clip (the recording has no notes to follow).
         /// </summary>
         public event Action<int, double> OnLayerHeard;
 
@@ -159,6 +180,16 @@ namespace Elemento.Audio
         private double _webglBarPos;
         private int _webglLastBeat = -1;
 
+        // Web method (Live Synth in pieces). Always false in PC builds.
+        private bool _webStreaming;
+        private int _webKicks;
+        private float _webSub;
+        private float _webMid;
+        private float _webHigh;
+#if UNITY_EDITOR || UNITY_WEBGL
+        private WebMusicStreamer _streamer;
+#endif
+
         private void Awake()
         {
             // An empty engine steps aside when the scene already has an engine with a track.
@@ -202,6 +233,22 @@ namespace Elemento.Audio
             _silentCarrierClip = AudioClip.Create("Elemento_MusicCarrier", 4096, 2, sampleRate, false);
             _source.clip = _silentCarrierClip;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _webStreaming = WebMusic == WebMusicMode.LiveSynth;
+#elif UNITY_EDITOR
+            _webStreaming = TestWebStreamingInEditor;
+#endif
+#if UNITY_EDITOR || UNITY_WEBGL
+            if (_webStreaming)
+            {
+                _streamer = new WebMusicStreamer(_dsp, transform, sampleRate, WebChunkMs, WebChunksAhead);
+#if UNITY_EDITOR
+                Debug.Log("[Music] Test Web Streaming In Editor is ON: the music is computed in pieces, like in the browser.", this);
+#endif
+            }
+#endif
+            _webLiveSynth = _webStreaming;
+
             FindPlayerIfNeeded();
         }
 
@@ -229,6 +276,14 @@ namespace Elemento.Audio
 
             if (_silentCarrierClip != null)
                 Destroy(_silentCarrierClip);
+
+#if UNITY_EDITOR || UNITY_WEBGL
+            if (_streamer != null)
+            {
+                _streamer.Dispose();
+                _streamer = null;
+            }
+#endif
 
             // a duplicate must not stop the beat light of the real engine
             if (Instance != this) return;
@@ -390,8 +445,8 @@ namespace Elemento.Audio
             }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-            // Browser build: play the baked clip of the track (Audio Studio Mixer > Bake), if there is one
-            if (track.WebGLFallbackClip != null)
+            // Browser build, "Web Music" = Baked Clip: play the baked clip of the track (Audio Studio Mixer > Bake), if there is one
+            if (!_webStreaming && track.WebGLFallbackClip != null)
             {
                 _usingWebGlClip = true;
                 _dsp.IsPlaying = false;
@@ -418,6 +473,15 @@ namespace Elemento.Audio
             _dsp.TargetFlowEnergy = _flowEnergy;
             _dsp.IsPlaying = true;
 
+#if UNITY_EDITOR || UNITY_WEBGL
+            if (_webStreaming)
+            {
+                // The pieces play on their own AudioSources: the main one must stay silent (in the Editor it would run the synth twice).
+                if (_source.isPlaying) _source.Stop();
+                _streamer.Start(AudioSettings.dspTime);
+                return;
+            }
+#endif
             if (!_source.isPlaying)
                 _source.Play();
         }
@@ -433,6 +497,9 @@ namespace Elemento.Audio
             }
             if (_source != null && _source.isPlaying)
                 _source.Stop();
+#if UNITY_EDITOR || UNITY_WEBGL
+            if (_streamer != null) _streamer.Stop();
+#endif
         }
 
         /// <summary>Jumps to a bar (0 = the first bar). For testing in the Audio Studio Mixer.</summary>
@@ -648,10 +715,24 @@ namespace Elemento.Audio
             _dsp.TargetPauseMuffle = _pauseMuffle;
             _dsp.TargetDeathDip = deathDip;
 
-            // Pull telemetry from DSP
-            _currentBar = _dsp.CurrentBarIndex;
-            _currentBeat = _dsp.CurrentBeatInBar;
-            _effectiveBpm = _dsp.EffectiveBpm;
+#if UNITY_EDITOR || UNITY_WEBGL
+            if (_webStreaming)
+            {
+                // Web method: compute the next pieces now (with the values above), then read the pieces that started playing
+                double now = AudioSettings.dspTime;
+                _streamer.Pump(now);
+                _streamer.ReadHeard(now, ref _currentBar, ref _currentBeat, ref _effectiveBpm, out _webKicks, out _webSub, out _webMid, out _webHigh);
+                _webSynthMs = _streamer.AverageMs;
+                _webGaps = _streamer.Gaps;
+            }
+            else
+#endif
+            {
+                // Pull telemetry from DSP
+                _currentBar = _dsp.CurrentBarIndex;
+                _currentBeat = _dsp.CurrentBeatInBar;
+                _effectiveBpm = _dsp.EffectiveBpm;
+            }
 
             // Fire main-thread OnBeat event (for Phase 3 StompBlocks / FireJets)
             if (_currentBar != _lastReportedBar || _currentBeat != _lastReportedBeat)
@@ -673,7 +754,8 @@ namespace Elemento.Audio
             SendHeardHits();
 
             // Kick-driven _BeatPulse for NeonGrid / NeonShape shaders
-            int kicks = _dsp.ConsumeKickPulses();
+            // (web method: the kicks and bands come from the pieces that START PLAYING now, not from the ones just computed)
+            int kicks = _webStreaming ? _webKicks : _dsp.ConsumeKickPulses();
             if (kicks > 0)
                 _beatPulse = 1f;
             else
@@ -681,9 +763,12 @@ namespace Elemento.Audio
 
             // The 3 bands: jump up at once, fall back smoothly
             float bandDecay = dt * BandDecaySpeed;
-            _audioSub = Mathf.Max(_dsp.AudioSubEnergy, Mathf.MoveTowards(_audioSub, 0f, bandDecay));
-            _audioMid = Mathf.Max(_dsp.AudioMidEnergy, Mathf.MoveTowards(_audioMid, 0f, bandDecay));
-            _audioHigh = Mathf.Max(_dsp.AudioHighEnergy, Mathf.MoveTowards(_audioHigh, 0f, bandDecay));
+            float subNow = _webStreaming ? _webSub : _dsp.AudioSubEnergy;
+            float midNow = _webStreaming ? _webMid : _dsp.AudioMidEnergy;
+            float highNow = _webStreaming ? _webHigh : _dsp.AudioHighEnergy;
+            _audioSub = Mathf.Max(subNow, Mathf.MoveTowards(_audioSub, 0f, bandDecay));
+            _audioMid = Mathf.Max(midNow, Mathf.MoveTowards(_audioMid, 0f, bandDecay));
+            _audioHigh = Mathf.Max(highNow, Mathf.MoveTowards(_audioHigh, 0f, bandDecay));
 
             BroadcastShaderTelemetry();
         }
@@ -743,9 +828,17 @@ namespace Elemento.Audio
         // Measured on the PC (Editor, 1024 x 4 blocks at 48 kHz): 138 ms. This formula gives 139 ms.
         private void MeasureLatency()
         {
+            _clockReady = false;
+
+            // Web method: each hit is already dated with the moment its piece plays (Extra Latency Ms still adds on top)
+            if (_webStreaming)
+            {
+                OutputLatency = 0.0;
+                return;
+            }
+
             AudioSettings.GetDSPBufferSize(out int blockSize, out int blocks);
             OutputLatency = blockSize * Math.Max(blocks * 2 - 1.5, 0.5) / AudioSettings.outputSampleRate;
-            _clockReady = false;
         }
 
         // dspTime jumps once per block and then stands still. Right after a jump it is exact, later it is too old:
@@ -831,7 +924,7 @@ namespace Elemento.Audio
 
         private void OnAudioFilterRead(float[] data, int channels)
         {
-            if (_dsp != null && !_usingWebGlClip)
+            if (_dsp != null && !_usingWebGlClip && !_webStreaming)
                 _dsp.ProcessBlock(data, channels, AudioSettings.dspTime);
         }
     }
