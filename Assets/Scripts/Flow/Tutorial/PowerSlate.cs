@@ -137,7 +137,7 @@ public class PowerSlate : MonoBehaviour
         }
 
         _scale = transform.localScale;
-        if (TitleGroup != null) { _titleScale = TitleGroup.localScale; _titlePos = TitleGroup.localPosition; }
+        if (TitleGroup != null) { _titleScale = TitleGroup.localScale * _profile.TitleScale; _titlePos = TitleGroup.localPosition; }
         if (RingsGroup != null) _ringsPos = RingsGroup.localPosition;
         if (LabelsGroup != null) _labelsPos = LabelsGroup.localPosition;
 

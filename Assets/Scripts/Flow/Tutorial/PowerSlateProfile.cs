@@ -15,6 +15,8 @@ public class PowerSlateProfile : ScriptableObject
 
     [Header("Texts")]
     public string Title = "ARC // CAPTURED";
+    [Tooltip("Size of the big title. 1 = as built in the prefab. Lower it for a long title (PYROLYSIS // CAPTURED: about 0.75).")]
+    [Range(0.4f, 1.5f)] public float TitleScale = 1f;
     public string Subtitle = "ELECTRON CAPTURE COMPLETE";
     [Tooltip("The word in front of the counter.")]
     public string StatLabel = "CONDUCTIVITY";

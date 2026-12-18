@@ -77,7 +77,8 @@ public class HeatWaveMouth : MonoBehaviour
             Core.localScale = scale;
         }
 
-        if (FollowPlayerHeight && Player != null)
+        // once the wave cools down (end of the boss) the mouth stops following and sinks with the wall
+        if (FollowPlayerHeight && Player != null && (_wave == null || !_wave.IsCooling))
         {
             float targetY = Mathf.Clamp(Player.BallCenterPosition.y, MinY, MaxY);
 

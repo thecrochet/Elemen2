@@ -13,18 +13,19 @@ MonoBehaviour:
   m_Name: PowerSlate_Fire
   m_EditorClassIdentifier: Assembly-CSharp::PowerSlateProfile
   Prefab: {fileID: 5176246422842432247, guid: 8f1aa8027f00e874080083af00eec0f2, type: 3}
-  Title: FIRE // ________
-  Subtitle: FIRE CAPTURE ________
-  StatLabel: ________
+  Title: PYROLYSIS // CAPTURED
+  TitleScale: 0.75
+  Subtitle: COMBUSTION COMPLETE
+  StatLabel: MELTDOWN
   StatValue: 100
   StatSuffix: '%'
   Callouts:
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
+  - EMBER // ORBITAL
+  - FLAME INTEGRITY // STABLE
+  - CORE CHARGE // NOMINAL
+  - FLAME // ACTIVE
   CornerLeft: SYS // PWR.02
-  CornerRight: F-01 // ________
+  CornerRight: F-01 // CAPTURED
   PowerColor: {r: 2.5, g: 0.5, b: 0.1, a: 1}
   TitleFace: {r: 1, g: 0.88, b: 0.856, a: 1}
   BevelHighlight: {r: 1, g: 0.56, b: 0.472, a: 1}

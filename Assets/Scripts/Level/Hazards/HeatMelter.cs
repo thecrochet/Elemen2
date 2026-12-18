@@ -34,6 +34,12 @@ using UnityEngine.Serialization;
 //   runs the level itself: CameraZone, Checkpoint, LevelGoal, LevelStart, LevelExitSequence, PowerUnlockCeremony,
 //   HeatWave. Checkpoints and Flow are not in the default Root Names anyway.
 //
+// THE REBUILD (end of the boss)
+//   After HeatWave.CoolDown(), the melt line (HeatWave.MeltX) runs back to the left behind the celebration's light wave.
+//   Everything this script ate is in front of the line again, so it comes back exactly like after a death:
+//   solid things grow back, shader blocks are switched on and the shader regrows their squares. Nothing to set up here.
+//   (Objects under BossSystems are never eaten: the portal, the light wave and the reveal view live there.)
+//
 // Right-click the component title > "List what will be eaten" prints the list in the Console (Play mode or not).
 public class HeatMelter : MonoBehaviour
 {
@@ -113,7 +119,8 @@ public class HeatMelter : MonoBehaviour
         HeatWave wave = HeatWave.Instance;
         if (wave == null || !wave.isActiveAndEnabled) return;
 
-        float front = wave.FrontX;
+        // the melt line: the front during the race, then it runs back with the celebration's light (the rebuild)
+        float front = wave.MeltX;
 
         // the wave jumped (level start, respawn): what is already behind it vanishes silently
         _quiet = float.IsNaN(_lastFront) || Mathf.Abs(front - _lastFront) > 5f;
