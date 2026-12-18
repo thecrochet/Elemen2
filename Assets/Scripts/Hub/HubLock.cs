@@ -6,7 +6,7 @@ using UnityEditor;
 // Something closed in the hub that stays open once opened (saved on this computer).
 //
 // It opens when EVERY item of the lists you filled is done:
-//   - Contacts : each HubContact has been touched (the short circuit)
+//   - Contacts : each HubContact is on at the same moment (the short circuit; a timed contact can go off again)
 //   - Blocks   : each DestructibleObject is broken (debris, stacked blocks)
 //
 // Then ShowWhenOpen is switched on (bridge, portal) and HideWhenOpen off (debris).
@@ -42,6 +42,24 @@ public class HubLock : MonoBehaviour
 
         if (IsOpen)
             SetActive(HideWhenOpen, false);
+    }
+
+    // after every Awake: a timed contact (Charge Seconds above 0) of an open lock stays lit
+    private void Start()
+    {
+        if (IsOpen)
+            HoldContacts();
+    }
+
+    private void HoldContacts()
+    {
+        if (Contacts == null) return;
+
+        foreach (HubContact contact in Contacts)
+        {
+            if (contact != null)
+                contact.Hold();
+        }
     }
 
     private void Update()
@@ -86,6 +104,7 @@ public class HubLock : MonoBehaviour
         PlayerPrefs.SetInt(Prefix + Id, 1);
         PlayerPrefs.Save();
 
+        HoldContacts();
         SetActive(ShowWhenOpen, true);
 
         if (OpenEffect != null)

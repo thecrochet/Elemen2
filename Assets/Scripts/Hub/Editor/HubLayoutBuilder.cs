@@ -77,6 +77,16 @@ public static class HubLayoutBuilder
         if (!EditorUtility.DisplayDialog("Hub Layout", message, "Build", "Cancel"))
             return;
 
+        Apply(data, root, delete);
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Debug.Log("Hub Layout: " + create.Count + " created, " + update.Count + " updated, "
+                  + delete.Count + " deleted. Save the scene to keep it.");
+    }
+
+    // Builds without asking anything (the menu above asks first)
+    private static void Apply(HubLayoutData data, Transform root, List<GameObject> delete)
+    {
         foreach (GameObject go in delete)
             Undo.DestroyObjectImmediate(go);
 
@@ -93,7 +103,7 @@ public static class HubLayoutBuilder
 
             Transform t = group.Find(e.Name);
             if (t == null)
-                t = NewObject(e.Name, group).transform;
+                t = IsBreakable(e.Kind) ? NewBreakable(data, e, group) : NewObject(e.Name, group).transform;
 
             Undo.RecordObject(t, UndoName);
             t.SetPositionAndRotation(e.Position, Quaternion.Euler(e.Rotation));
@@ -105,18 +115,25 @@ public static class HubLayoutBuilder
                     break;
 
                 case HubLayoutData.Kind.ShaftMarker:
-                    SetupShaft(t, e, GetMaterial(materials, data.BaseMaterial, e.Colour));
+                    SetupShaft(t, e, GetMaterial(materials, data, e.Colour));
+                    break;
+
+                case HubLayoutData.Kind.DashBlock:
+                case HubLayoutData.Kind.PoundBlock:
+                    SetupBlock(t.gameObject, e, GetMaterial(materials, data, e.Colour));
+                    SetupBreakable(t, e, data);
                     break;
 
                 default:
-                    SetupBlock(t.gameObject, e, GetMaterial(materials, data.BaseMaterial, e.Colour));
+                    SetupBlock(t.gameObject, e, GetMaterial(materials, data, e.Colour));
                     break;
             }
         }
+    }
 
-        EditorSceneManager.MarkSceneDirty(scene);
-        Debug.Log("Hub Layout: " + create.Count + " created, " + update.Count + " updated, "
-                  + delete.Count + " deleted. Save the scene to keep it.");
+    private static bool IsBreakable(HubLayoutData.Kind kind)
+    {
+        return kind == HubLayoutData.Kind.DashBlock || kind == HubLayoutData.Kind.PoundBlock;
     }
 
     // returns a message if the data can't be built, or null if it is fine
@@ -136,6 +153,10 @@ public static class HubLayoutBuilder
             bool solid = e.Kind != HubLayoutData.Kind.Checkpoint && e.Kind != HubLayoutData.Kind.ShaftMarker;
             if (solid && (Vector3)Vector3Int.RoundToInt(e.Size) != e.Size)
                 return "'" + e.Name + "' is a solid block: its Size must be whole numbers.";
+
+            if (e.Kind == HubLayoutData.Kind.DashBlock && data.DashBlockPrefab == null
+                || e.Kind == HubLayoutData.Kind.PoundBlock && data.PoundBlockPrefab == null)
+                return "'" + e.Name + "' is a breakable block: fill Dash Block Prefab and Pound Block Prefab.";
         }
 
         return null;
@@ -171,6 +192,77 @@ public static class HubLayoutBuilder
         block.Apply();
 
         block.Visual.GetComponent<MeshRenderer>().sharedMaterial = material;
+    }
+
+    private static Transform NewBreakable(HubLayoutData data, HubLayoutData.Entry e, Transform group)
+    {
+        GameObject prefab = e.Kind == HubLayoutData.Kind.DashBlock ? data.DashBlockPrefab : data.PoundBlockPrefab;
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group);
+        go.name = e.Name;
+        Undo.RegisterCreatedObjectUndo(go, UndoName);
+        return go.transform;
+    }
+
+    // Breakable by one power only, with glowing cracks on the side that looks at the lobby (its local -Z)
+    private static void SetupBreakable(Transform t, HubLayoutData.Entry e, HubLayoutData data)
+    {
+        bool dash = e.Kind == HubLayoutData.Kind.DashBlock;
+
+        DestructibleObject block = GetOrAdd<DestructibleObject>(t.gameObject);
+        Undo.RecordObject(block, UndoName);
+        block.BreakableByDash = dash;
+        block.BreakableByGroundPound = !dash;
+        block.HitsToBreak = 1;
+        block.PreCracked = Mathf.Clamp(e.Cracks, 0, 3);
+
+        Vector3 half = e.Size * 0.5f;
+
+        if (dash && data.CrackMaterial != null)
+        {
+            Transform cracks = GetQuad(t, "Cracks", data.CrackMaterial);
+            cracks.localPosition = new Vector3(0f, 0f, -half.z - 0.03f);
+            cracks.localRotation = Quaternion.identity;
+            cracks.localScale = new Vector3(e.Size.x, e.Size.y, 1f);
+            block.CrackRenderer = cracks.GetComponent<Renderer>();
+        }
+
+        if (!dash && data.ArrowMaterial != null)
+        {
+            // a down arrow on each side (the top of the arrow is up), and one on the top face
+            for (int i = 0; i < 4; i++)
+            {
+                Transform side = GetQuad(t, "Arrow_Side_" + i, data.ArrowMaterial);
+                Quaternion turn = Quaternion.Euler(0f, i * 90f, 0f);
+                float away = i % 2 == 0 ? half.z : half.x;
+                side.localPosition = turn * new Vector3(0f, 0f, -away - 0.03f);
+                side.localRotation = turn;
+                side.localScale = Vector3.one * (Mathf.Min(e.Size.y, i % 2 == 0 ? e.Size.x : e.Size.z) * 0.9f);
+            }
+
+            Transform top = GetQuad(t, "Arrow_Top", data.ArrowMaterial);
+            top.localPosition = new Vector3(0f, half.y + 0.03f, 0f);
+            top.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            top.localScale = Vector3.one * (Mathf.Min(e.Size.x, e.Size.z) * 0.9f);
+        }
+    }
+
+    private static Transform GetQuad(Transform parent, string name, Material material)
+    {
+        Transform quad = parent.Find(name);
+        if (quad == null)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.DestroyImmediate(go.GetComponent<MeshCollider>());
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Undo.RegisterCreatedObjectUndo(go, UndoName);
+            quad = go.transform;
+        }
+
+        Undo.RecordObject(quad, UndoName);
+        quad.GetComponent<MeshRenderer>().sharedMaterial = material;
+        return quad;
     }
 
     private static GameObject NewCube(string name, Transform parent)
@@ -246,21 +338,52 @@ public static class HubLayoutBuilder
 
     // One material per colour, saved inside the scene (the shared .mat assets are never edited).
     // Same colour recipe as HubColorBuilder.
-    private static Material GetMaterial(Dictionary<Color, Material> cache, Material baseMaterial, Color colour)
+    private static Material GetMaterial(Dictionary<Color, Material> cache, HubLayoutData data, Color colour)
     {
         if (cache.TryGetValue(colour, out Material material))
             return material;
 
         var solid = new Color(colour.r, colour.g, colour.b, 1f);
 
-        material = new Material(baseMaterial) { name = "HubLayout_" + ColorUtility.ToHtmlStringRGBA(colour) };
+        material = new Material(data.BaseMaterial) { name = "HubLayout_" + ColorUtility.ToHtmlStringRGBA(colour) };
         material.SetColor("_EdgeColor", solid * 2.2f);
         material.SetColor("_GridColor", solid * 0.8f);
         material.SetColor("_FillColor", solid * 0.015f);
         material.SetFloat("_FillAlpha", colour.a);
 
+        if (data.FadeEnd > 0f)
+        {
+            material.SetFloat("_FadeStart", data.FadeStart);
+            material.SetFloat("_FadeEnd", data.FadeEnd);
+        }
+
+        if (colour.a >= 0.99f)
+            MakeSolid(material);
+        else
+            MakeGlass(material);
+
         cache.Add(colour, material);
         return material;
+    }
+
+    // Solid: it hides what is behind it, whatever the order the blocks are drawn in
+    public static void MakeSolid(Material material)
+    {
+        material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+        material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+        material.SetFloat("_ZWrite", 1f);
+        material.SetFloat("_FillAlpha", 1f);
+        material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Back);
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+    }
+
+    // See-through: never put two of them one behind the other (Unity can draw them in the wrong order)
+    private static void MakeGlass(Material material)
+    {
+        material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        material.SetFloat("_ZWrite", 0f);
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
     }
 }
 #endif

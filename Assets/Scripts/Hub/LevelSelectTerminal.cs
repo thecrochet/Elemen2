@@ -251,7 +251,9 @@ public class LevelSelectTerminal : MonoBehaviour
         _text.Clear();
         _text.Append("<mspace=").Append(CharacterSpacing.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append("em>");
         _text.Append("<color=").Append(color).Append('>').Append(_world.AlertLine).Append('\n');
-        _text.Append("<size=200%>").Append(_world.Title).Append("</size></color>\n");
+        // the title is twice as big, so its letters are spaced twice as wide (else they overlap)
+        _text.Append("<size=200%><mspace=").Append((CharacterSpacing * 2f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))
+             .Append("em>").Append(_world.Title).Append("</mspace></size></color>\n");
         _text.Append(_world.Subtitle).Append('\n');
         _text.Append("----------------------------------------\n");
         _text.Append(_firstRow > 0 ? "  ... more above\n" : "\n");

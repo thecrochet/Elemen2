@@ -83,6 +83,8 @@ Shader "Elemento/NeonGrid"
         [Header(Tutorial darkness)]
         // Only used in a scene with a TutorialLightDirector. Every other level ignores it.
         _LightGroup ("Light Group (0 = terrain, 1 = prop)", Range(0, 1)) = 0
+        // Only used in the dark hub: HubSocketGlow gives each world its own light. -1 = follow the light of the scene (default).
+        _ZoneLight ("Zone Light (-1 = the light of the scene)", Range(-1, 2)) = -1
     }
 
     SubShader
@@ -132,6 +134,7 @@ Shader "Elemento/NeonGrid"
                 float _MusicReact;
                 float _MusicBand;
                 float _MusicFaces;
+                float _ZoneLight;
             CBUFFER_END
 
             // Globals, set by ElementoMusicEngine every frame. Never set (no music in the scene) = 0 = nothing moves.
@@ -202,6 +205,7 @@ Shader "Elemento/NeonGrid"
             {
                 float faint = lerp(_ElementoDarkWorld.y, 0.0, _LightGroup);   // props: their faint glow is ADDED in frag, not multiplied
                 float world = lerp(_ElementoDarkWorld.x, _ElementoDarkWorld.w, _LightGroup);
+                world = _ZoneLight < 0.0 ? world : _ZoneLight;                // hub: this world has its own light
                 float light = lerp(faint, 1.0, world);
 
                 // the halo of the ball
