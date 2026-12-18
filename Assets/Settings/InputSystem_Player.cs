@@ -526,7 +526,7 @@ public partial class @InputSystem_Player: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""e3139b5c-76f4-4ae3-9f9a-825899df9b82"",
-                    ""path"": ""<Gamepad>/buttonEast"",
+                    ""path"": ""<Gamepad>/buttonWest"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Gamepad"",
@@ -537,7 +537,7 @@ public partial class @InputSystem_Player: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""47aa2f22-9468-4c3e-a32c-62bfa1613ad5"",
-                    ""path"": ""<XInputController>/buttonEast"",
+                    ""path"": ""<XInputController>/buttonWest"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""XR"",
@@ -603,7 +603,7 @@ public partial class @InputSystem_Player: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""b4208cc8-fda6-4d32-9a1f-ea583f67204b"",
-                    ""path"": ""<Gamepad>/buttonWest"",
+                    ""path"": ""<Gamepad>/buttonEast"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Gamepad"",
@@ -614,7 +614,7 @@ public partial class @InputSystem_Player: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""81b9556b-1aa7-45a3-825b-6c322dcfff78"",
-                    ""path"": ""<XInputController>/buttonWest"",
+                    ""path"": ""<XInputController>/buttonEast"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""XR"",
