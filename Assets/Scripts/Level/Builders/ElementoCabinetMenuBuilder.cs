@@ -26,6 +26,7 @@ public static class ElementoCabinetMenuBuilder
             "- ElementoMenu: a Canvas (Sort Order 50) with the CabinetMenu script\n" +
             "- Cabinet: the bezel, the screen and scanlines\n" +
             "- 8 pages: Press Start, Main menu, Archive, Reader, Powers, Cores, Options, Confirm\n" +
+            "- the POWERS panel (live 3D ball on the left, 6 rows on the right) and its PowersStage (switched off)\n" +
             "- the 'file recovered' message\n";
 
         if (AssetDatabase.LoadAssetAtPath<NoteLibrary>(LibraryPath) == null)
@@ -201,6 +202,9 @@ public static class ElementoCabinetMenuBuilder
         menu.Scanlines = lines.AddComponent<RawImage>();
         menu.Scanlines.raycastTarget = false;
         menu.Scanlines.color = Color.clear;   // CabinetMenu creates the line texture at Play
+
+        // ---- the new POWERS page (same builder as GameObject > Elemento > UI > Powers Panel) ----
+        ElementoPowersPanelBuilder.BuildInto(menu);
 
         if (Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include) == null)
         {

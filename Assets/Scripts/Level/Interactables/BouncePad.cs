@@ -11,6 +11,10 @@ using UnityEngine;
 // "Break On Slam" (works in both modes): a ground pound shatters the pad (colliders and meshes are
 // hidden), it comes back after ReturnDelay seconds, and a death always puts it back.
 //
+// "Gives Aftershock" (Orb_Earth): slamming the pad ALSO gives the ball an Earth charge for "Aftershock Time"
+// seconds. The ball pulses in its Earth skin with a small Earth dot circling it; its next ground pound on normal
+// ground launches it like this pad did. It survives landing, but the timer runs out (the dot ghosts out).
+//
 // DIAGONAL LAUNCH: tick "Launch Along Pad Up" and ROTATE the pad (Z rotation, e.g. 30 or -45):
 // the ball is thrown along the pad's green arrow (its up), not straight up. The cyan gizmo shows the arc.
 //
@@ -54,6 +58,14 @@ public class BouncePad : MonoBehaviour, IResettable
     [Tooltip("What gets hidden when the pad breaks. Empty = this object and its children.")]
     public Transform BreakRoot;
 
+    [Header("Aftershock (Orb_Earth: the ball carries the launch)")]
+    [Tooltip("ON: a ground pound on this pad also gives the ball an Earth charge: its next ground pound on normal ground "
+             + "launches it with this pad's Ground Pound Launch Strength. Tick it on Orb_Earth.")]
+    public bool GivesAftershock = false;
+
+    [Tooltip("Seconds the Earth charge lasts. Landing does not remove it, only this timer (or using it).")]
+    public float AftershockTime = 3f;
+
     [Header("Bob (optional)")]
     [Tooltip("A CHILD mesh (no collider) that floats up and down. Empty = no bob.")]
     public Transform Visual;
@@ -89,12 +101,26 @@ public class BouncePad : MonoBehaviour, IResettable
     private Collider[] _colliders;
     private Renderer[] _renderers;
 
+    // every collider of every pad in the scene, so the ball knows a slam landed on a pad (the pad then gives
+    // its own launch, and the Earth charge is not spent)
+    private static readonly System.Collections.Generic.HashSet<Collider> PadColliders = new System.Collections.Generic.HashSet<Collider>();
+
+    public static bool IsPadCollider(Collider collider)
+    {
+        if (collider == null) return false;
+        if (PadColliders.Contains(collider)) return true;
+        return collider.GetComponentInParent<BouncePad>() != null;
+    }
+
     private void Start()
     {
         Transform root = BreakRoot != null ? BreakRoot : transform;
 
         // every collider of the pad: the solid one, the trigger, and any collider on a child
         _colliders = root.GetComponentsInChildren<Collider>(true);
+
+        for (int i = 0; i < _colliders.Length; i++)
+            PadColliders.Add(_colliders[i]);
 
         System.Collections.Generic.List<Renderer> found = new System.Collections.Generic.List<Renderer>();
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
@@ -117,6 +143,12 @@ public class BouncePad : MonoBehaviour, IResettable
 
     private void OnDestroy()
     {
+        if (_colliders != null)
+        {
+            for (int i = 0; i < _colliders.Length; i++)
+                PadColliders.Remove(_colliders[i]);
+        }
+
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Unregister(this);
     }
@@ -164,6 +196,9 @@ public class BouncePad : MonoBehaviour, IResettable
         // Play(true) also plays the child layers (rings, sparks)
         if (effect != null)
             effect.Play(true);
+
+        if (slam && GivesAftershock)
+            player.GiveAftershock(GroundPoundLaunchStrength, AftershockTime);
 
         if (slam && BreakOnSlam)
             Break();

@@ -20,7 +20,7 @@ Shader "Elemento/UI/PowerCardGrid"
         [Header(Background screen)]
         _ScreenColor ("Screen Color", Color) = (0.01, 0.035, 0.07, 1)
         _ScreenAlpha ("Screen Opacity (under 1, bright things of the level show through)", Range(0, 1)) = 1
-        _DimAlpha ("Darkness around the card", Range(0, 1)) = 0.82
+        _DimAlpha ("Darkness around the card (under 1, the level shows)", Range(0, 1)) = 1
         _FrameSize ("Card Size (px): width, height", Vector) = (1480, 914, 0, 0)
 
         [Header(Grid)]

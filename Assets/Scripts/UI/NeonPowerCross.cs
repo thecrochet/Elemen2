@@ -5,7 +5,8 @@ using UnityEngine.UI;
 
 // The power reminder: 4 diamonds placed like the gamepad buttons.
 //   North = Water (flip) | East = Fire (dash) | South = Air (double jump) | West = Earth (ground pound)
-// Lit = ready, grey = used, small dot = not owned, corner dot = extra charge from a recharge orb.
+// Lit = ready, grey = used, small dot = not owned, corner dot = an extra held from an orb
+// (Fire / Air / Water recharge orb, or the Earth charge from slamming an Orb_Earth).
 // Built for you by Elemento > UI > Build Neon HUD.
 public class NeonPowerCross : MonoBehaviour
 {
@@ -80,9 +81,10 @@ public class NeonPowerCross : MonoBehaviour
                 bonus = _player.HasExtraFlip;
                 break;
             case PowerUpType.Earth:
-                // the ground pound is never used up
+                // the ground pound is never used up; the corner dot = the Earth charge (aftershock) is held
                 owned = _player.HasGroundPoundPower;
                 ready = owned;
+                bonus = _player.HasAftershock;
                 break;
         }
 

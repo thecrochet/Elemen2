@@ -92,4 +92,7 @@ public class PowerCardData : ScriptableObject
     [Header("Colour")]
     [Tooltip("Charge %, charge bar and warning lines (#FFD966 for the base electricity)")]
     public Color Accent = new Color(1f, 0.851f, 0.4f, 1f);
+
+    [Tooltip("The right end of the charge bar (orange to yellow...). Alpha 0 = the whole bar takes the Accent")]
+    public Color BarEndColour = new Color(1f, 0.851f, 0.4f, 0f);
 }

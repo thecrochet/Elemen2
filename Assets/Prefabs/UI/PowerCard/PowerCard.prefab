@@ -1082,7 +1082,7 @@ MonoBehaviour:
   m_ChildAlignment: 0
   m_Spacing: 0
   m_ChildForceExpandWidth: 1
-  m_ChildForceExpandHeight: 0
+  m_ChildForceExpandHeight: 1
   m_ChildControlWidth: 1
   m_ChildControlHeight: 1
   m_ChildScaleWidth: 0
@@ -8660,6 +8660,7 @@ GameObject:
   - component: {fileID: 3737794832136244206}
   - component: {fileID: 6046177228550471994}
   - component: {fileID: 962735317921968661}
+  - component: {fileID: 6248295671292498244}
   m_Layer: 0
   m_Name: ChargeFill
   m_TagString: Untagged
@@ -8724,6 +8725,20 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &6248295671292498244
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7297314627859586204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd2c3038c872ae44481b7a552a4e1fd3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PowerCardBarGradient
+  Left: {r: 1, g: 1, b: 1, a: 1}
+  Right: {r: 1, g: 1, b: 1, a: 1}
 --- !u!1 &7321221956855252572
 GameObject:
   m_ObjectHideFlags: 0
@@ -10208,6 +10223,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PowerCard
   Cards:
   - {fileID: 11400000, guid: d89cb30fc97093b44b48573618f438aa, type: 2}
+  - {fileID: 11400000, guid: 57c15a07768c4df4e8c0cebc9deac834, type: 2}
   AlwaysShow: 0
   MinCharge: 10
   ChargeFillTime: 1.2
@@ -10242,6 +10258,8 @@ MonoBehaviour:
   ChargeLabelText: {fileID: 2633994422031336647}
   ChargePercentText: {fileID: 5120861526469503438}
   ChargeFill: {fileID: 962735317921968661}
+  ChargeGradient: {fileID: 6248295671292498244}
+  ChargeBack: {fileID: 491510663618127789}
   NoteText: {fileID: 206601710804621800}
   ContinueText: {fileID: 3870835830595016542}
   BodyTexts: []

@@ -74,7 +74,7 @@ public static class ElementoOrbPadBuilders
         bool ok = EditorUtility.DisplayDialog("Earth Hover Pad",
             "This will create, in the scene:\n\n" +
             "- HoverPad_Earth: a hexagon you can stand on. A ground pound shatters it and launches you (the next pad is your next step).\n" +
-            "  It holds a solid Mesh Collider, a trigger Box Collider, the NeonShapeMesh hexagon and the BouncePad script set to SlamOnly + Break On Slam.\n" +
+            "  It holds a solid Mesh Collider, a trigger Box Collider, the NeonShapeMesh hexagon and the BouncePad script set to SlamOnly + Break On Slam + Gives Aftershock (3 s Earth charge).\n" +
             "- FX_PadBreak and FX_PadDebris: copies of your FX_PadLaunchPound and FX_Crumble prefabs, linked to the script (if they are found).\n" +
             "- FX_PadReturn: a small ring flash made by this tool, shown when the pad comes back.\n\n" +
             "And, only if they don't exist yet, this material in your materials folder:\n" +
@@ -118,6 +118,8 @@ public static class ElementoOrbPadBuilders
         BouncePad pad = root.AddComponent<BouncePad>();
         pad.Mode = BouncePad.PadMode.SlamOnly;
         pad.BreakOnSlam = true;
+        pad.GivesAftershock = true;   // the slam also gives the ball a 3 s Earth charge (see BouncePad)
+        pad.AftershockTime = 3f;
         pad.GroundPoundLaunchStrength = 40f;
         pad.ReturnDelay = 2f;
 

@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e6739d45a6f8cc4088b6b24f8bf7bff, type: 3}
+  m_Name: PowerCard_ThermalBurst
+  m_EditorClassIdentifier: Assembly-CSharp::PowerCardData
+  Element: 0
+  Title: THERMAL BURST
+  Subtitle: // NEW POWER
+  LabCode: LAB // ARCADE_02
+  FileCode: 'FILE: PW-02 / UNSTABLE'
+  FigureLabel: "FIG.01 \u2014 POWER DIAGRAM"
+  TitleMaterial: {fileID: 2100000, guid: ae719d194ac2f8847b1c3f03939a035a, type: 2}
+  DiagramRig: {fileID: 1556991430330743072, guid: 1f49933567103ac47b40e8f79fe72186, type: 3}
+  StatusTitle: WALL // BREACH
+  ChargeLabel: COMBUSTION CHARGE
+  UseFixedCharge: 0
+  FixedCharge: 50
+  StatusLines:
+  - Label: CORE IGNITED
+    Badge: UNSTABLE
+    Warning: 1
+  Note: Creates openings through weakened walls.
+  Hint:
+  - Key: 0
+    KeyboardText: 
+    GamepadText: 
+    Word: PRESS
+  - Key: 3
+    KeyboardText: X
+    GamepadText: 
+    Word: DASH
+  FooterLeft: "NEON ARCADE LAB \u2014 EXPERIMENTAL DIVISION"
+  FooterRight: "\xA9 LAB SYSTEM v2.4 // STABLE"
+  Accent: {r: 1, g: 0.478, b: 0.18, a: 1}
+  BarEndColour: {r: 1, g: 0.82, b: 0.25, a: 1}

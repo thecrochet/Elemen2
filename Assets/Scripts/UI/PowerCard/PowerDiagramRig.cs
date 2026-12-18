@@ -62,11 +62,24 @@ public class PowerDiagramRig : MonoBehaviour
 
     public void Begin(RenderTexture target)
     {
+        Clear(target);
+
         gameObject.SetActive(true);
         if (DiagramCamera == null) return;
 
         DiagramCamera.targetTexture = target;
         DiagramCamera.enabled = true;
+    }
+
+    // black = nothing on the card: the picture of the last card can never flash when a new one opens
+    private static void Clear(RenderTexture target)
+    {
+        if (target == null) return;
+
+        RenderTexture before = RenderTexture.active;
+        RenderTexture.active = target;
+        GL.Clear(true, true, Color.clear);
+        RenderTexture.active = before;
     }
 
     public void End()

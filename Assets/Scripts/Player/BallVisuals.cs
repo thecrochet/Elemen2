@@ -10,6 +10,9 @@ using UnityEngine.Serialization;
 //   BASE SKIN    = the gold Base Spark or the equipped shop skin, the dark Aether, or the element of the last NEW gate.
 //   ELEMENT SKIN = worn while a move lasts (dash, ground pound, glide, double jump, wall jump, gravity flip).
 //                  "Style" chooses how: Full Swap (the ball changes completely) or Shell (a sphere over the base).
+//   EARTH CHARGE = after slamming an Orb_Earth the ball wears the Earth skin and PULSES (it's unstable) until the
+//                  charge is used or lost. The pulse speeds up as the time runs out.
+// (The small dots that circle the ball while it holds an orb are drawn by HeldOrbDots.)
 //
 // Put it on the same object as CC_ELEMENTO.
 public class BallVisuals : MonoBehaviour
@@ -77,13 +80,20 @@ public class BallVisuals : MonoBehaviour
     public float PopTime = 0.12f;
 
     // ------------------------------------------------------------------
-    // CHARGE PULSE: the ball pulses while it holds extra dashes (from a Dash Charge zone)
+    // EARTH CHARGE PULSE: the ball pulses while it holds the Earth charge (from slamming an Orb_Earth)
     // ------------------------------------------------------------------
-    // How much the ball grows and shrinks (0.12 = 12 percent). 0 = no pulse.
+    [Header("Earth charge pulse")]
+    [Tooltip("How much the ball grows and shrinks (0.12 = 12 percent). 0 = no pulse.")]
     public float PulseAmount = 0.12f;
 
-    // Pulses per second (about 2 = calm, 4 = urgent)
+    [Tooltip("Pulses per second when the charge is fresh (about 2 = calm, 4 = urgent)")]
     public float PulseSpeed = 3f;
+
+    [Tooltip("Pulses per second at the very end of the charge (the pulse speeds up toward this)")]
+    public float PulseSpeedEnd = 9f;
+
+    [Tooltip("ON: the ball wears the Earth skin while it holds the charge (it goes back right after the bounce).")]
+    public bool EarthSkinWhileCharged = true;
 
     // ------------------------------------------------------------------
     // GLIDE LOOK
@@ -113,6 +123,7 @@ public class BallVisuals : MonoBehaviour
     private PowerUpType _pulseElement = PowerUpType.None;   // a short move (double jump, wall jump, flip)
     private float _pulseTimer;
     private float _popTimer;
+    private float _pulsePhase;   // added up each frame, so a pulse that speeds up never jumps
 
     // full swap
     private PowerUpType _swapElement = PowerUpType.None;    // None = wearing the base skin
@@ -222,12 +233,20 @@ public class BallVisuals : MonoBehaviour
     {
         float factor = 1f;
 
-        // a soft heartbeat while the ball holds extra dashes
-        if (PulseAmount > 0f && Player.DashCharges > 0)
+        // a heartbeat while the ball holds the Earth charge, faster and faster as the time runs out
+        if (PulseAmount > 0f && Player.HasAftershock)
         {
-            // 0..1 with a quick rise and a slower fall, like a heartbeat
-            float wave = Mathf.Abs(Mathf.Sin(Time.time * PulseSpeed * Mathf.PI));
+            float left = Player.AftershockLeft01;               // 1 = fresh, 0 = about to be lost
+            float speed = Mathf.Lerp(PulseSpeedEnd, PulseSpeed, left * left);
+            _pulsePhase += speed * Time.deltaTime;
+
+            // 0..1, like a heartbeat
+            float wave = Mathf.Abs(Mathf.Sin(_pulsePhase * Mathf.PI));
             factor += PulseAmount * wave;
+        }
+        else
+        {
+            _pulsePhase = 0f;
         }
 
         // the switch flash: starts big, shrinks back fast
@@ -247,6 +266,12 @@ public class BallVisuals : MonoBehaviour
             if (Player.IsSideScroller)
                 BallMesh.localPosition = _basePosition + Vector3.up * (BallRadius * (factor - 1f));
         }
+    }
+
+    // A small pop of the ball, also played by HeldOrbDots when a dot goes into the ball
+    public void Pop()
+    {
+        StartPop();
     }
 
     private void StartPop()
@@ -397,6 +422,9 @@ public class BallVisuals : MonoBehaviour
             _pulseTimer -= Time.deltaTime;
             return _pulseElement;
         }
+
+        // holding the Earth charge: the ball stays in its Earth skin until it's used or lost
+        if (EarthSkinWhileCharged && Player.HasAftershock) return PowerUpType.Earth;
 
         return PowerUpType.None;
     }

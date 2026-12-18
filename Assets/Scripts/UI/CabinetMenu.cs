@@ -10,7 +10,7 @@ using UnityEngine.UI;
 // The arcade cabinet menu, for levels AND the hub (it replaces PauseMenu).
 //
 // Flow: Esc / gamepad Start -> cabinet screen with a flashing PRESS START -> terminal menu.
-// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS, CORES (stars and best
+// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS (PowersPanel), CORES (stars and best
 // times), OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
 //
 // Put it on the menu CANVAS (never on the Cabinet child, which is hidden while you play).
@@ -104,6 +104,10 @@ public class CabinetMenu : MonoBehaviour
     public GameObject PowersPage;
     public GameObject OptionsPage;
     public TMP_Text PowersText;
+
+    // the new POWERS page (live ball + list). Empty = the old text page (PowersText) is used.
+    public PowersPanel PowersPanel;
+
     public Button PowersButton;
     public Button PowersBackButton;
     public Button OptionsButton;
@@ -524,6 +528,7 @@ public class CabinetMenu : MonoBehaviour
         _resuming = true;
 
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        if (PowersPanel != null) PowersPanel.Hide();   // stops the 3D preview camera
         if (Cabinet != null) Cabinet.SetActive(false);
 
         Cursor.lockState = _previousLockMode;
@@ -532,6 +537,9 @@ public class CabinetMenu : MonoBehaviour
 
     private void Show(Page page, Button select = null)
     {
+        // leaving the POWERS page: the 3D preview camera stops
+        if (_page == Page.Powers && page != Page.Powers && PowersPanel != null) PowersPanel.Hide();
+
         _page = page;
 
         SetActive(BootPage, page == Page.Boot);
@@ -569,7 +577,8 @@ public class CabinetMenu : MonoBehaviour
             case Page.Confirm: return NoButton;   // the safe answer
             case Page.Archive: return Slot(1);
             case Page.Reader: return ReaderBackButton;
-            case Page.Powers: return PowersBackButton;
+            case Page.Powers:
+                return PowersPanel != null && PowersPanel.FirstRow != null ? PowersPanel.FirstRow : PowersBackButton;
             case Page.Options: return MasterButton;
             default: return null;
         }
@@ -611,7 +620,7 @@ public class CabinetMenu : MonoBehaviour
         if (!level || manager == null)
         {
             CountCores(out int found, out int max);
-            InfoText.text = "CHIPS " + found + " / " + max
+            InfoText.text = "CORES " + found + " / " + max
                             + "   FILES " + NoteLibrary.RecoveredCount() + " / " + NoteLibrary.NoteCount;
             return;
         }
@@ -619,7 +628,7 @@ public class CabinetMenu : MonoBehaviour
         string best = "BEST " + FormatTime(manager.BestTime);
 
         InfoText.text = manager.EnableStars
-            ? best + "   CHIPS " + StarText(LevelManager.GetSavedStars(sceneName))
+            ? best + "   CORES " + StarText(LevelManager.GetSavedStars(sceneName))
               + "\nTARGETS  ***  " + FormatTime(manager.ThreeStarTime)
               + "   **-  " + FormatTime(manager.TwoStarTime)
               + "   *--  " + FormatTime(manager.OneStarTime)
@@ -727,9 +736,19 @@ public class CabinetMenu : MonoBehaviour
     // ------------------------------------------------------------------
     private void FillPowersPage()
     {
+        CC_ELEMENTO player = FindFirstObjectByType<CC_ELEMENTO>();
+
+        // the new page: live ball on the left, list on the right
+        if (PowersPanel != null)
+        {
+            if (PowersText != null) PowersText.gameObject.SetActive(false);
+            PowersPanel.gameObject.SetActive(true);
+            PowersPanel.Show(player, TextColor, ScreenColor, PowersBackButton);
+            return;
+        }
+
         if (PowersText == null) return;
 
-        CC_ELEMENTO player = FindFirstObjectByType<CC_ELEMENTO>();
         StringBuilder text = new StringBuilder();
 
         InputActionReference dash = player != null ? player.DashAction : null;
@@ -768,6 +787,12 @@ public class CabinetMenu : MonoBehaviour
 
     // the names come from your input actions, so they follow any binding you change
     private static string Keys(string label, InputActionReference reference)
+    {
+        return KeysText(label, reference);
+    }
+
+    // also used by the POWERS panel (its "Show Controls" option)
+    public static string KeysText(string label, InputActionReference reference)
     {
         if (reference == null || reference.action == null) return label + " : -";
 
@@ -959,7 +984,7 @@ public class CabinetMenu : MonoBehaviour
         if (WorldTitleText != null)
             WorldTitleText.text = "WORLD " + (_world + 1) + " : " + world.Name + "   " + worldFound + " / " + world.LevelCount * 3;
 
-        if (TotalText != null) TotalText.text = "TOTAL CHIPS " + found + " / " + max;
+        if (TotalText != null) TotalText.text = "TOTAL CORES " + found + " / " + max;
         if (LeftColumnText != null) LeftColumnText.text = left.ToString();
         if (RightColumnText != null) RightColumnText.text = right.ToString();
     }

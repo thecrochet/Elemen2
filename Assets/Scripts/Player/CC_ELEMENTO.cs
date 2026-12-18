@@ -16,6 +16,17 @@ public enum CharacterState
     Held        // hovering in a Dash Hold zone (appended last, keep the order)
 }
 
+// What happened to an orb the ball holds (read by HeldOrbDots for the little orbiting dot).
+// Append only: never reorder.
+public enum HeldOrbChange
+{
+    Gained,     // an extra on top of a ready power: the dot appears and circles the ball
+    Refilled,   // the power was used up: the orb only refills it, so the dot appears and goes straight into the ball
+    Used,       // the extra was spent: the dot flies into the ball
+    Lost,       // landed (Fire, Air, Water), timer ran out (Earth), or the power was lost: the dot ghosts out
+    Cleared     // death or respawn: the dot just disappears
+}
+
 [RequireComponent(typeof(KinematicCharacterMotor))]
 public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 {
@@ -348,6 +359,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private bool _doubleJumpConsumed;
     private int _extraAirJumps;       // from an Air recharge orb: extra jumps in the air until we land (the triple jump)
     private int _extraFlips;          // from a Water recharge orb: extra gravity flips until we land
+
+    // AFTERSHOCK (from slamming an Orb_Earth): the next ground pound on normal ground launches like the pad did.
+    // It is the only held orb that survives landing; it has a timer instead.
+    private float _aftershockTimer;       // seconds left (0 = none)
+    private float _aftershockDuration;    // the full time it was given (for the pulse that speeds up)
+    private float _aftershockStrength;    // the launch strength (the pad's Ground Pound Launch Strength)
     private bool _jumpedThisFrame;
 
     // wall jump
@@ -835,6 +852,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _flipCooldownTimer -= deltaTime;
         _recentSlamTimer -= deltaTime;
 
+        // the Earth charge runs out by itself (landing does NOT remove it)
+        if (_aftershockTimer > 0f)
+        {
+            _aftershockTimer -= deltaTime;
+
+            if (_aftershockTimer <= 0f)
+            {
+                _aftershockTimer = 0f;
+                RaiseHeldOrb(PowerUpType.Earth, HeldOrbChange.Lost);
+            }
+        }
+
         // SOUND: a landing after a real fall (not a tiny bump)
         if (_kinematicMotor.GroundingStatus.IsStableOnGround)
         {
@@ -867,8 +896,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                         _coyoteTimer = CoyoteTime;
                         _isBouncing = false;
                         _flipUsed = false;   // a new flip is possible after landing
-                        _extraAirJumps = 0;  // recharge orb extras only last until we land
-                        _extraFlips = 0;
+                        LoseAirExtras();     // recharge orb extras only last until we land (the dot ghosts out)
 
                         // give back the dash:
                         //   - standing on the ground when the cooldown ends (a dash along the floor) = back, like before
@@ -884,7 +912,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                         }
 
                         // extra dashes and the super dash only last until you land
-                        _dashCharges = 0;
+                        if (_dashCharges > 0)
+                        {
+                            _dashCharges = 0;
+                            RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Lost);
+                        }
                         _superDashMultiplier = 1f;
                     }
                     else
@@ -1394,7 +1426,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         bool flipUsed = _flipUsed;
         int extraFlips = _extraFlips;
 
-        FlipGravity();
+        FlipGravity(false);
 
         _flipUsed = flipUsed;
         _extraFlips = extraFlips;
@@ -1455,9 +1487,14 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
             // the normal double jump is spent first, then the extra ones from the orb
             if (!_doubleJumpConsumed)
+            {
                 _doubleJumpConsumed = true;
+            }
             else
+            {
                 _extraAirJumps--;
+                RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Used);
+            }
 
             // the double jump uses up the glide too (until we land, see GlideLockedAfterDoubleJump)
             if (GlideLockedAfterDoubleJump)
@@ -1869,10 +1906,14 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     }
 
     // Charge: gives extra dashes (on top of the normal one) until the ball lands or dies. Needs the Fire power to be used.
+    // (The Charge zone mode was removed; kept for old calls. The Fire recharge orb no longer uses it.)
     public void AddDashCharge(int count)
     {
         if (!hasDash) return;   // only the Fire power can use extra dashes
+        bool had = _dashCharges > 0;
         _dashCharges = Mathf.Max(_dashCharges, Mathf.Max(count, 0));
+        if (!had && _dashCharges > 0)
+            RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Gained);
     }
 
     // Super Dash: the NEXT dash goes "multiplier" times further (2 = double). Needs the Fire power.
@@ -1882,7 +1923,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _superDashMultiplier = Mathf.Max(_superDashMultiplier, multiplier);
     }
 
-    // How many "loaded" dashes the ball holds (extra dashes + a super dash). Used for the pulse.
+    // How many "loaded" dashes the ball holds (extra dashes + a super dash). Read by the HUD corner dot.
     public int DashCharges
     {
         get { return _dashCharges + (_superDashMultiplier > 1f ? 1 : 0); }
@@ -1891,42 +1932,178 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // ------------------------------------------------------------------
     // RECHARGE ORB (called by RechargeOrb)
     // ------------------------------------------------------------------
-    // Gives ONE extra use of the ability of "power", until the ball lands (or dies):
-    //   Fire  = one extra dash
-    //   Air   = one extra jump in the air (double jump becomes a triple jump)
-    //   Water = one extra gravity flip (flip, then flip back in mid air)
-    // Returns true if the orb was used. False = the ball doesn't have that power right now,
-    // or can't use it (dead, finished): the orb then stays where it is.
+    // Two cases:
+    //   - the power is USED UP (greyed in the HUD): the orb only REFILLS it (the HUD lights again, the dot goes
+    //     straight into the ball, nothing is held)
+    //   - the power is still READY: the orb gives ONE EXTRA use on top, held until it is spent or the ball lands
+    //     (the HUD shows its corner dot, a small dot circles the ball):
+    //       Fire  = one extra dash
+    //       Air   = one extra jump in the air (double jump becomes a triple jump)
+    //       Water = one extra gravity flip (flip, then flip back in mid air)
+    // Returns true if the orb was used. False = the ball doesn't have that power, can't use it (dead, finished),
+    // already holds that extra, or stands on the ground with the power ready (the extra would be lost at once).
+    // The orb then stays where it is, so it is never wasted.
     public bool GiveRecharge(PowerUpType power)
     {
         if (CurrentState == CharacterState.Dead || CurrentState == CharacterState.Finished) return false;
         if (!HasAbilityOf(power)) return false;
 
+        bool grounded = _kinematicMotor.GroundingStatus.IsStableOnGround;
+
         switch (power)
         {
             case PowerUpType.Fire:
                 if (!hasDash) return false;
-                AddDashCharge(1);
-                _dashCooldownTimer = 0f;   // the extra dash is ready right away
+
+                if (_dashUsed)
+                {
+                    // REFILL: the dash is back right away
+                    _dashUsed = false;
+                    _dashRefillPending = false;
+                    _dashLeftGround = false;
+                    _dashCooldownTimer = 0f;
+                    RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Refilled);
+                    return true;
+                }
+
+                if (_dashCharges > 0 || grounded) return false;
+
+                // EXTRA
+                _dashCharges = 1;
+                _dashCooldownTimer = 0f;
+                RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Gained);
                 return true;
 
             case PowerUpType.Air:
                 if (!hasDoubleJump) return false;
+
+                if (_doubleJumpConsumed)
+                {
+                    // REFILL: the double jump (and the glide) are back
+                    _doubleJumpConsumed = false;
+                    GiveGlideBack();
+                    RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Refilled);
+                    return true;
+                }
+
+                if (_extraAirJumps > 0 || grounded) return false;
+
+                // EXTRA (the glide comes back too)
                 _extraAirJumps = 1;
-                _glideSpent = false;   // the orb gives the glide back too
-                _glideLockedByJump = false;
-                _glideOpenTime = 0f;
-                _glideCloseTimer = 0f;
+                GiveGlideBack();
+                RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Gained);
                 return true;
 
             case PowerUpType.Water:
                 if (!hasGravityFlip) return false;
+
+                if (_flipUsed)
+                {
+                    // REFILL: the flip is back right away
+                    _flipUsed = false;
+                    _flipCooldownTimer = 0f;
+                    RaiseHeldOrb(PowerUpType.Water, HeldOrbChange.Refilled);
+                    return true;
+                }
+
+                if (_extraFlips > 0 || grounded) return false;
+
+                // EXTRA
                 _extraFlips = 1;
-                _flipCooldownTimer = 0f;   // the extra flip is ready right away
+                _flipCooldownTimer = 0f;
+                RaiseHeldOrb(PowerUpType.Water, HeldOrbChange.Gained);
                 return true;
         }
 
         return false;
+    }
+
+    private void GiveGlideBack()
+    {
+        _glideSpent = false;
+        _glideLockedByJump = false;
+        _glideOpenTime = 0f;
+        _glideCloseTimer = 0f;
+    }
+
+    // ------------------------------------------------------------------
+    // AFTERSHOCK (called by BouncePad when you slam an Orb_Earth with "Gives Aftershock" ticked)
+    // ------------------------------------------------------------------
+    // For "seconds", the NEXT ground pound that lands on normal stable ground launches the ball like the pad did
+    // ("strength"). Landing does not remove it; the timer does. A new Orb_Earth just restarts the timer.
+    public void GiveAftershock(float strength, float seconds)
+    {
+        if (CurrentState == CharacterState.Dead || CurrentState == CharacterState.Finished) return;
+        if (!hasGroundPound || seconds <= 0f || strength <= 0f) return;
+
+        _aftershockStrength = strength;
+        _aftershockDuration = seconds;
+        _aftershockTimer = seconds;
+        RaiseHeldOrb(PowerUpType.Earth, HeldOrbChange.Gained);
+    }
+
+    // Read by BallVisuals (Earth skin + pulse) and the HUD (corner dot)
+    public bool HasAftershock => _aftershockTimer > 0f;
+
+    // 1 = just given, 0 = about to be lost (the pulse speeds up as it drops)
+    public float AftershockLeft01 => _aftershockDuration > 0f ? Mathf.Clamp01(_aftershockTimer / _aftershockDuration) : 0f;
+
+    // Seconds left before the Earth charge is lost
+    public float AftershockTimeLeft => Mathf.Max(_aftershockTimer, 0f);
+
+    // ------------------------------------------------------------------
+    // HELD ORBS: the little dot that circles the ball (HeldOrbDots listens to this)
+    // ------------------------------------------------------------------
+    public event System.Action<PowerUpType, HeldOrbChange> HeldOrbChanged;
+
+    private void RaiseHeldOrb(PowerUpType power, HeldOrbChange change)
+    {
+        if (HeldOrbChanged != null)
+            HeldOrbChanged(power, change);
+    }
+
+    // true while the ball holds an extra of this element (the dot should be circling)
+    public bool HoldsOrb(PowerUpType power)
+    {
+        switch (power)
+        {
+            case PowerUpType.Fire: return _dashCharges > 0;
+            case PowerUpType.Air: return _extraAirJumps > 0;
+            case PowerUpType.Water: return _extraFlips > 0;
+            case PowerUpType.Earth: return _aftershockTimer > 0f;
+        }
+        return false;
+    }
+
+    // Air and Water extras end on a landing (and Fire on the normal landing check): the dots ghost out
+    private void LoseAirExtras()
+    {
+        if (_extraAirJumps > 0)
+        {
+            _extraAirJumps = 0;
+            RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Lost);
+        }
+
+        if (_extraFlips > 0)
+        {
+            _extraFlips = 0;
+            RaiseHeldOrb(PowerUpType.Water, HeldOrbChange.Lost);
+        }
+    }
+
+    // Death and respawn: everything held disappears without a ghost
+    private void ClearHeldOrbs()
+    {
+        _dashCharges = 0;
+        _superDashMultiplier = 1f;
+        _extraAirJumps = 0;
+        _extraFlips = 0;
+        _aftershockTimer = 0f;
+
+        RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Cleared);
+        RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Cleared);
+        RaiseHeldOrb(PowerUpType.Water, HeldOrbChange.Cleared);
+        RaiseHeldOrb(PowerUpType.Earth, HeldOrbChange.Cleared);
     }
 
     // ------------------------------------------------------------------
@@ -2203,11 +2380,15 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     // Turns the character upside down. Everything in this script uses CharacterUp, so once the
     // character is rotated, jumping, landing, wall jumping... all work on the ceiling too.
-    private void FlipGravity()
+    // spendOwn = false for a flip made by a pad (it never costs our own flip or the Water orb's extra flip)
+    private void FlipGravity(bool spendOwn = true)
     {
         // the first flip of a trip is free; a second one costs the extra flip from a Water orb
-        if (_flipUsed && _extraFlips > 0)
+        if (spendOwn && _flipUsed && _extraFlips > 0)
+        {
             _extraFlips--;
+            RaiseHeldOrb(PowerUpType.Water, HeldOrbChange.Used);
+        }
 
         Quaternion oldRotation = _kinematicMotor.TransientRotation;
 
@@ -2310,7 +2491,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
                         // the normal dash was already used: this one costs a charge
                         if (_dashUsed && _dashCharges > 0)
+                        {
                             _dashCharges--;
+                            RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Used);
+                        }
 
                         // cache the dash velocity (like the charging velocity)
                         _dashSpeedNow = _water != null ? DashSpeed * _water.DashScale : DashSpeed;
@@ -2440,6 +2624,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (CurrentState == CharacterState.Dead) return;
 
         TransitionToState(CharacterState.Dead);
+        ClearHeldOrbs();
         Sfx.Play(SfxType.Death);
         Vfx.StopLoops();
         Vfx.PlayTinted(VfxType.Death, BallCenter, Quaternion.identity, CurrentPower);
@@ -2508,8 +2693,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _coyoteTimer = 0f;
         _jumpConsumed = false;
         _doubleJumpConsumed = false;
-        _extraAirJumps = 0;
-        _extraFlips = 0;
+        ClearHeldOrbs();
         _jumpedThisFrame = false;
         _facing = Vector3.right;
 
@@ -2556,8 +2740,6 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _holdLastZone = null;
         _holdRequested = false;
         _laneZone = null;
-        _dashCharges = 0;
-        _superDashMultiplier = 1f;
         _dropThroughTimer = 0f;
 
         _groundPoundRequested = false;
@@ -2723,19 +2905,33 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         hasDash = HasAbilityOf(PowerUpType.Fire);
         if (!hasDash)
         {
-            _dashCharges = 0;   // losing the power cancels the extra dashes
+            // losing the power cancels the extra dashes
+            if (_dashCharges > 0)
+                RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Lost);
+            _dashCharges = 0;
             _superDashMultiplier = 1f;
         }
         hasDoubleJump = HasAbilityOf(PowerUpType.Air);
         hasGlide = hasDoubleJump;
-        if (!hasDoubleJump)
+        if (!hasDoubleJump && _extraAirJumps > 0)
+        {
             _extraAirJumps = 0;   // losing the power cancels the extra air jumps
+            RaiseHeldOrb(PowerUpType.Air, HeldOrbChange.Lost);
+        }
 
         hasGroundPound = HasAbilityOf(PowerUpType.Earth);
+        if (!hasGroundPound && _aftershockTimer > 0f)
+        {
+            _aftershockTimer = 0f;   // losing the power cancels the Earth charge
+            RaiseHeldOrb(PowerUpType.Earth, HeldOrbChange.Lost);
+        }
         hasWallJump = OwnsElectricity() || HasRunElectricity;
         hasGravityFlip = HasAbilityOf(PowerUpType.Water);
-        if (!hasGravityFlip)
+        if (!hasGravityFlip && _extraFlips > 0)
+        {
             _extraFlips = 0;      // losing the power cancels the extra flips
+            RaiseHeldOrb(PowerUpType.Water, HeldOrbChange.Lost);
+        }
 
         // Aether and None have no ability yet. When Aether gets one, add a line here.
 
@@ -2926,9 +3122,23 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // didn't run during the ground pound). This lets a jump pressed at the landing work.
             _jumpConsumed = false;
             _doubleJumpConsumed = false;
-            _extraAirJumps = 0;
-            _extraFlips = 0;
+            LoseAirExtras();
             _coyoteTimer = CoyoteTime;
+
+            // AFTERSHOCK: a held Earth charge turns this landing into a pad launch
+            // (not on a bounce pad: the pad gives its own launch, and the charge is kept)
+            if (_aftershockTimer > 0f && !BouncePad.IsPadCollider(groundCollider))
+            {
+                _aftershockTimer = 0f;
+                RaiseHeldOrb(PowerUpType.Earth, HeldOrbChange.Used);
+
+                _padLaunchSpeed = _aftershockStrength;
+                _padLaunchDirection = Vector3.zero;   // straight up for the ball (also right when gravity is flipped)
+                _padLaunchKeepTime = 0f;
+                _recentSlamTimer = 0f;                // a pad must not launch us a second time
+                Sfx.Play(SfxType.PadLaunch);
+                return;
+            }
 
             // and the bounce starts in the next UpdateVelocity
             _bounceRequested = true;

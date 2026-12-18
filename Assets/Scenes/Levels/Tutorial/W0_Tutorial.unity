@@ -2541,6 +2541,10 @@ MonoBehaviour:
   FlashesOffVisualScale: 0.28
   SceneFadeOutTime: 0.15
   ExtraLatencyMs: 0
+  WebMusic: 0
+  WebChunkMs: 80
+  WebChunksAhead: 4
+  TestWebStreamingInEditor: 0
   _currentBar: 0
   _currentBeat: 0
   _effectiveBpm: 0
@@ -2550,6 +2554,9 @@ MonoBehaviour:
   _audioMid: 0
   _audioHigh: 0
   _unlockedLayerCount: 0
+  _webLiveSynth: 0
+  _webSynthMs: 0
+  _webGaps: 0
 --- !u!82 &309705382
 AudioSource:
   m_ObjectHideFlags: 0
@@ -6269,6 +6276,103 @@ Transform:
   m_Children: []
   m_Father: {fileID: 736096126}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &788761814
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_Pivot.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_Pivot.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_AnchorMin.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2386608069459106820, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8367888292379159689, guid: 1cc564a268abe1649979d483955a654a, type: 3}
+      propertyPath: m_Name
+      value: PowerCard
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 1cc564a268abe1649979d483955a654a, type: 3}
 --- !u!1001 &795948614
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7302,6 +7406,7 @@ MonoBehaviour:
   HubLockToOpen: 
   Message: 
   ShowElementLook: 1
+  BackToBaseLook: 0
   PortalRoot: {fileID: 427953332}
   PortalCenter: {fileID: 427953333}
   HoverOffset: {x: 0, y: 0}
@@ -7314,6 +7419,16 @@ MonoBehaviour:
   FlashGroup: {fileID: 1386730075}
   FlashTime: 0.6
   Profile: {fileID: 11400000, guid: abc512f89d1dbac48b438464cef4f053, type: 2}
+  BaseProfile: {fileID: 0}
+  FireProfile: {fileID: 0}
+  EarthProfile: {fileID: 0}
+  AirProfile: {fileID: 0}
+  WaterProfile: {fileID: 0}
+  BasePortalMaterial: {fileID: 0}
+  FirePortalMaterial: {fileID: 0}
+  EarthPortalMaterial: {fileID: 0}
+  AirPortalMaterial: {fileID: 0}
+  WaterPortalMaterial: {fileID: 0}
   OnCeremonyStart:
     m_PersistentCalls:
       m_Calls:
@@ -7366,6 +7481,16 @@ MonoBehaviour:
   RevealDelay: 0.7
   RevealMoveTime: 2.8
   RevealHoldTime: 1.9
+  AutoFit: 0
+  FitRoots:
+  - Environment
+  - Hazards
+  - Interactables
+  - Platforms
+  - Collectibles
+  - PROPS
+  FitMargin: 4
+  WaveExtra: 40
   Title: {fileID: 1549221712}
   TitleView: {fileID: 786361630}
   TitleFieldOfView: 30
@@ -16651,3 +16776,4 @@ SceneRoots:
   - {fileID: 736096126}
   - {fileID: 309705383}
   - {fileID: 1853273809}
+  - {fileID: 788761814}

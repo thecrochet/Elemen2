@@ -17,7 +17,11 @@ using UnityEngine.UI;
 //   Redraws the EXISTING card and the Ion Surge rig with the layout written below. The prefabs stay the same files,
 //   so every link (scenes, data) survives. Hand-made changes INSIDE these two prefabs are replaced.
 //
-// Both show a list of what they will do first and wait for OK.
+// GameObject > Elemento > UI > Power Card (Thermal Burst)
+//   Makes the Fire card: its data, its diagram rig, its materials, and adds it to the card's list.
+//   Run it again to redraw the Fire rig. Data already there is never replaced.
+//
+// All of them show a list of what they will do first and wait for OK.
 //
 //   Assets/Prefabs/UI/PowerCard/PowerCard.prefab        the card (Canvas + PowerCard script)
 //   Assets/Prefabs/UI/PowerCard/Rig_IonSurge.prefab     the Ion Surge blueprint (ball, wall, arcs, rings, crosshair, camera)
@@ -39,6 +43,9 @@ public static class PowerCardBuilder
     private const string RigPath = Root + "/Rig_IonSurge.prefab";
     private const string RtPath = Root + "/RT_PowerDiagram.renderTexture";
     private const string DataPath = DataFolder + "/PowerCard_IonSurge.asset";
+
+    private const string FireRigPath = Root + "/Rig_ThermalBurst.prefab";
+    private const string FireDataPath = DataFolder + "/PowerCard_ThermalBurst.asset";
 
     private const int RtWidth = 1120;
     private const int RtHeight = 912;
@@ -175,6 +182,106 @@ public static class PowerCardBuilder
         Debug.Log("Power Card: look updated.");
     }
 
+    [MenuItem("GameObject/Elemento/UI/Power Card (Thermal Burst)", false, 42)]
+    private static void BuildThermalBurst()
+    {
+        if (!File.Exists(CardPath))
+        {
+            EditorUtility.DisplayDialog("Power Card", "There is no Power Card yet. Use GameObject > Elemento > UI > Power Card first.", "OK");
+            return;
+        }
+
+        bool hasRig = File.Exists(FireRigPath);
+        bool hasData = File.Exists(FireDataPath);
+
+        StringBuilder what = new StringBuilder();
+        what.AppendLine(hasRig ? "  CHANGED: Rig_ThermalBurst.prefab is redrawn (hand-made changes inside it are replaced)"
+            : "  + Rig_ThermalBurst.prefab (fire ball, breakable wall, 3 dash lines, breach burst)");
+        what.AppendLine(Line(hasData, "PowerCard_ThermalBurst data"));
+        what.AppendLine("  + if missing: M_PC_Title_Fire, M_PC_LineFire, M_PC_Hole, M_PC_Ball_Fire");
+        what.AppendLine("  CHANGED: PowerCard.prefab: Thermal Burst added to Cards, colour gradient on the charge bar,");
+        what.AppendLine("     a single status row uses the whole space");
+        what.AppendLine();
+        what.AppendLine("No file is deleted. No scene is touched.");
+
+        if (!EditorUtility.DisplayDialog("Build the Thermal Burst card?", what.ToString(), "Build", "Cancel")) return;
+
+        Art art = MakeArt();
+
+        GameObject rig;
+        if (hasRig)
+        {
+            rig = PrefabUtility.LoadPrefabContents(FireRigPath);
+            ClearChildren(rig.transform);
+        }
+        else
+        {
+            rig = new GameObject("Rig_ThermalBurst");
+            rig.AddComponent<PowerDiagramRig>();
+        }
+        FillFireRig(rig, art);
+        PrefabUtility.SaveAsPrefabAsset(rig, FireRigPath);
+        if (hasRig) PrefabUtility.UnloadPrefabContents(rig);
+        else Object.DestroyImmediate(rig);
+
+        PowerCardData data = AssetDatabase.LoadAssetAtPath<PowerCardData>(FireDataPath);
+        if (data == null)
+        {
+            data = ScriptableObject.CreateInstance<PowerCardData>();
+            FillFireData(data, art);
+            AssetDatabase.CreateAsset(data, FireDataPath);
+        }
+
+        GameObject root = PrefabUtility.LoadPrefabContents(CardPath);
+        PowerCard card = root.GetComponent<PowerCard>();
+        if (System.Array.IndexOf(card.Cards, data) < 0)
+        {
+            List<PowerCardData> cards = new List<PowerCardData>(card.Cards) { data };
+            card.Cards = cards.ToArray();
+        }
+        AddFireParts(card);
+        PrefabUtility.SaveAsPrefabAsset(root, CardPath);
+        PrefabUtility.UnloadPrefabContents(root);
+
+        AssetDatabase.SaveAssets();
+        Debug.Log("Power Card: Thermal Burst ready.");
+    }
+
+    private static void FillFireData(PowerCardData data, Art art)
+    {
+        data.Element = PowerUpType.Fire;
+        data.Title = "THERMAL BURST";
+        data.Subtitle = "// NEW POWER";
+        data.FileCode = "FILE: PW-02 / UNSTABLE";
+        data.TitleMaterial = art.TitleFire;
+        data.DiagramRig = AssetDatabase.LoadAssetAtPath<PowerDiagramRig>(FireRigPath);
+        data.StatusTitle = "WALL // BREACH";
+        data.ChargeLabel = "COMBUSTION CHARGE";
+        data.UseFixedCharge = false;
+        data.StatusLines = new[] { new PowerCardData.StatusLine { Label = "CORE IGNITED", Badge = "UNSTABLE", Warning = true } };
+        data.Note = "Creates openings through weakened walls.";
+        data.Hint = new[]
+        {
+            new PowerCardData.HintPart { Key = PowerCardData.HintKey.None, Word = "PRESS" },
+            // Dash has two keyboard keys (J first, then X): the card shows X. The gamepad key is read from the binding
+            new PowerCardData.HintPart { Key = PowerCardData.HintKey.Dash, KeyboardText = "X", Word = "DASH" },
+        };
+        data.Accent = new Color(1f, 0.478f, 0.18f, 1f);          // #FF7A2E
+        data.BarEndColour = new Color(1f, 0.82f, 0.25f, 1f);
+    }
+
+    // small additions to the card, harmless for the other powers
+    private static void AddFireParts(PowerCard card)
+    {
+        PowerCardBarGradient gradient = card.ChargeFill.GetComponent<PowerCardBarGradient>();
+        if (gradient == null) gradient = card.ChargeFill.gameObject.AddComponent<PowerCardBarGradient>();
+        card.ChargeGradient = gradient;
+        card.ChargeBack = card.ChargeFill.transform.parent.GetComponent<Image>();
+
+        VerticalLayoutGroup rows = card.StatusRoot.GetComponent<VerticalLayoutGroup>();
+        if (rows != null) rows.childForceExpandHeight = true;
+    }
+
     private static string Line(bool exists, string text)
     {
         return (exists ? "  (already there) " : "  + ") + text;
@@ -202,8 +309,8 @@ public static class PowerCardBuilder
     {
         public TMP_FontAsset TitleFont, BodyFont, MonoFont;
         public Sprite Frame, White, Pill, Warning, Square;
-        public Material Title, Subtitle;
-        public Material LineGold, LineCyan, LineCyanDash, Ball;
+        public Material Title, TitleFire, Subtitle;
+        public Material LineGold, LineFire, LineCyan, LineCyanDash, Hole, Ball, BallFire;
         public Material Screen, Diagram, Glass;
     }
 
@@ -256,6 +363,9 @@ public static class PowerCardBuilder
         Recolour(art.LineCyan, new Color(1f, 2.2f, 2.8f, 1f), new Color(0.22f, 0.68f, 1f, 1f));
         Recolour(art.LineCyanDash, new Color(0.8f, 1.8f, 2.3f, 0.9f), new Color(0.5f, 0.9f, 1.1f, 1f));
 
+        art.LineFire = MakeMaterial(ArtFolder, "M_PC_LineFire", line, m => m.color = new Color(1.05f, 0.5f, 0.02f, 1f));   // #FF7A2E, bright
+        art.Hole = MakeMaterial(ArtFolder, "M_PC_Hole", line, m => m.color = Color.black);
+
         Shader screen = Shader.Find("Elemento/UI/PowerCardGrid");
         CreateFolder(UiMaterials);
         art.Screen = MakeMaterial(UiMaterials, "M_UI_PowerCardGrid", screen, m => m.SetFloat("_Job", 0f));
@@ -266,6 +376,12 @@ public static class PowerCardBuilder
         {
             Material skin = AssetDatabase.LoadAssetAtPath<Material>(BallMaterials + "/M_Ball_BaseSpark.mat");
             if (skin != null) m.CopyPropertiesFromMaterial(skin);   // the values of the real ball
+        });
+
+        art.BallFire = MakeMaterial(BallMaterials, "M_PC_Ball_Fire", Shader.Find("Elemento/Ball/Fire Diagram"), m =>
+        {
+            Material skin = AssetDatabase.LoadAssetAtPath<Material>(BallMaterials + "/M_Ball_Fire.mat");
+            if (skin != null) m.CopyPropertiesFromMaterial(skin);
         });
 
         art.Title = GlowMaterial("M_PC_Title", art.TitleFont, m =>
@@ -283,6 +399,12 @@ public static class PowerCardBuilder
             m.SetFloat("_GlowInner", 0.03f);
             m.SetFloat("_GlowOuter", 0.55f);
             m.SetFloat("_GlowPower", 0.35f);
+        });
+        art.TitleFire = GlowMaterial("M_PC_Title_Fire", art.TitleFont, m =>
+        {
+            m.CopyPropertiesFromMaterial(art.Title);                          // same bevel as the base title
+            m.SetColor("_FaceColor", new Color(1f, 0.925f, 0.84f, 1f));
+            m.SetColor("_GlowColor", new Color(1f, 0.4f, 0.12f, 0.75f));
         });
         art.Subtitle = GlowMaterial("M_PC_Subtitle", art.BodyFont, m =>
         {
@@ -538,42 +660,8 @@ public static class PowerCardBuilder
         };
 
         MakeWall(root.transform, art);
-        Transform ball = MakeBall(root.transform, art, rig);
-
-        // rings: each one turns at its own speed
-        Vector3 centre = new Vector3(BallAt.x, BallAt.y, 0.2f);
-
-        DiagramLineArt core = LineArt(root.transform, "Ring_Core", centre, art.LineGold, 0.35f, 0.4f);
-        core.Rings = new[]
-        {
-            Arc(0.9f, 10f, 150f, 0.07f, 0f, 0.6f), Arc(0.9f, 172f, 118f, 0.07f, 0f, 0.6f), Arc(0.9f, 302f, 56f, 0.07f, 0f, 0.6f),
-            Arc(0.82f, 0f, 360f, 0.014f, 0f, 0.8f),
-        };
-        Spin(core, 26f, 0.02f);
-
-        DiagramLineArt arcs = LineArt(root.transform, "Ring_Arcs", centre, art.LineGold, 0.5f, 0.4f);
-        arcs.Rings = new[]
-        {
-            Arc(1.05f, 20f, 62f, 0.024f, 0f, 0.8f), Arc(1.05f, 200f, 50f, 0.024f, 0f, 0.8f),
-            Arc(1.15f, 112f, 46f, 0.04f, 0f, 0.55f), Arc(1.15f, 292f, 36f, 0.04f, 0f, 0.55f),
-        };
-        Spin(arcs, -48f, 0f);
-
-        DiagramLineArt dashed = LineArt(root.transform, "Ring_Dashed", centre, art.LineCyan, 0.3f, 0.6f);
-        dashed.Rings = new[] { Arc(1.42f, 0f, 360f, 0.016f, 0.09f, 0.75f), Arc(1.5f, 40f, 70f, 0.03f, 0f, 0.6f), Arc(1.5f, 220f, 40f, 0.03f, 0f, 0.6f) };
-        Spin(dashed, 14f, 0f);
-
-        DiagramLineArt outer = LineArt(root.transform, "Ring_Outer", centre, art.LineCyan, 0.2f, 0.7f);
-        outer.Rings = new[] { Arc(1.95f, 8f, 152f, 0.016f, 0f, 0.6f), Arc(1.95f, 176f, 168f, 0.016f, 0f, 0.6f), Arc(1.7f, 0f, 360f, 0.012f, 0f, 0.25f) };
-        outer.Segments = new DiagramLineArt.Segment[36];
-        for (int i = 0; i < 36; i++)
-        {
-            Vector3 dir = Polar(1f, i * 10f);
-            float inside = i % 9 == 0 ? 1.76f : (i % 3 == 0 ? 1.84f : 1.89f);
-            outer.Segments[i] = Seg(dir.x * inside, dir.y * inside, dir.x * 1.95f, dir.y * 1.95f, 0.014f, 0f, 0.6f);
-        }
-        Spin(outer, -7f, 0f);
-
+        Transform ball = MakeBall(root.transform, "Ball (base skin)", art.Ball, rig);
+        MakeRings(root.transform, art, art.LineGold);
         // trajectories: 3 tries in dashes, then the real one
         Vector2[] from = { new Vector2(-1.52f, 0.12f), new Vector2(-1.36f, 0.02f), new Vector2(-1.18f, -0.14f), new Vector2(-1.3f, -1.05f) };
         Vector2[] to = { new Vector2(1.98f, 2.9f), new Vector2(1.98f, 2.2f), new Vector2(1.98f, 1.5f), new Vector2(1.98f, 0.75f) };
@@ -587,7 +675,7 @@ public static class PowerCardBuilder
             Transform start = Empty("From_" + id, root.transform, from[i]).transform;
             Transform end = Empty("Hit_" + id, root.transform, to[i]).transform;
             if (solid) mainHit = end;
-            MakeArc(root.transform, "Arc_" + id, start, end, bends[i], 0.7f + i * 0.25f, solid, art);
+            MakeArc(root.transform, "Arc_" + id, start, end, bends[i], 0.7f + i * 0.25f, solid, art, art.LineGold);
         }
 
         // labels and their leader lines (they don't turn with the rings, so they stay readable)
@@ -637,10 +725,47 @@ public static class PowerCardBuilder
         return cam;
     }
 
-    private static Transform MakeBall(Transform root, Art art, PowerDiagramRig rig)
+    // the rings around the ball: each one turns at its own speed. "hot" = the two rings in the power's colour
+    private static void MakeRings(Transform root, Art art, Material hot)
+    {
+        Vector3 centre = new Vector3(BallAt.x, BallAt.y, 0.2f);
+
+        DiagramLineArt core = LineArt(root, "Ring_Core", centre, hot, 0.35f, 0.4f);
+        core.Rings = new[]
+        {
+            Arc(0.9f, 10f, 150f, 0.07f, 0f, 0.6f), Arc(0.9f, 172f, 118f, 0.07f, 0f, 0.6f), Arc(0.9f, 302f, 56f, 0.07f, 0f, 0.6f),
+            Arc(0.82f, 0f, 360f, 0.014f, 0f, 0.8f),
+        };
+        Spin(core, 26f, 0.02f);
+
+        DiagramLineArt arcs = LineArt(root, "Ring_Arcs", centre, hot, 0.5f, 0.4f);
+        arcs.Rings = new[]
+        {
+            Arc(1.05f, 20f, 62f, 0.024f, 0f, 0.8f), Arc(1.05f, 200f, 50f, 0.024f, 0f, 0.8f),
+            Arc(1.15f, 112f, 46f, 0.04f, 0f, 0.55f), Arc(1.15f, 292f, 36f, 0.04f, 0f, 0.55f),
+        };
+        Spin(arcs, -48f, 0f);
+
+        DiagramLineArt dashed = LineArt(root, "Ring_Dashed", centre, art.LineCyan, 0.3f, 0.6f);
+        dashed.Rings = new[] { Arc(1.42f, 0f, 360f, 0.016f, 0.09f, 0.75f), Arc(1.5f, 40f, 70f, 0.03f, 0f, 0.6f), Arc(1.5f, 220f, 40f, 0.03f, 0f, 0.6f) };
+        Spin(dashed, 14f, 0f);
+
+        DiagramLineArt outer = LineArt(root, "Ring_Outer", centre, art.LineCyan, 0.2f, 0.7f);
+        outer.Rings = new[] { Arc(1.95f, 8f, 152f, 0.016f, 0f, 0.6f), Arc(1.95f, 176f, 168f, 0.016f, 0f, 0.6f), Arc(1.7f, 0f, 360f, 0.012f, 0f, 0.25f) };
+        outer.Segments = new DiagramLineArt.Segment[36];
+        for (int i = 0; i < 36; i++)
+        {
+            Vector3 dir = Polar(1f, i * 10f);
+            float inside = i % 9 == 0 ? 1.76f : (i % 3 == 0 ? 1.84f : 1.89f);
+            outer.Segments[i] = Seg(dir.x * inside, dir.y * inside, dir.x * 1.95f, dir.y * 1.95f, 0.014f, 0f, 0.6f);
+        }
+        Spin(outer, -7f, 0f);
+    }
+
+    private static Transform MakeBall(Transform root, string name, Material skin, PowerDiagramRig rig)
     {
         GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        ball.name = "Ball (base skin)";
+        ball.name = name;
         ball.transform.SetParent(root, false);
         ball.transform.localPosition = BallAt;
         ball.transform.localRotation = Quaternion.Euler(20f, 30f, 0f);
@@ -648,7 +773,7 @@ public static class PowerCardBuilder
         Object.DestroyImmediate(ball.GetComponent<Collider>());
 
         MeshRenderer renderer = ball.GetComponent<MeshRenderer>();
-        Plain(renderer, art.Ball);
+        Plain(renderer, skin);
         rig.ClockRenderers = new Renderer[] { renderer };
         return ball.transform;
     }
@@ -702,15 +827,15 @@ public static class PowerCardBuilder
         };
     }
 
-    private static void MakeArc(Transform root, string name, Transform from, Transform to, float height, float delay, bool solid, Art art)
+    private static DiagramArc MakeArc(Transform root, string name, Transform from, Transform to, float height, float delay, bool solid, Art art, Material hot)
     {
         GameObject go = Empty(name, root, Vector3.zero);
-        LineRenderer lr = SetupLine(go.AddComponent<LineRenderer>(), solid ? 0.036f : 0.022f, solid ? art.LineGold : art.LineCyanDash);
+        LineRenderer lr = SetupLine(go.AddComponent<LineRenderer>(), solid ? 0.036f : 0.022f, solid ? hot : art.LineCyanDash);
         lr.textureMode = LineTextureMode.Tile;
         lr.useWorldSpace = true;
 
         float size = solid ? 0.22f : 0.15f;
-        DiagramLineArt head = LineArt(go.transform, "Head", Vector3.zero, solid ? art.LineGold : art.LineCyan, 0f, 0f);
+        DiagramLineArt head = LineArt(go.transform, "Head", Vector3.zero, solid ? hot : art.LineCyan, 0f, 0f);
         head.Segments = new[]
         {
             Seg(-size, size * 0.5f, 0.02f, 0f, solid ? 0.055f : 0.032f, 0f, 1f), Seg(-size, -size * 0.5f, 0.02f, 0f, solid ? 0.055f : 0.032f, 0f, 1f),
@@ -725,6 +850,7 @@ public static class PowerCardBuilder
         arc.DrawTime = solid ? 0.8f : 0.6f;
         arc.HoldTime = solid ? 1.6f : 1.8f;      // all four loops last 2.4 s, so they stay in order
         arc.ArrowHead = head.transform;
+        return arc;
     }
 
     private static void MakeCrosshair(Transform root, Art art, Vector2[] places)
@@ -780,6 +906,287 @@ public static class PowerCardBuilder
         renderer.velocityScale = 0.08f;
         renderer.sharedMaterial = art.LineGold;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // ------------------------------------------------------------------
+    // THE THERMAL BURST BLUEPRINT: the fire ball dashes through a breakable wall
+    // ------------------------------------------------------------------
+    private static readonly Vector2 BreachAt = new Vector2(2.05f, -0.28f);
+
+    private static void FillFireRig(GameObject root, Art art)
+    {
+        PowerDiagramRig rig = root.GetComponent<PowerDiagramRig>();
+        rig.DiagramCamera = MakeCamera(root.transform);
+
+        DiagramLineArt plan = LineArt(root.transform, "Blueprint_Construction", Vector3.forward * 2f, art.LineCyan, 0.1f, 0.6f);
+        plan.Segments = new[]
+        {
+            Seg(BallAt.x - 2.25f, BallAt.y, 1.3f, BallAt.y, 0.014f, 0.1f, 0.35f),
+            Seg(BallAt.x, BallAt.y - 2.25f, BallAt.x, BallAt.y + 2.25f, 0.014f, 0.1f, 0.35f),
+            Seg(-0.75f, -3.3f, 3.6f, -3.3f, 0.016f, 0.16f, 0.6f),
+            Seg(-2.3f, 3.35f, 1.35f, 3.35f, 0.014f, 0.16f, 0.3f),
+            Seg(0.75f, -3.7f, 0.75f, 3.35f, 0.014f, 0.16f, 0.22f),
+            Seg(BallAt.x, -3.3f, BallAt.x, BallAt.y - 2.25f, 0.014f, 0f, 0.15f),
+        };
+        plan.Crosses = new[]
+        {
+            Mark(-4.1f, 2.97f, 0.24f, true, 0.5f), Mark(0.11f, 2.97f, 0.24f, true, 0.5f), Mark(-1.96f, 1.56f, 0.28f, true, 0.7f),
+            Mark(0.5f, -1.9f, 0.26f, true, 0.7f), Mark(-0.1f, -2.57f, 0.24f, true, 0.6f), Mark(-3.91f, -2.57f, 0.24f, true, 0.6f),
+            Mark(-3.7f, 1.75f, 0.1f, false, 0.6f), Mark(-1.0f, -2.2f, 0.1f, false, 0.6f), Mark(0.4f, 1.5f, 0.1f, false, 0.5f),
+            Mark(3.9f, -1.7f, 0.2f, true, 0.6f), Mark(4.2f, 1.6f, 0.12f, false, 0.5f), Mark(-0.4f, 2.1f, 0.1f, false, 0.4f),
+        };
+
+        MakeFlames(root.transform, BallAt, art);
+        MakeBall(root.transform, "Ball (fire skin)", art.BallFire, rig);
+        MakeRings(root.transform, art, art.LineFire);
+
+        // three dashes, almost straight, through the wall and out of the other side
+        Vector2[] from = { new Vector2(-1.0f, -0.52f), new Vector2(-1.0f, -0.94f), new Vector2(-0.98f, -0.72f) };
+        Vector2[] to = { new Vector2(4.35f, 0.5f), new Vector2(4.35f, -0.62f), new Vector2(4.5f, -0.06f) };
+        string[] ids = { "1", "2", "Main" };
+        DiagramArc main = null;
+        for (int i = 0; i < from.Length; i++)
+        {
+            bool solid = i == from.Length - 1;
+            Transform start = Empty("From_" + ids[i], root.transform, from[i]).transform;
+            Transform end = Empty("Exit_" + ids[i], root.transform, to[i]).transform;
+            DiagramArc arc = MakeArc(root.transform, "Dash_" + ids[i], start, end, solid ? 0.06f : 0.04f, 0.7f + i * 0.2f, solid, art, art.LineFire);
+            // a dash is fast. Every loop still lasts 2.4 s, so the three stay in order
+            arc.DrawTime = solid ? 0.45f : 0.5f;
+            arc.HoldTime = 2.4f - arc.DrawTime;
+            if (solid) main = arc;
+        }
+
+        MakeBreakableWall(root.transform, art, main);
+
+        DiagramLineArt leaders = LineArt(root.transform, "Leader_Lines", Vector3.zero, art.LineCyan, 0.9f, 0.4f);
+        leaders.Segments = new[]
+        {
+            Seg(-3.91f, 2.36f, -1.7f, 2.36f, 0.016f, 0f, 0.6f),
+            Seg(0.6f, 0.5f, -0.05f, 0.5f, 0.016f, 0f, 0.8f), Seg(-0.05f, 0.5f, -0.5f, -0.52f, 0.016f, 0f, 0.8f),
+            Seg(4.65f, 2.86f, 3.0f, 2.86f, 0.016f, 0f, 0.8f), Seg(3.0f, 2.86f, 2.45f, 2.4f, 0.016f, 0f, 0.8f),
+        };
+        GameObject[] labels =
+        {
+            Label(root.transform, art, "Label_Ball", "BALL // IGNITION CORE", new Vector2(-3.83f, 2.53f), 2.2f),
+            Label(root.transform, art, "Label_DASH", "DASH", new Vector2(0.06f, 0.66f), 2.2f),
+            Label(root.transform, art, "Label_Breach", "WALL // BREACH", new Vector2(3.04f, 3.02f), 1.8f),
+            Label(root.transform, art, "Label_BreachSide", "WALL // BREACH", new Vector2(3.3f, -2.95f), 2.2f),
+        };
+        labels[3].transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+
+        MakeCrosshair(root.transform, art, new[] { BallAt, new Vector2(0.11f, 2.97f), BreachAt, new Vector2(-3.1f, -1.9f) });
+
+        PowerCardBoot boot = root.GetComponent<PowerCardBoot>();
+        if (boot == null) boot = root.AddComponent<PowerCardBoot>();
+        boot.Steps = new PowerCardBoot.Step[labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+            boot.Steps[i] = Step(labels[i], 0.9f + i * 0.12f, 0.3f, PowerCardBoot.Style.Type);
+    }
+
+    // a column of DashWall blocks (a DashWall is a 1 x 1 x 1 cube with a crack on its face), in wireframe, and its breach
+    private static void MakeBreakableWall(Transform root, Art art, DiagramArc breaker)
+    {
+        const float left = 1.4f, mid = 1.72f, right = 2.68f, bottom = -3.3f, slope = 0.16f;
+        const int blocks = 7;
+        const float size = 0.96f;
+
+        GameObject wall = Empty("Wall (DashWall blocks)", root, new Vector3(0f, 0f, 1f));
+        float top = bottom + blocks * size;
+
+        List<DiagramLineArt.Segment> edges = new List<DiagramLineArt.Segment>
+        {
+            Seg(left, bottom, left, top - slope, 0.026f, 0f, 1f), Seg(mid, bottom, mid, top, 0.022f, 0f, 1f), Seg(right, bottom, right, top, 0.022f, 0f, 0.95f),
+        };
+        List<DiagramLineArt.Segment> hatch = new List<DiagramLineArt.Segment>();
+
+        for (int i = 0; i <= blocks; i++)
+        {
+            float y = bottom + i * size;
+            float side = Mathf.Lerp(bottom, top - slope, (float)i / blocks);
+            edges.Add(Seg(left, side, mid, y, 0.02f, 0f, 1f));
+            edges.Add(Seg(mid, y, right, y, 0.02f, 0f, 1f));
+            if (i == blocks) break;
+
+            // each block: an inner square, dashed diagonals, hatching on the side face
+            float inset = 0.1f;
+            hatch.Add(Seg(mid + inset, y + inset, right - inset, y + inset, 0.013f, 0f, 0.4f));
+            hatch.Add(Seg(right - inset, y + inset, right - inset, y + size - inset, 0.013f, 0f, 0.4f));
+            hatch.Add(Seg(right - inset, y + size - inset, mid + inset, y + size - inset, 0.013f, 0f, 0.4f));
+            hatch.Add(Seg(mid + inset, y + size - inset, mid + inset, y + inset, 0.013f, 0f, 0.4f));
+            hatch.Add(Seg(mid + inset, y + inset, right - inset, y + size - inset, 0.013f, 0.06f, 0.28f));
+            hatch.Add(Seg(mid + inset, y + size - inset, right - inset, y + inset, 0.013f, 0.06f, 0.28f));
+            for (int k = 1; k < 6; k++)
+                hatch.Add(Seg(left, side + size * 0.98f * k / 6f, mid, y + size * k / 6f, 0.013f, 0f, 0.3f));
+        }
+        LineArt(wall.transform, "Edges", Vector3.zero, art.LineCyan, 0.15f, 0.4f).Segments = edges.ToArray();
+        LineArt(wall.transform, "Hatching", Vector3.zero, art.LineCyan, 0.4f, 0.6f).Segments = hatch.ToArray();
+
+        List<DiagramLineArt.Segment> scale = new List<DiagramLineArt.Segment> { Seg(2.95f, bottom, 2.95f, top, 0.014f, 0.14f, 0.7f) };
+        for (int i = 0; i <= blocks * 2; i++)
+        {
+            float half = i % 2 == 0 ? 0.09f : 0.045f;
+            scale.Add(Seg(2.95f - half, bottom + i * size * 0.5f, 2.95f + half, bottom + i * size * 0.5f, 0.016f, 0f, 0.8f));
+        }
+        LineArt(wall.transform, "Height_Scale", Vector3.zero, art.LineCyan, 0.6f, 0.4f).Segments = scale.ToArray();
+
+        // the cracks: thin cyan = the weak spot, always there. Fire = the breach. "hole" = the dark opening
+        Random.State keep = Random.state;
+        Random.InitState(87);
+        List<DiagramLineArt.Segment> thin = new List<DiagramLineArt.Segment>();
+        List<DiagramLineArt.Segment> hot = new List<DiagramLineArt.Segment>();
+        List<DiagramLineArt.Segment> hole = new List<DiagramLineArt.Segment>();
+        const int branches = 18;
+        Vector2[] rim = new Vector2[branches];
+        for (int i = 0; i < branches; i++)
+        {
+            // one point in, one point out: a torn edge, not a circle
+            float angle = i * 360f / branches + Random.Range(-6f, 6f);
+            float radius = i % 2 == 0 ? Random.Range(0.46f, 0.7f) : Random.Range(0.36f, 0.5f);
+            rim[i] = Squash(Polar(radius, angle));
+            hole.Add(Seg(0f, 0f, rim[i].x, rim[i].y, 0.22f, 0f, 1f));
+            if (i % 2 != 0) continue;
+
+            // a crack leaves from each outer point, with one short fork
+            Vector2 at = rim[i];
+            for (int k = 0; k < 3; k++)
+            {
+                radius += Random.Range(0.1f, 0.24f);
+                angle += Random.Range(-14f, 14f);
+                Vector2 next = Squash(Polar(radius, angle));
+                hot.Add(Seg(at.x, at.y, next.x, next.y, 0.045f - k * 0.012f, 0f, 1f - k * 0.22f));
+                thin.Add(Seg(at.x, at.y, next.x, next.y, 0.014f, 0f, 0.5f));
+                if (k == 1)
+                {
+                    Vector2 fork = Squash(Polar(radius + 0.16f, angle + (Random.value < 0.5f ? -22f : 22f)));
+                    hot.Add(Seg(at.x, at.y, fork.x, fork.y, 0.022f, 0f, 0.7f));
+                }
+                at = next;
+            }
+        }
+        for (int i = 0; i < branches; i++)
+        {
+            Vector2 a = rim[i], b = rim[(i + 1) % branches];
+            hot.Add(Seg(a.x, a.y, b.x, b.y, 0.065f, 0f, 1f));
+        }
+        Random.state = keep;
+
+        GameObject breach = Empty("Breach", root, new Vector3(BreachAt.x, BreachAt.y, 0f));
+        LineArt(breach.transform, "Cracks_Weak", new Vector3(0f, 0f, 0.9f), art.LineCyan, 0.8f, 0.3f).Segments = thin.ToArray();
+        DiagramLineArt opening = LineArt(breach.transform, "Hole", new Vector3(0f, 0f, 0.6f), art.Hole, 0f, 0f);
+        opening.Segments = hole.ToArray();
+        DiagramLineArt cracks = LineArt(breach.transform, "Cracks_Fire", new Vector3(0f, 0f, 0.5f), art.LineFire, 0f, 0f);
+        cracks.Segments = hot.ToArray();
+
+        ParticleSystem sparks = Particles(breach.transform, "FX_BreachSparks", Vector3.zero, art.LineFire, 140, 0.25f, 0.75f, 1.2f, 4.8f, 0.02f, 0.05f);
+        ParticleSystem.VelocityOverLifetimeModule push = sparks.velocityOverLifetime;
+        push.enabled = true;
+        push.x = new ParticleSystem.MinMaxCurve(0.8f);        // most of it flies out of the far side
+        push.y = new ParticleSystem.MinMaxCurve(0f);
+        push.z = new ParticleSystem.MinMaxCurve(0f);
+
+        ParticleSystem embers = Particles(breach.transform, "FX_BreachEmbers", Vector3.zero, art.LineFire, 70, 0.8f, 1.7f, 0.15f, 0.9f, 0.02f, 0.045f);
+        ParticleSystem.VelocityOverLifetimeModule rise = embers.velocityOverLifetime;
+        rise.enabled = true;
+        rise.x = new ParticleSystem.MinMaxCurve(0.1f);
+        rise.y = new ParticleSystem.MinMaxCurve(0.35f);
+        rise.z = new ParticleSystem.MinMaxCurve(0f);
+
+        DiagramBurst burst = breach.AddComponent<DiagramBurst>();
+        burst.Arc = breaker;
+        burst.HitAt = 0.46f;
+        burst.Cracks = cracks.GetComponent<Renderer>();
+        burst.Hole = opening.GetComponent<Renderer>();
+        burst.Sprays = new[]
+        {
+            new DiagramBurst.Spray { Particles = sparks, Count = 64 },
+            new DiagramBurst.Spray { Particles = embers, Count = 24 },
+        };
+    }
+
+    // keeps the cracks on the wall: they spread more up and down than sideways
+    private static Vector2 Squash(Vector2 p)
+    {
+        return new Vector2(Mathf.Clamp(p.x * 0.75f, -0.62f, 0.6f), p.y);
+    }
+
+    // the fire the ball leaves behind while it charges
+    private static void MakeFlames(Transform root, Vector2 at, Art art)
+    {
+        ParticleSystem ps = Particles(root, "FX_BallFlames", new Vector3(at.x, at.y, 0.6f), art.LineFire, 70, 0.45f, 0.95f, 0f, 0.3f, 0.025f, 0.06f);
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 48f;
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.radius = 0.62f;
+        shape.radiusThickness = 0.4f;
+
+        ParticleSystem.VelocityOverLifetimeModule wind = ps.velocityOverLifetime;
+        wind.enabled = true;
+        wind.x = new ParticleSystem.MinMaxCurve(-2.2f, -0.9f);
+        wind.y = new ParticleSystem.MinMaxCurve(-0.15f, 0.45f);
+        wind.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+
+        ParticleSystem.NoiseModule noise = ps.noise;
+        noise.enabled = true;
+        noise.strength = 1.5f;
+        noise.frequency = 1.1f;
+        noise.scrollSpeed = 1.5f;
+        noise.quality = ParticleSystemNoiseQuality.Low;
+
+        // each particle drags a thin curling thread of fire
+        ParticleSystem.TrailModule trails = ps.trails;
+        trails.enabled = true;
+        trails.ratio = 1f;
+        trails.lifetime = 0.45f;
+        trails.minVertexDistance = 0.06f;
+        trails.widthOverTrail = new ParticleSystem.MinMaxCurve(0.8f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+        trails.inheritParticleColor = true;
+        ps.GetComponent<ParticleSystemRenderer>().trailMaterial = art.LineFire;
+    }
+
+    // one small particle system on unscaled time. It emits nothing by itself: give it a rate, or call Emit
+    private static ParticleSystem Particles(Transform parent, string name, Vector3 at, Material material, int max,
+        float lifeMin, float lifeMax, float speedMin, float speedMax, float sizeMin, float sizeMax)
+    {
+        GameObject go = Empty(name, parent, at);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystem.MainModule main = ps.main;
+        main.useUnscaledTime = true;
+        main.duration = 2f;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(lifeMin, lifeMax);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
+        main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
+        main.maxParticles = max;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f;
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 0.2f;
+
+        // yellow-white when born, red when it dies
+        ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        Gradient gradient = new Gradient();
+        gradient.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.8f, 0.7f), 0.5f), new GradientColorKey(new Color(1f, 0.5f, 0.3f), 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
+        fade.color = gradient;
+
+        ParticleSystemRenderer renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.lengthScale = 1.6f;
+        renderer.velocityScale = 0.07f;
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return ps;
     }
 
     // ---- small rig helpers ----
@@ -972,6 +1379,8 @@ public static class PowerCardBuilder
         fill.color = Gold;
         fill.raycastTarget = false;
         card.ChargeFill = fill;
+        card.ChargeBack = barBack;
+        card.ChargeGradient = fill.gameObject.AddComponent<PowerCardBarGradient>();
 
         Bar(panel, art, "RuleCharge", TL(12, -136, 522, 1.5f), CyanFaint);
 
@@ -980,7 +1389,7 @@ public static class PowerCardBuilder
         VerticalLayoutGroup rowLayout = rows.gameObject.AddComponent<VerticalLayoutGroup>();
         rowLayout.childControlWidth = rowLayout.childControlHeight = true;
         rowLayout.childForceExpandWidth = true;
-        rowLayout.childForceExpandHeight = false;
+        rowLayout.childForceExpandHeight = true;      // one row alone takes the whole space
         card.StatusRoot = rows;
         card.RowTemplate = MakeRow(rows, art);
 

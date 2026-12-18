@@ -96,6 +96,12 @@ public class PowerCard : MonoBehaviour
     public TMP_Text ChargeLabelText;
     public TMP_Text ChargePercentText;
     public Image ChargeFill;
+
+    [Tooltip("Optional: lets the bar go from one colour to another (Bar End Colour in the data)")]
+    public PowerCardBarGradient ChargeGradient;
+
+    [Tooltip("Optional: the empty part of the bar. It takes the Accent and keeps its own transparency")]
+    public Image ChargeBack;
     public TMP_Text NoteText;
     public TMP_Text ContinueText;
 
@@ -334,6 +340,9 @@ public class PowerCard : MonoBehaviour
 
         ChargePercentText.color = accent;
         ChargeFill.color = accent;
+        if (ChargeGradient != null)
+            ChargeGradient.Set(accent, _current.BarEndColour.a > 0f ? _current.BarEndColour : accent);
+        if (ChargeBack != null) ChargeBack.color = new Color(accent.r, accent.g, accent.b, ChargeBack.color.a);
         ChargeFill.fillAmount = 0f;
         _targetCharge = ChargeFor(_current);
         _shownCharge = -1;

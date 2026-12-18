@@ -38,6 +38,9 @@ public class DiagramArc : MonoBehaviour
     [Tooltip("Optional small object that rides the tip (its +X axis points along the line)")]
     public Transform ArrowHead;
 
+    // how much of the arc is drawn right now, 0..1 (DiagramBurst waits for it to reach the wall)
+    public float Reveal { get; private set; }
+
     private LineRenderer _line;
     private Vector3[] _points;
     private float _time;
@@ -100,6 +103,7 @@ public class DiagramArc : MonoBehaviour
     // draws the curve from 0 to "reveal" (0..1). Points after the tip all sit on the tip.
     private void Draw(float reveal)
     {
+        Reveal = reveal;
         int last = Points - 1;
 
         for (int i = 0; i < Points; i++)
