@@ -51,6 +51,16 @@ using Elemento.Audio;
 //   like dragging it there by hand. Check tells you which track it found. No Music line = the music is not touched.
 //   Lines like these are never read as table rows.
 //
+// TEMPLATE (optional line "Template: LEVEL_TEMPLATE_BOSS")
+//   Which scene "New scene from template" (and the Batch tab) copies. A plain name means
+//   Assets/Scenes/Templates/<name>.unity; a full "Assets/....unity" path also works.
+//   No Template line: a scene name ending in _BOSS (W1_BOSS, FIRE_BOSS...) uses LEVEL_TEMPLATE_BOSS if it exists,
+//   every other scene uses LEVEL_TEMPLATE. The Level Sketcher writes the line when its "Boss" button is on.
+//
+// BOSS SYSTEMS
+//   A root object named "BossSystems" (the boss template's container for the alert card, the ceremony, the heat
+//   wave, the melter...) is NEVER cleared, never searched for leftovers, even if a table uses it as a Parent.
+//
 // TABLE COLUMNS (names are not case sensitive; extra columns are ignored)
 //   Step      a label, e.g. 1.4         (used in the object name)
 //   Prefab    exact prefab name, e.g. Ground_20x1. Type Interactables/DashWall to pick one of two same-named prefabs.
@@ -104,6 +114,10 @@ using Elemento.Audio;
 public class ElementoLevelTableBuilder : EditorWindow
 {
     private const string TemplatePath = "Assets/Scenes/Templates/LEVEL_TEMPLATE.unity";
+    private const string TemplateFolder = "Assets/Scenes/Templates";
+    private const string BossTemplatePath = "Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity";
+    private const string BossSuffix = "_BOSS";
+    private static readonly string[] ProtectedRoots = { "BossSystems" };
     private const string DefaultParent = "Environment";
     private const string PropsParent = "PROPS";
     private const string PrefKey = "Elemento.LevelTable.LastFolder";
@@ -166,6 +180,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         public bool FromSketcher;    // LevelCore row with a clean scene name and the star times
         public string IgnoredNote;   // LevelCore Notes that was not a clean file name
         public string Music;         // from a "Music:" line, or null (the track is not touched)
+        public string Template;      // from a "Template:" line, as written, or null
     }
 
     private class CheckResult
@@ -194,6 +209,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         public List<int> Notes = new List<int>();
         public string Status = "";   // queue / build status
         public bool CreatedByQueue;  // the queue copied the template to TargetPath
+        public string Template = TemplatePath;   // the scene this entry is copied from
         public string BackupPath = ""; // where the old scene was copied before overwrite
         public bool Open;            // foldout in the list
     }
@@ -376,6 +392,10 @@ public class ElementoLevelTableBuilder : EditorWindow
             sb.Append("Table scene: none found (LevelCore Notes empty or not a clean name). New scene will ask for a name.");
         }
         if (m.IgnoredNote != null) sb.Append("\nLevelCore Notes \"" + m.IgnoredNote + "\" is not a file name, so it is ignored.");
+        string tplWhy;
+        string tpl = TemplateFor(m, m.SceneName, out tplWhy);
+        sb.Append("\nTemplate: " + Path.GetFileNameWithoutExtension(tpl) + (tplWhy == "default" ? "" : "  (" + tplWhy + ")") +
+                  (File.Exists(tpl) ? "" : "   [NOT FOUND: make it in " + TemplateFolder + "]"));
         sb.Append("\nSize read as: " + (EffectiveUnits(m) ? "WORLD UNITS" : "BOXES") +
                   (m.InUnits.HasValue ? " (SizeMode line)" : (m.FromSketcher && _autoSketcherBoxes ? " (sketcher table)" : " (checkbox)")));
         EditorGUILayout.HelpBox(sb.ToString(), MessageType.None);
@@ -417,7 +437,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         return _meta;
     }
 
-    // Reads "Scene:", "Folder:", "SizeMode:", "Music:" lines and the LevelCore row's Notes. Changes nothing.
+    // Reads "Scene:", "Folder:", "SizeMode:", "Music:", "Template:" lines and the LevelCore row's Notes. Changes nothing.
     private static TableMeta ReadMeta(string text)
     {
         TableMeta meta = new TableMeta();
@@ -431,13 +451,14 @@ public class ElementoLevelTableBuilder : EditorWindow
 
             if (!t.Contains("|"))
             {
-                Match mm = Regex.Match(t, @"^(scene|folder|sizemode|music)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                Match mm = Regex.Match(t, @"^(scene|folder|sizemode|music|template)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mm.Success)
                 {
                     string key = mm.Groups[1].Value.ToLowerInvariant();
                     string val = Clean(mm.Groups[2].Value);
                     if (key == "scene" && ValidSceneName(val)) lineScene = val;
                     else if (key == "music" && val.Length > 0) meta.Music = val;
+                    else if (key == "template" && val.Length > 0) meta.Template = val;
                     else if (key == "folder" && val.Replace('\\', '/').StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
                         meta.Folder = val.Replace('\\', '/').TrimEnd('/');
                     else if (key == "sizemode")
@@ -577,6 +598,34 @@ public class ElementoLevelTableBuilder : EditorWindow
         return p.Contains("/Templates/") || string.Equals(p, TemplatePath, StringComparison.OrdinalIgnoreCase);
     }
 
+    // The template a table is copied from: "Template:" line > scene name ending in _BOSS > LEVEL_TEMPLATE.
+    // "why" says which rule won (shown under the table and in Check).
+    private static string TemplateFor(TableMeta meta, string sceneName, out string why)
+    {
+        if (meta != null && !string.IsNullOrEmpty(meta.Template))
+        {
+            string t = meta.Template.Replace('\\', '/').Trim();
+            if (!t.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase)) t = TemplateFolder + "/" + t;
+            if (!t.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)) t += ".unity";
+            why = "Template line";
+            return t;
+        }
+        if (!string.IsNullOrEmpty(sceneName) && sceneName.EndsWith(BossSuffix, StringComparison.OrdinalIgnoreCase) && File.Exists(BossTemplatePath))
+        {
+            why = "scene name ends with " + BossSuffix;
+            return BossTemplatePath;
+        }
+        why = "default";
+        return TemplatePath;
+    }
+
+    private static bool IsProtectedRoot(string name)
+    {
+        foreach (string n in ProtectedRoots)
+            if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     private void DrawFoldersTab()
     {
         EditorGUILayout.HelpBox(
@@ -656,19 +705,22 @@ public class ElementoLevelTableBuilder : EditorWindow
 
     private void NewSceneFromTemplate()
     {
-        if (!File.Exists(TemplatePath))
+        TableMeta meta = CurrentMeta();
+        string template = TemplateFor(meta, meta.SceneName, out string _);
+        string tplName = Path.GetFileName(template);
+        if (!File.Exists(template))
         {
-            EditorUtility.DisplayDialog("Template not found", TemplatePath + " does not exist.", "OK");
+            EditorUtility.DisplayDialog("Template not found", template + " does not exist." +
+                (template != TemplatePath ? "\n\nMake it first: duplicate LEVEL_TEMPLATE.unity in " + TemplateFolder + " and rename the copy." : ""), "OK");
             return;
         }
 
-        TableMeta meta = CurrentMeta();
         string defaultName = meta.SceneName ?? "W1_L01";
         string start = meta.SceneName != null ? (meta.Folder ?? FolderFor(meta.SceneName)) : EditorPrefs.GetString(PrefKey, "Assets/Scenes/Levels");
         if (!AssetDatabase.IsValidFolder(start)) start = EditorPrefs.GetString(PrefKey, "Assets/Scenes/Levels");
 
-        string path = EditorUtility.SaveFilePanelInProject("New level scene (copy of LEVEL_TEMPLATE)", defaultName, "unity",
-            "This copies LEVEL_TEMPLATE.unity to the name you choose and opens it. The template is not changed.", start);
+        string path = EditorUtility.SaveFilePanelInProject("New level scene (copy of " + tplName + ")", defaultName, "unity",
+            "This copies " + tplName + " to the name you choose and opens it. The template is not changed.", start);
         if (string.IsNullOrEmpty(path)) return;
         path = path.Replace('\\', '/');
         if (IsTemplatePath(path))
@@ -683,7 +735,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             int c = EditorUtility.DisplayDialogComplex("\"" + Path.GetFileName(path) + "\" already exists",
                 "Open it: opens the scene as it is (Build then replaces objects with the same names).\n\n" +
                 "Overwrite from template: the old scene is copied to " + BackupFolderName + "/ (outside Assets), " +
-                "then the file is replaced by a fresh copy of LEVEL_TEMPLATE. Links to it (Build Settings, Hub) keep working.",
+                "then the file is replaced by a fresh copy of " + tplName + ". Links to it (Build Settings, Hub) keep working.",
                 "Open it", "Cancel", "Overwrite from template");
             if (c == 1) return;
             overwrite = c == 2;
@@ -700,7 +752,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         EditorPrefs.SetString(PrefKey, Path.GetDirectoryName(path).Replace('\\', '/'));
 
-        if (!PrepareScene(path, overwrite, null, out bool _, out string err))
+        if (!PrepareScene(path, template, overwrite, null, out bool _, out string err))
         {
             EditorUtility.DisplayDialog("Could not make the scene", err, "OK");
             return;
@@ -1354,7 +1406,56 @@ public class ElementoLevelTableBuilder : EditorWindow
         return parts.Where(p => p.Length > 0).ToList();
     }
 
+    // Finds a field by name (any case). Also reads paths into lists and structs, like
+    // SpeedZones[0].FromX: the list grows to fit the number in [ ] if it is too short.
     private static SerializedProperty FindProp(SerializedObject so, string field)
+    {
+        if (field.IndexOf('.') >= 0 || field.IndexOf('[') >= 0) return FindPath(so, field);
+        return FindTopProp(so, field);
+    }
+
+    private static SerializedProperty FindPath(SerializedObject so, string path)
+    {
+        SerializedProperty cur = null;
+        foreach (string raw in path.Split('.'))
+        {
+            string seg = raw.Trim();
+            string name = seg;
+            int index = -1;
+            Match m = Regex.Match(seg, @"^(\w+)\s*\[\s*(\d+)\s*\]$");
+            if (m.Success) { name = m.Groups[1].Value; index = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture); }
+            else if (!Regex.IsMatch(seg, @"^\w+$")) return null;
+
+            SerializedProperty next = cur == null ? FindTopProp(so, name) : FindChildProp(cur, name);
+            if (next == null) return null;
+
+            if (index >= 0)
+            {
+                if (!next.isArray || next.propertyType == SerializedPropertyType.String || index > 999) return null;
+                if (next.arraySize <= index) next.arraySize = index + 1;
+                next = next.GetArrayElementAtIndex(index);
+            }
+            cur = next;
+        }
+        return cur;
+    }
+
+    private static SerializedProperty FindChildProp(SerializedProperty parent, string name)
+    {
+        SerializedProperty p = parent.FindPropertyRelative(name);
+        if (p != null) return p;
+        SerializedProperty it = parent.Copy();
+        SerializedProperty end = parent.GetEndProperty();
+        bool enter = true;
+        while (it.NextVisible(enter) && !SerializedProperty.EqualContents(it, end))
+        {
+            enter = false;
+            if (string.Equals(it.name, name, StringComparison.OrdinalIgnoreCase)) return parent.FindPropertyRelative(it.name);
+        }
+        return null;
+    }
+
+    private static SerializedProperty FindTopProp(SerializedObject so, string field)
     {
         SerializedProperty p = so.FindProperty(field);
         if (p != null) return p;
@@ -1410,6 +1511,12 @@ public class ElementoLevelTableBuilder : EditorWindow
     // apply = false: only test that every field exists and every value can be read (nothing is written).
     private static void ApplySet(GameObject target, string set, bool apply, string who, List<Msg> report)
     {
+        Component[] comps = target.GetComponentsInChildren<Component>(true);
+
+        // Lists filled by index (SpeedZones[0].FromX, SpeedZones[1].Speed...) end up with exactly the
+        // number of entries the table gives, so leftover entries from the prefab do not stay active.
+        Dictionary<string, int> listSizes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
         foreach (string pair in SplitPairs(set))
         {
             int eq = pair.IndexOf('=');
@@ -1425,13 +1532,19 @@ public class ElementoLevelTableBuilder : EditorWindow
                 continue;
             }
 
-            string compName = null, field = key;
-            int dot = key.IndexOf('.');
-            if (dot > 0) { compName = key.Substring(0, dot); field = key.Substring(dot + 1); }
+            Match lm = Regex.Match(key, @"^([\w\.]*?\w+)\s*\[\s*(\d+)\s*\]");
+            if (lm.Success)
+            {
+                string listKey = lm.Groups[1].Value;
+                int size = int.Parse(lm.Groups[2].Value, CultureInfo.InvariantCulture) + 1;
+                if (!listSizes.TryGetValue(listKey, out int had) || size > had) listSizes[listKey] = size;
+            }
+
+            SplitKey(comps, key, out string compName, out string field);
 
             bool done = false;
             string lastErr = null;
-            foreach (Component c in target.GetComponentsInChildren<Component>(true))
+            foreach (Component c in comps)
             {
                 if (c == null || c is Transform) continue;
                 if (compName != null && !string.Equals(c.GetType().Name, compName, StringComparison.OrdinalIgnoreCase)) continue;
@@ -1453,6 +1566,43 @@ public class ElementoLevelTableBuilder : EditorWindow
                     Text = who + ": " + key + "=" + val + " was NOT set. " +
                            (lastErr != null ? "Value " + lastErr + "." : "No field with that name on this prefab (check the prefab list).")
                 });
+        }
+
+        if (!apply) return;
+        foreach (KeyValuePair<string, int> kv in listSizes)
+        {
+            SplitKey(comps, kv.Key, out string compName, out string field);
+            foreach (Component c in comps)
+            {
+                if (c == null || c is Transform) continue;
+                if (compName != null && !string.Equals(c.GetType().Name, compName, StringComparison.OrdinalIgnoreCase)) continue;
+                SerializedObject so = new SerializedObject(c);
+                SerializedProperty p = FindProp(so, field);
+                if (p == null) continue;
+                if (p.isArray && p.propertyType != SerializedPropertyType.String && p.arraySize != kv.Value)
+                {
+                    p.arraySize = kv.Value;
+                    so.ApplyModifiedProperties();
+                }
+                break;
+            }
+        }
+    }
+
+    // "HeatWave.Speed" = component HeatWave, field Speed. But in "SpeedZones[0].FromX" the part before the
+    // dot is a list, not a component: when no component has that name, the whole key is the field path.
+    private static void SplitKey(Component[] comps, string key, out string compName, out string field)
+    {
+        compName = null;
+        field = key;
+        int dot = key.IndexOf('.');
+        int bracket = key.IndexOf('[');
+        if (dot <= 0 || (bracket >= 0 && bracket < dot)) return;
+        string name = key.Substring(0, dot);
+        if (comps.Any(c => c != null && string.Equals(c.GetType().Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            compName = name;
+            field = key.Substring(dot + 1);
         }
     }
 
@@ -1918,6 +2068,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         if (items != null)
             foreach (Item it in items)
                 if (!it.Existing && !string.IsNullOrEmpty(it.Parent)) roots.Add(it.Parent.Split('/')[0]);
+        roots.RemoveWhere(IsProtectedRoot);   // BossSystems is never the builder's
         return roots;
     }
 
@@ -2062,15 +2213,16 @@ public class ElementoLevelTableBuilder : EditorWindow
     // - target exists and overwrite: copies the old file to SceneBackups/ (once per entry), then replaces the file
     //   content and keeps its .meta, so Build Settings and Hub links still point at it.
     // The template itself is only read.
-    private bool PrepareScene(string target, bool overwrite, BatchEntry entry, out bool created, out string err)
+    private bool PrepareScene(string target, string template, bool overwrite, BatchEntry entry, out bool created, out string err)
     {
+        if (string.IsNullOrEmpty(template)) template = TemplatePath;
         created = false;
         err = null;
         target = target.Replace('\\', '/');
 
         if (IsTemplatePath(target)) { err = "The target is inside Templates. Pick another folder."; return false; }
         if (!target.StartsWith("Assets/", StringComparison.Ordinal)) { err = "The scene must be inside Assets/: " + target; return false; }
-        if (!File.Exists(TemplatePath)) { err = TemplatePath + " does not exist."; return false; }
+        if (!File.Exists(template)) { err = template + " does not exist."; return false; }
 
         if (File.Exists(target))
         {
@@ -2086,7 +2238,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 string backup = BackupScene(target);
                 if (entry != null) entry.BackupPath = backup;
             }
-            File.Copy(ProjectRoot() + "/" + TemplatePath, ProjectRoot() + "/" + target, true);
+            File.Copy(ProjectRoot() + "/" + template, ProjectRoot() + "/" + target, true);
             AssetDatabase.ImportAsset(target, ImportAssetOptions.ForceUpdate);
         }
         else
@@ -2097,7 +2249,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 Directory.CreateDirectory(dir);
                 AssetDatabase.Refresh();
             }
-            if (!AssetDatabase.CopyAsset(TemplatePath, target)) { err = "Could not copy the template to " + target; return false; }
+            if (!AssetDatabase.CopyAsset(template, target)) { err = "Could not copy " + Path.GetFileName(template) + " to " + target; return false; }
             created = true;
         }
 
@@ -2252,22 +2404,30 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         EnsureIndex();
 
-        // LEVEL_TEMPLATE is opened next to the current scene ONLY to look up @existing objects, then closed unsaved.
-        Scene tpl = default(Scene);
-        bool openedTemplate = false;
-        for (int i = 0; i < SceneManager.sceneCount; i++)
+        // Each table's template (LEVEL_TEMPLATE, or LEVEL_TEMPLATE_BOSS...) is opened next to the current scene
+        // ONLY to look up @existing objects, then closed unsaved.
+        Dictionary<string, Scene> templates = new Dictionary<string, Scene>(StringComparer.OrdinalIgnoreCase);
+        List<Scene> openedTemplates = new List<Scene>();
+        Func<string, Scene> templateScene = path =>
         {
-            Scene s = SceneManager.GetSceneAt(i);
-            if (string.Equals(s.path, TemplatePath, StringComparison.OrdinalIgnoreCase)) tpl = s;
-        }
+            if (templates.TryGetValue(path, out Scene found)) return found;
+            Scene sc = default(Scene);
+            for (int k = 0; k < SceneManager.sceneCount; k++)
+            {
+                Scene s = SceneManager.GetSceneAt(k);
+                if (string.Equals(s.path, path, StringComparison.OrdinalIgnoreCase)) sc = s;
+            }
+            if (!sc.IsValid())
+            {
+                sc = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                openedTemplates.Add(sc);
+            }
+            templates[path] = sc;
+            return sc;
+        };
 
         try
         {
-            if (!tpl.IsValid())
-            {
-                tpl = EditorSceneManager.OpenScene(TemplatePath, OpenSceneMode.Additive);
-                openedTemplate = true;
-            }
 
             for (int i = 0; i < files.Count; i++)
             {
@@ -2305,7 +2465,15 @@ public class ElementoLevelTableBuilder : EditorWindow
                     e.Exists = File.Exists(e.TargetPath);
                 }
 
-                CheckResult r = RunCheck(text, tpl, e.InUnits, true, false, false);
+                e.Template = TemplateFor(meta, scene, out string tplWhy);
+                if (!File.Exists(e.Template))
+                {
+                    e.Errors.Add("Template " + e.Template + " does not exist (" + tplWhy + "). Duplicate LEVEL_TEMPLATE.unity and rename it.");
+                    continue;
+                }
+                if (tplWhy != "default") e.Warnings.Add("Uses " + Path.GetFileNameWithoutExtension(e.Template) + " (" + tplWhy + ").");
+
+                CheckResult r = RunCheck(text, templateScene(e.Template), e.InUnits, true, false, false);
                 foreach (Msg m in r.Report)
                 {
                     if (m.Level == 2) e.Errors.Add(m.Text);
@@ -2319,7 +2487,8 @@ public class ElementoLevelTableBuilder : EditorWindow
         }
         finally
         {
-            if (openedTemplate && tpl.IsValid()) EditorSceneManager.CloseScene(tpl, true);
+            foreach (Scene sc in openedTemplates)
+                if (sc.IsValid()) EditorSceneManager.CloseScene(sc, true);
             EditorUtility.ClearProgressBar();
         }
 
@@ -2427,7 +2596,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         string list = ShortList(plan.Select(e => (File.Exists(e.TargetPath) ? "OVERWRITE  " : "NEW        ") + e.TargetPath), 25);
         if (!EditorUtility.DisplayDialog("Build & save " + plan.Count + " levels?",
                 "For each scene below this will:\n" +
-                "- copy LEVEL_TEMPLATE (the template itself is not changed)\n" +
+                "- copy its template (LEVEL_TEMPLATE, or the one its Template line / _BOSS name picks; never changed)\n" +
                 "- check the table again against that scene, then build it\n" +
                 (_linkSpawn ? "- link the respawn spawn point if empty\n" : "") +
                 (_movePlayer ? "- move the Player to StartPortal/SpawnPoint\n" : "") +
@@ -2453,7 +2622,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                     break;
                 }
 
-                if (!PrepareScene(e.TargetPath, overwrite, e, out bool created, out string err))
+                if (!PrepareScene(e.TargetPath, e.Template, overwrite, e, out bool created, out string err))
                 {
                     e.Status = "failed";
                     failed++;
@@ -2570,7 +2739,7 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         // a retry of the same level may replace the copy the queue made itself (no new backup)
         bool over = _queueOverwrite || e.CreatedByQueue;
-        if (!PrepareScene(e.TargetPath, over, e, out bool created, out string err))
+        if (!PrepareScene(e.TargetPath, e.Template, over, e, out bool created, out string err))
         {
             e.Status = "failed";
             _report = new List<Msg> { new Msg { Level = 2, Text = e.Scene + ": " + err + "  Press Skip to go on." } };
