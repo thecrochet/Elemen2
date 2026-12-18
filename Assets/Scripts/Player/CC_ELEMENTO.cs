@@ -304,6 +304,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // A sail that closes and opens again within this time (seconds) is still the same glide
     // (a quick release of the button, the edge of a wind zone). 0 = any close uses it up at once
     public float GlideReopenGrace = 0.12f;
+    // true = using the double jump locks the glide until you touch the ground (or take an Air recharge orb).
+    // Air is ONE budget per trip in the air: glide first and you still have the double jump,
+    // but once the double jump is used, the sail will not open again.
+    public bool GlideLockedAfterDoubleJump = true;
 
     // ------------------------------------------------------------------
     // VAPOR SETTINGS (gravity flip, Metal Storm style)
@@ -452,6 +456,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private bool _glideLatched;    // true while gliding: the speed limit is frozen (pressing/releasing run does nothing)
     private float _glideSpeedCap;  // the horizontal speed limit chosen when the parachute opened
     private bool _glideSpent;      // the parachute was open and closed in this trip in the air (see GlideOncePerAir)
+    private bool _glideLockedByJump; // the double jump was used in this trip in the air (see GlideLockedAfterDoubleJump)
     private float _glideOpenTime;  // how long the parachute has been open in this trip in the air (all opens added up)
     private float _glideCloseTimer; // > 0 = the sail just closed: when it reaches 0 the glide is used up (see GlideReopenGrace)
 
@@ -974,6 +979,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideReady = false;
         _glideLatched = false;
         _glideSpent = false;   // touching the ground gives the glide back
+        _glideLockedByJump = false;
         _glideOpenTime = 0f;
         _glideCloseTimer = 0f;
 
@@ -1124,7 +1130,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // the button is allowed (with the jump button: released once in the air first)
             bool buttonReady = ownButton || _glideReady || !GlideNeedsNewPress;
             // the parachute may OPEN (once per trip in the air when GlideOncePerAir is on)
-            bool canGlide = buttonReady && !(GlideOncePerAir && _glideSpent);
+            bool canGlide = buttonReady && !(GlideOncePerAir && _glideSpent) && !_glideLockedByJump;
 
             // holding glide on a wall still grabs it after the parachute is used up (it only stops it opening again)
             //   2.5D: touching the wall or within Wall Jump Reach, as long as we don't push away from it
@@ -1452,6 +1458,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 _doubleJumpConsumed = true;
             else
                 _extraAirJumps--;
+
+            // the double jump uses up the glide too (until we land, see GlideLockedAfterDoubleJump)
+            if (GlideLockedAfterDoubleJump)
+                _glideLockedByJump = true;
         }
     }
 
@@ -1904,6 +1914,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 if (!hasDoubleJump) return false;
                 _extraAirJumps = 1;
                 _glideSpent = false;   // the orb gives the glide back too
+                _glideLockedByJump = false;
                 _glideOpenTime = 0f;
                 _glideCloseTimer = 0f;
                 return true;
@@ -2557,6 +2568,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideReady = false;
         _glideLatched = false;
         _glideSpent = false;
+        _glideLockedByJump = false;
         _glideOpenTime = 0f;
         _glideCloseTimer = 0f;
         IsGliding = false;

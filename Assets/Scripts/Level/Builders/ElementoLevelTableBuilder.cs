@@ -107,6 +107,13 @@ using Elemento.Audio;
 // PROPS (prefabs in Assets/Prefabs/Props/): decoration only. They are the one exception to "Z = 0":
 //   give them the Z of their depth band (FG -4..-10, Frame +3..+6, Mid +6..+20, Far +20..+48, Floor below KillY).
 //   An empty Parent puts them in "PROPS" (not Environment). A prop left at Z = 0 gets a warning.
+//
+// GAMEPLAY Z OFFSETS (everything that is NOT a prop)
+//   Gameplay objects live at Z = 0. The Sketcher can push a block slightly back (+0.05, +0.10...) so two
+//   overlapping solid blocks stop z-fighting (flickering edges). The builder accepts that small offset.
+//   The limit is "Max gameplay Z" in the window (default 0.5, both directions).
+//   A row past the limit is placed AT the limit and gets a warning. Keep it at 0.5 or less: block colliders
+//   are 2 units deep, so a small offset still puts them under the ball at Z = 0.
 //   Count, DX, DY   optional: repeat an object Count times, moving DX, DY each time.
 //
 // FOR OTHER TOOLS
@@ -126,6 +133,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private const string InboxKey = "Elemento.LevelTable.Inbox";
     private const string BuildSettingsKey = "Elemento.LevelTable.AddToBuildSettings";
     private const string LeftoversKey = "Elemento.LevelTable.RemoveLeftovers";
+    private const string MaxZKey = "Elemento.LevelTable.MaxGameplayZ";
     private const string MapKey = "Elemento.LevelTable.FolderMap";
     private const string DefaultInbox = "Assets/LevelTables";
     private const string BackupFolderName = "SceneBackups";
@@ -230,6 +238,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private bool _autoSketcherBoxes = true;
     private bool _addToBuildSettings;
     private bool _removeLeftovers = true;   // Update mode
+    private float _maxGameplayZ = 0.5f;     // how far a non-prop may sit from Z = 0 (Sketcher z-fight offsets)
     private string _inbox = DefaultInbox;
 
     [SerializeField] private int _tab;
@@ -283,6 +292,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _autoSketcherBoxes = EditorPrefs.GetBool(AutoBoxesKey, true);
         _addToBuildSettings = EditorPrefs.GetBool(BuildSettingsKey, false);
         _removeLeftovers = EditorPrefs.GetBool(LeftoversKey, true);
+        _maxGameplayZ = EditorPrefs.GetFloat(MaxZKey, 0.5f);
         _inbox = EditorPrefs.GetString(InboxKey, DefaultInbox);
         LoadMap();
         if (_queueState != 0 && QueueEntry() == null) _queueState = 0;   // queue lost (for example after a recompile)
@@ -355,6 +365,16 @@ public class ElementoLevelTableBuilder : EditorWindow
         {
             EditorPrefs.SetBool(LeftoversKey, _removeLeftovers);
             _checkOk = false;
+        }
+
+        EditorGUI.BeginChangeCheck();
+        _maxGameplayZ = EditorGUILayout.Slider(new GUIContent("Max gameplay Z (±)",
+            "How far a NON-prop row may sit from Z = 0. The Sketcher uses small offsets (+0.05...) to stop overlapping blocks " +
+            "from flickering. Rows past this are placed at the limit, with a warning. Props are not affected."), _maxGameplayZ, 0f, 1f);
+        if (EditorGUI.EndChangeCheck())
+        {
+            EditorPrefs.SetFloat(MaxZKey, _maxGameplayZ);
+            _checkOk = false;   // the table must be checked again with the new limit
         }
 
         using (new EditorGUILayout.HorizontalScope())
@@ -1719,6 +1739,32 @@ public class ElementoLevelTableBuilder : EditorWindow
     // Reads the table and tests every row against "scene". Writes nothing.
     // referenceOnly = the scene is only a stand-in (LEVEL_TEMPLATE during Batch Check), so the
     // "open scene is in Templates" error is skipped.
+    // Non-prop rows: a small Z offset (Sketcher z-fight fix) is fine. Past "Max gameplay Z" the row is clamped to the limit.
+    private void CheckGameplayZ(Item it, string who, List<Msg> report)
+    {
+        float z = it.Pos.z;
+        if (Mathf.Abs(z) < 0.001f) return;
+
+        float max = Mathf.Max(0f, _maxGameplayZ);
+        string zs = z.ToString("0.###", CultureInfo.InvariantCulture);
+
+        if (Mathf.Abs(z) <= max + 0.0001f)
+        {
+            report.Add(new Msg { Level = 0, Text = who + ": Z offset " + zs + " (inside ±" + max.ToString("0.##", CultureInfo.InvariantCulture) + ", kept: stops overlapping blocks from flickering)." });
+            return;
+        }
+
+        float clamped = Mathf.Sign(z) * max;
+        it.Pos = new Vector3(it.Pos.x, it.Pos.y, clamped);
+        report.Add(new Msg
+        {
+            Level = 1,
+            Text = who + ": Z is " + zs + ", past the gameplay limit ±" + max.ToString("0.##", CultureInfo.InvariantCulture) +
+                                              ". It will be placed at Z = " + clamped.ToString("0.###", CultureInfo.InvariantCulture) +
+                                              ". Only props may sit far from Z = 0 (raise \"Max gameplay Z\" if you really need more)."
+        });
+    }
+
     private CheckResult RunCheck(string text, Scene scene, bool inUnits, bool referenceOnly, bool refreshIndex, bool forWindow)
     {
         CheckResult r = new CheckResult();
@@ -1747,8 +1793,8 @@ public class ElementoLevelTableBuilder : EditorWindow
         {
             string who = "Line " + it.Line + " " + it.Label;
 
-            if (it.Existing && Mathf.Abs(it.Pos.z) > 0.001f)
-                report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
+            if (it.Existing)
+                CheckGameplayZ(it, who, report);
 
             if (it.Existing)
             {
@@ -1793,8 +1839,8 @@ public class ElementoLevelTableBuilder : EditorWindow
                 if (Mathf.Abs(it.Pos.z) < 0.001f)
                     report.Add(new Msg { Level = 1, Text = who + ": " + it.Prefab + " is a prop at Z = 0 (the play plane). Give it the Z of its band (FG -4..-10, Mid +6..+20, Far +20..+48)." });
             }
-            else if (Mathf.Abs(it.Pos.z) > 0.001f)
-                report.Add(new Msg { Level = 1, Text = who + ": Z is " + it.Pos.z + ". Everything in the 2.5D plane should sit at Z = 0." });
+            else
+                CheckGameplayZ(it, who, report);
 
             string parentKey = it.Parent + "/" + it.Label;
             if (!seenNames.Add(parentKey))
