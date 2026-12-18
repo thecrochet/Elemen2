@@ -37,6 +37,13 @@ public class HubLightDirector : MonoBehaviour
     [Tooltip("Seconds for the lobby and the sky to follow when a world opens.")]
     [Min(0.1f)] public float RiseTime = 3f;
 
+    [Header("Title screen (PRESS START)")]
+    [Tooltip("While the title screen is up, the hub is lit at least this much (0 to 1, same scale as 'Alive'), so the CPU cube, the aurora " +
+             "and the lobby read behind the logo. Never saved. 0 = off.")]
+    [Range(0f, 1f)] public float TitleMinimumAlive = 0.35f;
+    [Tooltip("Seconds to fall back to the real light once the player gets control.")]
+    [Min(0.05f)] public float TitleFadeBack = 1f;
+
     [Header("In the dark")]
     [Tooltip("Outlines of a world that is still closed. 0 = invisible, 0.01 = a silhouette you can guess, 1 = the normal look.")]
     [Range(0f, 0.3f)] public float FaintOutline = 0.01f;
@@ -66,7 +73,11 @@ public class HubLightDirector : MonoBehaviour
     [Range(-1, 5)] public int TestOpenedWorlds = -1;
 
     // 0 = no world opened, 1 = all of them. Moves slowly. The aurora and the motes follow it.
+    // (the real value, or the title minimum while the title screen is up)
     public float Alive { get; private set; }
+
+    private float _realAlive;     // what the opened worlds give
+    private float _titleFloor;    // 0 = no title, TitleMinimumAlive = title screen up
 
     private static readonly int OnId = Shader.PropertyToID("_ElementoDark");
     private static readonly int WorldId = Shader.PropertyToID("_ElementoDarkWorld");
@@ -116,7 +127,9 @@ public class HubLightDirector : MonoBehaviour
     {
         // worlds already opened (saved): lit at once. Every HubLock has read its save in its Awake.
         _opened = CountOpened();
-        Alive = TargetAlive();
+        _realAlive = TargetAlive();
+        _titleFloor = TitleScreen.Current != null ? TitleMinimumAlive : 0f;
+        Alive = Mathf.Max(_realAlive, _titleFloor);
     }
 
     private void OnDisable()
@@ -239,7 +252,12 @@ public class HubLightDirector : MonoBehaviour
         _opened = opened;
 
         // RiseTime is for ONE world
-        Alive = Mathf.MoveTowards(Alive, TargetAlive(), dt / (RiseTime * Mathf.Max(1, Locks.Length)));
+        _realAlive = Mathf.MoveTowards(_realAlive, TargetAlive(), dt / (RiseTime * Mathf.Max(1, Locks.Length)));
+
+        // the title screen holds a minimum light, which fades away when it hands the controls over
+        float floorTarget = TitleScreen.Current != null ? TitleMinimumAlive : 0f;
+        _titleFloor = Mathf.MoveTowards(_titleFloor, floorTarget, TitleMinimumAlive * dt / TitleFadeBack);
+        Alive = Mathf.Max(_realAlive, _titleFloor);
 
         float lobby = Mathf.Lerp(LobbyLight, LobbyLightAlive, Alive);
 
