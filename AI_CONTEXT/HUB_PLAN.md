@@ -231,6 +231,11 @@ Y is up, the lobby centre is the origin, North is +Z.
 - [x] 4B (Antigravity, `CURRENT_TASK_4B.md`) build the layout, hatches, lifts, fans, pads, ice, shafts
   - Placed `Air_Interior` (2 hatches, 3 lifts, `OneWay_Air_Lid` with `AllowDropThrough=false`, 2 fans, 2 gusts, 2 spots), `Water_Interior` (2 canopies, 3 static ice, 2 moving ice with `IceSurface`, 4 Vapor pads, 4 Ice pads, 3 spots), and 4 `GravityShaft` instances under `GravityShafts`.
   - Play Mode verified: `Lift_Lobby` carries player through `OneWay_Air_Lid` and leaves player standing on the lid (`y=0.01`); `Vapor_1_In` / `Ice_Pad_1_In` flip gravity and seam crossing `Canopy_1 -> Canopy_2` stays flipped; `FlipReady` is false on open Water chip floor & portal court and true inside all 4 new shafts; camera line-of-sight unblocked in Air tunnel (4.6 u), Water hall (4.6 u), and Secret D dome (3.1 u).
+- [ ] D Dark hub (section 10, brief `HUB_DARK_BRIEF.md`), before the fun pass
+  - [x] D1 (Claude Code, 2026-12-18) code, shaders, layout numbers, builder; tried in Play mode in an unsaved copy of HUB
+  - [ ] user clicks `Elemento/Hub/Prepare Dark Hub (step 1)` (writes `HubLayout.asset`, materials, `HubDark.prefab`)
+  - [ ] user opens HUB.unity and clicks `Elemento/Hub/Build Layout`
+  - [ ] D2 (Antigravity, `CURRENT_TASK_D2.md`) wiring, portal move, hint, platter, fog, Play-mode tests
 - [ ] 5 Lobby details, conduit, shop chip, gap 2, 20 diamonds, 3 atoms, 5 star gates
 - [ ] 6 Verify (Console clean, every gap against the reach table, every lock, every respawn)
 
@@ -397,3 +402,76 @@ ceiling, flip down past the hole, walk under the curtain, flip up over the kerb,
 - Hatches are green (ground pound = the Earth power).
 - Lift_Lobby comes out far from the bridge: about 8 s of running over the lid, the same distance as the other portals.
 - Not play-tested: the lift passing through the one-way platform, camera in the tunnel (8 x 6) and the hall (8 x 10), look of a wind wall with one arrow sheet.
+
+## 10. Phase D design: the dark hub (D1, 2026-12-18)
+"d" = distance from the lobby centre along a bridge, "side" = to the right of the way out. Heights are TOPS.
+All block numbers live in `HubDarkBuilder.PhaseDEntries()`; the builder writes them in `HubLayout.asset` (281 -> 332 entries,
+0 duplicate names). This section replaces, in section 2: the Fire portal place, the Water stair, the Air hatch, the Earth debris.
+
+### Light
+| What | Value | Where |
+|---|---|---|
+| Lobby light, 0 worlds -> 5 worlds | 0.06 -> 0.9 | `HubLightDirector`. The brief said 0.15 to 0.2: tried 0.17, the lobby looked fully lit |
+| Closed world | 0 + faint outline 0.01 | `HubSocketGlow.ClosedLight`, `FaintOutline` |
+| Opened world | 1, rises in 3 s with a flash of 0.8 | `HubSocketGlow` |
+| Halo | inner 3, outer 9, strength 0.8 | `HubLightDirector` |
+| 8 short lights | music 3, pads 2, arcs 2, burst 1 | fixed places, nobody can steal another's |
+| Distance fade of the blocks | 110 to 340 (was 60 to 140) | so a chip 170 u away is still a silhouette |
+
+- `NeonGrid` got ONE property, `_ZoneLight` (-1 = off, the default). Tutorial: 3 still views before/after, in dark and normal mode,
+  0 pixels different. The 2 views with animated objects differ as much as two "before" pictures do.
+- `TutorialLightDirector` is untouched: the hub has its own director that sends the same globals.
+- `MusicFlash` is not reused (it thinks in 2D: depth = Z). The aurora, the motes and the glimmers read the music engine directly.
+- In the dark hub `HubSocketGlow` hides what it cannot dim (signs, wind arrows, gate pictures) until its world opens.
+
+### Fire conductors
+| Check | Value | Rule |
+|---|---|---|
+| Pad A, on the north dais | (5.5, 1.5, 27) | behind the CPU cube: 0 of 25 points seen from the spawn camera |
+| Pad B, on the south-west pylon (raised to 4.5) | (-15, 4.5, -26) | beside the spawn, out of the picture; 2 steps of 1.5 |
+| To the bridge start | A 26.4, B 46.3 | >= 25 |
+| Between the pads | 56.9 | >= 35 |
+| Route between them | about 54 u = 3.6 s running, about 4.2 s with the climb to B | 51 to 60 % of the 7 s charge |
+| `ChargeSeconds` | **7** | the default of the brief (8) would give 45 to 52 % |
+
+- Standing on a pad keeps it full. The 7 s start when the ball leaves it (measured 6.99 and 7.00).
+- Fire portal at (-82, 1.6, 82), return point 4 u further in at (-84.83, 0.05, 84.83). Bridge gap unchanged: 20 (max 13.1).
+
+### Earth landslide (13 rocks, group `Earth_Landslide`, d 47 to 59)
+| Check (physics test on the built blocks) | Result | Rule |
+|---|---|---|
+| Lowest crest, side -12.5 to 12.5 | 9.08 | >= 7.5 |
+| Width | over 25 | >= 24 |
+| Lowest place to stand | 5.10 | floor jump 3.15, from a rail 4.14 |
+| Most upright face | 7.9 degrees of tilt | a wall kick needs under about 5.7 |
+| A path for the ball between the rocks, below 7.5 | none | none |
+| Dash from the bridge, side -3 to 1.5 | meets the keystone first | at side 3 it meets a side rock: nothing breaks |
+
+- Only the keystone answers to a dash (`HubLandslide`). The chain reaction of `DestructibleObject` only goes forward, so it could
+  never reach the sides. The whole pile is down in 0.57 s.
+
+### Air pins (group `Air_Pins`)
+Solid 8 x 8 hatch in the hole. Pins 3 x 2 x 3: (-73.5, 1, -88), (-90, 1, -73), and (-92, 2.5, -92) on a ledge of 1.5. Pound only
+(a dash does nothing: tested). Nothing else breakable within 1.5. The ring around the hatch has no open point.
+
+### Water climb (group `Water_Climb`)
+| From -> to | Rise | Gap | OK? |
+|---|---|---|---|
+| Lobby -> Step 1 (1.8) -> Step 2 (3.6) | 1.8 each | 3 each | easy |
+| **GATE** Step 2 -> Lily 1 (8.3) | 4.7 | 2.96 | in 3.6 to 5.3 |
+| **GATE** Lily 1 -> Lily 2 (13), to the south-west | 4.7 | 2.6 | same |
+| **GATE** Lily 2 -> Lily 3 (17.7) | 4.7 | 2.6 | same |
+| **GLIDE** Lily 3 -> landing (20) | 2.3 | 21.5 | double jump + glide running: about 31 (70 %). Best without glide, with dash: about 20.3 |
+| Cheat: kick off the lower edge of a lip | ends 1.4 under the top | - | a second kick needs the ball 0.8 under the top |
+| Cheat: kick off Step 2 from Step 1 | 6.46 | 8.3 | blocked |
+
+Walking (no run) the glide reaches about 21: run, or add a dash. The lilies are the octagon of Secret A with lips 4 high.
+
+### Solid blocks (brief 7)
+Every layout block is solid now (alpha 1, depth write). The 8 `M_Hub_*` block materials become solid too.
+`M_Level_Air`, `M_Level_Water` and `M_IceSurface` already were.
+
+### Not verified
+- No human play test: reach numbers are calculated, the ball was teleported in the tests. D2 plays the routes.
+- The title screen uses the hub as its picture: it was not looked at in the dark.
+- The prefab as a saved file (its content was tested in the scene). GPU cost (the Editor ran at about 166 frames per second).

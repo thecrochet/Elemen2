@@ -23,6 +23,9 @@ Shader "Elemento/HubGravityShaft"
         [Header(Floor and ceiling rings)]
         _CapWidth ("End Ring Width (world units)", Range(0.05, 1)) = 0.3
         _CapStrength ("End Ring Strength", Range(0, 2)) = 1
+
+        [Header(Dark hub)]
+        _ZoneLight ("Zone Light (-1 = the light of the scene)", Range(-1, 2)) = -1
     }
 
     SubShader
@@ -54,7 +57,12 @@ Shader "Elemento/HubGravityShaft"
                 float _RingStrength;
                 float _CapWidth;
                 float _CapStrength;
+                float _ZoneLight;
             CBUFFER_END
+
+            // Globals of the dark hub (HubLightDirector). _ElementoDark never set = 0 = the shaft looks as always.
+            float _ElementoDark;
+            float4 _ElementoDarkWorld;
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
 
@@ -110,6 +118,10 @@ Shader "Elemento/HubGravityShaft"
                     float toRing = (frac((height - _Time.y * _RingSpeed) / spacing) - 0.5) * spacing;
                     light += saturate(1.0 - abs(toRing) / _RingWidth) * _RingStrength;
                 }
+
+                // dark hub: as dim as the world around it
+                if (_ElementoDark > 0.5)
+                    light *= _ZoneLight < 0.0 ? _ElementoDarkWorld.x : _ZoneLight;
 
                 return half4(_Color.rgb * light, 1);
             }

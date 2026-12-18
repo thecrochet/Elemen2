@@ -16,7 +16,9 @@ public class HubLayoutData : ScriptableObject
         Step,           // solid block: a stepping block
         Wall,           // solid block: a wall or a pillar
         ShaftMarker,    // outline of a gravity shaft volume (no collider)
-        Checkpoint      // trigger box with a Checkpoint; the ball comes back on the box's bottom face
+        Checkpoint,     // trigger box with a Checkpoint; the ball comes back on the box's bottom face
+        DashBlock,      // breakable by a dash only (an instance of Dash Block Prefab)
+        PoundBlock      // breakable by a ground pound only (an instance of Pound Block Prefab), with down arrows on it
     }
 
     [Serializable]
@@ -28,11 +30,22 @@ public class HubLayoutData : ScriptableObject
         public Vector3 Position;   // CENTRE of the box
         public Vector3 Rotation;   // degrees
         public Vector3 Size;       // solid blocks need whole numbers (1 grid box = 1 unit)
-        public Color Colour = Color.white;   // alpha = how solid the faces look
+        public Color Colour = Color.white;   // alpha = how solid the faces look. 1 = really solid (hides what is behind it)
+        public int Cracks;         // breakable blocks only: how cracked it looks from the start (0 to 3)
     }
 
     // NeonGrid material the colours are applied on (it gives the line widths and glow)
     public Material BaseMaterial;
+
+    // how far the blocks stay visible (world units from the camera). The base material's own values when End is 0.
+    public float FadeStart;
+    public float FadeEnd;
+
+    [Header("Breakable blocks")]
+    public GameObject DashBlockPrefab;
+    public GameObject PoundBlockPrefab;
+    public Material CrackMaterial;    // the glowing cracks (shader Elemento/Hub/HubCrack)
+    public Material ArrowMaterial;    // the down arrows of the pound blocks (shader Elemento/Hub/HubConductorPad, Arrow = 1)
 
     public List<Entry> Entries = new List<Entry>();
 }

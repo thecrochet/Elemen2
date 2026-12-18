@@ -1,0 +1,256 @@
+using Elemento.Audio;
+using UnityEngine;
+
+// HubLightDirector: makes the hub dark, and brings it back to life one world at a time. One per scene, ONLY in HUB.unity.
+// It drives the same dark mode of the NeonGrid shader as TutorialLightDirector (which stays tutorial-only: it follows a route).
+//
+// What lights the hub:
+//   1) the LOBBY LIGHT: low at the start, a little higher with every opened world. It lights everything that has no light of its own.
+//   2) the ZONES: each world chip has its own light, sent by its HubSocketGlow (0 until its HubLock opens).
+//   3) the HALO around the ball: always on.
+//   4) 8 short lights, shared out like this: music 3, conductor pads 2, electric arcs 2, burst when a world opens 1.
+//
+// TO TEST: press Play, then move "Test Opened Worlds" (0 to 5). -1 = the real number.
+[DefaultExecutionOrder(10)]   // its LateUpdate runs after the scripts that ask for light
+[DisallowMultipleComponent]
+public class HubLightDirector : MonoBehaviour
+{
+    // Who uses which of the 8 lights of NeonGrid.shader
+    public enum FlashUse { Music, Conductor, Arc, Burst }
+
+    private const int FlashCount = 8;   // the size of the arrays in NeonGrid.shader: change both or none
+    private static readonly int[] FirstSlot = { 0, 3, 5, 7 };
+    private static readonly int[] SlotCount = { 3, 2, 2, 1 };
+
+    public static HubLightDirector Instance { get; private set; }
+
+    [Tooltip("The ball. Found by itself if empty.")]
+    public CC_ELEMENTO Player;
+    [Tooltip("The 5 locks. Found by themselves if empty.")]
+    public HubLock[] Locks;
+
+    [Header("Lobby (world light, 0 to 1)")]
+    [Tooltip("No world opened yet: only a dim glow.")]
+    [Range(0f, 1f)] public float LobbyLight = 0.06f;
+    [Tooltip("All the worlds opened.")]
+    [Range(0f, 1f)] public float LobbyLightAlive = 0.9f;
+    [Tooltip("Seconds for the lobby and the sky to follow when a world opens.")]
+    [Min(0.1f)] public float RiseTime = 3f;
+
+    [Header("In the dark")]
+    [Tooltip("Outlines of a world that is still closed. 0 = invisible, 0.01 = a silhouette you can guess, 1 = the normal look.")]
+    [Range(0f, 0.3f)] public float FaintOutline = 0.01f;
+
+    [Header("Halo around the ball (world units)")]
+    [Min(0f)] public float HaloInner = 3f;
+    [Min(0.1f)] public float HaloOuter = 9f;
+    [Range(0f, 2f)] public float HaloStrength = 0.8f;
+    public float BallCenterHeight = 0.5f;
+
+    [Header("A world opens")]
+    [Tooltip("A burst of light around the ball.")]
+    [Range(0f, 2f)] public float BurstStrength = 0.7f;
+    [Min(1f)] public float BurstRadius = 30f;
+    [Min(0.1f)] public float BurstTime = 2.5f;
+
+    [Header("Music: soft glimmers on the lobby floor, at the start of some bars")]
+    [Range(0f, 1f)] public float GlimmerChance = 0.7f;
+    [Range(0f, 1f)] public float GlimmerStrength = 0.35f;
+    [Min(0.5f)] public float GlimmerRadius = 7f;
+    [Tooltip("Seconds. They swell and fade, they never flash.")]
+    [Min(0.5f)] public float GlimmerTime = 1.8f;
+    [Tooltip("Distance from the middle of the lobby: between X and Y.")]
+    public Vector2 GlimmerDistance = new Vector2(10f, 24f);
+
+    [Header("Test")]
+    [Range(-1, 5)] public int TestOpenedWorlds = -1;
+
+    // 0 = no world opened, 1 = all of them. Moves slowly. The aurora and the motes follow it.
+    public float Alive { get; private set; }
+
+    private static readonly int OnId = Shader.PropertyToID("_ElementoDark");
+    private static readonly int WorldId = Shader.PropertyToID("_ElementoDarkWorld");
+    private static readonly int TintId = Shader.PropertyToID("_ElementoDarkTint");
+    private static readonly int HaloId = Shader.PropertyToID("_ElementoDarkHalo");
+    private static readonly int HaloSizeId = Shader.PropertyToID("_ElementoDarkHaloSize");
+    private static readonly int FlashPosId = Shader.PropertyToID("_ElementoDarkFlashPos");
+    private static readonly int FlashPowerId = Shader.PropertyToID("_ElementoDarkFlashPower");
+    private static readonly int FlashTintId = Shader.PropertyToID("_ElementoDarkFlashTint");
+    private static readonly int PropGlowId = Shader.PropertyToID("_ElementoDarkPropGlow");
+
+    private struct Light
+    {
+        public float Strength;
+        public float Time;     // 0 = held by a script (SetLight), it does not fade by itself
+        public float Left;
+        public bool Soft;      // swells, then fades (a flash starts at full power)
+    }
+
+    // created once and reused: no garbage
+    private readonly Vector4[] _flashPos = new Vector4[FlashCount];      // xyz = where, w = radius
+    private readonly Vector4[] _flashPower = new Vector4[FlashCount];    // x = strength right now
+    private readonly Light[] _lights = new Light[FlashCount];
+
+    private ElementoMusicEngine _engine;
+    private float _nextEngineSearch;
+    private int _opened = -1;
+
+    // Shader globals survive "Enter Play Mode without domain reload": always start with the normal look
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetGlobals()
+    {
+        Instance = null;
+        Shader.SetGlobalFloat(OnId, 0f);
+    }
+
+    private void Awake()
+    {
+        Instance = this;
+
+        if (Player == null) Player = FindFirstObjectByType<CC_ELEMENTO>();
+        if (Locks == null || Locks.Length == 0)
+            Locks = FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+    }
+
+    private void Start()
+    {
+        // worlds already opened (saved): lit at once. Every HubLock has read its save in its Awake.
+        _opened = CountOpened();
+        Alive = TargetAlive();
+    }
+
+    private void OnDisable()
+    {
+        ListenTo(null);
+        if (Instance != this) return;   // another director took over
+
+        Instance = null;
+        Shader.SetGlobalFloat(OnId, 0f);
+    }
+
+    // ------------------------------------------------------------------
+    // THE 8 LIGHTS
+    // ------------------------------------------------------------------
+    // A light that fades out by itself. Only the places of "use" are taken: the one closest to its end is replaced.
+    public void Flash(FlashUse use, Vector3 position, float radius, float strength, float seconds, bool soft = false)
+    {
+        int first = FirstSlot[(int)use];
+        int slot = first;
+        for (int i = first + 1; i < first + SlotCount[(int)use]; i++)
+        {
+            if (_lights[i].Left < _lights[slot].Left) slot = i;
+        }
+
+        float time = Mathf.Max(seconds, 0.01f);
+        _flashPos[slot] = new Vector4(position.x, position.y, position.z, Mathf.Max(radius, 0.01f));
+        _lights[slot] = new Light { Strength = strength, Time = time, Left = time, Soft = soft };
+    }
+
+    // A light that another script drives every frame. index = 0 or 1. strength 0 = off.
+    public void SetLight(FlashUse use, int index, Vector3 position, float radius, float strength)
+    {
+        int slot = FirstSlot[(int)use] + Mathf.Clamp(index, 0, SlotCount[(int)use] - 1);
+        _flashPos[slot] = new Vector4(position.x, position.y, position.z, Mathf.Max(radius, 0.01f));
+        _lights[slot] = new Light { Strength = strength };
+    }
+
+    private void UpdateLights(float dt)
+    {
+        for (int i = 0; i < FlashCount; i++)
+        {
+            float power = _lights[i].Strength;
+
+            if (_lights[i].Time > 0f)
+            {
+                _lights[i].Left = Mathf.Max(0f, _lights[i].Left - dt);
+                float k = _lights[i].Left / _lights[i].Time;   // 1 to 0
+                float swell = Mathf.Sin(k * Mathf.PI);
+                power *= _lights[i].Soft ? swell * swell : k * k;
+            }
+
+            _flashPower[i] = new Vector4(power, 0f, 0f, 0f);
+        }
+
+        Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
+        Shader.SetGlobalVectorArray(FlashPowerId, _flashPower);
+    }
+
+    // ------------------------------------------------------------------
+    // THE MUSIC
+    // ------------------------------------------------------------------
+    // The music of the tutorial can travel into the hub and replace the engine of this scene: look again when it is gone.
+    private void FindEngine()
+    {
+        if (_engine != null || Time.unscaledTime < _nextEngineSearch) return;
+
+        _nextEngineSearch = Time.unscaledTime + 1f;
+        ListenTo(FindFirstObjectByType<ElementoMusicEngine>());
+    }
+
+    private void ListenTo(ElementoMusicEngine engine)
+    {
+        if (_engine != null) _engine.OnBarHeard -= OnBarHeard;
+        _engine = engine;
+        if (_engine != null) _engine.OnBarHeard += OnBarHeard;
+    }
+
+    private void OnBarHeard(double heardAt)
+    {
+        if (Time.timeScale < 0.01f || Random.value > GlimmerChance) return;
+
+        float angle = Random.value * Mathf.PI * 2f;
+        float distance = Random.Range(GlimmerDistance.x, GlimmerDistance.y);
+        var place = new Vector3(Mathf.Cos(angle) * distance, 0.5f, Mathf.Sin(angle) * distance);
+        Flash(FlashUse.Music, place, GlimmerRadius, GlimmerStrength, GlimmerTime, true);
+    }
+
+    // ------------------------------------------------------------------
+    // EVERY FRAME (after the ball moved)
+    // ------------------------------------------------------------------
+    private int CountOpened()
+    {
+        int count = 0;
+        foreach (HubLock hubLock in Locks)
+        {
+            if (hubLock != null && hubLock.IsOpen) count++;
+        }
+        return count;
+    }
+
+    private float TargetAlive()
+    {
+        int count = TestOpenedWorlds >= 0 ? TestOpenedWorlds : _opened;
+        return Mathf.Clamp01(count / (float)Mathf.Max(1, Locks.Length));
+    }
+
+    private void LateUpdate()
+    {
+        float dt = Time.deltaTime;
+        Vector3 ball = Player != null ? Player.transform.position + Player.transform.up * BallCenterHeight : Vector3.zero;
+
+        FindEngine();
+
+        int opened = CountOpened();
+        if (opened > _opened)
+        {
+            float strength = BurstStrength * (GameSettings.Flashes ? 1f : 0.3f);
+            Flash(FlashUse.Burst, ball, BurstRadius, strength, BurstTime, !GameSettings.Flashes);
+        }
+        _opened = opened;
+
+        // RiseTime is for ONE world
+        Alive = Mathf.MoveTowards(Alive, TargetAlive(), dt / (RiseTime * Mathf.Max(1, Locks.Length)));
+
+        float lobby = Mathf.Lerp(LobbyLight, LobbyLightAlive, Alive);
+
+        Shader.SetGlobalFloat(OnId, 1f);
+        Shader.SetGlobalVector(WorldId, new Vector4(lobby, FaintOutline, 0f, lobby));
+        Shader.SetGlobalVector(TintId, Vector4.zero);   // no tint: every world keeps its own color
+        Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, Player != null ? HaloStrength : 0f));
+        Shader.SetGlobalVector(HaloSizeId, new Vector4(HaloInner, Mathf.Max(HaloOuter, HaloInner + 0.01f), 0f, 0f));
+        Shader.SetGlobalVector(FlashTintId, Vector4.zero);   // tutorial only (lights one whole prop)
+        Shader.SetGlobalVector(PropGlowId, Vector4.zero);    // tutorial only (faint glow of the props)
+
+        UpdateLights(dt);
+    }
+}
