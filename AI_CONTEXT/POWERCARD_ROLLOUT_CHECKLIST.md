@@ -1,0 +1,24 @@
+# Power Card Rollout Checklist
+
+- [x] **Step 1 — Compile check**: Unity Editor `6000.3.23f1` ready, Console 0 errors / 0 warnings.
+- [x] **Step 2 — Put PowerCard inside LevelCore**: Completed by user by hand; verified `PowerCard.prefab` (`1cc564a268abe1649979d483955a654a`) is inside `Assets/Prefabs/Managers/LevelCore.prefab`.
+- [x] **Step 3 — Remove duplicate PowerCards** across all 32 scenes under `Assets/Scenes/Levels/` and templates:
+  - [x] Templates (`LEVEL_TEMPLATE.unity`, `LEVEL_TEMPLATE_BOSS.unity`, `LEVEL_TEMPLATE_XX.unity`) — all 1 `PowerCard` (via `LevelCore`).
+  - [x] Tutorial (`W0_Tutorial.unity` — removed 1 loose root `PowerCard`, now 1; `Old_Tutorial.unity`, `W_0_LXX.unity` — already 1).
+  - [x] World1_Fire (`W1_L10.unity` — removed 1 loose root `PowerCard`, now 1; `W1_L01`–`W1_L09`, `W1_L11`–`W1_L16`, `FIRE_BOSS`, `W1_LXX` — already 1; `W1_CINE_ENDING.unity` — pure cutscene with 0 `PowerCard` and no `LevelCore`/`LevelManager`, skipped).
+  - [x] World2_Earth (`W2_L05`, `W2_LXX` — already 1).
+  - [x] World3_Air (`W3_L01`, `W3_LXX` — already 1).
+  - [x] World4_Water (`W4_L01`, `W4_LXX` — already 1).
+  - [x] World5_Aether (`W5_LXX` — already 1).
+- [x] **Step 4 — Set LevelManager numbers** (`LevelNumberInWorld`, `LevelsInWorld`) in `World1_Fire` … `World5_Aether`:
+  - [x] `World1_Fire`: `W1_L01`–`W1_L16` already set by user to `1/16`..`16/16` (kept as-is, not overwritten); `FIRE_BOSS.unity` set to `20/20`; `W1_LXX` left at `0/20`; `W1_CINE_ENDING` skipped (no `LevelManager`).
+  - [x] `World2_Earth`: `W2_L05` already `5/20`; `W2_LXX` left at `0/20`.
+  - [x] `World3_Air`: `W3_L01` already `1/20`; `W3_LXX` left at `0/20`.
+  - [x] `World4_Water`: `W4_L01` already `1/20`; `W4_LXX` left at `0/20`.
+  - [x] `World5_Aether`: `W5_LXX` left at `0/20`.
+- [x] **Step 5 — Verification & Play Mode tests**:
+  - [x] Console: 0 errors, 0 warnings.
+  - [x] Summary table verified across all 32 scenes (`AlwaysShow = false` on all).
+  - [x] Play test (`W0_Tutorial.unity`, Base gate): 1 card (`ION SURGE`), `50%`, `timeScale = 0`, Jump closed card (`alpha = 0`, `timeScale = 1`), `AlwaysShow` not saved.
+  - [x] Play test (`W1_L10.unity`, Fire gate — used because `test.unity` does not exist in project): 1 card (`THERMAL BURST`), `56%` (`10/16`), `timeScale = 0`, Jump closed card (`alpha = 0`, `timeScale = 1`), `AlwaysShow` not saved.
+  - [x] Editor exited Play Mode (`PlayMode = False`), auto-tick disabled, `git status` checked.

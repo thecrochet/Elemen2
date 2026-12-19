@@ -187,6 +187,7 @@ public class CabinetMenu : MonoBehaviour
     private void Awake()
     {
         _instance = this;
+        FitInsideParentCanvas();
 
         Hook(ResumeButton, Close);
         Hook(ArchiveButton, () => Show(Page.Archive));
@@ -260,6 +261,24 @@ public class CabinetMenu : MonoBehaviour
 
         if (_scanlineTexture != null)
             Destroy(_scanlineTexture);
+    }
+
+    // Unity saves a ROOT canvas with Scale 0 inside its prefab (the canvas drives it at Play).
+    // When the menu sits INSIDE another canvas (LevelUI), nothing drives it any more: it stays at Scale 0
+    // and the menu is invisible. So a nested menu is stretched over its parent at Scale 1.
+    private void FitInsideParentCanvas()
+    {
+        Canvas canvas = GetComponent<Canvas>();
+        if (canvas != null && canvas.isRootCanvas) return;
+        if (!(transform is RectTransform rect)) return;
+
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        rect.localScale = Vector3.one;
+        rect.localRotation = Quaternion.identity;
     }
 
     private void Hook(Button button, UnityEngine.Events.UnityAction action)

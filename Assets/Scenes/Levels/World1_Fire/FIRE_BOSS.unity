@@ -2567,6 +2567,10 @@ PrefabInstance:
       propertyPath: ThreeStarTime
       value: 18
       objectReference: {fileID: 0}
+    - target: {fileID: 3658756148683489717, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
+      propertyPath: LevelNumberInWorld
+      value: 20
+      objectReference: {fileID: 0}
     - target: {fileID: 3749299865987748683, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
       propertyPath: StartVisible
       value: 0
@@ -3909,6 +3913,16 @@ MonoBehaviour:
   FlashGroup: {fileID: 231177327}
   FlashTime: 0.6
   Profile: {fileID: 11400000, guid: 4a7bc202ee6f44042a54e66283e006e0, type: 2}
+  BaseProfile: {fileID: 0}
+  FireProfile: {fileID: 0}
+  EarthProfile: {fileID: 0}
+  AirProfile: {fileID: 0}
+  WaterProfile: {fileID: 0}
+  BasePortalMaterial: {fileID: 0}
+  FirePortalMaterial: {fileID: 0}
+  EarthPortalMaterial: {fileID: 0}
+  AirPortalMaterial: {fileID: 0}
+  WaterPortalMaterial: {fileID: 0}
   OnCeremonyStart:
     m_PersistentCalls:
       m_Calls:
@@ -3937,6 +3951,16 @@ MonoBehaviour:
   RevealDelay: 0.7
   RevealMoveTime: 2.8
   RevealHoldTime: 1.9
+  AutoFit: 0
+  FitRoots:
+  - Environment
+  - Hazards
+  - Interactables
+  - Platforms
+  - Collectibles
+  - PROPS
+  FitMargin: 4
+  WaveExtra: 40
   Title: {fileID: 0}
   TitleView: {fileID: 0}
   TitleFieldOfView: 28
