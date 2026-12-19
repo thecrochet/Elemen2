@@ -21,3 +21,11 @@ Status: Part A done - waiting for the user to sketch FIRE_BOSS
 - [x] B3. Play test OVERHEAT alert card, death/respawn rebuild, and all 6 ceremony checks with screenshots; exit Play mode, save
 
 Status: Part A + Part B complete (FIRE_BOSS draft verified; redo B2 Reach/BossRevealView when level grows)
+
+## BOSS_REVEAL
+- [x] R1. Compile check (`unity status`, Console 0 errors, 0 warnings from `CeremonyDarkness.cs` or `NeonGrid_HeatMelt.shader`)
+- [x] R2. Wire `CeremonyDarkness` under `BossSystems` (`Player` = `CC_ELEMENTO`, `Wave` = `BossPowerOnWave`, `OnCeremonyStart` += `Dim`, `OnClimax` += `Climax`, no `TutorialLightDirector`) in `FIRE_BOSS.unity` & `W1_L16.unity`
+- [x] R3. Auto Fit pull-back framing (`AutoFit = true`, `RevealFieldOfView = 42`, `FitRoots` kept, `HeatWave` outside `FitRoots`; moved `W1_L16` `PROPS/Atmosphere` to scene root per user choice; `FIRE_BOSS` `FitMargin = 8`, `W1_L16` `FitMargin = 85`)
+- [x] R4. Apply R2 + R3 kit to `Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`
+- [x] R5. Play-test verification & screenshots in `Recordings/BOSS_REVEAL/` (`01_play.png`..`06_next_scene.png` from `W1_L16.unity`, `05_tutorial_reveal.png` from `W0_Tutorial.unity` read-only; death/respawn, `GameSettings.Flashes = false`, Profiler 0 GC/frame from `CeremonyDarkness.LateUpdate`, Play Mode exited & `auto_tick` disabled)
+- [x] R6. Final report, `BOSS_CHECKLIST.md` updated, and `AI_CONTEXT/GEMINI_SYNC.md` refreshed via `GeminiSyncExporter.ExportSilent()`

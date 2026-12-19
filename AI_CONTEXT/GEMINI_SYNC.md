@@ -1,9 +1,9 @@
 # GEMINI SYNC SNAPSHOT
 
 ## 1. Meta & Open Scene
-- **Timestamp:** 2026-12-19 18:26:47 -05:00
+- **Timestamp:** 2026-12-19 18:43:47 -05:00
 - **Unity:** 6000.3.23f1
-- **Active Scene:** `Assets/Scenes/Hub/HUB.unity`
+- **Active Scene:** `Assets/Scenes/Levels/World1_Fire/W1_L16.unity`
 - **Build Settings Scenes:**
   - 0 [on] `Assets/Scenes/Boot.unity`
   - 1 [on] `Assets/Scenes/Hub/HUB.unity`
@@ -29,6 +29,7 @@
 ## 2. Git Status
 - **Branch:** `power_gate_instructions`
 - **Recent Commits (8):**
+  - `9894ba5 Scriptss audit`
   - `43877ee hub Z error fixes`
   - `215c59e material test gym`
   - `28e2285 gemini work`
@@ -36,13 +37,16 @@
   - `442ea99 pwoer instructions`
   - `366816e test for build profile`
   - `72d6fe1 to build`
-  - `a2a5347 merge intro fix`
-- **Working Tree (`git status --short`):** 5 entries
-  - ` M AI_CONTEXT/GEMINI_SYNC.md`
+- **Working Tree (`git status --short`):** 9 entries
+  - ` M AI_CONTEXT/BOSS_CHECKLIST.md`
+  - ` M Assets/ART/Shaders/Level/NeonGrid_HeatMelt.shader`
+  - ` M Assets/Scenes/Levels/World1_Fire/FIRE_BOSS.unity`
   - ` M Assets/Scenes/Levels/World1_Fire/W1_L16.unity`
-  - `?? AI_CONTEXT/PERF_AUDIT.md`
-  - `?? Assets/Scripts/Editor/FellowshipPreflightWindow.cs`
-  - `?? Assets/Scripts/Editor/FellowshipPreflightWindow.cs.meta`
+  - ` M Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`
+  - `?? Assets/Scripts/Flow/CeremonyDarkness.cs`
+  - `?? Assets/Scripts/Flow/CeremonyDarkness.cs.meta`
+  - `?? Assets/Scripts/Flow/NeonGrid_HeatMelt(3).shader`
+  - `?? Assets/Scripts/Flow/NeonGrid_HeatMelt(3).shader.meta`
 
 ## 3. Exact Asset Catalogs
 _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
@@ -123,7 +127,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Data/Worlds/World_Fire.asset` (Title: "OVERHEAT", Prefix: `W1_L`, Levels: 16)
 - `Assets/Data/Worlds/World_Water.asset` (Title: "CACHE PURGE", Prefix: `W4_L`, Levels: 20)
 
-### Scripts (`.cs`, 229)
+### Scripts (`.cs`, 230)
 - `Assets/Scripts/`: PowerUpPickup.cs, PowerUpType.cs
 - `Assets/Scripts/Audio/`: ElementoMusicEngine.cs, ElementoSynthDsp.cs, MusicTrackAsset.cs, WebMusicStreamer.cs
 - `Assets/Scripts/Camera/`: CameraBoundsClamp.cs, CameraZoneBlender.cs, VideoSceneTransition.cs
@@ -131,7 +135,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Scripts/Core/`: BossReward.cs, GameSettings.cs, LevelLoadout.cs, LevelManager.cs, MusicVolume.cs, RespawnManager.cs, Sfx.cs, Vfx.cs
 - `Assets/Scripts/Debug/`: DebugOverlay.cs, DebugRespawnPoint.cs, ElementoLevelValidator.cs, ElementoParticleDump.cs, PlayerLab.cs
 - `Assets/Scripts/Editor/`: ElementoAudioStudioWindow.cs, ElementoBlockOverlapChecker.cs, ElementoElectroSfxGenerator.cs, ElementoStrudelImporter.cs, FellowshipPreflightWindow.cs, GeminiSyncExporter.cs
-- `Assets/Scripts/Flow/`: CutsceneVideo.cs, GridReveal.cs, IntroSequence.cs, PowerUnlockCeremony.cs, TeaserCameraMove.cs, TeaserGrow.cs, TeaserNeonDrawing.cs, TeaserPath.cs, TutorialBuilders.cs
+- `Assets/Scripts/Flow/`: CeremonyDarkness.cs, CutsceneVideo.cs, GridReveal.cs, IntroSequence.cs, PowerUnlockCeremony.cs, TeaserCameraMove.cs, TeaserGrow.cs, TeaserNeonDrawing.cs, TeaserPath.cs, TutorialBuilders.cs
 - `Assets/Scripts/Flow/Title/`: TitleFrame.cs, TitleLayout.cs, TitleReveal.cs, TitleScreen.cs, TitleTrace.cs
 - `Assets/Scripts/Flow/Tutorial/`: AmbientMotes.cs, Boot.cs, ButtonPrompt.cs, CalloutPrompt.cs, CameraView.cs, CeremonyEffects.cs, CeremonyProfile.cs, DustPlumes.cs, ElectricArcs.cs, HesitationHint.cs, HorizonGlow.cs, HubFadeIn.cs, IntroCube.cs, MusicFlash.cs, PowerOnWave.cs, PowerSlate.cs, PowerSlateProfile.cs, SceneWarmUp.cs, ShellShatter.cs, TitleCard.cs, TutorialLightDirector.cs, TutorialMusic.cs
 - `Assets/Scripts/Hub/`: GravityShaft.cs, HubArc.cs, HubArrival.cs, HubAurora.cs, HubBridgeSpark.cs, HubCable.cs, HubCameraFlip.cs, HubConductor.cs, HubContact.cs, HubDropHatch.cs, HubExit.cs, HubLandslide.cs, HubLayoutData.cs, HubLightDirector.cs, HubLock.cs, HubMemory.cs, HubMotes.cs, HubPortal.cs, HubSocketGlow.cs, HubStarCounter.cs, LevelSelectTerminal.cs, PowerReward.cs, StarGate.cs, StarSave.cs, WorldData.cs
@@ -154,7 +158,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 ### Markdown Docs (29)
 - `AGENTS.md` (2026-12-18)
 - `AI_CONTEXT/ARCHITECTURE.md` (2026-12-19)
-- `AI_CONTEXT/BOSS_CHECKLIST.md` (2026-12-18)
+- `AI_CONTEXT/BOSS_CHECKLIST.md` (2026-12-19)
 - `AI_CONTEXT/CINEMATIC_BRIEF.md` (2026-12-18)
 - `AI_CONTEXT/CINE_PHASE2_SNOWLAB_TASK.md` (2026-12-18)
 - `AI_CONTEXT/CODING_RULES.md` (2026-12-19)
@@ -192,54 +196,20 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
   - `NextSceneName`: "" (empty)
 
 ## 5. Currently Open Scene Summary
-- **Scene:** `Assets/Scenes/Hub/HUB.unity` (roots: 48, total objects: 1540)
+- **Scene:** `Assets/Scenes/Levels/World1_Fire/W1_L16.unity` (roots: 14, total objects: 2835)
 - **Roots:**
-  - TerminalCanvas (children: 1)
-  - FirePortal (children: 3)
-  - EarthPortal (children: 3)
-  - AirPortal (children: 3)
-  - WaterPortal (children: 3)
-  - CorePortal (children: 3)
-  - Geometry (children: 12) [inactive]
-  - Player (children: 5)
-  - HubSpawn (children: 0)
-  - RespawnManager (children: 2)
-  - Global Volume (children: 0)
-  - CameraRig (children: 2)
-  - HubArrival (children: 0)
-  - Fire_Return (children: 0)
-  - Core_Return (children: 0)
-  - Earth_Return (children: 0)
-  - Air_Return (children: 0)
-  - Water_Return (children: 0)
-  - Lock_Fire (children: 0)
-  - Lock_Earth (children: 0)
-  - Lock_Air (children: 0)
-  - Vfx (children: 21)
-  - CoreCounter (children: 1)
-  - EventSystem (children: 0)
-  - SkinShop (children: 3)
-  - SecretPortal (children: 7)
-  - HUB_LAYOUT (children: 11)
-  - Contact_Water (children: 2)
-  - Lock_Water (children: 0)
-  - Contact_Core (children: 2)
-  - Lock_Core (children: 0)
-  - CPU_Faces (children: 10)
-  - Sfx (children: 0)
-  - HubGlow (children: 5)
-  - GravityShafts (children: 9)
-  - Fire_Interior (children: 5)
-  - Earth_Interior (children: 5)
-  - Air_Interior (children: 12)
-  - Water_Interior (children: 18)
-  - HubFadeIn_White (children: 1)
-  - TitleScreen (children: 6)
-  - Music (children: 0)
-  - HubDark (children: 17)
-  - Hint_Landslide (children: 1)
-  - Slide_Platter (children: 5)
-  - Atom (children: 5)
-  - Atom (1) (children: 5)
-  - ElementoMenu (children: 3)
-- _Detailed object list skipped: 1540 objects (> 150 limit)._
+  - LevelCore (children: 12)
+  - End_Portal (children: 3)
+  - StartPortal (children: 3)
+  - LevelFrame_40x14 (children: 4) [inactive]
+  - BossSystems (children: 8)
+  - Environment (children: 85)
+  - Interactables (children: 79)
+  - Hazards (children: 150)
+  - Collectibles (children: 4)
+  - Flow (children: 13)
+  - Checkpoints (children: 1)
+  - PROPS (children: 5)
+  - DebugRespawn (children: 0)
+  - Atmosphere (children: 7)
+- _Detailed object list skipped: 2835 objects (> 150 limit)._

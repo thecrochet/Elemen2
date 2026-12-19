@@ -119,6 +119,66 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &92631403
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 92631404}
+  - component: {fileID: 92631405}
+  m_Layer: 0
+  m_Name: CeremonyDarkness
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &92631404
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 92631403}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1455435961}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &92631405
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 92631403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39c8b4e8bd6e0df44871c55a1d085e62, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CeremonyDarkness
+  Player: {fileID: 1473942857}
+  Wave: {fileID: 1941752345}
+  DimTime: 1.5
+  DarkLight: 0.04
+  FaintOutline: 0.006
+  PropFaintOutline: 0.006
+  PropGlowColor: {r: 1.6, g: 3.4, b: 4.2, a: 1}
+  PropFadeStart: 150
+  PropFadeEnd: 300
+  HaloInner: 2.5
+  HaloOuter: 6.5
+  HaloStrength: 0.6
+  BallCenterHeight: 0.5
+  ClimaxTime: 3
+  ClimaxTint: {r: 0.75, g: 1, b: 1.15, a: 1}
+  ClimaxBrightness: 2
 --- !u!1 &94656163
 GameObject:
   m_ObjectHideFlags: 0
@@ -1795,6 +1855,16 @@ MonoBehaviour:
   FlashGroup: {fileID: 832021828}
   FlashTime: 0.6
   Profile: {fileID: 11400000, guid: 4a7bc202ee6f44042a54e66283e006e0, type: 2}
+  BaseProfile: {fileID: 0}
+  FireProfile: {fileID: 0}
+  EarthProfile: {fileID: 0}
+  AirProfile: {fileID: 0}
+  WaterProfile: {fileID: 0}
+  BasePortalMaterial: {fileID: 0}
+  FirePortalMaterial: {fileID: 0}
+  EarthPortalMaterial: {fileID: 0}
+  AirPortalMaterial: {fileID: 0}
+  WaterPortalMaterial: {fileID: 0}
   OnCeremonyStart:
     m_PersistentCalls:
       m_Calls:
@@ -1810,9 +1880,33 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+      - m_Target: {fileID: 92631405}
+        m_TargetAssemblyTypeName: CeremonyDarkness, Assembly-CSharp
+        m_MethodName: Dim
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: 
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
   OnClimax:
     m_PersistentCalls:
-      m_Calls: []
+      m_Calls:
+      - m_Target: {fileID: 92631405}
+        m_TargetAssemblyTypeName: CeremonyDarkness, Assembly-CSharp
+        m_MethodName: Climax
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: 
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
   PortalToHide: {fileID: 0}
   CloseDistance: 15
   SlateHold: 4.9
@@ -1823,7 +1917,7 @@ MonoBehaviour:
   RevealDelay: 0.7
   RevealMoveTime: 2.8
   RevealHoldTime: 1.9
-  AutoFit: 0
+  AutoFit: 1
   FitRoots:
   - Environment
   - Hazards
@@ -2034,6 +2128,7 @@ Transform:
   - {fileID: 961110774}
   - {fileID: 832021827}
   - {fileID: 722297956}
+  - {fileID: 92631404}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1473942856
