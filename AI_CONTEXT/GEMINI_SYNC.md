@@ -1,7 +1,7 @@
 # GEMINI SYNC SNAPSHOT
 
 ## 1. Meta & Open Scene
-- **Timestamp:** 2026-12-19 13:33:57 -05:00
+- **Timestamp:** 2026-12-19 18:26:47 -05:00
 - **Unity:** 6000.3.23f1
 - **Active Scene:** `Assets/Scenes/Hub/HUB.unity`
 - **Build Settings Scenes:**
@@ -29,22 +29,27 @@
 ## 2. Git Status
 - **Branch:** `power_gate_instructions`
 - **Recent Commits (8):**
+  - `43877ee hub Z error fixes`
+  - `215c59e material test gym`
   - `28e2285 gemini work`
   - `55f4c37 audits`
   - `442ea99 pwoer instructions`
   - `366816e test for build profile`
   - `72d6fe1 to build`
   - `a2a5347 merge intro fix`
-  - `cc35213 intro fixed`
-  - `56693c5 sfx changes`
-- **Working Tree (`git status --short`):** clean
+- **Working Tree (`git status --short`):** 5 entries
+  - ` M AI_CONTEXT/GEMINI_SYNC.md`
+  - ` M Assets/Scenes/Levels/World1_Fire/W1_L16.unity`
+  - `?? AI_CONTEXT/PERF_AUDIT.md`
+  - `?? Assets/Scripts/Editor/FellowshipPreflightWindow.cs`
+  - `?? Assets/Scripts/Editor/FellowshipPreflightWindow.cs.meta`
 
 ## 3. Exact Asset Catalogs
 _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 
-### Scenes (`.unity`, 55)
+### Scenes (`.unity`, 56)
 - `Assets/Scenes/`: Boot
-- `Assets/Scenes/Demo/`: COLLECTIBLES_SCENE, HAZARDS_AIR, HAZARDS_EARTH, HAZARDS_FIRE, HAZARDS_SCENE, HAZARDS_WATER, ORB_TESTING, PORTAL_VISUAL, POWERS_SCENE, PrefabLab, PREFAB_list, PropsShowroom, PropsTest, SHOWCASE_AIR, SHOWCASE_EARTH, SHOWCASE_FIRE, SHOWCASE_WATER
+- `Assets/Scenes/Demo/`: COLLECTIBLES_SCENE, HAZARDS_AIR, HAZARDS_EARTH, HAZARDS_FIRE, HAZARDS_SCENE, HAZARDS_WATER, ORB_TESTING, PORTAL_VISUAL, POWERS_SCENE, PrefabLab, PREFAB_list, PropsShowroom, PropsTest, SHOWCASE_AIR, SHOWCASE_EARTH, SHOWCASE_FIRE, SHOWCASE_WATER, Test_gym
 - `Assets/Scenes/Hub/`: HUB, HUB_XX, OLD_HUB
 - `Assets/Scenes/Levels/`: LEVEL_TEMPLATE_XX
 - `Assets/Scenes/Levels/Tutorial/`: Old_Tutorial, W0_Tutorial, W_0_LXX
@@ -118,14 +123,14 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Data/Worlds/World_Fire.asset` (Title: "OVERHEAT", Prefix: `W1_L`, Levels: 16)
 - `Assets/Data/Worlds/World_Water.asset` (Title: "CACHE PURGE", Prefix: `W4_L`, Levels: 20)
 
-### Scripts (`.cs`, 228)
+### Scripts (`.cs`, 229)
 - `Assets/Scripts/`: PowerUpPickup.cs, PowerUpType.cs
 - `Assets/Scripts/Audio/`: ElementoMusicEngine.cs, ElementoSynthDsp.cs, MusicTrackAsset.cs, WebMusicStreamer.cs
 - `Assets/Scripts/Camera/`: CameraBoundsClamp.cs, CameraZoneBlender.cs, VideoSceneTransition.cs
 - `Assets/Scripts/Cinematics/Editor/`: CineKit.cs, EKA87EndingBuilder.cs, EKA87SnowLabBuilder.cs
 - `Assets/Scripts/Core/`: BossReward.cs, GameSettings.cs, LevelLoadout.cs, LevelManager.cs, MusicVolume.cs, RespawnManager.cs, Sfx.cs, Vfx.cs
 - `Assets/Scripts/Debug/`: DebugOverlay.cs, DebugRespawnPoint.cs, ElementoLevelValidator.cs, ElementoParticleDump.cs, PlayerLab.cs
-- `Assets/Scripts/Editor/`: ElementoAudioStudioWindow.cs, ElementoBlockOverlapChecker.cs, ElementoElectroSfxGenerator.cs, ElementoStrudelImporter.cs, GeminiSyncExporter.cs
+- `Assets/Scripts/Editor/`: ElementoAudioStudioWindow.cs, ElementoBlockOverlapChecker.cs, ElementoElectroSfxGenerator.cs, ElementoStrudelImporter.cs, FellowshipPreflightWindow.cs, GeminiSyncExporter.cs
 - `Assets/Scripts/Flow/`: CutsceneVideo.cs, GridReveal.cs, IntroSequence.cs, PowerUnlockCeremony.cs, TeaserCameraMove.cs, TeaserGrow.cs, TeaserNeonDrawing.cs, TeaserPath.cs, TutorialBuilders.cs
 - `Assets/Scripts/Flow/Title/`: TitleFrame.cs, TitleLayout.cs, TitleReveal.cs, TitleScreen.cs, TitleTrace.cs
 - `Assets/Scripts/Flow/Tutorial/`: AmbientMotes.cs, Boot.cs, ButtonPrompt.cs, CalloutPrompt.cs, CameraView.cs, CeremonyEffects.cs, CeremonyProfile.cs, DustPlumes.cs, ElectricArcs.cs, HesitationHint.cs, HorizonGlow.cs, HubFadeIn.cs, IntroCube.cs, MusicFlash.cs, PowerOnWave.cs, PowerSlate.cs, PowerSlateProfile.cs, SceneWarmUp.cs, ShellShatter.cs, TitleCard.cs, TutorialLightDirector.cs, TutorialMusic.cs
@@ -146,7 +151,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Scripts/UI/Editor/`: CoreChipBuilder.cs, LevelEndCardBuilder.cs, SystemAlertCardBuilder.cs
 - `Assets/Scripts/UI/PowerCard/`: DiagramArc.cs, DiagramBurst.cs, DiagramCrosshair.cs, DiagramLineArt.cs, DiagramSpinner.cs, PowerCard.cs, PowerCardBarGradient.cs, PowerCardBoot.cs, PowerCardBuilder.cs, PowerCardData.cs, PowerCardRow.cs, PowerCardSave.cs, PowerDiagramRig.cs
 
-### Markdown Docs (27)
+### Markdown Docs (29)
 - `AGENTS.md` (2026-12-18)
 - `AI_CONTEXT/ARCHITECTURE.md` (2026-12-19)
 - `AI_CONTEXT/BOSS_CHECKLIST.md` (2026-12-18)
@@ -165,9 +170,11 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `AI_CONTEXT/GEMINI_SYNC.md` (2026-12-19)
 - `AI_CONTEXT/HUB_DARK_BRIEF.md` (2026-12-18)
 - `AI_CONTEXT/KNOWN_ISSUES.md` (2026-12-19)
+- `AI_CONTEXT/PERF_AUDIT.md` (2026-12-19)
 - `AI_CONTEXT/POWERCARD_CHECKLIST.md` (2026-12-18)
 - `AI_CONTEXT/POWERCARD_ROLLOUT_CHECKLIST.md` (2026-12-19)
 - `AI_CONTEXT/POWERCARD_STYLE_TASK.md` (2026-12-18)
+- `AI_CONTEXT/PRE_SUBMIT_AUDIT.md` (2026-12-19)
 - `AI_CONTEXT/SFX_AUDIT.md` (2026-12-19)
 - `AI_CONTEXT/STAR_TIMES.md` (2026-12-18)
 - `AI_CONTEXT/SYNC_GEMINI.md` (2026-12-19)
