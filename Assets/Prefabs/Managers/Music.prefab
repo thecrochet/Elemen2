@@ -168,7 +168,12 @@ MonoBehaviour:
   BeatPulseDecay: 7.5
   BandDecaySpeed: 6
   FlashesOffVisualScale: 0.28
+  SceneFadeOutTime: 0.15
   ExtraLatencyMs: 0
+  WebMusic: 0
+  WebChunkMs: 200
+  WebChunksAhead: 8
+  TestWebStreamingInEditor: 0
   _currentBar: 0
   _currentBeat: 0
   _effectiveBpm: 0
@@ -178,3 +183,6 @@ MonoBehaviour:
   _audioMid: 0
   _audioHigh: 0
   _unlockedLayerCount: 0
+  _webLiveSynth: 0
+  _webSynthMs: 0
+  _webGaps: 0
