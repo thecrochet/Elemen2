@@ -1,7 +1,7 @@
 # GEMINI SYNC SNAPSHOT
 
 ## 1. Meta & Open Scene
-- **Timestamp:** 2026-12-19 02:02:39 -05:00
+- **Timestamp:** 2026-12-19 13:33:57 -05:00
 - **Unity:** 6000.3.23f1
 - **Active Scene:** `Assets/Scenes/Hub/HUB.unity`
 - **Build Settings Scenes:**
@@ -29,6 +29,7 @@
 ## 2. Git Status
 - **Branch:** `power_gate_instructions`
 - **Recent Commits (8):**
+  - `28e2285 gemini work`
   - `55f4c37 audits`
   - `442ea99 pwoer instructions`
   - `366816e test for build profile`
@@ -36,11 +37,7 @@
   - `a2a5347 merge intro fix`
   - `cc35213 intro fixed`
   - `56693c5 sfx changes`
-  - `805b3d6 wav work`
-- **Working Tree (`git status --short`):** 3 entries
-  - `?? AI_CONTEXT/SYNC_GEMINI.md`
-  - `?? Assets/Scripts/Editor/GeminiSyncExporter.cs`
-  - `?? Assets/Scripts/Editor/GeminiSyncExporter.cs.meta`
+- **Working Tree (`git status --short`):** clean
 
 ## 3. Exact Asset Catalogs
 _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
@@ -149,7 +146,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Scripts/UI/Editor/`: CoreChipBuilder.cs, LevelEndCardBuilder.cs, SystemAlertCardBuilder.cs
 - `Assets/Scripts/UI/PowerCard/`: DiagramArc.cs, DiagramBurst.cs, DiagramCrosshair.cs, DiagramLineArt.cs, DiagramSpinner.cs, PowerCard.cs, PowerCardBarGradient.cs, PowerCardBoot.cs, PowerCardBuilder.cs, PowerCardData.cs, PowerCardRow.cs, PowerCardSave.cs, PowerDiagramRig.cs
 
-### Markdown Docs (26)
+### Markdown Docs (27)
 - `AGENTS.md` (2026-12-18)
 - `AI_CONTEXT/ARCHITECTURE.md` (2026-12-19)
 - `AI_CONTEXT/BOSS_CHECKLIST.md` (2026-12-18)
@@ -165,6 +162,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `AI_CONTEXT/DRESSING_PLAN.md` (2026-12-18)
 - `AI_CONTEXT/END_SCREEN_PLAN.md` (2026-12-17)
 - `AI_CONTEXT/END_SCREEN_TASK.md` (2026-12-16)
+- `AI_CONTEXT/GEMINI_SYNC.md` (2026-12-19)
 - `AI_CONTEXT/HUB_DARK_BRIEF.md` (2026-12-18)
 - `AI_CONTEXT/KNOWN_ISSUES.md` (2026-12-19)
 - `AI_CONTEXT/POWERCARD_CHECKLIST.md` (2026-12-18)
@@ -238,11 +236,3 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
   - Atom (1) (children: 5)
   - ElementoMenu (children: 3)
 - _Detailed object list skipped: 1540 objects (> 150 limit)._
-
-## Live Editor Check
-- **Console (`groundTruth`):** 0 errors, 1 warning (0 new errors/warnings from sync; pre-existing warning below).
-  - `[warn]` `[Elemento] HUB: 30 solid block pair(s) overlap at the same depth and will flicker (first: Face_Air_Dark <-> Face_Air_Lit). Open Elemento > Check Block Overlaps.`
-- **CURRENT_TASK.md Summary:**
-  1. **Goal:** Add one `PowerCard` inside `LevelCore.prefab`, remove loose duplicates so every level scene has exactly one, and set `LevelManager` world level numbers across Worlds 1–5.
-  2. **Mode:** `build` (no code changes; progress tracked in `AI_CONTEXT/POWERCARD_ROLLOUT_CHECKLIST.md`).
-  3. **Done bar:** 0 Console errors/warnings, verified scene table, and Play Mode checks on `test.unity` (10%) and `W0_Tutorial` (50%).
