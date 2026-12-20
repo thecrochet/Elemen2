@@ -1,9 +1,9 @@
 # GEMINI SYNC SNAPSHOT
 
 ## 1. Meta & Open Scene
-- **Timestamp:** 2026-12-19 18:43:47 -05:00
+- **Timestamp:** 2026-12-19 19:12:49 -05:00
 - **Unity:** 6000.3.23f1
-- **Active Scene:** `Assets/Scenes/Levels/World1_Fire/W1_L16.unity`
+- **Active Scene:** `Assets/Scenes/Hub/HUB.unity`
 - **Build Settings Scenes:**
   - 0 [on] `Assets/Scenes/Boot.unity`
   - 1 [on] `Assets/Scenes/Hub/HUB.unity`
@@ -27,8 +27,9 @@
   - 19 [on] `Assets/Scenes/Levels/World1_Fire/W1_CINE_ENDING.unity`
 
 ## 2. Git Status
-- **Branch:** `power_gate_instructions`
+- **Branch:** `BOSS-POLISH-AG`
 - **Recent Commits (8):**
+  - `8d1914b boss reveal better`
   - `9894ba5 Scriptss audit`
   - `43877ee hub Z error fixes`
   - `215c59e material test gym`
@@ -36,17 +37,14 @@
   - `55f4c37 audits`
   - `442ea99 pwoer instructions`
   - `366816e test for build profile`
-  - `72d6fe1 to build`
-- **Working Tree (`git status --short`):** 9 entries
-  - ` M AI_CONTEXT/BOSS_CHECKLIST.md`
-  - ` M Assets/ART/Shaders/Level/NeonGrid_HeatMelt.shader`
-  - ` M Assets/Scenes/Levels/World1_Fire/FIRE_BOSS.unity`
-  - ` M Assets/Scenes/Levels/World1_Fire/W1_L16.unity`
-  - ` M Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`
-  - `?? Assets/Scripts/Flow/CeremonyDarkness.cs`
-  - `?? Assets/Scripts/Flow/CeremonyDarkness.cs.meta`
-  - `?? Assets/Scripts/Flow/NeonGrid_HeatMelt(3).shader`
-  - `?? Assets/Scripts/Flow/NeonGrid_HeatMelt(3).shader.meta`
+- **Working Tree (`git status --short`):** 7 entries
+  - ` M Assets/Scenes/Hub/HUB.unity`
+  - `?? Assets/ART/Materials/Hub/BG.meta`
+  - `?? Assets/ART/Materials/Hub/BG/`
+  - `?? Assets/Scripts/Hub/Editor/HubBackgroundDresser.cs`
+  - `?? Assets/Scripts/Hub/Editor/HubBackgroundDresser.cs.meta`
+  - `?? Assets/Scripts/Hub/HubBgQuadrantGlow.cs`
+  - `?? Assets/Scripts/Hub/HubBgQuadrantGlow.cs.meta`
 
 ## 3. Exact Asset Catalogs
 _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
@@ -104,12 +102,13 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Prefabs/VFX/Player/World/`: FX_AmbientAether, FX_AmbientAir, FX_AmbientEarth, FX_AmbientFire, FX_AmbientSpark, FX_AmbientWater
 - `Assets/Prefabs/Worlds/World1_Fire/`: World1_Skyline, World1_VolumeProfile
 
-### Materials (`.mat`, 271, flagged: 9)
+### Materials (`.mat`, 280, flagged: 9)
 - **Shaders:** `S0`=EKA87/NeonLine; `S1`=Elemento/Ball/Aether; `S2`=Elemento/Ball/Air; `S3`=Elemento/Ball/BaseSpark; `S4`=Elemento/Ball/BaseSpark Diagram; `S5`=Elemento/Ball/Broken; `S6`=Elemento/Ball/Christmas_GlassShell; `S7`=Elemento/Ball/Christmas_SnowmanGlobe; `S8`=Elemento/Ball/Christmas_TreeGlobe; `S9`=Elemento/Ball/Earth; `S10`=Elemento/Ball/Fire; `S11`=Elemento/Ball/Fire Diagram; `S12`=Elemento/Ball/Skin; `S13`=Elemento/Ball/Water; `S14`=Elemento/Coolant; `S15`=Elemento/CrackOverlay; `S16`=Elemento/DashZone; `S17`=Elemento/ElevatorArrow; `S18`=Elemento/Gate/ElementGate; `S19`=Elemento/Hub/HubAurora; `S20`=Elemento/Hub/HubConductorPad; `S21`=Elemento/Hub/HubCrack; `S22`=Elemento/Hub/HubLine; `S23`=Elemento/HubGravityShaft; `S24`=Elemento/NeonGrid; `S25`=Elemento/NeonGridHeatMelt; `S26`=Elemento/NeonParticle; `S27`=Elemento/NeonShape; `S28`=Elemento/OrbCore; `S29`=Elemento/OrbMist; `S30`=Elemento/Player/GlideSail; `S31`=Elemento/Player/GlideTrail; `S32`=Elemento/Player/HeldOrbDot; `S33`=Elemento/Portal/FireCore; `S34`=Elemento/Portal/Frame; `S35`=Elemento/Portal/GoldHalo; `S36`=Elemento/Portal/TunnelWall; `S37`=Elemento/Props/CityCarpet; `S38`=Elemento/Props/DustMotes; `S39`=Elemento/Props/FGBlurred; `S40`=Elemento/Props/NodeFlare; `S41`=Elemento/Props/SoftGlow; `S42`=Elemento/Props/TracePulse; `S43`=Elemento/Title/CalloutLine; `S44`=Elemento/Title/TitleBallGlitch; `S45`=Elemento/Title/TitleFrame; `S46`=Elemento/Title/TitleGrid; `S47`=Elemento/Title/TitleTrace; `S48`=Elemento/Tutorial/CeremonyArcs; `S49`=Elemento/Tutorial/CeremonyShockwave; `S50`=Elemento/Tutorial/ElectricArc; `S51`=Elemento/Tutorial/IntroCube; `S52`=Elemento/Tutorial/PowerSlateGlow; `S53`=Elemento/Tutorial/ShellShatter; `S54`=Elemento/Tutorial/TitleFrame; `S55`=Elemento/UI/AlertGrid; `S56`=Elemento/UI/HeatEdge; `S57`=Elemento/UI/PowerCardGrid; `S58`=Shader Graphs/SG_SnowGlobe_Crystal; `S59`=TextMeshPro/Distance Field; `S60`=TextMeshPro/Mobile/Distance Field; `S61`=Universal Render Pipeline/Lit; `S62`=Universal Render Pipeline/Unlit
 - `Assets/ART/Materials/`: Lit Variant [S61], M_UI_HeatEdge [S56]
 - `Assets/ART/Materials/Ball/`: Elemento_Ball_Aether [S1], Elemento_Ball_Water [S13], M_Ball_Aether [S1], M_Ball_Air [S2], M_Ball_BaseSpark [S3], M_Ball_Earth [S9], M_Ball_Fire [S10], M_Ball_Water [S13], M_PC_Ball_Base [S4], M_PC_Ball_Fire [S11]
 - `Assets/ART/Materials/Gate/`: M_Gate_Aether [S18] [!LEGACY_SHADER], M_Gate_Air [S18] [!LEGACY_SHADER], M_Gate_Base [S18] [!LEGACY_SHADER], M_Gate_Earth [S18] [!LEGACY_SHADER], M_Gate_Fire [S18] [!LEGACY_SHADER], M_Gate_Fire_Legacy [S18] [!LEGACY_SHADER], M_Gate_Water [S18] [!LEGACY_SHADER]
 - `Assets/ART/Materials/Hub/`: M_GravityShaft [S23], M_Hub_Air [S24], M_Hub_Arc [S22], M_Hub_Aurora [S19], M_Hub_Cable [S22], M_Hub_Cable_Pin [S22], M_Hub_ConductorPad [S20], M_Hub_Core [S24], M_Hub_Core_Purple [S24], M_Hub_Crack [S21], M_Hub_Dim [S24], M_Hub_Earth [S24], M_Hub_Fire [S24], M_Hub_Lava [S24], M_Hub_PinArrow [S20], M_Hub_Water [S24]
+- `Assets/ART/Materials/Hub/BG/`: M_HubBG_Abyss [S24], M_HubBG_Aether [S24], M_HubBG_Air [S24], M_HubBG_Earth [S24], M_HubBG_Fire [S24], M_HubBG_HorizonGlow [S41], M_HubBG_HorizonHaze [S41], M_HubBG_VoidDust [S38], M_HubBG_Water [S24]
 - `Assets/ART/Materials/Level/`: M_BG_Deep_Master [S24], M_BG_Wireframe_Master [S24], M_Cache [S24], M_Conveyor [S16], M_Coolant [S14], M_Coolant_Float [S14], M_Crack [S15], M_Crack_Worn [S15], M_Cyan_Transparant [S24], M_DashZone_Boost [S16], M_DashZone_Fire [S16] [!LEGACY_SHADER], M_DashZone_Hold [S16], M_ElevatorArrow [S17], M_FG_Silhouette [S24], M_Hazard_Red [S24], M_HeatWave_BigSpike [S26], M_HeatWave_Core [S26], M_HeatWave_Eye [S26], M_HeatWave_Fang [S26], M_HeatWave_Maw [S62], M_HeatWave_Rim [S26], M_HeatWave_Shard [S24], M_HeatWave_ShardOutline [S26], M_HeatWave_SlabDark [S24], M_HeatWave_Spike [S26], M_HeatWave_SpikeRed [S26], M_HeatWave_Tooth [S26], M_HeatWave_Wall [S24], M_IceSurface [S24], M_Leak_Calm [S27], M_Leak_Electric [S27], M_Ledge_Aether [S24], M_Ledge_Air [S24], M_Ledge_Earth [S24], M_Ledge_Fire [S24], M_Ledge_Master [S24], M_Ledge_Tutorial [S24], M_Ledge_Water [S24], M_Level_Aether [S24], M_Level_Aether_Walls [S24], M_Level_Air [S24], M_Level_Air_Walls [S24], M_Level_Danger [S24], M_Level_Earth [S24], M_Level_Earth_Walls [S24], M_Level_Fire [S24], M_Level_Fire_Boss [S25], M_Level_Fire_Walls [S24], M_Level_Master [S24], M_Level_Tutorial [S24], M_Level_Tutorial_Walls [S24], M_Level_Vapor [S24], M_Level_Walls_Master [S24], M_Level_Water [S24], M_Level_Water_Walls [S24], M_OneWay_Aether [S24], M_OneWay_Air [S24], M_OneWay_Earth [S24], M_OneWay_Fire [S24], M_OneWay_Master [S24], M_OneWay_Tutorial [S24], M_OneWay_Water [S24], M_OrbCore_Air [S28], M_OrbCore_Fire [S28], M_OrbCore_Water [S28], M_Orb_Air_Core [S27], M_Orb_Air_Ring [S27], M_Orb_Fire [S27], M_Orb_Fire_Core [S27], M_Orb_Fire_Ring [S27], M_Orb_Water_Core [S27], M_Orb_Water_Ring [S27], M_Parkour_Yellow [S24], M_Polarity_Electric [S24], M_Polarity_Flip [S24], M_Shape_Danger [S27], M_Shape_Data [S27], M_Shape_Diamond [S27], M_Shape_Earth [S27], M_Shape_EarthPad [S27], M_Shape_Hazard_Red [S27], M_Shape_Ice [S27], M_Shape_Master [S27], M_Shape_Parkour_Yellow [S27], M_Shape_Pink [S27], M_Shape_R [S27], M_Shape_Safe_Green [S27], M_TimeOrb_Core [S28], M_TimeOrb_CoreRed [S28], M_TimeOrb_Cyan [S27], M_TimeOrb_DarkRed [S27], M_TimeOrb_Gold [S27], M_TimeOrb_Mist [S29], M_TimeOrb_Red [S27], M_Wind [S16]
 - `Assets/ART/Materials/Particles/`: P_Circle [S26], P_Hex [S26], P_HexHollow [S26], P_Mist [S26], P_Ring [S26], P_Square [S26], P_SquareHollow [S26], P_Streak [S26], P_Trail [S26], P_Triangle [S26]
 - `Assets/ART/Materials/Player/`: M_GlideSail [S30], M_GlideTrail [S31], M_HeldOrbDot [S32], M_HeldOrbTrail [S32]
@@ -127,7 +126,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Data/Worlds/World_Fire.asset` (Title: "OVERHEAT", Prefix: `W1_L`, Levels: 16)
 - `Assets/Data/Worlds/World_Water.asset` (Title: "CACHE PURGE", Prefix: `W4_L`, Levels: 20)
 
-### Scripts (`.cs`, 230)
+### Scripts (`.cs`, 232)
 - `Assets/Scripts/`: PowerUpPickup.cs, PowerUpType.cs
 - `Assets/Scripts/Audio/`: ElementoMusicEngine.cs, ElementoSynthDsp.cs, MusicTrackAsset.cs, WebMusicStreamer.cs
 - `Assets/Scripts/Camera/`: CameraBoundsClamp.cs, CameraZoneBlender.cs, VideoSceneTransition.cs
@@ -138,8 +137,8 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Scripts/Flow/`: CeremonyDarkness.cs, CutsceneVideo.cs, GridReveal.cs, IntroSequence.cs, PowerUnlockCeremony.cs, TeaserCameraMove.cs, TeaserGrow.cs, TeaserNeonDrawing.cs, TeaserPath.cs, TutorialBuilders.cs
 - `Assets/Scripts/Flow/Title/`: TitleFrame.cs, TitleLayout.cs, TitleReveal.cs, TitleScreen.cs, TitleTrace.cs
 - `Assets/Scripts/Flow/Tutorial/`: AmbientMotes.cs, Boot.cs, ButtonPrompt.cs, CalloutPrompt.cs, CameraView.cs, CeremonyEffects.cs, CeremonyProfile.cs, DustPlumes.cs, ElectricArcs.cs, HesitationHint.cs, HorizonGlow.cs, HubFadeIn.cs, IntroCube.cs, MusicFlash.cs, PowerOnWave.cs, PowerSlate.cs, PowerSlateProfile.cs, SceneWarmUp.cs, ShellShatter.cs, TitleCard.cs, TutorialLightDirector.cs, TutorialMusic.cs
-- `Assets/Scripts/Hub/`: GravityShaft.cs, HubArc.cs, HubArrival.cs, HubAurora.cs, HubBridgeSpark.cs, HubCable.cs, HubCameraFlip.cs, HubConductor.cs, HubContact.cs, HubDropHatch.cs, HubExit.cs, HubLandslide.cs, HubLayoutData.cs, HubLightDirector.cs, HubLock.cs, HubMemory.cs, HubMotes.cs, HubPortal.cs, HubSocketGlow.cs, HubStarCounter.cs, LevelSelectTerminal.cs, PowerReward.cs, StarGate.cs, StarSave.cs, WorldData.cs
-- `Assets/Scripts/Hub/Editor/`: HubColorBuilder.cs, HubDarkBuilder.cs, HubLayoutBuilder.cs
+- `Assets/Scripts/Hub/`: GravityShaft.cs, HubArc.cs, HubArrival.cs, HubAurora.cs, HubBgQuadrantGlow.cs, HubBridgeSpark.cs, HubCable.cs, HubCameraFlip.cs, HubConductor.cs, HubContact.cs, HubDropHatch.cs, HubExit.cs, HubLandslide.cs, HubLayoutData.cs, HubLightDirector.cs, HubLock.cs, HubMemory.cs, HubMotes.cs, HubPortal.cs, HubSocketGlow.cs, HubStarCounter.cs, LevelSelectTerminal.cs, PowerReward.cs, StarGate.cs, StarSave.cs, WorldData.cs
+- `Assets/Scripts/Hub/Editor/`: HubBackgroundDresser.cs, HubColorBuilder.cs, HubDarkBuilder.cs, HubLayoutBuilder.cs
 - `Assets/Scripts/Level/Air/`: AirCurrent.cs, GustLane.cs, UpdraftFan.cs
 - `Assets/Scripts/Level/Builders/`: EKA87TeaserBuilder.cs, ElementoAirBuilders.cs, ElementoArchiveMediaBuilder.cs, ElementoCabinetMenuBuilder.cs, ElementoHeatWaveBuilder.cs, ElementoLevelTableBuilder.cs, ElementoMainMenuBuilder.cs, ElementoNeonHudBuilder.cs, ElementoOrbPadBuilders.cs, ElementoPowersPanelBuilder.cs, ElementoPrefabBuilders.cs, ElementoSceneToSketchExporter.cs, ElementoStarHudTools.cs, ElementoUIBuilders.cs, ElementoVisualLevelSketchere.cs, ElementoWaterBuilders.cs, GlideSailBuilder.cs, NeonBlock.cs, NeonPortalTunnel.cs, NeonShapeMesh.cs
 - `Assets/Scripts/Level/Flow/`: Atom.cs, CameraZone.cs, Checkpoint.cs, DashZone.cs, Diamond.cs, LevelCameraBounds.cs, LevelExitSequence.cs, LevelGoal.cs, LevelStart.cs, TimeOrb.cs, TutorialSign.cs
@@ -196,20 +195,55 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
   - `NextSceneName`: "" (empty)
 
 ## 5. Currently Open Scene Summary
-- **Scene:** `Assets/Scenes/Levels/World1_Fire/W1_L16.unity` (roots: 14, total objects: 2835)
+- **Scene:** `Assets/Scenes/Hub/HUB.unity` (roots: 49, total objects: 2770)
 - **Roots:**
-  - LevelCore (children: 12)
-  - End_Portal (children: 3)
-  - StartPortal (children: 3)
-  - LevelFrame_40x14 (children: 4) [inactive]
-  - BossSystems (children: 8)
-  - Environment (children: 85)
-  - Interactables (children: 79)
-  - Hazards (children: 150)
-  - Collectibles (children: 4)
-  - Flow (children: 13)
-  - Checkpoints (children: 1)
-  - PROPS (children: 5)
-  - DebugRespawn (children: 0)
-  - Atmosphere (children: 7)
-- _Detailed object list skipped: 2835 objects (> 150 limit)._
+  - TerminalCanvas (children: 1)
+  - FirePortal (children: 3)
+  - EarthPortal (children: 3)
+  - AirPortal (children: 3)
+  - WaterPortal (children: 3)
+  - CorePortal (children: 3)
+  - Geometry (children: 12) [inactive]
+  - Player (children: 5)
+  - HubSpawn (children: 0)
+  - RespawnManager (children: 2)
+  - Global Volume (children: 0)
+  - CameraRig (children: 2)
+  - HubArrival (children: 0)
+  - Fire_Return (children: 0)
+  - Core_Return (children: 0)
+  - Earth_Return (children: 0)
+  - Air_Return (children: 0)
+  - Water_Return (children: 0)
+  - Lock_Fire (children: 0)
+  - Lock_Earth (children: 0)
+  - Lock_Air (children: 0)
+  - Vfx (children: 21)
+  - CoreCounter (children: 1)
+  - EventSystem (children: 0)
+  - SkinShop (children: 3)
+  - SecretPortal (children: 7)
+  - HUB_LAYOUT (children: 11)
+  - Contact_Water (children: 2)
+  - Lock_Water (children: 0)
+  - Contact_Core (children: 2)
+  - Lock_Core (children: 0)
+  - CPU_Faces (children: 10)
+  - Sfx (children: 0)
+  - HubGlow (children: 5)
+  - GravityShafts (children: 9)
+  - Fire_Interior (children: 5)
+  - Earth_Interior (children: 5)
+  - Air_Interior (children: 12)
+  - Water_Interior (children: 18)
+  - HubFadeIn_White (children: 1)
+  - TitleScreen (children: 6)
+  - Music (children: 0)
+  - HubDark (children: 17)
+  - Hint_Landslide (children: 1)
+  - Slide_Platter (children: 5)
+  - Atom (children: 5)
+  - Atom (1) (children: 5)
+  - ElementoMenu (children: 3)
+  - HUB_BG_PROPS (children: 6)
+- _Detailed object list skipped: 2770 objects (> 150 limit)._
