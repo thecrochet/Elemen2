@@ -323,13 +323,6 @@ MonoBehaviour:
     Volume: 0.8
     PitchVariation: 0.04
     MinInterval: 0.05
-  - Name: TimeOrbMalus
-    Type: 38
-    Clips:
-    - {fileID: 8300000, guid: 81652031b64c342cc8dbc59c138d77c5, type: 3}
-    Volume: 1
-    PitchVariation: 0.05
-    MinInterval: 0.05
   - Name: CacheFlush
     Type: 39
     Clips:
@@ -392,6 +385,18 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 7191df575abdf704399472bbf18ddb1f, type: 3}
     Volume: 0.8
     PitchVariation: 0.04
+    MinInterval: 0.05
+  - Name: BossLunge
+    Type: 48
+    Clips: []
+    Volume: 1
+    PitchVariation: 0.05
+    MinInterval: 0.05
+  - Name: BossExplode
+    Type: 49
+    Clips: []
+    Volume: 1
+    PitchVariation: 0.05
     MinInterval: 0.05
   MasterVolume: 1
   VoiceCount: 12

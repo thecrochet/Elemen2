@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 4800374700897782914}
   - component: {fileID: 6765093379092406883}
   - component: {fileID: 7301108089021518827}
-  m_Layer: 15
+  m_Layer: 7
   m_Name: Saw
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -130,7 +130,7 @@ GameObject:
   - component: {fileID: 4900755283723130562}
   - component: {fileID: 5906422979495632391}
   - component: {fileID: 5840053759105846422}
-  m_Layer: 15
+  m_Layer: 7
   m_Name: Visual
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -240,9 +240,17 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8350666388405283058}
     m_Modifications:
+    - target: {fileID: 5983866746596767482, guid: ec6f11d0a99183340af61919e9ce512d, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
     - target: {fileID: 7575555615360164566, guid: ec6f11d0a99183340af61919e9ce512d, type: 3}
       propertyPath: m_Name
       value: Shards
+      objectReference: {fileID: 0}
+    - target: {fileID: 7575555615360164566, guid: ec6f11d0a99183340af61919e9ce512d, type: 3}
+      propertyPath: m_Layer
+      value: 7
       objectReference: {fileID: 0}
     - target: {fileID: 9063210668485764917, guid: ec6f11d0a99183340af61919e9ce512d, type: 3}
       propertyPath: m_LocalPosition.x

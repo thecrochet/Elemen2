@@ -346,6 +346,9 @@ MonoBehaviour:
   FadeTime: 0.4
   PulseInsteadOfBlink: 0
   FadeInAtStart: 1
+  StartAction: {fileID: 0}
+  StartMessage: PRESS {button}
+  GamepadStartName: START
   TextColor: {r: 0.35, g: 0.95, b: 1, a: 1}
   ScreenColor: {r: 0.01, g: 0.04, b: 0.09, a: 1}
   Font: {fileID: 0}
@@ -692,7 +695,12 @@ MonoBehaviour:
   BeatPulseDecay: 7.5
   BandDecaySpeed: 6
   FlashesOffVisualScale: 0.28
+  SceneFadeOutTime: 0.15
   ExtraLatencyMs: 0
+  WebMusic: 0
+  WebChunkMs: 80
+  WebChunksAhead: 4
+  TestWebStreamingInEditor: 0
   _currentBar: 0
   _currentBeat: 0
   _effectiveBpm: 0
@@ -702,6 +710,9 @@ MonoBehaviour:
   _audioMid: 0
   _audioHigh: 0
   _unlockedLayerCount: 0
+  _webLiveSynth: 0
+  _webSynthMs: 0
+  _webGaps: 0
 --- !u!82 &212513125
 AudioSource:
   m_ObjectHideFlags: 0
@@ -2416,6 +2427,63 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!1001 &870428327
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 72.02874
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 401.3922
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 73.48147
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4457013112382249472, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8916067785358600651, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
+      propertyPath: m_Name
+      value: Sfx
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 1ad62b4cc52da7d41818181e1adb06a1, type: 3}
 --- !u!1 &917101497
 GameObject:
   m_ObjectHideFlags: 0
@@ -5523,3 +5591,4 @@ SceneRoots:
   - {fileID: 76612512}
   - {fileID: 613997674}
   - {fileID: 212513126}
+  - {fileID: 870428327}

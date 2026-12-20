@@ -20,7 +20,7 @@ public static class HubBackgroundDresser
     public const float RingInnerRadius = 230f;
     public const float RingOuterRadius = 460f;
     public const float ScaleMultiplier = 1.0f;
-    public const float DensityMultiplier = 1.0f;
+    public const float DensityMultiplier = 1.4f;
 
     // ------------------------------------------------------------------
     // PATHS & NAMES
