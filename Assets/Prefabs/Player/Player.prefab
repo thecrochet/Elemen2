@@ -951,7 +951,7 @@ MonoBehaviour:
   RigidbodyInteractionType: 0
   SimulatedCharacterMass: 1
   PreserveAttachedRigidbodyMomentum: 1
-  HasPlanarConstraint: 1
+  HasPlanarConstraint: 0
   PlanarConstraintAxis: {x: 0, y: 0, z: 1}
   MaxMovementIterations: 5
   MaxDecollisionIterations: 1
@@ -978,7 +978,7 @@ MonoBehaviour:
   GravityFlipAction: {fileID: 7040659881675835329, guid: 6bc3fbc9c4da64a469990c67a32bbeab, type: 3}
   GlideAction: {fileID: -5292053976257502598, guid: 6bc3fbc9c4da64a469990c67a32bbeab, type: 3}
   PlayerCamera: {fileID: 0}
-  IsSideScroller: 1
+  IsSideScroller: 0
   FullSpeedStick: 1
   StickDeadZone: 0.1
   StickFullSpeedThreshold: 0.6
@@ -1053,7 +1053,7 @@ MonoBehaviour:
   GlideOncePerAir: 1
   GlideMinOpenTime: 0.15
   GlideReopenGrace: 0.12
-  GlideLockedAfterDoubleJump: 1
+  GlideNeedsDoubleJump: 1
   FlipLaunchSpeed: 10
   FlipCooldown: 0.15
   FlipBufferTime: 0.12

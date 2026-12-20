@@ -20,7 +20,11 @@ public class Boot : MonoBehaviour
 
     private void Start()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        bool title = false;
+#else
         bool title = HasSave();
+#endif
         string scene = title ? TitleSceneName : NewGameSceneName;
 
         if (string.IsNullOrEmpty(scene) || !Application.CanStreamedLevelBeLoaded(scene))

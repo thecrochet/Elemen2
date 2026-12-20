@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO;
 using KinematicCharacterController;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -412,6 +413,13 @@ public class IntroSequence : MonoBehaviour
         IntroVideo.errorReceived += onError;
         IntroVideo.isLooping = false;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // WebGL requires URL playback from StreamingAssets and muted autoplay before first user click
+        IntroVideo.source = VideoSource.Url;
+        IntroVideo.url = Path.Combine(Application.streamingAssetsPath, "INTRO_LOGO.mp4");
+        IntroVideo.audioOutputMode = VideoAudioOutputMode.None;
+#endif
+
         // a video is not "playing" while it is being prepared: wait for it first, or the wait below ends at once
         IntroVideo.Prepare();
         float stuck = 0f;
@@ -426,20 +434,23 @@ public class IntroSequence : MonoBehaviour
             IntroVideo.Play();
 
             long lastFrame = -1;
+            double lastTime = -1.0;
             stuck = 0f;
 
             while (!ended && !_videoFailed && stuck < VideoStuckTime)
             {
-                if (IntroVideo.frame != lastFrame)
+                bool advanced = IntroVideo.frame != lastFrame || IntroVideo.time > lastTime + 0.001;
+                if (advanced)
                 {
                     lastFrame = IntroVideo.frame;
+                    lastTime = IntroVideo.time;
                     stuck = 0f;
+                }
 
-                    if (VideoImage != null && !VideoImage.enabled && IntroVideo.texture != null)
-                    {
-                        VideoImage.texture = IntroVideo.texture;
-                        VideoImage.enabled = true;
-                    }
+                if (VideoImage != null && !VideoImage.enabled && IntroVideo.texture != null && (advanced || IntroVideo.isPlaying))
+                {
+                    VideoImage.texture = IntroVideo.texture;
+                    VideoImage.enabled = true;
                 }
 
                 // some files never report their end: the last picture, still there after a moment, is the end too
