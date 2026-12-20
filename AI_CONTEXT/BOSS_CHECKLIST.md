@@ -29,3 +29,11 @@ Status: Part A + Part B complete (FIRE_BOSS draft verified; redo B2 Reach/BossRe
 - [x] R4. Apply R2 + R3 kit to `Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`
 - [x] R5. Play-test verification & screenshots in `Recordings/BOSS_REVEAL/` (`01_play.png`..`06_next_scene.png` from `W1_L16.unity`, `05_tutorial_reveal.png` from `W0_Tutorial.unity` read-only; death/respawn, `GameSettings.Flashes = false`, Profiler 0 GC/frame from `CeremonyDarkness.LateUpdate`, Play Mode exited & `auto_tick` disabled)
 - [x] R6. Final report, `BOSS_CHECKLIST.md` updated, and `AI_CONTEXT/GEMINI_SYNC.md` refreshed via `GeminiSyncExporter.ExportSilent()`
+
+## BOSS_DEFEAT_FINALE
+- [x] F1. `Assets/Scripts/Core/Sfx.cs`: appended `BossLunge` (48) and `BossExplode` (49) at end of `SfxType` with fallback mappings (`StompWarn`, `GroundPoundImpact`)
+- [x] F2. `Assets/Scripts/Flow/BossDefeatFinale.cs`: modular zero-GC runtime script supporting `Implode`, `Shatter`, `InflatePop`, `GlitchDissolve`, camera-relative lens targeting, `MaterialPropertyBlock` color boost/drain, `GameSettings.Flashes` handling, and ContextMenu Play-Mode test
+- [x] F3. `Assets/Scripts/Flow/PowerUnlockCeremony.cs` & `Assets/Scripts/UI/LevelHUD.cs`: added `BossFinale` & `HideHudDuringReveal`, boil hook on `Wave.Play`, gameplay HUD hide without blocking `LevelEndCard`, and direct `LevelEndCard` reveal over wide lit arena (skipping portal dive)
+- [x] F4. Wired `BossSystems/BossDefeatFinale` + `BossCeremony.BossFinale` in `W1_L16.unity`, `FIRE_BOSS.unity`, and `LEVEL_TEMPLATE_BOSS.unity`
+- [x] F5. Play-tested `W1_L16.unity`: captured `Recordings/BOSS_FINALE/01_boil.png`..`04_endcard_wide.png`, verified `GameSettings.Flashes = false` (`maxFlashAlpha = 0.0000`, reduced shake), and Profiler 0 GC bytes/frame across 356 frames (`BossDefeatFinale`)
+- [x] F6. Exited Play Mode, disabled `auto_tick`, updated checklist, and refreshed `AI_CONTEXT/GEMINI_SYNC.md` via `GeminiSyncExporter.ExportSilent()`

@@ -159,6 +159,12 @@ public class PowerUnlockCeremony : MonoBehaviour
     [Tooltip("The screen turns white in this time, then the next level loads.")]
     [Min(0.05f)] public float WhiteOutTime = 0.5f;
 
+    [Header("Boss defeat finale (optional, replaces the portal dive)")]
+    [Tooltip("If set, plays the boss boil + ambush lunge + explosion on the wide reveal camera and opens LevelEndCard directly.")]
+    public BossDefeatFinale BossFinale;
+    [Tooltip("Hides gameplay HUD elements (Timer/Attempts) when the boss ceremony starts without hiding LevelEndCard.")]
+    public bool HideHudDuringReveal = true;
+
     private const float HiddenScale = 0.0001f;   // "shrunk to nothing": on, but too small to see
 
     private bool _started;
@@ -306,6 +312,12 @@ public class PowerUnlockCeremony : MonoBehaviour
         }
 
         OnCeremonyStart?.Invoke();
+
+        if (BossFinale != null && HideHudDuringReveal)
+        {
+            LevelHUD hud = FindFirstObjectByType<LevelHUD>();
+            if (hud != null) hud.SetGameplayHudHidden(true);
+        }
 
         bool reveal = RevealView != null && player.PlayerCamera != null;
         bool title = Title != null;
@@ -473,6 +485,7 @@ public class PowerUnlockCeremony : MonoBehaviour
             {
                 waved = true;
                 Wave.Play(breakPoint);
+                if (BossFinale != null) BossFinale.BeginBoil();
             }
 
             // the new ball appears too big, then settles
@@ -488,7 +501,26 @@ public class PowerUnlockCeremony : MonoBehaviour
         }
 
         _ballScale = 1f;
-        if (!waved) Wave.Play(breakPoint);
+        if (!waved)
+        {
+            Wave.Play(breakPoint);
+            if (BossFinale != null) BossFinale.BeginBoil();
+        }
+
+        if (BossFinale != null)
+        {
+            _flash = 0f;
+            level.HoldFinishPanel = true;
+            level.DelayNextLevel(BossFinale.EstimatedTotalDuration + 1.0f);
+
+            Quaternion camRot = _camera != null ? _camera.transform.rotation : Quaternion.identity;
+            yield return BossFinale.Play(_camera, _cameraPosition, camRot, FlashGroup);
+
+            _floating = false;
+            _camera = null;
+            level.HoldFinishPanel = false;
+            yield break;
+        }
 
         // ---------------- 6) THE TITLE, the white screen, the next level ----------------
         if (title)

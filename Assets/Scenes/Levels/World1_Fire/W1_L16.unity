@@ -1613,6 +1613,74 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2597385077724864579, guid: 388fea0e6adc2584db92df2363c0032c, type: 3}
   m_PrefabInstance: {fileID: 107647038}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &107999950
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 107999951}
+  - component: {fileID: 107999952}
+  m_Layer: 0
+  m_Name: BossDefeatFinale
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &107999951
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 107999950}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1455435961}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &107999952
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 107999950}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b0d31eb237e767449674f66483a52d3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BossDefeatFinale
+  BossRoot: {fileID: 904518326}
+  OptionalHeatWave: {fileID: 6679057352041355155}
+  Style: 0
+  BoilDuringWave: 1
+  BoilJitter: 0.6
+  BoilRise: 14
+  BoilPulseSpeed: 12
+  LungeDuration: 0.65
+  StopDistanceFromCamera: 9
+  LungeArcOffsetY: -12
+  LungeScaleAtCamera: 0.45
+  DyingDuration: 0.75
+  HitStopDuration: 0.1
+  DrainColor: {r: 0.85, g: 0.92, b: 1, a: 1}
+  ImplodeMinScale: 0.08
+  InflateMaxScale: 1.55
+  DyingTremble: 0.45
+  ShakeStrength: 1.6
+  ShakeDuration: 0.55
+  FlashesOffShakeScale: 0.35
+  ImpactFlashAlpha: 0.85
+  ImpactFlashFadeTime: 0.45
+  PostExplodeHold: 0.65
+  ExplosionTint: 0
 --- !u!4 &111460184 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1831754098833936825, guid: 591562cbfdc6af042a84440bb93c1dde, type: 3}
@@ -22009,6 +22077,8 @@ MonoBehaviour:
   TitleEarly: 0.7
   TitleHoldTime: 2.5
   WhiteOutTime: 0.5
+  BossFinale: {fileID: 107999952}
+  HideHudDuringReveal: 1
 --- !u!65 &1431326972
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -22224,6 +22294,7 @@ Transform:
   - {fileID: 832021827}
   - {fileID: 722297956}
   - {fileID: 944245437}
+  - {fileID: 107999951}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1462706163

@@ -61,7 +61,11 @@ public enum SfxType
     TimeDecrypt,     // a hidden Core time decrypts
     EndCardOpen,     // the card boots in
     MenuMove,        // the selection moves to another button
-    MenuConfirm      // a button is chosen
+    MenuConfirm,     // a button is chosen
+
+    // added with the boss defeat finale (always add new events at the END of this list)
+    BossLunge,       // boss surges up toward the camera
+    BossExplode      // boss implodes/explodes in front of the lens
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -236,6 +240,10 @@ public class Sfx : MonoBehaviour
             case SfxType.EndCardOpen: return SfxType.RechargeReturn;
             case SfxType.MenuMove: return SfxType.LaneEnter;
             case SfxType.MenuConfirm: return SfxType.RechargeUse;
+
+            // Boss defeat finale
+            case SfxType.BossLunge: return SfxType.StompWarn;
+            case SfxType.BossExplode: return SfxType.GroundPoundImpact;
             default:
                 return type;
         }
