@@ -152,6 +152,23 @@ Shader "Elemento/NeonGridHeatMelt"
                 return float2(lit, front);
             }
 
+            // Globals, set by TutorialLightDirector or CeremonyDarkness (the dark world of a celebration).
+            // _ElementoDark never set = 0 = none of this runs (the normal look). Same values as NeonGrid.shader.
+            float _ElementoDark;
+            float4 _ElementoDarkWorld;      // x = world light of the terrain (0 to 1), y = faint terrain outline
+            float4 _ElementoDarkTint;       // rgb = color of the lit world, a = how much of it
+            float4 _ElementoDarkHalo;       // xyz = the ball, w = strength
+            float4 _ElementoDarkHaloSize;   // x = inner radius, y = outer radius
+
+            // How much light this point gets in the dark (terrain only: the melt blocks are never props)
+            float DarkLight(float3 posWS)
+            {
+                float light = lerp(_ElementoDarkWorld.y, 1.0, _ElementoDarkWorld.x);
+                float toBall = distance(posWS, _ElementoDarkHalo.xyz);
+                float halo = (1.0 - smoothstep(_ElementoDarkHaloSize.x, _ElementoDarkHaloSize.y, toBall)) * _ElementoDarkHalo.w;
+                return max(light, halo);
+            }
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -358,6 +375,13 @@ Shader "Elemento/NeonGridHeatMelt"
                 float reveal = 1.0 - _ElementoGridHide;
                 col *= reveal;
                 alpha *= reveal;
+
+                // the darkness of a celebration (skipped when no TutorialLightDirector / CeremonyDarkness runs)
+                if (_ElementoDark > 0.5)
+                {
+                    col *= max(DarkLight(IN.posWS), wave.x);
+                    col *= lerp(float3(1, 1, 1), _ElementoDarkTint.rgb, max(_ElementoDarkTint.a, wave.x));
+                }
 
                 // the front of the wave: brighter lines + a soft flash of the whole face
                 if (wave.y > 0.0)

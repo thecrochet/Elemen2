@@ -49,6 +49,30 @@ public class LevelHUD : MonoBehaviour
     private readonly float[] _chipShown = { 1f, 1f, 1f };   // ring arc per Core: 0 = Core 1 ... 2 = Core 3
     private int _chipCores = -1;
     private int _chipVisible = -1;                          // -1 unknown, 0 hidden, 1 shown
+    private bool _hideGameplayHud;
+
+    /// <summary>Hides gameplay HUD readouts (timer, attempts, pace icons) without affecting LevelEndCard.</summary>
+    public void SetGameplayHudHidden(bool hidden)
+    {
+        _hideGameplayHud = hidden;
+
+        if (!hidden) return;
+
+        if (TimerText != null) TimerText.enabled = false;
+        if (AttemptsText != null) AttemptsText.enabled = false;
+
+        if (!_paceHidden && PaceStarIcons != null && PaceStarIcons.Length > 0)
+        {
+            _paceHidden = true;
+            SetIconsActive(PaceStarIcons, false);
+        }
+
+        if (ChipCore != null && _chipVisible != 0)
+        {
+            _chipVisible = 0;
+            ChipCore.SetVisible(false);
+        }
+    }
 
     private void Start()
     {
@@ -61,9 +85,12 @@ public class LevelHUD : MonoBehaviour
         LevelManager level = LevelManager.Instance;
         if (level == null) return;
 
-        // the player can hide the running timer in the menu options
+        // the player can hide the running timer in the menu options (or during boss reveal)
         if (TimerText != null)
-            TimerText.enabled = GameSettings.ShowTimer;
+            TimerText.enabled = !_hideGameplayHud && GameSettings.ShowTimer;
+
+        if (AttemptsText != null && _hideGameplayHud)
+            AttemptsText.enabled = false;
 
         // The timer: only rewrite the text when the visible hundredths change
         int centis = (int)(level.LevelTime * 100f);
