@@ -30,6 +30,13 @@ Cinematics are built by Editor-only builder scripts, the same way as `EKA87Tease
 - You may NOT edit any existing `.cs` file, including `EKA87TeaserBuilder.cs` and the runtime components `TeaserNeonDrawing`, `TeaserCameraMove`, `TeaserPath`, `TeaserGrow`. You may not write shaders. If a runtime component is missing a feature, stop and report.
 - Every other hard limit above still applies. Read `AI_CONTEXT/CINEMATIC_BRIEF.md` before writing any cinematic code.
 
+## Temporary TrailerTools exception (active task only — remove after 3-level test)
+This explicit user-approved exception overrides **No code** for the Hybrid Gameplay Replay + Unity Recorder Batch Exporter task only (regardless of `CURRENT_TASK.md` mode):
+- You MAY create and edit NEW `.cs` files inside `Assets/Scripts/TrailerTools/` (including `Assets/Scripts/TrailerTools/Editor/`) until they compile with 0 errors and 0 warnings.
+- You MAY add a minimal, guarded `#if UNITY_EDITOR || DEVELOPMENT_BUILD` input-override hook inside `Assets/SCRIPTS/Player/CC_ELEMENTO.cs` so `TrailerReplayManager` can drive inputs during replay without altering normal physics or gameplay.
+- You may NOT edit any other existing `.cs` file, prefab, `Packages/manifest.json`, Project Settings, Quality Settings, or Build Settings.
+- Every other hard limit above (including **No Git writes** and **Never leave the Editor in Play mode**) still applies.
+
 ## What you may do (in the scenes the task names)
 - Create or duplicate the level scene.
 - Place, duplicate, parent and remove objects you added, using existing prefabs and variants.

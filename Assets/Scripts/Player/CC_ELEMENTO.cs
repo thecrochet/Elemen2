@@ -557,6 +557,44 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         SetPower(StartingPower);
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    public Vector2 ReplayPosition => _kinematicMotor != null ? (Vector2)_kinematicMotor.TransientPosition : (Vector2)transform.position;
+    public Vector2 ReplayVelocity => _kinematicMotor != null ? (Vector2)_kinematicMotor.BaseVelocity : Vector2.zero;
+
+    public void SnapReplayState(Vector2 position, Vector2 velocity, bool bypassInterpolation = false)
+    {
+        if (_kinematicMotor == null) return;
+
+        Vector3 currentPos = _kinematicMotor.TransientPosition;
+        _kinematicMotor.SetPosition(new Vector3(position.x, position.y, currentPos.z), bypassInterpolation);
+
+        Vector3 currentVel = _kinematicMotor.BaseVelocity;
+        _kinematicMotor.BaseVelocity = new Vector3(velocity.x, velocity.y, currentVel.z);
+    }
+
+    private void ConsumeReplayFrameActions(float deltaTime)
+    {
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeJumpPressed())
+            _jumpBufferTimer = JumpBufferTime;
+        else
+            _jumpBufferTimer -= deltaTime;
+
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeDashPressed())
+            _dashRequested = true;
+
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeGroundPoundPressed())
+            _groundPoundRequested = true;
+
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeFlipPressed())
+            _flipBufferTimer = FlipBufferTime;
+        else
+            _flipBufferTimer -= deltaTime;
+
+        if (_flipBufferTimer > 0f)
+            _flipRequested = true;
+    }
+#endif
+
     // Update runs every frame, so this is where we catch the button presses.
     // We only REMEMBER them here. The velocity is changed later, in UpdateVelocity,
     // because the walkthrough says all velocity must be handled there.
@@ -565,6 +603,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // while the game is paused (PauseMenu sets Time.timeScale to 0) the buttons are ignored,
         // so a press made in the menu can't wait there and become a jump when the game resumes
         if (Time.timeScale == 0f) return;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Elemento.TrailerTools.TrailerReplayManager.IsReplaying) return;
+#endif
 
         if (JumpAction.action.WasPressedThisFrame())
             _jumpBufferTimer = JumpBufferTime;
@@ -592,6 +634,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // ------------------------------------------------------------------
     public void BeforeCharacterUpdate(float deltaTime)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Elemento.TrailerTools.TrailerReplayManager.IsReplaying)
+            ConsumeReplayFrameActions(deltaTime);
+#endif
         // read the player input first
         UpdateInputs();
 
@@ -614,7 +660,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private void UpdateInputs()
     {
         // read the 2D move action from the new input system
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        Vector2 moveActionInput = Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.MoveInput
+            : (MoveAction != null ? MoveAction.action.ReadValue<Vector2>() : Vector2.zero);
+#else
         Vector2 moveActionInput = MoveAction.action.ReadValue<Vector2>();
+#endif
 
         if (IsSideScroller)
         {
@@ -665,7 +717,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _lookInput = _moveInput;
 
         // is the run button held? (always false while UseRun is off, so nothing changes)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        _isRunning = UseRun && (Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.RunHeld
+            : RunAction != null && RunAction.action.IsPressed());
+#else
         _isRunning = UseRun && RunAction != null && RunAction.action.IsPressed();
+#endif
     }
 
     // logic to get the camera direction flattened on the character's plane
@@ -1103,7 +1161,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         // choose how strong the gravity is this frame
         bool falling = Vector3.Dot(vertical, up) < 0f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        bool jumpHeld = Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.JumpHeld
+            : JumpAction.action.IsPressed();
+#else
         bool jumpHeld = JumpAction.action.IsPressed();
+#endif
 
         float gravityMultiplier = 1f;
         if (falling)
@@ -1167,7 +1231,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // with a GlideAction button the glide works at any moment of the fall (even on the first jump);
             // without one it uses the jump button, which must be released once in the air first
             bool ownButton = GlideAction != null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            bool glideHeld = ownButton
+                ? (Elemento.TrailerTools.TrailerReplayManager.IsReplaying ? Elemento.TrailerTools.TrailerReplayManager.GlideHeld : GlideAction.action.IsPressed())
+                : jumpHeld;
+#else
             bool glideHeld = ownButton ? GlideAction.action.IsPressed() : jumpHeld;
+#endif
 
 
             float fallSpeed = -Vector3.Dot(vertical, up);
@@ -1402,7 +1472,14 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         Vector3 up = _kinematicMotor.CharacterUp;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        bool waterExitJump = Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.JumpHeld
+            : JumpAction.action.IsPressed();
+        if (waterExitJump && Vector3.Dot(currentVelocity, up) > 0f)
+#else
         if (JumpAction.action.IsPressed() && Vector3.Dot(currentVelocity, up) > 0f)
+#endif
         {
             currentVelocity += up * _leftWater.ExitJumpStrength - Vector3.Project(currentVelocity, up);
             _isBouncing = true;
@@ -2208,6 +2285,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     {
         get
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (Elemento.TrailerTools.TrailerReplayManager.IsReplaying)
+            {
+                float replayY = Elemento.TrailerTools.TrailerReplayManager.MoveInput.y;
+                return _gravityFlipped ? replayY > 0.7f : replayY < -0.7f;
+            }
+#endif
             if (MoveAction == null) return false;
 
             float y = MoveAction.action.ReadValue<Vector2>().y;
