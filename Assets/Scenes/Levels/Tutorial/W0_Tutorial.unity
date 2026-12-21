@@ -267,7 +267,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 688368dfc3cfaa74b9fd14aba985826e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MusicFlash
-  Engine: {fileID: 0}
+  Engine: {fileID: 1055168931}
   Lights: {fileID: 609983533}
   Sparks: {fileID: 1102381894}
   Arcs: {fileID: 310971589}
@@ -316,7 +316,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 867067fd6eef6f7459b9962b53d1911e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TutorialMusic
-  Engine: {fileID: 0}
+  Engine: {fileID: 1055168931}
   Player: {fileID: 1473942857}
   StartFade: 3
   LayerAtX:
@@ -8071,6 +8071,8 @@ MonoBehaviour:
   TitleEarly: 4
   TitleHoldTime: 12
   WhiteOutTime: 0.5
+  BossFinale: {fileID: 0}
+  HideHudDuringReveal: 1
 --- !u!65 &1002867001
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -8588,6 +8590,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8958570820292467634, guid: 934631f1f77a5594ba6aa403ae206518, type: 3}
   m_PrefabInstance: {fileID: 1046792866}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1055168931 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6144860962542792167, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
+  m_PrefabInstance: {fileID: 1473942856}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4bf80f8864e56344845cdf0a25f14a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Elemento.Audio.ElementoMusicEngine
 --- !u!1001 &1079237769
 PrefabInstance:
   m_ObjectHideFlags: 0
