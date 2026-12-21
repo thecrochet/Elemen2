@@ -1,7 +1,7 @@
 # GEMINI SYNC SNAPSHOT
 
 ## 1. Meta & Open Scene
-- **Timestamp:** 2026-12-19 19:42:00 -05:00
+- **Timestamp:** 2026-12-20 14:54:26 -05:00
 - **Unity:** 6000.3.23f1
 - **Active Scene:** `Assets/Scenes/Levels/World1_Fire/W1_L16.unity`
 - **Build Settings Scenes:**
@@ -27,34 +27,25 @@
   - 19 [on] `Assets/Scenes/Levels/World1_Fire/W1_CINE_ENDING.unity`
 
 ## 2. Git Status
-- **Branch:** `BOSS-POLISH-AG`
+- **Branch:** `main`
 - **Recent Commits (8):**
+  - `faa6260 small tweaks`
+  - `5b26ce2 Merge branch 'power_gate_instructions'`
+  - `b55705a little bugfixes`
+  - `3eddc48 boss transformation`
+  - `0eeead8 boss finale`
   - `1fd0150 porps populating HB`
   - `8d1914b boss reveal better`
   - `9894ba5 Scriptss audit`
-  - `43877ee hub Z error fixes`
-  - `215c59e material test gym`
-  - `28e2285 gemini work`
-  - `55f4c37 audits`
-  - `442ea99 pwoer instructions`
-- **Working Tree (`git status --short`):** 9 entries
-  - ` M AI_CONTEXT/BOSS_CHECKLIST.md`
-  - ` M Assets/Scenes/Levels/World1_Fire/FIRE_BOSS.unity`
-  - ` M Assets/Scenes/Levels/World1_Fire/W1_L16.unity`
-  - ` M Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity`
-  - ` M Assets/Scripts/Core/Sfx.cs`
-  - ` M Assets/Scripts/Flow/PowerUnlockCeremony.cs`
-  - ` M Assets/Scripts/UI/LevelHUD.cs`
-  - `?? Assets/Scripts/Flow/BossDefeatFinale.cs`
-  - `?? Assets/Scripts/Flow/BossDefeatFinale.cs.meta`
+- **Working Tree (`git status --short`):** clean
 
 ## 3. Exact Asset Catalogs
 _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 
-### Scenes (`.unity`, 56)
+### Scenes (`.unity`, 57)
 - `Assets/Scenes/`: Boot
-- `Assets/Scenes/Demo/`: COLLECTIBLES_SCENE, HAZARDS_AIR, HAZARDS_EARTH, HAZARDS_FIRE, HAZARDS_SCENE, HAZARDS_WATER, ORB_TESTING, PORTAL_VISUAL, POWERS_SCENE, PrefabLab, PREFAB_list, PropsShowroom, PropsTest, SHOWCASE_AIR, SHOWCASE_EARTH, SHOWCASE_FIRE, SHOWCASE_WATER, Test_gym
-- `Assets/Scenes/Hub/`: HUB, HUB_XX, OLD_HUB
+- `Assets/Scenes/Demo/`: COLLECTIBLES_SCENE, HAZARDS_AIR, HAZARDS_EARTH, HAZARDS_FIRE, HAZARDS_SCENE, HAZARDS_WATER, MaterialShowcase, ORB_TESTING, PORTAL_VISUAL, POWERS_SCENE, PrefabLab, PREFAB_list, PropsShowroom, PropsTest, SHOWCASE_AIR, SHOWCASE_EARTH, SHOWCASE_FIRE, SHOWCASE_WATER
+- `Assets/Scenes/Hub/`: HUB, HUB 1, HUB_XX, OLD_HUB
 - `Assets/Scenes/Levels/`: LEVEL_TEMPLATE_XX
 - `Assets/Scenes/Levels/Tutorial/`: Old_Tutorial, W0_Tutorial, W_0_LXX
 - `Assets/Scenes/Levels/World1_Fire/`: FIRE_BOSS, W1_CINE_ENDING, W1_L01, W1_L02, W1_L03, W1_L04, W1_L05, W1_L06, W1_L07, W1_L08, W1_L09, W1_L10, W1_L11, W1_L12, W1_L13, W1_L14, W1_L15, W1_L16, W1_LXX
@@ -104,17 +95,17 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `Assets/Prefabs/VFX/Player/World/`: FX_AmbientAether, FX_AmbientAir, FX_AmbientEarth, FX_AmbientFire, FX_AmbientSpark, FX_AmbientWater
 - `Assets/Prefabs/Worlds/World1_Fire/`: World1_Skyline, World1_VolumeProfile
 
-### Materials (`.mat`, 280, flagged: 9)
+### Materials (`.mat`, 280, flagged: 2)
 - **Shaders:** `S0`=EKA87/NeonLine; `S1`=Elemento/Ball/Aether; `S2`=Elemento/Ball/Air; `S3`=Elemento/Ball/BaseSpark; `S4`=Elemento/Ball/BaseSpark Diagram; `S5`=Elemento/Ball/Broken; `S6`=Elemento/Ball/Christmas_GlassShell; `S7`=Elemento/Ball/Christmas_SnowmanGlobe; `S8`=Elemento/Ball/Christmas_TreeGlobe; `S9`=Elemento/Ball/Earth; `S10`=Elemento/Ball/Fire; `S11`=Elemento/Ball/Fire Diagram; `S12`=Elemento/Ball/Skin; `S13`=Elemento/Ball/Water; `S14`=Elemento/Coolant; `S15`=Elemento/CrackOverlay; `S16`=Elemento/DashZone; `S17`=Elemento/ElevatorArrow; `S18`=Elemento/Gate/ElementGate; `S19`=Elemento/Hub/HubAurora; `S20`=Elemento/Hub/HubConductorPad; `S21`=Elemento/Hub/HubCrack; `S22`=Elemento/Hub/HubLine; `S23`=Elemento/HubGravityShaft; `S24`=Elemento/NeonGrid; `S25`=Elemento/NeonGridHeatMelt; `S26`=Elemento/NeonParticle; `S27`=Elemento/NeonShape; `S28`=Elemento/OrbCore; `S29`=Elemento/OrbMist; `S30`=Elemento/Player/GlideSail; `S31`=Elemento/Player/GlideTrail; `S32`=Elemento/Player/HeldOrbDot; `S33`=Elemento/Portal/FireCore; `S34`=Elemento/Portal/Frame; `S35`=Elemento/Portal/GoldHalo; `S36`=Elemento/Portal/TunnelWall; `S37`=Elemento/Props/CityCarpet; `S38`=Elemento/Props/DustMotes; `S39`=Elemento/Props/FGBlurred; `S40`=Elemento/Props/NodeFlare; `S41`=Elemento/Props/SoftGlow; `S42`=Elemento/Props/TracePulse; `S43`=Elemento/Title/CalloutLine; `S44`=Elemento/Title/TitleBallGlitch; `S45`=Elemento/Title/TitleFrame; `S46`=Elemento/Title/TitleGrid; `S47`=Elemento/Title/TitleTrace; `S48`=Elemento/Tutorial/CeremonyArcs; `S49`=Elemento/Tutorial/CeremonyShockwave; `S50`=Elemento/Tutorial/ElectricArc; `S51`=Elemento/Tutorial/IntroCube; `S52`=Elemento/Tutorial/PowerSlateGlow; `S53`=Elemento/Tutorial/ShellShatter; `S54`=Elemento/Tutorial/TitleFrame; `S55`=Elemento/UI/AlertGrid; `S56`=Elemento/UI/HeatEdge; `S57`=Elemento/UI/PowerCardGrid; `S58`=Shader Graphs/SG_SnowGlobe_Crystal; `S59`=TextMeshPro/Distance Field; `S60`=TextMeshPro/Mobile/Distance Field; `S61`=Universal Render Pipeline/Lit; `S62`=Universal Render Pipeline/Unlit
 - `Assets/ART/Materials/`: Lit Variant [S61], M_UI_HeatEdge [S56]
 - `Assets/ART/Materials/Ball/`: Elemento_Ball_Aether [S1], Elemento_Ball_Water [S13], M_Ball_Aether [S1], M_Ball_Air [S2], M_Ball_BaseSpark [S3], M_Ball_Earth [S9], M_Ball_Fire [S10], M_Ball_Water [S13], M_PC_Ball_Base [S4], M_PC_Ball_Fire [S11]
-- `Assets/ART/Materials/Gate/`: M_Gate_Aether [S18] [!LEGACY_SHADER], M_Gate_Air [S18] [!LEGACY_SHADER], M_Gate_Base [S18] [!LEGACY_SHADER], M_Gate_Earth [S18] [!LEGACY_SHADER], M_Gate_Fire [S18] [!LEGACY_SHADER], M_Gate_Fire_Legacy [S18] [!LEGACY_SHADER], M_Gate_Water [S18] [!LEGACY_SHADER]
+- `Assets/ART/Materials/Gate/`: M_Gate_Aether [S18], M_Gate_Air [S18], M_Gate_Base [S18], M_Gate_Earth [S18], M_Gate_Fire [S18], M_Gate_Water [S18]
 - `Assets/ART/Materials/Hub/`: M_GravityShaft [S23], M_Hub_Air [S24], M_Hub_Arc [S22], M_Hub_Aurora [S19], M_Hub_Cable [S22], M_Hub_Cable_Pin [S22], M_Hub_ConductorPad [S20], M_Hub_Core [S24], M_Hub_Core_Purple [S24], M_Hub_Crack [S21], M_Hub_Dim [S24], M_Hub_Earth [S24], M_Hub_Fire [S24], M_Hub_Lava [S24], M_Hub_PinArrow [S20], M_Hub_Water [S24]
 - `Assets/ART/Materials/Hub/BG/`: M_HubBG_Abyss [S24], M_HubBG_Aether [S24], M_HubBG_Air [S24], M_HubBG_Earth [S24], M_HubBG_Fire [S24], M_HubBG_HorizonGlow [S41], M_HubBG_HorizonHaze [S41], M_HubBG_VoidDust [S38], M_HubBG_Water [S24]
-- `Assets/ART/Materials/Level/`: M_BG_Deep_Master [S24], M_BG_Wireframe_Master [S24], M_Cache [S24], M_Conveyor [S16], M_Coolant [S14], M_Coolant_Float [S14], M_Crack [S15], M_Crack_Worn [S15], M_Cyan_Transparant [S24], M_DashZone_Boost [S16], M_DashZone_Fire [S16] [!LEGACY_SHADER], M_DashZone_Hold [S16], M_ElevatorArrow [S17], M_FG_Silhouette [S24], M_Hazard_Red [S24], M_HeatWave_BigSpike [S26], M_HeatWave_Core [S26], M_HeatWave_Eye [S26], M_HeatWave_Fang [S26], M_HeatWave_Maw [S62], M_HeatWave_Rim [S26], M_HeatWave_Shard [S24], M_HeatWave_ShardOutline [S26], M_HeatWave_SlabDark [S24], M_HeatWave_Spike [S26], M_HeatWave_SpikeRed [S26], M_HeatWave_Tooth [S26], M_HeatWave_Wall [S24], M_IceSurface [S24], M_Leak_Calm [S27], M_Leak_Electric [S27], M_Ledge_Aether [S24], M_Ledge_Air [S24], M_Ledge_Earth [S24], M_Ledge_Fire [S24], M_Ledge_Master [S24], M_Ledge_Tutorial [S24], M_Ledge_Water [S24], M_Level_Aether [S24], M_Level_Aether_Walls [S24], M_Level_Air [S24], M_Level_Air_Walls [S24], M_Level_Danger [S24], M_Level_Earth [S24], M_Level_Earth_Walls [S24], M_Level_Fire [S24], M_Level_Fire_Boss [S25], M_Level_Fire_Walls [S24], M_Level_Master [S24], M_Level_Tutorial [S24], M_Level_Tutorial_Walls [S24], M_Level_Vapor [S24], M_Level_Walls_Master [S24], M_Level_Water [S24], M_Level_Water_Walls [S24], M_OneWay_Aether [S24], M_OneWay_Air [S24], M_OneWay_Earth [S24], M_OneWay_Fire [S24], M_OneWay_Master [S24], M_OneWay_Tutorial [S24], M_OneWay_Water [S24], M_OrbCore_Air [S28], M_OrbCore_Fire [S28], M_OrbCore_Water [S28], M_Orb_Air_Core [S27], M_Orb_Air_Ring [S27], M_Orb_Fire [S27], M_Orb_Fire_Core [S27], M_Orb_Fire_Ring [S27], M_Orb_Water_Core [S27], M_Orb_Water_Ring [S27], M_Parkour_Yellow [S24], M_Polarity_Electric [S24], M_Polarity_Flip [S24], M_Shape_Danger [S27], M_Shape_Data [S27], M_Shape_Diamond [S27], M_Shape_Earth [S27], M_Shape_EarthPad [S27], M_Shape_Hazard_Red [S27], M_Shape_Ice [S27], M_Shape_Master [S27], M_Shape_Parkour_Yellow [S27], M_Shape_Pink [S27], M_Shape_R [S27], M_Shape_Safe_Green [S27], M_TimeOrb_Core [S28], M_TimeOrb_CoreRed [S28], M_TimeOrb_Cyan [S27], M_TimeOrb_DarkRed [S27], M_TimeOrb_Gold [S27], M_TimeOrb_Mist [S29], M_TimeOrb_Red [S27], M_Wind [S16]
+- `Assets/ART/Materials/Level/`: M_BG_Deep_Master [S24], M_BG_Wireframe_Master [S24], M_Cache [S24], M_Conveyor [S16], M_Coolant [S14], M_Coolant_Float [S14], M_Crack [S15], M_Crack_Worn [S15], M_Cyan_Transparant [S24], M_DashZone_Boost [S16], M_DashZone_Fire [S16], M_DashZone_Hold [S16], M_ElevatorArrow [S17], M_FG_Silhouette [S24], M_Hazard_Red [S24], M_HeatWave_BigSpike [S26], M_HeatWave_Core [S26], M_HeatWave_Eye [S26], M_HeatWave_Fang [S26], M_HeatWave_Maw [S62], M_HeatWave_Rim [S26], M_HeatWave_Shard [S24], M_HeatWave_ShardOutline [S26], M_HeatWave_SlabDark [S24], M_HeatWave_Spike [S26], M_HeatWave_SpikeRed [S26], M_HeatWave_Tooth [S26], M_HeatWave_Wall [S24], M_IceSurface [S24], M_Leak_Calm [S27], M_Leak_Electric [S27], M_Ledge_Aether [S24], M_Ledge_Air [S24], M_Ledge_Earth [S24], M_Ledge_Fire [S24], M_Ledge_Master [S24], M_Ledge_Tutorial [S24], M_Ledge_Water [S24], M_Level_Aether [S24], M_Level_Aether_Walls [S24], M_Level_Air [S24], M_Level_Air_Walls [S24], M_Level_Danger [S24], M_Level_Earth [S24], M_Level_Earth_Walls [S24], M_Level_Fire [S24], M_Level_Fire_Boss [S25], M_Level_Fire_Walls [S24], M_Level_Master [S24], M_Level_Tutorial [S24], M_Level_Tutorial_Walls [S24], M_Level_Vapor [S24], M_Level_Walls_Master [S24], M_Level_Water [S24], M_Level_Water_Walls [S24], M_OneWay_Aether [S24], M_OneWay_Air [S24], M_OneWay_Earth [S24], M_OneWay_Fire [S24], M_OneWay_Master [S24], M_OneWay_Tutorial [S24], M_OneWay_Water [S24], M_OrbCore_Air [S28], M_OrbCore_Fire [S28], M_OrbCore_Water [S28], M_Orb_Air_Core [S27], M_Orb_Air_Ring [S27], M_Orb_Fire [S27], M_Orb_Fire_Core [S27], M_Orb_Fire_Ring [S27], M_Orb_Water_Core [S27], M_Orb_Water_Ring [S27], M_Parkour_Yellow [S24], M_Polarity_Electric [S24], M_Polarity_Flip [S24], M_Shape_Danger [S27], M_Shape_Data [S27], M_Shape_Diamond [S27], M_Shape_Earth [S27], M_Shape_EarthPad [S27], M_Shape_Hazard_Red [S27], M_Shape_Ice [S27], M_Shape_Master [S27], M_Shape_Parkour_Yellow [S27], M_Shape_Pink [S27], M_Shape_R [S27], M_Shape_Safe_Green [S27], M_TimeOrb_Core [S28], M_TimeOrb_CoreRed [S28], M_TimeOrb_Cyan [S27], M_TimeOrb_DarkRed [S27], M_TimeOrb_Gold [S27], M_TimeOrb_Mist [S29], M_TimeOrb_Red [S27], M_Wind [S16]
 - `Assets/ART/Materials/Particles/`: P_Circle [S26], P_Hex [S26], P_HexHollow [S26], P_Mist [S26], P_Ring [S26], P_Square [S26], P_SquareHollow [S26], P_Streak [S26], P_Trail [S26], P_Triangle [S26]
 - `Assets/ART/Materials/Player/`: M_GlideSail [S30], M_GlideTrail [S31], M_HeldOrbDot [S32], M_HeldOrbTrail [S32]
-- `Assets/ART/Materials/Portal/`: M_Portal_FireCore [S33], M_Portal_Frame_CheckPoint [S34], M_Portal_Frame_end [S34], M_Portal_Frame_Start [S34], M_Portal_Tunnel [S36]
+- `Assets/ART/Materials/Portal/`: M_Portal_FireCore [S33], M_Portal_Frame_CheckPoint [S34], M_Portal_Frame_end [S34], M_Portal_Frame_Start [S34], M_Portal_GoldHalo [S35] [!LEGACY_SHADER], M_Portal_Tunnel [S36]
 - `Assets/ART/Materials/Props/`: M_BG_Deep_Aether [S24], M_BG_Deep_Air [S24], M_BG_Deep_Earth [S24], M_BG_Deep_Fire [S24], M_BG_Deep_Tutorial [S24], M_BG_Deep_Water [S24], M_BG_Line_Aether [S0], M_BG_Line_Air [S0], M_BG_Line_Earth [S0], M_BG_Line_Fire [S0], M_BG_Line_Tutorial [S0], M_BG_Line_Water [S0], M_BG_Wireframe_Aether [S24], M_BG_Wireframe_Air [S24], M_BG_Wireframe_Earth [S24], M_BG_Wireframe_Fire [S24], M_BG_Wireframe_Tutorial [S24], M_BG_Wireframe_Water [S24], M_CityCarpet_Aether [S37], M_CityCarpet_Air [S37], M_CityCarpet_Earth [S37], M_CityCarpet_Fire [S37], M_CityCarpet_Tutorial [S37], M_CityCarpet_Water [S37], M_DustMotes_Aether [S38], M_DustMotes_Air [S38], M_DustMotes_Earth [S38], M_DustMotes_Fire [S38], M_DustMotes_Tutorial [S38], M_DustMotes_Water [S38], M_FarSkyline_Aether [S24], M_FarSkyline_Air [S24], M_FarSkyline_Earth [S24], M_FarSkyline_Fire [S24], M_FarSkyline_Tutorial [S24], M_FarSkyline_Water [S24], M_FG_Blur_Aether [S39], M_FG_Blur_Air [S39], M_FG_Blur_Earth [S39], M_FG_Blur_Fire [S39], M_FG_Blur_Tutorial [S39], M_FG_Blur_Water [S39], M_FG_Line [S0], M_GlowPool_Aether [S41], M_GlowPool_Air [S41], M_GlowPool_Earth [S41], M_GlowPool_Fire [S41], M_GlowPool_Tutorial [S41], M_GlowPool_Water [S41], M_HorizonGlow_Aether [S41], M_HorizonGlow_Air [S41], M_HorizonGlow_Earth [S41], M_HorizonGlow_Fire [S41], M_HorizonGlow_Tutorial [S41], M_HorizonGlow_Water [S41], M_HorizonHaze_Aether [S41], M_HorizonHaze_Air [S41], M_HorizonHaze_Earth [S41], M_HorizonHaze_Fire [S41], M_HorizonHaze_Tutorial [S41], M_HorizonHaze_Water [S41], M_NodeFlare_Aether [S40], M_NodeFlare_Air [S40], M_NodeFlare_Earth [S40], M_NodeFlare_Fire [S40], M_NodeFlare_Tutorial [S40], M_NodeFlare_Water [S40], M_Prop_AirflowStream [S16], M_Prop_CoolantTank [S14], M_Prop_HeatRise [S16], M_TracePulse_Aether [S42], M_TracePulse_Air [S42], M_TracePulse_Earth [S42], M_TracePulse_Fire [S42], M_TracePulse_Tutorial [S42], M_TracePulse_Water [S42]
 - `Assets/ART/Materials/Skins/`: M_Christmas_Snow [S6], M_Crhistmas_Snowman [S7], M_Crhistmas_Tree [S8], M_Shop_Kiosk [S62], M_Skin_Circuit [S12], M_Skin_Galaxy [S12], M_Skin_Glitch [S12], M_Skin_Synthwave [S12], M_Skin_Wireframe [S12], M_SnowGlobe [S58]
 - `Assets/ART/Materials/Title/`: M_Title_BallGlitch [S44], M_Title_Cinzel_Glow [S59], M_Title_Cinzel_Halo [S59], M_Title_Corner_Glow [S59], M_Title_Frame [S45], M_Title_Grid [S46], M_Title_Trace [S47]
@@ -159,11 +150,11 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 ### Markdown Docs (29)
 - `AGENTS.md` (2026-12-18)
 - `AI_CONTEXT/ARCHITECTURE.md` (2026-12-19)
-- `AI_CONTEXT/BOSS_CHECKLIST.md` (2026-12-19)
+- `AI_CONTEXT/BOSS_CHECKLIST.md` (2026-12-20)
 - `AI_CONTEXT/CINEMATIC_BRIEF.md` (2026-12-18)
 - `AI_CONTEXT/CINE_PHASE2_SNOWLAB_TASK.md` (2026-12-18)
-- `AI_CONTEXT/CODING_RULES.md` (2026-12-19)
-- `AI_CONTEXT/CURRENT_TASK.md` (2026-12-19)
+- `AI_CONTEXT/CODING_RULES.md` (2026-12-20)
+- `AI_CONTEXT/CURRENT_TASK.md` (2026-12-20)
 - `AI_CONTEXT/CURRENT_TASK_D2.md` (2026-12-18)
 - `AI_CONTEXT/CURRENT_TASK_POLISH1.md` (2026-12-18)
 - `AI_CONTEXT/CURRENT_TASK_POLISH2.md` (2026-12-18)
@@ -172,17 +163,17 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 - `AI_CONTEXT/DRESSING_PLAN.md` (2026-12-18)
 - `AI_CONTEXT/END_SCREEN_PLAN.md` (2026-12-17)
 - `AI_CONTEXT/END_SCREEN_TASK.md` (2026-12-16)
-- `AI_CONTEXT/GEMINI_SYNC.md` (2026-12-19)
+- `AI_CONTEXT/GEMINI_SYNC.md` (2026-12-20)
 - `AI_CONTEXT/HUB_DARK_BRIEF.md` (2026-12-18)
-- `AI_CONTEXT/KNOWN_ISSUES.md` (2026-12-19)
-- `AI_CONTEXT/PERF_AUDIT.md` (2026-12-19)
+- `AI_CONTEXT/KNOWN_ISSUES.md` (2026-12-20)
+- `AI_CONTEXT/PERF_AUDIT.md` (2026-12-20)
 - `AI_CONTEXT/POWERCARD_CHECKLIST.md` (2026-12-18)
-- `AI_CONTEXT/POWERCARD_ROLLOUT_CHECKLIST.md` (2026-12-19)
+- `AI_CONTEXT/POWERCARD_ROLLOUT_CHECKLIST.md` (2026-12-20)
 - `AI_CONTEXT/POWERCARD_STYLE_TASK.md` (2026-12-18)
-- `AI_CONTEXT/PRE_SUBMIT_AUDIT.md` (2026-12-19)
-- `AI_CONTEXT/SFX_AUDIT.md` (2026-12-19)
+- `AI_CONTEXT/PRE_SUBMIT_AUDIT.md` (2026-12-20)
+- `AI_CONTEXT/SFX_AUDIT.md` (2026-12-20)
 - `AI_CONTEXT/STAR_TIMES.md` (2026-12-18)
-- `AI_CONTEXT/SYNC_GEMINI.md` (2026-12-19)
+- `AI_CONTEXT/SYNC_GEMINI.md` (2026-12-20)
 - `AI_CONTEXT/TUTORIAL_PLAN.md` (2026-12-18)
 - `CLAUDE.md` (2026-12-15)
 - `GEMINI.md` (2026-12-11)
@@ -190,7 +181,7 @@ _Sorted alphabetically. Excludes `Legacy/` and `ThirdParty/`._
 ## 4. Key Core Checks
 - **SfxType (`Assets/Scripts/Core/Sfx.cs`, count: 50):** Jump, DoubleJump, WallJump, Land, Dash, GroundPoundStart, GroundPoundImpact, PadLaunch, GlideOpen, GravityFlip, Death, Respawn, PowerUp, Checkpoint, BlockBreak, LevelFinish, CrumbleWarn, CrumbleFall, StompWarn, StompImpact, FireJetWarn, FireJetOn, LeaperWarn, LeaperLeap, LeaperSplash, DashBoost, LaneEnter, ChargeGain, GateCross, DiamondCollect, AtomCollect, CannonShoot, HazardHit, CrackHit, StarLost, RechargeUse, RechargeReturn, TimeOrbCollect, TimeOrbMalus, CacheFlush, CoreChipLight, CoreStamp, CircuitComplete, NewBestStamp, TimeDecrypt, EndCardOpen, MenuMove, MenuConfirm, BossLunge, BossExplode
 - **LevelCore (`Assets/Prefabs/Managers/LevelCore.prefab`):**
-  - Top-level children (14): RespawnManager, LevelManager, Vfx, DebugOverlay, Player, Music, Sfx, Vfx, CameraRig, LevelUI, FX_FinalFrame, Volume_Bloom, LevelCameraBounds (inactive), PowerCard
+  - Top-level children (13): RespawnManager, LevelManager, DebugOverlay, Player, Music, Sfx, CameraRig, LevelUI, FX_FinalFrame, Volume_Bloom, LevelCameraBounds (inactive), PowerCard, Vfx
   - `LevelManager.NextSceneName`: "" (empty)
 - **LEVEL_TEMPLATE (`Assets/Scenes/Templates/LEVEL_TEMPLATE.unity`):**
   - Top-level objects (5): LevelCore, End_Portal, StartPortal, LevelFrame_40x14, ControlPrompt
