@@ -17,7 +17,7 @@ using UnityEngine.UI;
 //   - the HUB Sfx (scene values only, never its prefab): 3D distance on, Hear Distance 66, the Checkpoint chime silent
 // The camera points are placed from the real geometry (the values tuned in D1): tune them by hand afterwards (select Shot_Fire to see the path).
 //
-// Elemento > Hub > Build Unlock Shot (D2) > Earth, Air, Water: adds the shot of ONE more world to the same system (after D1).
+// Elemento > Hub > Build Unlock Shot (D2) > Earth, Air, Water, Core: adds the shot of ONE more world to the same system (after D1).
 // Same rules: it lists everything, asks first, deletes nothing, refuses to run twice, and touches nothing of the other worlds.
 public static class HubUnlockBuilder
 {
@@ -1275,6 +1275,224 @@ public static class HubUnlockBuilder
 
         EditorUtility.SetDirty(shot);
         EditorUtility.SetDirty(build);
+        return shot;
+    }
+
+    // ------------------------------------------------------------------
+    // CORE: the machine is whole
+    // ------------------------------------------------------------------
+    private const string CoreRootName = "HubUnlock_Core";
+    private const string WorldCorePath = "Assets/Data/Worlds/World_Core.asset";
+
+    private const float CoreRiseTime = 2.4f;
+    private const float CoreRingSize = 90f;          // its last diameter (the ceiling: 50 x 50)
+    private const float CoreRingSeconds = 3.2f;
+    private static readonly Color CorePurple = new Color(0.7f, 0.25f, 1f, 1f);
+
+    private class CoreLinks
+    {
+        public HubUnlockDirector Director;
+        public HubLock Lock;
+        public Transform Contact;
+        public Transform Cube;                       // the lit Core face of the CPU cube
+        public HubSocketGlow Glow;
+        public WorldData World;
+        public Material Ring;
+        public ParticleSystem Burst;                 // the break burst of an Air pin: copied
+    }
+
+    [MenuItem("Elemento/Hub/Build Unlock Shot (D2)/Core")]
+    private static void BuildCore()
+    {
+        const string title = "Build Unlock Shot (D2): Core";
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog(title, "Stop Play mode first.", "OK");
+            return;
+        }
+
+        string problem = FindCore(out CoreLinks links);
+        if (problem != null)
+        {
+            EditorUtility.DisplayDialog(title, problem, "OK");
+            return;
+        }
+
+        string list =
+            "In " + EditorSceneManager.GetActiveScene().path + ":\n\n" +
+            "CREATE scene objects under " + CoreRootName + ":\n" +
+            "  Shot_Core: HubUnlockShot (9 s, 4 beats), Focus, Cube_Glow, 7 camera points\n" +
+            "  Contact_Ring: HubPulseRing on a flat quad under the ceiling (material " + links.Ring.name + ", not changed)\n" +
+            "  Contact_Burst (copy of a pin's break burst, purple)\n\n" +
+            "CHANGE " + links.Lock.name + " (HubLock): Open Effect = Contact_Burst\n" +
+            "CHANGE " + links.Glow.name + " (HubSocketGlow): Rise Time " + links.Glow.RiseTime + " -> " + CoreRiseTime + "; Open Flash " + links.Glow.OpenFlash + " -> 0 (the ceiling is one slab: the ring's light makes the wave)\n" +
+            "CHANGE " + links.Director.name + " (HubUnlockDirector): Shot_Core added to Shots; Test Shot = Shot_Core\n\n" +
+            "Nothing is deleted, the other worlds, the shaft and the gravity are not touched. The scene is saved at the end.";
+
+        if (!EditorUtility.DisplayDialog(title, list, "Build", "Cancel"))
+            return;
+
+        Undo.SetCurrentGroupName(title);
+        int group = Undo.GetCurrentGroup();
+        HubUnlockShot shot = MakeCore(links);
+        AddShot(links.Director, shot);
+        Undo.CollapseUndoOperations(group);
+
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        Selection.activeObject = shot.gameObject;
+        Debug.Log(title + ": done.\n" + list);
+    }
+
+    private static string FindCore(out CoreLinks links)
+    {
+        links = new CoreLinks();
+        if (!EditorSceneManager.GetActiveScene().path.EndsWith("HUB.unity")) return "Open HUB.unity first.";
+        if (FindByName(CoreRootName) != null) return "Already built (" + CoreRootName + " is in the scene). Nothing was changed.";
+
+        links.Director = Object.FindFirstObjectByType<HubUnlockDirector>(FindObjectsInactive.Include);
+        HubLock air = null;
+        foreach (HubLock hubLock in Object.FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (hubLock.Id == "Core") links.Lock = hubLock;
+            if (hubLock.Id == "Air") air = hubLock;
+        }
+        foreach (HubSocketGlow glow in Object.FindObjectsByType<HubSocketGlow>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (links.Lock != null && glow.Lock == links.Lock) links.Glow = glow;
+        links.World = AssetDatabase.LoadAssetAtPath<WorldData>(WorldCorePath);
+
+        if (links.Director == null) return "HubUnlockDirector not found: run Build Unlock Shots (D1) first.";
+        if (links.Lock == null || links.Lock.Contacts == null || links.Lock.Contacts.Length == 0 || links.Lock.Contacts[0] == null)
+            return "HubLock Core (with its contact in Contacts) not found.";
+        if (links.Lock.OpenEffect != null) return "The Core lock already has an Open Effect (" + links.Lock.OpenEffect.name + "): it would be replaced. Nothing was changed.";
+        if (links.Glow == null) return "The HubSocketGlow of the Core lock was not found.";
+        if (links.World == null) return WorldCorePath + " not found.";
+
+        links.Contact = links.Lock.Contacts[0].transform;
+        foreach (GameObject item in links.Lock.ShowOnReveal ?? new GameObject[0])
+            if (item != null && item.name == "Face_Core_Lit") links.Cube = item.transform;
+        if (links.Cube == null) return "Face_Core_Lit is not in Show On Reveal of the Core lock.";
+
+        links.Ring = AssetDatabase.LoadAssetAtPath<Material>(RingMaterialPath);
+        if (links.Ring == null) return RingMaterialPath + " not found.";
+
+        if (air != null && air.Blocks != null)
+            foreach (DestructibleObject pin in air.Blocks)
+                if (pin != null && links.Burst == null) links.Burst = pin.BreakEffect;
+        if (links.Burst == null) return "No pin of the Air lock has a Break Effect (it is copied for the burst of the contact).";
+        return null;
+    }
+
+    private static HubUnlockShot MakeCore(CoreLinks links)
+    {
+        var root = new GameObject(CoreRootName);
+        Undo.RegisterCreatedObjectUndo(root, "Build Unlock Shot");
+
+        Vector3 up = Vector3.up;
+        Vector3 contact = links.Contact.position;
+        contact.y = links.Contact.GetComponent<Collider>().bounds.max.y;   // the ceiling
+
+        // ---- the burst: a pin's, purple, its pieces fall away from the ceiling ----
+        GameObject burst = Object.Instantiate(links.Burst.gameObject, root.transform);
+        burst.name = "Contact_Burst";
+        burst.transform.SetPositionAndRotation(contact - up * 0.3f, Quaternion.identity);
+        foreach (ParticleSystem part in burst.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            part.transform.localScale = Vector3.one;
+            if (part.name == "Flash")
+            {
+                ParticleSystem.EmissionModule none = part.emission;   // its white square: no hard flash
+                none.enabled = false;
+                continue;
+            }
+            ParticleSystem.MainModule main = part.main;
+            main.maxParticles = 50;
+            main.startColor = CorePurple;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 10f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
+            main.gravityModifier = 0.4f;
+            ParticleSystem.EmissionModule emission = part.emission;
+            emission.SetBurst(0, new ParticleSystem.Burst(0f, 40));
+            ParticleSystem.ShapeModule shape = part.shape;
+            shape.rotation = new Vector3(90f, 0f, 0f);        // the pieces fly down
+            shape.scale = new Vector3(1.5f, 1.5f, 0.3f);
+            shape.randomDirectionAmount = 0.35f;
+        }
+
+        // ---- the ring: flat under the ceiling, its light grows over the slab ----
+        GameObject ringObject = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        ringObject.name = "Contact_Ring";
+        Object.DestroyImmediate(ringObject.GetComponent<Collider>());   // decoration only
+        ringObject.transform.SetParent(root.transform, false);
+        ringObject.transform.SetPositionAndRotation(contact - up * 0.15f, Quaternion.Euler(-90f, 0f, 0f));
+        ringObject.transform.localScale = new Vector3(CoreRingSize, CoreRingSize, 1f);
+        MeshRenderer ringRenderer = ringObject.GetComponent<MeshRenderer>();
+        ringRenderer.sharedMaterial = links.Ring;
+        ringRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ringRenderer.receiveShadows = false;
+        ringRenderer.enabled = false;
+        HubPulseRing ring = ringObject.AddComponent<HubPulseRing>();
+        ring.Lock = links.Lock;
+        ring.Seconds = CoreRingSeconds;
+        ring.Color = new Color(1.4f, 0.35f, 2.4f);
+        ring.Strength = 0.3f;
+        ring.LightFollowsRing = true;
+        ring.LightRadius = 60f;
+        ring.LightStrength = 1f;
+
+        // ---- the shot ----
+        var shotObject = new GameObject("Shot_Core");
+        shotObject.transform.SetParent(root.transform, false);
+        Transform parent = shotObject.transform;
+        HubUnlockShot shot = shotObject.AddComponent<HubUnlockShot>();
+        shot.Lock = links.Lock;
+        shot.World = links.World;
+        shot.Focus = Point("Focus", parent, new Vector3(-16f, 75f, -16f), new Vector3(-16f, 58f, -16.1f));   // over the ceiling: a soft light, no pop
+        shot.Beats = new[]
+        {
+            new HubUnlockShot.Beat { Name = "Contact", Seconds = 0.8f },
+            new HubUnlockShot.Beat { Name = "Core", Seconds = 2.7f },
+            new HubUnlockShot.Beat { Name = "Lobby", Seconds = 3.2f },
+            new HubUnlockShot.Beat { Name = "Back", Seconds = 2.3f },
+        };
+        shot.ZapBeat = shot.CableBeat = shot.BuildBeat = -1;
+        shot.Routes = new HubUnlockShot.CableRoute[0];
+        shot.RevealBeat = 1;
+        shot.RevealDelay = 0.2f;
+        shot.TextDelay = 3.8f;     // the card shows with the lobby
+        shot.TextOutBeat = 3;
+        shot.MaxTurnSpeed = 80f;   // the contact can be touched with the player's camera looking anywhere
+        shot.GlowBeat = 2;
+        shot.GlowDelay = 0.8f;
+        shot.GlowPlace = Point("Cube_Glow", parent, links.Cube.position + up * 0.5f, links.Cube.position + up * 0.5f + Vector3.forward);
+
+        // The look goes up, level, down, and back the same way: always from the same side, the horizon never rolls
+        Vector3 cube = new Vector3(0f, 5f, 0f);
+        shot.Keys = new[]
+        {
+            Key("Contact_1", parent, new Vector3(17f, 51f, 0f), new Vector3(9f, 60f, 9f), 56f, 1, 0.1f),
+            Key("Core_1", parent, new Vector3(21f, 42f, -15f), new Vector3(3f, 60f, 3f), 58f, 1, 0.55f),
+            Key("Core_2", parent, new Vector3(23f, 33f, -23f), new Vector3(-1f, 59f, -1f), 60f, 1, 1f),
+            Key("Level", parent, new Vector3(25f, 26f, -26f), new Vector3(0f, 26f, 0f), 58f, 2, 0.26f),
+            Key("Lobby_1", parent, new Vector3(24f, 22f, -25f), cube, 54f, 2, 0.52f),
+            Key("Lobby_2", parent, new Vector3(21f, 20f, -26f), cube, 52f, 2, 0.86f),
+            Key("Back_Level", parent, new Vector3(15f, 44f, -9f), new Vector3(0f, 44f, 6f), 56f, 3, 0.42f),
+        };
+        shot.Keys[3].PlaceOnly = true;
+        shot.Keys[shot.Keys.Length - 1].PlaceOnly = true;   // the view turns to the ball during the whole way back
+
+        // ---- the existing objects ----
+        var lockSo = new SerializedObject(links.Lock);
+        lockSo.FindProperty("OpenEffect").objectReferenceValue = burst.GetComponent<ParticleSystem>();
+        lockSo.ApplyModifiedProperties();
+
+        var glowSo = new SerializedObject(links.Glow);
+        glowSo.FindProperty("RiseTime").floatValue = CoreRiseTime;
+        glowSo.FindProperty("OpenFlash").floatValue = 0f;
+        glowSo.ApplyModifiedProperties();
+
+        EditorUtility.SetDirty(shot);
         return shot;
     }
 

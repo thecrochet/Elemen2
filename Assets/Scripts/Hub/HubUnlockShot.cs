@@ -14,6 +14,7 @@ using UnityEngine;
 //   - Block  : (optional, per route) for a lock opened by blocks (the Air pins): the route of the block broken LAST. It bursts again at
 //              the Zap beat, its trace stays dark until the pulse runs along it.
 //   - Hatch  : (optional) a HubDropHatch dropped at the start of its beat.
+//   - Glow   : (optional) a soft light that swells and fades on something the camera shows (Core: the CPU cube).
 // Select this object to see the path of each route and the view of each point in the Scene window.
 // Context menu "Check Camera Path": lists every collider the camera would go through.
 // No allocation per frame: the arrays are made at Start.
@@ -137,6 +138,16 @@ public class HubUnlockShot : MonoBehaviour
     public int HatchBeat = -1;
     public HubDropHatch Hatch;
 
+    [Header("Glow (optional)")]
+    [Tooltip("A soft light swells and fades on Glow Place, Glow Delay after the start of this beat (-1 = none).")]
+    public int GlowBeat = -1;
+    [Min(0f)] public float GlowDelay = 0f;
+    public Transform GlowPlace;
+    [Min(1f)] public float GlowRadius = 14f;
+    [Tooltip("The strongest light wins in the hub: above the lobby's own light (up to 0.9), or it cannot be seen. Lower when Flashes are off.")]
+    [Range(0f, 4f)] public float GlowStrength = 2.5f;
+    [Min(0.1f)] public float GlowSeconds = 2.4f;
+
     [Header("Reveal, text, music")]
     [Tooltip("The world is revealed Reveal Delay after the start of this beat. -1 = after the build (or after the cable).")]
     public int RevealBeat = -1;
@@ -180,7 +191,7 @@ public class HubUnlockShot : MonoBehaviour
     private HubUnlockText _text;
     private Transform _ball;
     private bool _testing;
-    private bool _zapped, _pulsing, _pulseDone, _built, _waved, _dropped, _revealed, _textShown, _textHidden;
+    private bool _zapped, _pulsing, _pulseDone, _built, _waved, _dropped, _glowed, _revealed, _textShown, _textHidden;
     private int _arcsLeft;
     private float _nextArc;
 
@@ -287,7 +298,7 @@ public class HubUnlockShot : MonoBehaviour
         _ball = ball;
         _text = text;
         _testing = testing;
-        _zapped = _pulsing = _pulseDone = _built = _waved = _dropped = _revealed = _textShown = _textHidden = false;
+        _zapped = _pulsing = _pulseDone = _built = _waved = _dropped = _glowed = _revealed = _textShown = _textHidden = false;
         _arcsLeft = 0;
 
         BuildPath(route, start.GetFinalPosition(), start.GetFinalOrientation(), start.Lens.FieldOfView);
@@ -468,6 +479,14 @@ public class HubUnlockShot : MonoBehaviour
         {
             _dropped = true;
             Hatch.Drop();
+        }
+
+        // ---- a soft light on something the camera shows ----
+        if (GlowPlace != null && GlowBeat >= 0 && !_glowed && open && t >= BeatStart(GlowBeat) + GlowDelay)
+        {
+            _glowed = true;
+            if (lights != null)
+                lights.Flash(HubLightDirector.FlashUse.Arc, GlowPlace.position, GlowRadius, GlowStrength * (soft ? 0.6f : 1f), GlowSeconds, true);
         }
 
         // ---- the world lights up (the wiring reached the portal, or its beat came), the card ----

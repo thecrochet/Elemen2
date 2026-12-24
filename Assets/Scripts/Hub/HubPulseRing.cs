@@ -3,7 +3,7 @@ using UnityEngine;
 // HubPulseRing: one ring of light that spreads flat on the ground when its HubLock opens (the slam on the Water pad).
 //   - it starts with the Opened event of the lock: also in a Test Shot, never for a lock already open when the scene loads
 //   - fast at first, then slower, thinner and weaker: the M_Ceremony_Shockwave material draws it, this script only sends its progress
-//   - with a soft light on the ground around it (HubLightDirector)
+//   - with a soft light on the ground around it (HubLightDirector), or a light that grows with the ring (Core: one big slab lights up as a wave)
 // Put it on a Quad that lies flat (X rotation 90), its scale = the last diameter of the ring. The shared material is never changed.
 // No ring running = the renderer is off and costs nothing. No allocation per frame.
 [RequireComponent(typeof(MeshRenderer))]
@@ -24,6 +24,8 @@ public class HubPulseRing : MonoBehaviour
     [Header("Light on the ground")]
     [Range(0f, 2f)] public float LightStrength = 0.35f;
     [Min(1f)] public float LightRadius = 16f;
+    [Tooltip("The light grows with the ring up to Light Radius, then fades out: for a floor made of one big slab, which can only light up in one go. Off = one soft light that stays the same size.")]
+    public bool LightFollowsRing = false;
 
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int ProgressId = Shader.PropertyToID("_Progress");
@@ -53,6 +55,7 @@ public class HubPulseRing : MonoBehaviour
     private void OnDisable()
     {
         if (Lock != null) Lock.Opened -= OnOpened;
+        if (_running) GrowLight(1f);
         _running = false;
         _renderer.enabled = false;
     }
@@ -71,7 +74,7 @@ public class HubPulseRing : MonoBehaviour
         Show();
         _renderer.enabled = true;
 
-        if (HubLightDirector.Instance != null && LightStrength > 0f)
+        if (HubLightDirector.Instance != null && LightStrength > 0f && !LightFollowsRing)
             HubLightDirector.Instance.Flash(HubLightDirector.FlashUse.Arc, transform.position + Vector3.up, LightRadius,
                                             LightStrength * (flashes ? 1f : 0.4f), Seconds * 0.7f, true);
     }
@@ -83,6 +86,7 @@ public class HubPulseRing : MonoBehaviour
         _time += Time.deltaTime;
         if (_time >= Seconds)
         {
+            GrowLight(1f);
             _running = false;
             _renderer.enabled = false;
             return;
@@ -94,5 +98,18 @@ public class HubPulseRing : MonoBehaviour
     {
         _block.SetFloat(ProgressId, Mathf.Clamp01(_time / Seconds));
         _renderer.SetPropertyBlock(_block);
+        GrowLight(Mathf.Clamp01(_time / Seconds));
+    }
+
+    // Light Follows Ring: same curve as the ring in its shader (fast at first, then slower). progress 1 = off.
+    private void GrowLight(float progress)
+    {
+        HubLightDirector lights = HubLightDirector.Instance;
+        if (!LightFollowsRing || lights == null) return;
+
+        float left = 1f - progress;
+        float grown = 1f - left * left * left;
+        float strength = LightStrength * (GameSettings.Flashes ? 1f : 0.4f) * Mathf.SmoothStep(0f, 1f, progress * 8f) * Mathf.SmoothStep(0f, 1f, left * 2f);
+        lights.SetLight(HubLightDirector.FlashUse.Arc, 1, transform.position, LightRadius * grown, strength);
     }
 }
