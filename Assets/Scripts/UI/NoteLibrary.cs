@@ -1,3 +1,4 @@
+using Elemento.Cinematics;
 using UnityEngine;
 using UnityEngine.Video;
 
@@ -10,7 +11,8 @@ using UnityEngine.Video;
 // Each note has a TYPE:
 //   Text  = the old reader page (Title + Body)
 //   Voice = a voice recording, shown with a live oscilloscope in the Archive window
-//   Video = a piece of the cinematic (a Video Clip made with Unity Recorder)
+//   Video = a Code-Visual film (Film slot) with a voice under it (Voice slot).
+//           An old Video Clip still works while the Film slot is empty, but it makes the build heavy.
 //   Image = a picture (a Sprite for now; code-drawn neon pictures come later)
 // Voice, Video and Image open the Archive window, with the short Caption under the media.
 //
@@ -39,10 +41,16 @@ public class NoteLibrary : ScriptableObject
         // Text = reader page. Voice / Video / Image = the Archive window.
         public MediaType Type = MediaType.Text;
 
-        // used when Type = Voice
+        // used when Type = Voice, and when Type = Video with a Film (empty = the Voice Over of the film)
         public AudioClip Voice;
 
-        // used when Type = Video (export it with Unity Recorder: H.264 MP4, 1280 x 720)
+        [Tooltip("Used when Type = Video: the film made in Elemento > Cinematics > Code-Visual Studio.")]
+        public CodeVisualAsset Film;
+
+        [Tooltip("When the voice is longer than the film: start the film again, or stay on its last picture.")]
+        public CodeVisualPlayer.WhenVoiceIsLonger WhenVoiceIsLonger = CodeVisualPlayer.WhenVoiceIsLonger.LoopFilm;
+
+        // OLD WAY, used when Type = Video and Film is empty. Heavy: empty it once the film is ready.
         public VideoClip Video;
 
         // used when Type = Image

@@ -1,3 +1,4 @@
+using KinematicCharacterController;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -34,6 +35,9 @@ public class BallVisuals : MonoBehaviour
 
     // 1 = the texture exactly follows the ground. Higher = spins faster (cartoon feel)
     public float RollSpeedMultiplier = 1f;
+
+    [Tooltip("ON: a platform that carries the ball does not make it roll, only the ball's own movement does. OFF: the ball rolls with any movement (the old look).")]
+    public bool IgnorePlatformMovement = true;
 
     // ------------------------------------------------------------------
     // MATERIALS (one per power)
@@ -111,6 +115,9 @@ public class BallVisuals : MonoBehaviour
     // ------------------------------------------------------------------
     private Vector3 _lastPosition;
     private Quaternion _rollRotation;
+    private KinematicCharacterMotor _motor;
+    private Rigidbody _ridden;              // the moving platform that carries the ball (null = none)
+    private Vector3 _lastRiddenPosition;
     private PowerUpType _shownPower;
     private bool _wasDead;
     private Vector3 _baseScale;
@@ -143,6 +150,7 @@ public class BallVisuals : MonoBehaviour
 
     private void Start()
     {
+        _motor = Player.GetComponent<KinematicCharacterMotor>();
         _lastPosition = transform.position;
         _rollRotation = BallMesh.rotation;
         _baseScale = BallMesh.localScale;
@@ -201,6 +209,7 @@ public class BallVisuals : MonoBehaviour
             _wasDead = false;
             BallRenderer.enabled = true;
             _lastPosition = transform.position;
+            _ridden = null;
 
             // the checkpoint skin comes back (no pop: it is not a "switch")
             _pulseTimer = 0f;
@@ -306,8 +315,15 @@ public class BallVisuals : MonoBehaviour
         Vector3 moved = transform.position - _lastPosition;
         _lastPosition = transform.position;
 
+        // how much of that was only the platform carrying us? (read every frame, so it never goes out of date)
+        Vector3 carried = PlatformMovement();
+
         // a teleport (respawn) is not a roll
         if (moved.magnitude > 5f) return;
+
+        // standing still on a moving platform = no roll. Running on it = rolls at the speed of the run.
+        if (IgnorePlatformMovement)
+            moved -= carried;
 
         // only the movement along the ground makes the ball roll (jumping up/down doesn't)
         // the character's own up (it is upside down while the gravity is flipped, so the ball rolls the right way)
@@ -331,6 +347,28 @@ public class BallVisuals : MonoBehaviour
 
         // We set the WORLD rotation so the character's own turning (UpdateRotation) doesn't spin the ball
         BallMesh.rotation = _rollRotation;
+    }
+
+    // How far the platform under the ball moved since the last frame (zero when there is none).
+    // Works for everything that carries the ball with a PhysicsMover (moving platforms, elevators, ship platforms).
+    private Vector3 PlatformMovement()
+    {
+        Rigidbody body = _motor != null ? _motor.AttachedRigidbody : null;
+
+        if (body == null)
+        {
+            _ridden = null;
+            return Vector3.zero;
+        }
+
+        Vector3 position = body.transform.position;
+
+        // we just landed on it: start measuring from here
+        Vector3 movement = body == _ridden ? position - _lastRiddenPosition : Vector3.zero;
+
+        _ridden = body;
+        _lastRiddenPosition = position;
+        return movement;
     }
 
     // ------------------------------------------------------------------

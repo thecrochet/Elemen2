@@ -1,0 +1,280 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 537995e808f27a14b9bc78a0bf35d173, type: 3}
+  m_Name: CINE_LAND_INTRO_CODE
+  m_EditorClassIdentifier: Assembly-CSharp::Elemento.Cinematics.CodeVisualAsset
+  CinematicId: CINE_LAND_INTRO_CODE
+  Bpm: 104
+  SkipMode: 0
+  Shots:
+  - Id: ash_6cccf9
+    Name: Lab + Blast
+    Duration: 10
+    FadeIn: 0.4
+    FadeOut: 0.4
+    CutToBlackEnd: 0
+    SourceMode: 0
+    CodeScene: 0
+    Speed: 1
+    FileName: 
+    VideoStart: 0
+    LoopVideo: 1
+    MaxPool: 1
+    DirectionGlyphs: 0
+    EdgeBoost: 0.35
+    Invert: 0
+    JsCode: 'const winDist = max(abs(u + 0.72) - 0.52, abs(v + 0.05) - 0.42);
+
+      const
+      winFrame = smoothstep(0.05, 0.0, abs(winDist));
+
+      const blastR = 0.15
+      + fract(t * 0.25) * 0.85 + beat * 0.18;
+
+      const blast = smoothstep(0.12,
+      0.0, abs(hypot(u + 0.72, v + 0.05) - blastR)) * (winDist < 0.15 ? 1.0 : 0.25);
+
+      const
+      cabDist = max(abs(u - 0.55) - 0.34, abs(v - 0.05) - 0.56);
+
+      const cabFrame
+      = smoothstep(0.05, 0.0, abs(cabDist));
+
+      const crtGlow = (abs(u - 0.55)
+      < 0.22 && abs(v + 0.16) < 0.18) ? (0.45 + 0.35 * sin(v * 60.0 + t * 8.0)) :
+      0.0;
+
+      const floorGrid = (v > 0.58 && (abs(sin(u * 12.0)) > 0.94 || abs(sin(v
+      * 22.0)) > 0.92)) ? 0.28 : 0.0;
+
+      const lum = clamp(winFrame * 0.8 + blast
+      * 1.1 + cabFrame * 0.9 + crtGlow + floorGrid, 0.0, 1.0);
+
+      return { lum:
+      lum, tint: clamp(blast * 0.95 + crtGlow * 0.5, 0.0, 1.0) };'
+    DensityRamp: 0
+    CustomRamp: ' .:-=+*#%@'
+    ColorMode: 1
+    CustomColors:
+    - {r: 0.11764706, g: 0.22745098, b: 0.5411765, a: 1}
+    - {r: 0.023529412, g: 0.7137255, b: 0.83137256, a: 1}
+    - {r: 0.9607843, g: 0.61960787, b: 0.043137256, a: 1}
+    - {r: 1, g: 1, b: 1, a: 1}
+    CustomBackground: {r: 0.011764706, g: 0.015686275, b: 0.03137255, a: 1}
+    Columns: 176
+    AnimateColumns: 0
+    ColumnsOverTime:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 48
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 240
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    Saturation: 1.25
+    Contrast: 1.2
+    Brightness: 0
+    Gamma: 1
+    Bloom: 0.45
+    Scanlines: 0.2
+    BeatReactivity: 0.75
+    GlitchTear: 0.06
+    WaveDistortion: 0
+    Text: 0-10s // CABINET + NUCLEAR BLAST
+    TextAnimation: 0
+    TextPosition: 0
+    TextSize: 1
+    Frames: {fileID: 0}
+    JsShader: {fileID: 0}
+    BakedFrom: 
+  - Id: ash_enozt4
+    Name: 40 Years Static
+    Duration: 12
+    FadeIn: 0.4
+    FadeOut: 0.4
+    CutToBlackEnd: 0
+    SourceMode: 0
+    CodeScene: 8
+    Speed: 1
+    FileName: 
+    VideoStart: 0
+    LoopVideo: 1
+    MaxPool: 1
+    DirectionGlyphs: 0
+    EdgeBoost: 0.35
+    Invert: 0
+    JsCode: 'const head = smoothstep(0.24, 0.19, hypot(u * 1.15, (v + 0.28) * 0.92));
+
+      const
+      scan = smoothstep(0.14, 0.0, abs(v - (fract(t * 0.35) * 2.2 - 1.1)));
+
+      return
+      { lum: clamp(head * (0.5 + scan * 0.5) + hash(u * 40.0 + t * 8.0, v * 40.0)
+      * 0.16, 0.0, 1.0), tint: scan };'
+    DensityRamp: 4
+    CustomRamp: ' .:-=+*#%@'
+    ColorMode: 5
+    CustomColors:
+    - {r: 0.11764706, g: 0.22745098, b: 0.5411765, a: 1}
+    - {r: 0.023529412, g: 0.7137255, b: 0.83137256, a: 1}
+    - {r: 0.9607843, g: 0.61960787, b: 0.043137256, a: 1}
+    - {r: 1, g: 1, b: 1, a: 1}
+    CustomBackground: {r: 0.011764706, g: 0.015686275, b: 0.03137255, a: 1}
+    Columns: 184
+    AnimateColumns: 0
+    ColumnsOverTime:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 48
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 240
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    Saturation: 1.25
+    Contrast: 1.2
+    Brightness: 0
+    Gamma: 1
+    Bloom: 0.45
+    Scanlines: 0.2
+    BeatReactivity: 0.75
+    GlitchTear: 0.06
+    WaveDistortion: 0
+    Text: 20-35s // OVERGROWTH & SIGNAL
+    TextAnimation: 0
+    TextPosition: 0
+    TextSize: 1
+    Frames: {fileID: 0}
+    JsShader: {fileID: 0}
+    BakedFrom: 
+  - Id: ash_zi4q50
+    Name: Final Spark
+    Duration: 8
+    FadeIn: 0.4
+    FadeOut: 0.4
+    CutToBlackEnd: 1
+    SourceMode: 0
+    CodeScene: 1
+    Speed: 1
+    FileName: 
+    VideoStart: 0
+    LoopVideo: 1
+    MaxPool: 1
+    DirectionGlyphs: 0
+    EdgeBoost: 0.35
+    Invert: 0
+    JsCode: 'const r = hypot(u, v);
+
+      const a = atan2(v, u);
+
+      const core
+      = exp(-r * (6.0 - beat * 2.2)) * (0.9 + beat * 0.5);
+
+      const ray = pow(0.5
+      + 0.5 * cos(a * 12.0 + t * 1.6), 4.0) * smoothstep(1.3, 0.05, r);
+
+      const
+      ring = smoothstep(0.04, 0.0, abs(r - (0.25 + fract(t * 0.55) * 0.9)));
+
+      return
+      { lum: clamp(core + ray * 0.85 + ring * 0.9, 0.0, 1.0), tint: clamp(core +
+      ring, 0.0, 1.0) };'
+    DensityRamp: 0
+    CustomRamp: ' .:-=+*#%@'
+    ColorMode: 2
+    CustomColors:
+    - {r: 0.11764706, g: 0.22745098, b: 0.5411765, a: 1}
+    - {r: 0.023529412, g: 0.7137255, b: 0.83137256, a: 1}
+    - {r: 0.9607843, g: 0.61960787, b: 0.043137256, a: 1}
+    - {r: 1, g: 1, b: 1, a: 1}
+    CustomBackground: {r: 0.011764706, g: 0.015686275, b: 0.03137255, a: 1}
+    Columns: 192
+    AnimateColumns: 0
+    ColumnsOverTime:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 48
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 240
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    Saturation: 1.25
+    Contrast: 1.2
+    Brightness: 0
+    Gamma: 1
+    Bloom: 0.45
+    Scanlines: 0.2
+    BeatReactivity: 0.75
+    GlitchTear: 0.06
+    WaveDistortion: 0
+    Text: 50-60s // IGNITION -> CUT
+    TextAnimation: 0
+    TextPosition: 0
+    TextSize: 1
+    Frames: {fileID: 0}
+    JsShader: {fileID: 0}
+    BakedFrom: 
+  VoiceOver: {fileID: 0}
+  Ambience: {fileID: 0}
+  AmbienceVolume: 0.7
+  AmbienceUnderVoice: 0.45
+  Cues: []
+  ReactTo: 0
+  DrawShader: {fileID: 0}
+  GlyphAtlas: {fileID: 2800000, guid: 5c8bd856bee7fb84fb6b98ecbd50c68b, type: 3}

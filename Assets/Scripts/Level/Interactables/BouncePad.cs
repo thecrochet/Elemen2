@@ -15,6 +15,12 @@ using UnityEngine;
 // seconds. The ball pulses in its Earth skin with a small Earth dot circling it; its next ground pound on normal
 // ground launches it like this pad did. It survives landing, but the timer runs out (the dot ghosts out).
 //
+// "Resets Powers": every launch counts as a landing, so the ball can dash (and double jump, glide, flip) ONCE again
+// after each bounce. Untick it on a pad where the player must arrive with a spent dash.
+//
+// "Cuts Dash" (Spring only): a dash that hits the pad stops there and the ball bounces right away.
+// A boost (dash ring, Dash Hold barrel) is not cut, but if it ends on the pad the ball still bounces.
+//
 // DIAGONAL LAUNCH: tick "Launch Along Pad Up" and ROTATE the pad (Z rotation, e.g. 30 or -45):
 // the ball is thrown along the pad's green arrow (its up), not straight up. The cyan gizmo shows the arc.
 //
@@ -40,6 +46,14 @@ public class BouncePad : MonoBehaviour, IResettable
 
     [Tooltip("Launch after a ground pound onto the pad (both modes). 40 = about 11.4 units high.")]
     public float GroundPoundLaunchStrength = 40f;
+
+    [Tooltip("ON: a launch counts as touching the ground: dash, double jump, glide and gravity flip are ready again, once each. "
+             + "Extras held from Fire / Air / Water orbs are lost, like on a landing. OFF: only the double jump comes back.")]
+    public bool ResetsPowers = true;
+
+    [Tooltip("Spring mode only. ON: a dash that hits the pad stops and the ball bounces right away. "
+             + "OFF: the dash goes on, and the ball bounces only if the dash ends on the pad.")]
+    public bool CutsDash = true;
 
     [Header("Direction")]
     [Tooltip("ON: the ball is launched along the pad's up arrow, so a rotated pad throws it diagonally. OFF: always straight up, whatever the rotation.")]
@@ -93,6 +107,7 @@ public class BouncePad : MonoBehaviour, IResettable
     private const float GizmoGravity = 70f;
 
     private bool _gone;
+    private bool _waitingToLaunch;   // Spring: the ball touched us but could not be launched yet (boost, uncut dash)
     private float _timer;
     private float _phase;
     private Vector3 _visualStart;
@@ -166,7 +181,13 @@ public class BouncePad : MonoBehaviour, IResettable
     // (only a slam is checked here, so a Spring pad never launches twice from one touch)
     private void OnTriggerStay(Collider other)
     {
-        TryLaunch(other, false);
+        TryLaunch(other, _waitingToLaunch);
+    }
+
+    private void OnTriggerExit(Collider other)
+    {
+        if (_waitingToLaunch && other.TryGetComponent(out CC_ELEMENTO _))
+            _waitingToLaunch = false;
     }
 
     private void TryLaunch(Collider other, bool firstTouch)
@@ -178,11 +199,22 @@ public class BouncePad : MonoBehaviour, IResettable
         bool launched;
 
         if (Mode == PadMode.Spring && firstTouch)
+        {
+            if (CutsDash)
+                player.CutDashForPad();
+
             launched = player.LaunchFromPad(LaunchStrength, GroundPoundLaunchStrength, direction, SideSpeedKeepTime);
+
+            // not possible right now: try again while the ball stays on the pad (see OnTriggerStay)
+            _waitingToLaunch = !launched;
+        }
         else
             launched = player.LaunchFromPadSlamOnly(GroundPoundLaunchStrength, direction, SideSpeedKeepTime);
 
         if (!launched) return;
+
+        if (ResetsPowers)
+            player.ResetPowersOnPadLaunch();
 
         bool slam = player.LastPadLaunchWasGroundPound;
 
@@ -220,6 +252,7 @@ public class BouncePad : MonoBehaviour, IResettable
     private void Break()
     {
         _gone = true;
+        _waitingToLaunch = false;
         _timer = ReturnDelay;
         SetPadActive(false);
 
@@ -285,6 +318,7 @@ public class BouncePad : MonoBehaviour, IResettable
     // LOAD: after a death the pad is always back
     public void ResetObject()
     {
+        _waitingToLaunch = false;
         if (_colliders == null) return;   // not started yet
         if (_gone) Restore();
     }

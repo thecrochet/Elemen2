@@ -12,6 +12,7 @@ using UnityEditor;
 //   - Touching it hides it. If you die, it comes back, unless you reached a checkpoint after taking it.
 //   - It only COUNTS when you finish the level while holding it. Then it is saved for good.
 //   - A saved diamond stays saved: replaying the level never removes it.
+//   - On a replay, a diamond you already own shows as a faint ghost. You can still take it, it just never counts twice.
 //
 // THE ID IS AUTOMATIC (you never type it)
 //   Each diamond of a level needs its own save slot: Id 0, 1 or 2.
@@ -41,6 +42,16 @@ public class Diamond : MonoBehaviour, IResettable
 
     // Slow turn around the vertical axis, in degrees per second (0 = still)
     public float SpinSpeed = 45f;
+
+    [Header("Ghost (a diamond you already own)")]
+    [Tooltip("On: a diamond saved in an earlier run shows as a faint ghost. Off: it looks brand new again.")]
+    public bool ShowGhost = true;
+
+    [Tooltip("How bright the ghost's lines are, compared to a normal diamond (0 = invisible, 1 = normal).")]
+    [Range(0f, 1f)] public float GhostBrightness = 0.15f;
+
+    [Tooltip("How visible the glass inside the ghost is, compared to a normal diamond.")]
+    [Range(0f, 1f)] public float GhostGlass = 0.2f;
 
     // ------------------------------------------------------------------
     // SAVED DATA (same keys as before, so older saves still work)
@@ -81,17 +92,62 @@ public class Diamond : MonoBehaviour, IResettable
     private bool _held;             // taken during this run
     private bool _committedHeld;    // the "save" of the last checkpoint
     private bool _saved;            // already written to PlayerPrefs
+    private Material _ghostMaterial; // a dimmed copy of the normal material, made only for a ghost
+
+    private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
+    private static readonly int CoreWhiteId = Shader.PropertyToID("_CoreWhite");
+    private static readonly int FillAlphaId = Shader.PropertyToID("_FillAlpha");
+
+    // true while the ball carries this diamond in the current run (a death can give it back). Read by DiamondHud.
+    public bool IsHeld => _held;
 
     private void Start()
     {
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
+
+        // owned since an earlier run: faint for the whole level
+        // (one taken in THIS run and given back by a death stays bright: it is not saved yet)
+        if (ShowGhost && IsCollected(SceneManager.GetActiveScene().name, Id))
+            MakeGhost();
     }
 
     private void OnDestroy()
     {
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Unregister(this);
+
+        // we made this copy, so we delete it too
+        if (_ghostMaterial != null)
+            Destroy(_ghostMaterial);
+    }
+
+    // Runs once, at the start of the level. The material file of the project is never changed: we dim a copy of it.
+    private void MakeGhost()
+    {
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+        {
+            // the collect effect keeps its own look
+            if (renderer is ParticleSystemRenderer || renderer.sharedMaterial == null) continue;
+
+            // both halves of the diamond share the same copy
+            if (_ghostMaterial == null)
+            {
+                _ghostMaterial = new Material(renderer.sharedMaterial);
+
+                if (_ghostMaterial.HasProperty(EdgeColorId))
+                    _ghostMaterial.SetColor(EdgeColorId, _ghostMaterial.GetColor(EdgeColorId) * GhostBrightness);
+
+                // no white-hot line: the ghost keeps only the soft blue
+                if (_ghostMaterial.HasProperty(CoreWhiteId))
+                    _ghostMaterial.SetFloat(CoreWhiteId, 0f);
+
+                if (_ghostMaterial.HasProperty(FillAlphaId))
+                    _ghostMaterial.SetFloat(FillAlphaId, _ghostMaterial.GetFloat(FillAlphaId) * GhostGlass);
+            }
+
+            renderer.sharedMaterial = _ghostMaterial;
+        }
     }
 
     private void OnTriggerEnter(Collider other)

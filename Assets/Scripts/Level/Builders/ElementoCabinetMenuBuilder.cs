@@ -25,7 +25,8 @@ public static class ElementoCabinetMenuBuilder
             "This will create in the open scene:\n\n" +
             "- ElementoMenu: a Canvas (Sort Order 50) with the CabinetMenu script\n" +
             "- Cabinet: the bezel, the screen and scanlines\n" +
-            "- 8 pages: Press Start, Main menu, Archive, Reader, Powers, Cores, Options, Confirm\n" +
+            "- 9 pages: Press Start, Main menu, Archive, Reader, Powers, Chips, Controls, Options, Confirm\n" +
+            "- the Chips / Diamonds / Files counters (Press Start and Main menu)\n" +
             "- the POWERS panel (live 3D ball on the left, 6 rows on the right) and its PowersStage (switched off)\n" +
             "- the ARCHIVE MEDIA WINDOW (switched off): popup for Voice / Video / Image notes, with an AudioSource and a VideoPlayer\n" +
             "- the 'file recovered' message\n";
@@ -93,7 +94,7 @@ public static class ElementoCabinetMenuBuilder
         // ---- main menu ----
         menu.MainPage = Full("MainPage", screen.transform, 0f);
         menu.HeaderText = NewText("Header", menu.MainPage.transform, "C:\\ELEMENTO>", 52f, 0f, 390f, 1500f, 70f);
-        menu.InfoText = NewText("Info", menu.MainPage.transform, "CORES 0 / 240", 36f, 0f, 280f, 1500f, 110f);
+        menu.InfoText = NewText("Info", menu.MainPage.transform, "CHIPS 0 / 240", 36f, 0f, 280f, 1500f, 110f);
 
         GameObject list = Box("Buttons", menu.MainPage.transform, 0f, -110f, 760f, 570f);
         VerticalLayoutGroup group = list.AddComponent<VerticalLayoutGroup>();
@@ -106,7 +107,7 @@ public static class ElementoCabinetMenuBuilder
         menu.ResumeButton = NewButton("ResumeButton", list.transform, "RESUME", 0f, 0f, 760f);
         menu.ArchiveButton = NewButton("ArchiveButton", list.transform, "ARCHIVE", 0f, 0f, 760f);
         menu.PowersButton = NewButton("PowersButton", list.transform, "POWERS", 0f, 0f, 760f);
-        menu.CoresButton = NewButton("CoresButton", list.transform, "CORES", 0f, 0f, 760f);
+        menu.CoresButton = NewButton("CoresButton", list.transform, "CHIPS", 0f, 0f, 760f);
         menu.OptionsButton = NewButton("OptionsButton", list.transform, "OPTIONS", 0f, 0f, 760f);
         menu.RestartButton = NewButton("RestartButton", list.transform, "RESTART LEVEL", 0f, 0f, 760f);
         menu.HubButton = NewButton("HubButton", list.transform, "RETURN TO HUB", 0f, 0f, 760f);
@@ -177,7 +178,7 @@ public static class ElementoCabinetMenuBuilder
         // ---- cores ----
         menu.CoresPage = Full("CoresPage", screen.transform, 0f);
         menu.WorldTitleText = NewText("WorldTitle", menu.CoresPage.transform, "WORLD 1", 52f, 0f, 390f, 1500f, 70f);
-        menu.TotalText = NewText("Total", menu.CoresPage.transform, "TOTAL CORES", 36f, 0f, 320f, 1500f, 50f);
+        menu.TotalText = NewText("Total", menu.CoresPage.transform, "TOTAL CHIPS", 36f, 0f, 320f, 1500f, 50f);
 
         menu.LeftColumnText = NewText("LeftColumn", menu.CoresPage.transform, "01", 36f, -370f, -10f, 640f, 540f);
         menu.RightColumnText = NewText("RightColumn", menu.CoresPage.transform, "11", 36f, 370f, -10f, 640f, 540f);
@@ -209,6 +210,9 @@ public static class ElementoCabinetMenuBuilder
 
         // ---- the popup for Voice / Video / Image notes (same builder as GameObject > Elemento > UI > Archive Media Window) ----
         ElementoArchiveMediaBuilder.BuildInto(menu);
+
+        // ---- the CONTROLS page and the counters (same builder as GameObject > Elemento > UI > Menu Upgrade) ----
+        ElementoMenuUpgradeBuilder.BuildInto(menu);
 
         if (Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include) == null)
         {
@@ -265,7 +269,7 @@ public static class ElementoCabinetMenuBuilder
     }
 
     // ---------------- helpers ----------------
-    private static GameObject Full(string name, Transform parent, float margin)
+    internal static GameObject Full(string name, Transform parent, float margin)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(parent, false);
@@ -278,7 +282,7 @@ public static class ElementoCabinetMenuBuilder
     }
 
     // a box placed from the centre of its parent
-    private static GameObject Box(string name, Transform parent, float x, float y, float width, float height)
+    internal static GameObject Box(string name, Transform parent, float x, float y, float width, float height)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(parent, false);
@@ -288,7 +292,7 @@ public static class ElementoCabinetMenuBuilder
         return go;
     }
 
-    private static TextMeshProUGUI NewText(string name, Transform parent, string content, float size,
+    internal static TextMeshProUGUI NewText(string name, Transform parent, string content, float size,
                                         float x, float y, float width, float height)
     {
         TextMeshProUGUI text = Box(name, parent, x, y, width, height).AddComponent<TextMeshProUGUI>();
@@ -300,7 +304,7 @@ public static class ElementoCabinetMenuBuilder
         return text;
     }
 
-    private static Button NewButton(string name, Transform parent, string label, float x, float y, float width)
+    internal static Button NewButton(string name, Transform parent, string label, float x, float y, float width)
     {
         GameObject go = Box(name, parent, x, y, width, 76f);
         Image image = go.AddComponent<Image>();

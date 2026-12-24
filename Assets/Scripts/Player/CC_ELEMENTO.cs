@@ -13,7 +13,8 @@ public enum CharacterState
     GroundPound,
     Dead,
     Finished,
-    Held        // hovering in a Dash Hold zone (appended last, keep the order)
+    Held,       // hovering in a Dash Hold zone (appended, keep the order)
+    Cable       // zipping through an ElectricCable (appended last, keep the order)
 }
 
 // What happened to an orb the ball holds (read by HeldOrbDots for the little orbiting dot).
@@ -441,6 +442,18 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private bool _holdRequested;
     private float _holdTimer;
 
+    // electric cable
+    private ElectricCable _cable;
+    private bool _cableRequested;
+    private float _cableDistance;           // units from the start node
+    private float _cableDirection = 1f;     // 1 = toward the end node, -1 = toward the start node
+    private bool _cableAtEnd;
+    private Vector2 _cablePush;             // the last stick direction (only a NEW push turns the ball around)
+    private readonly Collider[] _cableOverlaps = new Collider[8];
+
+    // teleport portal
+    private TeleportPortal _teleportEntry;  // the portal we just touched (null = none), handled at the start of the next step
+
     // one-way platform drop-through: > 0 while one-way platforms are ignored
     private float _dropThroughTimer;
 
@@ -471,6 +484,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private float _padLaunchSpeed;     // set by LaunchFromPad, applied in UpdateVelocity (0 = nothing waiting)
     private Vector3 _padLaunchDirection;   // world direction of a ROTATED pad (zero = straight up for the ball)
     private float _padLaunchKeepTime;      // diagonal launch: how long the sideways speed is kept in the air
+    private bool _padLaunchResetsPowers;   // this launch counts as a landing (see ResetPowersOnPadLaunch)
     private Collider _lastSlamGround;      // the broken block the slam just went through (see PostGroundingUpdate)
     private float _recentSlamTimer;    // >0 for a moment after a ground pound landing
 
@@ -557,6 +571,44 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         SetPower(StartingPower);
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    public Vector2 ReplayPosition => _kinematicMotor != null ? (Vector2)_kinematicMotor.TransientPosition : (Vector2)transform.position;
+    public Vector2 ReplayVelocity => _kinematicMotor != null ? (Vector2)_kinematicMotor.BaseVelocity : Vector2.zero;
+
+    public void SnapReplayState(Vector2 position, Vector2 velocity, bool bypassInterpolation = false)
+    {
+        if (_kinematicMotor == null) return;
+
+        Vector3 currentPos = _kinematicMotor.TransientPosition;
+        _kinematicMotor.SetPosition(new Vector3(position.x, position.y, currentPos.z), bypassInterpolation);
+
+        Vector3 currentVel = _kinematicMotor.BaseVelocity;
+        _kinematicMotor.BaseVelocity = new Vector3(velocity.x, velocity.y, currentVel.z);
+    }
+
+    private void ConsumeReplayFrameActions(float deltaTime)
+    {
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeJumpPressed())
+            _jumpBufferTimer = JumpBufferTime;
+        else
+            _jumpBufferTimer -= deltaTime;
+
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeDashPressed())
+            _dashRequested = true;
+
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeGroundPoundPressed())
+            _groundPoundRequested = true;
+
+        if (Elemento.TrailerTools.TrailerReplayManager.ConsumeFlipPressed())
+            _flipBufferTimer = FlipBufferTime;
+        else
+            _flipBufferTimer -= deltaTime;
+
+        if (_flipBufferTimer > 0f)
+            _flipRequested = true;
+    }
+#endif
+
     // Update runs every frame, so this is where we catch the button presses.
     // We only REMEMBER them here. The velocity is changed later, in UpdateVelocity,
     // because the walkthrough says all velocity must be handled there.
@@ -565,6 +617,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // while the game is paused (PauseMenu sets Time.timeScale to 0) the buttons are ignored,
         // so a press made in the menu can't wait there and become a jump when the game resumes
         if (Time.timeScale == 0f) return;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Elemento.TrailerTools.TrailerReplayManager.IsReplaying) return;
+#endif
 
         if (JumpAction.action.WasPressedThisFrame())
             _jumpBufferTimer = JumpBufferTime;
@@ -592,8 +648,15 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // ------------------------------------------------------------------
     public void BeforeCharacterUpdate(float deltaTime)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Elemento.TrailerTools.TrailerReplayManager.IsReplaying)
+            ConsumeReplayFrameActions(deltaTime);
+#endif
         // read the player input first
         UpdateInputs();
+
+        // a teleport portal goes first, so everything below already looks at the new place
+        HandleTeleportRequest();
 
         // is a wall within reach? (a jump near a wall = wall jump, even without pushing into it)
         ProbeWallReach();
@@ -603,6 +666,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         HandlePadGravity();
 
         // check if we should start a dash or a ground pound
+        HandleCableRequest();
         HandleHoldRequest();
         HandleHold(deltaTime);
         HandleDashInput();
@@ -614,7 +678,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private void UpdateInputs()
     {
         // read the 2D move action from the new input system
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        Vector2 moveActionInput = Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.MoveInput
+            : (MoveAction != null ? MoveAction.action.ReadValue<Vector2>() : Vector2.zero);
+#else
         Vector2 moveActionInput = MoveAction.action.ReadValue<Vector2>();
+#endif
 
         if (IsSideScroller)
         {
@@ -665,7 +735,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _lookInput = _moveInput;
 
         // is the run button held? (always false while UseRun is off, so nothing changes)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        _isRunning = UseRun && (Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.RunHeld
+            : RunAction != null && RunAction.action.IsPressed());
+#else
         _isRunning = UseRun && RunAction != null && RunAction.action.IsPressed();
+#endif
     }
 
     // logic to get the camera direction flattened on the character's plane
@@ -765,6 +841,12 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 {
                     // hovering in a Dash Hold zone: no movement of its own (HandleHold places the ball)
                     currentVelocity = Vector3.zero;
+                    break;
+                }
+
+            case CharacterState.Cable:
+                {
+                    CableMovement(ref currentVelocity, deltaTime);
                     break;
                 }
 
@@ -1103,7 +1185,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         // choose how strong the gravity is this frame
         bool falling = Vector3.Dot(vertical, up) < 0f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        bool jumpHeld = Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.JumpHeld
+            : JumpAction.action.IsPressed();
+#else
         bool jumpHeld = JumpAction.action.IsPressed();
+#endif
 
         float gravityMultiplier = 1f;
         if (falling)
@@ -1167,7 +1255,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             // with a GlideAction button the glide works at any moment of the fall (even on the first jump);
             // without one it uses the jump button, which must be released once in the air first
             bool ownButton = GlideAction != null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            bool glideHeld = ownButton
+                ? (Elemento.TrailerTools.TrailerReplayManager.IsReplaying ? Elemento.TrailerTools.TrailerReplayManager.GlideHeld : GlideAction.action.IsPressed())
+                : jumpHeld;
+#else
             bool glideHeld = ownButton ? GlideAction.action.IsPressed() : jumpHeld;
+#endif
 
 
             float fallSpeed = -Vector3.Dot(vertical, up);
@@ -1402,7 +1496,14 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         Vector3 up = _kinematicMotor.CharacterUp;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        bool waterExitJump = Elemento.TrailerTools.TrailerReplayManager.IsReplaying
+            ? Elemento.TrailerTools.TrailerReplayManager.JumpHeld
+            : JumpAction.action.IsPressed();
+        if (waterExitJump && Vector3.Dot(currentVelocity, up) > 0f)
+#else
         if (JumpAction.action.IsPressed() && Vector3.Dot(currentVelocity, up) > 0f)
+#endif
         {
             currentVelocity += up * _leftWater.ExitJumpStrength - Vector3.Project(currentVelocity, up);
             _isBouncing = true;
@@ -1419,6 +1520,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     public bool RequestGravity(bool flipped)
     {
         if (CurrentState == CharacterState.Dead || CurrentState == CharacterState.Finished) return false;
+        if (CurrentState == CharacterState.Cable) return false;   // a pad crossed by a cable does nothing
 
         // the last pad touched wins
         _padGravityRequested = flipped != _gravityFlipped;
@@ -1604,6 +1706,256 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         BoostLaunch(zone.Direction, zone.HoldLaunchSpeed, zone.HoldLaunchTime, zone.HoldExitSpeed);
         HandleBoostRequest();
         Sfx.Play(SfxType.DashBoost);
+    }
+
+    // ------------------------------------------------------------------
+    // ELECTRIC CABLE: the ball zips through a cable. Left / right turns it around, Jump leaves it.
+    // ------------------------------------------------------------------
+    // The path and all the numbers are on the ElectricCable. The motor's collisions are off during the ride,
+    // so the cable can pass through walls. Triggers (hazards, collectibles, checkpoints) still work.
+
+    // how far from the start node the ball is (read by ElectricCable for the light)
+    public float CableDistance => _cableDistance;
+
+    // Called by a node when the ball touches it
+    public void EnterCable(ElectricCable cable, bool fromStart)
+    {
+        if (cable == null || _cableRequested || !CanEnterCable) return;
+
+        _cable = cable;
+        _cableDirection = fromStart ? 1f : -1f;
+        _cableDistance = fromStart ? 0f : cable.Length;
+        _cableRequested = true;
+    }
+
+    private bool CanEnterCable => CurrentState == CharacterState.Default
+                                  || CurrentState == CharacterState.Dashing
+                                  || CurrentState == CharacterState.GroundPound;
+
+    private void HandleCableRequest()
+    {
+        if (!_cableRequested) return;
+        _cableRequested = false;
+
+        if (_cable != null && CanEnterCable)
+            TransitionToState(CharacterState.Cable);
+    }
+
+    private void CableMovement(ref Vector3 currentVelocity, float deltaTime)
+    {
+        // the cable was switched off or destroyed: just let go
+        if (_cable == null || !_cable.isActiveAndEnabled)
+        {
+            TransitionToState(CharacterState.Default);
+            currentVelocity = Vector3.zero;
+            return;
+        }
+
+        // JUMP: leaves the cable, except inside a wall (the press waits as long as a normal buffered jump)
+        if (_jumpBufferTimer > 0f && !IsInsideSolid())
+        {
+            LeaveCable(true, ref currentVelocity);
+            return;
+        }
+
+        // the ball reached the end in the last step: it pops out
+        if (_cableAtEnd)
+        {
+            LeaveCable(false, ref currentVelocity);
+            return;
+        }
+
+        _cable.Sample(_cableDistance, out _, out Vector3 tangent);
+
+        // TURN AROUND: only a NEW push against the travel counts. Holding a direction never turns the ball around,
+        // or a U-turn in the cable would trap it.
+        Vector3 push = ReadCablePush(out bool isNew);
+
+        if (isNew && Vector3.Dot(push, tangent * _cableDirection) < -0.5f)
+        {
+            _cableDirection = -_cableDirection;
+            Vfx.PlayTinted(VfxType.DashStart, BallCenter, Quaternion.identity, PowerUpType.None);
+        }
+
+        _cableDistance += _cableDirection * _cable.Speed * deltaTime;
+
+        if (_cableDistance <= 0f || _cableDistance >= _cable.Length)
+        {
+            _cableDistance = Mathf.Clamp(_cableDistance, 0f, _cable.Length);
+            _cableAtEnd = true;
+        }
+
+        _cable.Sample(_cableDistance, out Vector3 target, out _);
+
+        // the velocity that puts the middle of the ball exactly there at the end of this step
+        // (a velocity, not a teleport, so the motor keeps the movement smooth between two steps)
+        Vector3 move = target - BallCenter;
+        if (IsSideScroller) move.z = 0f;
+        currentVelocity = move / deltaTime;
+    }
+
+    private void LeaveCable(bool jumped, ref Vector3 currentVelocity)
+    {
+        ElectricCable cable = _cable;
+        Vector3 up = _kinematicMotor.CharacterUp;
+
+        cable.Sample(_cableDistance, out _, out Vector3 tangent);
+        Vector3 travel = tangent * _cableDirection;
+
+        TransitionToState(CharacterState.Default);
+        _kinematicMotor.ForceUnground();
+
+        if (jumped)
+        {
+            // a full jump + part of the cable's speed
+            Vector3 side = Vector3.ProjectOnPlane(travel, up) * Mathf.Min(cable.Speed, cable.JumpKeepSpeed);
+            currentVelocity = side + up * (JumpStrength * cable.JumpScale);
+
+            // that speed is allowed for a moment (same system as a gust lane or a tilted pad; landing ends it)
+            _windKeepSpeed = side.magnitude;
+            _windKeepTimer = cable.JumpKeepTime;
+
+            _jumpBufferTimer = 0f;
+            _jumpConsumed = true;
+            _coyoteTimer = 0f;
+            Sfx.Play(SfxType.Jump);
+        }
+        else
+        {
+            // a soft pop: slow, with a small hop if the cable ends flat
+            float flat = 1f - Mathf.Abs(Vector3.Dot(travel, up));
+            currentVelocity = travel * cable.EndSpeed + up * (cable.EndHop * flat);
+
+            // a jump pressed a hair too late still works (coyote time)
+            _jumpConsumed = false;
+            _coyoteTimer = CoyoteTime;
+        }
+
+        _jumpedThisFrame = true;
+        Sfx.Play(SfxType.CableExit);
+        Vfx.PlayTinted(VfxType.DashStart, BallCenter, Quaternion.identity, PowerUpType.None);
+    }
+
+    // Which way does the player push (left, right, up, down)? isNew = it was not pushed that way a moment ago
+    private Vector3 ReadCablePush(out bool isNew)
+    {
+        Vector2 stick = MoveAction.action.ReadValue<Vector2>();
+        Vector2 push = Vector2.zero;
+
+        if (Mathf.Max(Mathf.Abs(stick.x), Mathf.Abs(stick.y)) > 0.5f)
+        {
+            push = Mathf.Abs(stick.x) >= Mathf.Abs(stick.y)
+                ? new Vector2(Mathf.Sign(stick.x), 0f)
+                : new Vector2(0f, Mathf.Sign(stick.y));
+        }
+
+        isNew = push != Vector2.zero && push != _cablePush;
+        _cablePush = push;
+
+        // 3D (the Hub): the direction follows the camera, like the normal movement
+        return IsSideScroller ? (Vector3)push : _moveInput.normalized;
+    }
+
+    // Is the ball inside a wall? (a bit smaller than the ball, so touching a floor or a wall doesn't count)
+    private bool IsInsideSolid()
+    {
+        return _kinematicMotor.CharacterCollisionsOverlap(
+            _kinematicMotor.TransientPosition, _kinematicMotor.TransientRotation, _cableOverlaps, -0.15f) > 0;
+    }
+
+    // ------------------------------------------------------------------
+    // TELEPORT PORTAL: the ball goes into a TeleportPortal and comes out of its Exit
+    // ------------------------------------------------------------------
+    // All the settings are on the TeleportPortal. A teleport is not a landing: no power is given back.
+
+    // Called by the portal when the ball touches it
+    public void EnterTeleport(TeleportPortal portal)
+    {
+        if (portal == null || _teleportEntry != null || !CanTeleport) return;
+        _teleportEntry = portal;
+    }
+
+    // (not in a barrel, not in a cable, not dead or finished)
+    private bool CanTeleport => CurrentState == CharacterState.Default
+                                || CurrentState == CharacterState.Dashing
+                                || CurrentState == CharacterState.GroundPound;
+
+    private void HandleTeleportRequest()
+    {
+        if (_teleportEntry == null) return;
+
+        TeleportPortal entry = _teleportEntry;
+        _teleportEntry = null;
+
+        TeleportPortal exit = entry.Exit;
+        if (!CanTeleport || exit == null || !exit.isActiveAndEnabled) return;
+
+        // 1) move the MIDDLE of the ball to the exit
+        Vector3 from = BallCenter;
+        Vector3 to = exit.ArrivalPoint(entry, from);
+        if (IsSideScroller) to.z = from.z;   // 2.5D: always stay on the play plane
+
+        _kinematicMotor.SetPosition(_kinematicMotor.TransientPosition + (to - from));
+
+        // 2) the walls and slopes of the old place are gone (no wall jump in the empty air)
+        if (_climbing) EndClimb();
+        EndBeltCling();
+        _wallContactTimer = 0f;
+        _wallTouchTimer = 0f;
+        _wallStickTimer = 0f;
+        _slopeContactTimer = 0f;
+        _lastSlamGround = null;
+
+        // 3) the speed: kept as it is, or turned along the arrow of the exit
+        if (exit.ComesOut == TeleportPortal.ExitMotion.AlongArrow)
+            RedirectOutOfPortal(exit);
+
+        // 4) camera, effects, sound
+        entry.OnTeleported(this, from, to);
+    }
+
+    private void RedirectOutOfPortal(TeleportPortal exit)
+    {
+        Vector3 direction = exit.Direction;
+        if (IsSideScroller) direction.z = 0f;
+        if (direction.sqrMagnitude < 0.0001f) return;
+        direction.Normalize();
+
+        Vector3 up = _kinematicMotor.CharacterUp;
+        bool goesUp = Vector3.Dot(direction, up) > 0.1f;
+
+        // a dash (or a boost) just turns: same speed, same time left
+        if (CurrentState == CharacterState.Dashing)
+        {
+            _dashDirection = direction;
+            _dashVelocity = direction * _dashVelocity.magnitude;
+            if (_boostActive) _boostDirection = direction;
+            if (goesUp) _kinematicMotor.ForceUnground();
+            return;
+        }
+
+        float speed = Mathf.Clamp(_kinematicMotor.BaseVelocity.magnitude, exit.MinExitSpeed, Mathf.Max(exit.MinExitSpeed, exit.MaxExitSpeed));
+
+        // a ground pound ends here (its speed was read just above)
+        if (CurrentState == CharacterState.GroundPound)
+            TransitionToState(CharacterState.Default);
+
+        Vector3 velocity = direction * speed;
+        _kinematicMotor.BaseVelocity = velocity;
+        _boostMomentumTimer = 0f;
+
+        // a sideways speed above the air limit is kept for a moment (same system as a tilted bounce pad)
+        _windKeepSpeed = Vector3.ProjectOnPlane(velocity, up).magnitude;
+        _windKeepTimer = exit.KeepSpeedTime;
+
+        if (goesUp)
+        {
+            // like a bounce pad: always the same height, and no free ground jump in the air
+            _kinematicMotor.ForceUnground();
+            _isBouncing = true;
+            _jumpConsumed = true;
+            _coyoteTimer = 0f;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -2208,6 +2560,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     {
         get
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (Elemento.TrailerTools.TrailerReplayManager.IsReplaying)
+            {
+                float replayY = Elemento.TrailerTools.TrailerReplayManager.MoveInput.y;
+                return _gravityFlipped ? replayY > 0.7f : replayY < -0.7f;
+            }
+#endif
             if (MoveAction == null) return false;
 
             float y = MoveAction.action.ReadValue<Vector2>().y;
@@ -2320,6 +2679,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _padLaunchSpeed = slamming ? groundPoundStrength : strength;
         _padLaunchDirection = direction;
         _padLaunchKeepTime = sideKeepTime;
+        _padLaunchResetsPowers = false;   // the pad asks for it right after (see ResetPowersOnPadLaunch)
         _recentSlamTimer = 0f;
         return true;
     }
@@ -2339,6 +2699,55 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (!inSlam && !justSlammed) return false;
 
         return LaunchFromPad(0f, groundPoundStrength, direction, sideKeepTime);
+    }
+
+    // Called by BouncePad (its "Cuts Dash" tick) when a dash hits the pad: the dash ends now, so the pad can launch us.
+    // A BOOST (dash ring, Dash Hold barrel) is never cut: its path belongs to the level.
+    public void CutDashForPad()
+    {
+        if (CurrentState != CharacterState.Dashing || _boostActive) return;
+
+        TransitionToState(CharacterState.Default);
+    }
+
+    // Called by BouncePad right after a successful launch (its "Resets Powers" tick): the waiting launch
+    // will count as a real landing. Other users of LaunchFromPad (MemoryLeak) do not call it.
+    public void ResetPowersOnPadLaunch()
+    {
+        _padLaunchResetsPowers = true;
+    }
+
+    // What touching the ground does to the powers, for a pad that throws us before we ever "stand" on it.
+    // ONE of each comes back. Extras held from the Fire / Air / Water orbs are lost, like on any landing.
+    // (The Earth charge is not touched: it survives landings.)
+    private void ResetPowersLikeLanding()
+    {
+        // dash: ready at once, the rest of the cooldown is skipped (the bounce is too short to wait for it)
+        _dashUsed = false;
+        _dashRefillPending = false;
+        _dashLeftGround = false;
+        _dashCooldownTimer = 0f;
+
+        if (_dashCharges > 0)
+        {
+            _dashCharges = 0;
+            RaiseHeldOrb(PowerUpType.Fire, HeldOrbChange.Lost);
+        }
+        _superDashMultiplier = 1f;
+
+        // double jump and gravity flip
+        _doubleJumpConsumed = false;
+        _flipUsed = false;
+        _flipCooldownTimer = 0f;
+        LoseAirExtras();
+
+        // glide: closed and given back (same as GroundMovement)
+        _glideReady = false;
+        _glideLatched = false;
+        _glideSpent = false;
+        _glideUnlocked = false;
+        _glideOpenTime = 0f;
+        _glideCloseTimer = 0f;
     }
 
     private void HandlePadLaunch(ref Vector3 currentVelocity)
@@ -2387,6 +2796,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _jumpBufferTimer = 0f;
         _wallContactTimer = 0f;
         _wallTouchTimer = 0f;
+
+        // the pad counts as ground: dash, double jump, glide and flip are back
+        if (_padLaunchResetsPowers)
+            ResetPowersLikeLanding();
+        _padLaunchResetsPowers = false;
 
         _jumpedThisFrame = true;
     }
@@ -2526,6 +2940,47 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                     break;
                 }
 
+            case CharacterState.Cable:
+                {
+                    _cableAtEnd = false;
+                    _jumpBufferTimer = 0f;     // the jump that brought us here must not throw us out
+                    ReadCablePush(out _);      // the direction already held is not a new push
+
+                    // through walls, no ground
+                    _kinematicMotor.ForceUnground();
+                    _kinematicMotor.SetMovementCollisionsSolvingActivation(false);
+                    _kinematicMotor.SetGroundSolvingActivation(false);
+
+                    // the speed kept from a boost, a gust or a belt ends here
+                    _boostMomentumTimer = 0f;
+                    _windKeepTimer = 0f;
+                    _beltKeepTimer = 0f;
+                    _isBouncing = false;
+                    _wallContactTimer = 0f;
+                    _wallTouchTimer = 0f;
+                    _glideLatched = false;
+
+                    // like the dash ring: the air moves come back
+                    if (_cable.RefillsAirMoves)
+                    {
+                        _dashUsed = false;
+                        _dashCooldownTimer = 0f;
+                        _doubleJumpConsumed = false;
+                        _flipUsed = false;
+                        GiveGlideBack();
+                    }
+
+                    Vfx.SetLoop(VfxType.RunTrail, false);
+                    Vfx.SetLoop(VfxType.GlideStream, false);
+                    Vfx.SetLoop(VfxType.WallSlide, false);
+                    Vfx.SetLoop(VfxType.DashTrail, true, PowerUpType.None);
+                    Vfx.PlayTinted(VfxType.DashStart, BallCenter, Quaternion.identity, PowerUpType.None);
+                    Sfx.Play(SfxType.CableEnter);
+
+                    _cable.BeginRide(this, _cableDirection > 0f);
+                    break;
+                }
+
             case CharacterState.Dashing:
                 {
                     if (_boostActive)
@@ -2655,6 +3110,19 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
                     _dashCooldownTimer = DashCooldown;
                     Vfx.SetLoop(VfxType.DashTrail, false);
+                    break;
+                }
+
+            case CharacterState.Cable:
+                {
+                    _kinematicMotor.SetMovementCollisionsSolvingActivation(true);
+                    _kinematicMotor.SetGroundSolvingActivation(true);
+                    Vfx.SetLoop(VfxType.DashTrail, false);
+
+                    if (_cable != null)
+                        _cable.EndRide(_cableAtEnd, _cableDistance);
+
+                    _cable = null;
                     break;
                 }
 
@@ -2798,6 +3266,9 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _holdZone = null;
         _holdLastZone = null;
         _holdRequested = false;
+        _cable = null;
+        _cableRequested = false;
+        _teleportEntry = null;
         _laneZone = null;
         _dropThroughTimer = 0f;
 
@@ -2816,6 +3287,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
         _padLaunchSpeed = 0f;
         _padLaunchDirection = Vector3.zero;
+        _padLaunchResetsPowers = false;
         _recentSlamTimer = 0f;
         _airTime = 0f;
 

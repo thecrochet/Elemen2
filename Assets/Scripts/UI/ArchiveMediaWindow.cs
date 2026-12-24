@@ -1,3 +1,4 @@
+using Elemento.Cinematics;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,7 +10,8 @@ using UnityEngine.Video;
 // Voice, Video or Image note (Text notes still use the reader page).
 //
 //   Voice : live neon oscilloscope + the caption under it
-//   Video : the clip (Video Clip from Unity Recorder) + the caption
+//   Video : the Code-Visual film, its voice, a thin live waveform under it + the caption
+//           (an old Video Clip still plays when the note has no Film)
 //   Image : the picture (Sprite) + the caption
 //
 // The media plays as soon as the window opens. When it ends: A / Space / Enter (or a click on the media) replays it.
@@ -38,7 +40,7 @@ public class ArchiveMediaWindow : MonoBehaviour
     public VideoPlayer VideoPlayer;
 
     [Header("Sound")]
-    [Tooltip("Volume of voice notes and videos (the Master option is applied on top).")]
+    [Tooltip("Volume of voice notes and films, with their ambience and cues (the Master option is applied on top).")]
     [Range(0f, 1f)] public float VoiceVolume = 1f;
 
     [Tooltip("Music volume while a voice note or video plays. 0 = silent.")]
@@ -47,7 +49,20 @@ public class ArchiveMediaWindow : MonoBehaviour
     [Tooltip("Seconds the music takes to fade out, and to come back.")]
     [Min(0f)] public float MusicFadeTime = 0.6f;
 
-    [Header("Video")]
+    [Header("Code-Visual film")]
+    [Tooltip("Height of the thin waveform under the film, in canvas pixels. 0 = no waveform, the film uses all the room.")]
+    [Min(0f)] public float WaveformHeight = 64f;
+
+    [Tooltip("Size of the drawn film. 1920 x 1080 is sharp at 240 columns.")]
+    public Vector2Int FilmResolution = new Vector2Int(1920, 1080);
+
+    [Tooltip("How strongly the picture answers to the voice (each shot also has its own Beat Reactivity).")]
+    [Range(0f, 12f)] public float FilmVoicePulse = 5f;
+
+    [Tooltip("How much brighter the film gets on a loud word. 0 = no extra light.")]
+    [Range(0f, 2f)] public float FilmVoiceLight = 0.8f;
+
+    [Header("Old video clips")]
     [Tooltip("Size of the picture the videos are drawn into. Match your Recorder export (1280 x 720).")]
     public Vector2Int VideoResolution = new Vector2Int(1280, 720);
 
@@ -81,6 +96,13 @@ public class ArchiveMediaWindow : MonoBehaviour
     private bool _musicFaded;
     private System.Action _closeRequest;
 
+    // the film player is added by this script, so the ElementoMenu prefab needs no change
+    private CodeVisualPlayer _filmPlayer;
+    private NoteLibrary.Note _note;
+    private bool _isFilm;
+    private Vector2 _videoHomePosition;
+    private Vector2 _scopeHomePosition, _scopeHomeSize;
+
     // ------------------------------------------------------------------
     // SETUP
     // ------------------------------------------------------------------
@@ -112,7 +134,20 @@ public class ArchiveMediaWindow : MonoBehaviour
             VideoPlayer.errorReceived += OnVideoError;
         }
 
-        if (Oscilloscope != null) Oscilloscope.Source = VoiceSource;
+        if (Oscilloscope != null)
+        {
+            Oscilloscope.Source = VoiceSource;
+            _scopeHomePosition = Oscilloscope.rectTransform.anchoredPosition;
+            _scopeHomeSize = Oscilloscope.rectTransform.sizeDelta;
+        }
+        if (VideoImage != null) _videoHomePosition = VideoImage.rectTransform.anchoredPosition;
+
+        _filmPlayer = GetComponent<CodeVisualPlayer>();
+        if (_filmPlayer == null) _filmPlayer = gameObject.AddComponent<CodeVisualPlayer>();
+        _filmPlayer.IgnorePause = true;      // the menu freezes the game
+        _filmPlayer.LoopForever = false;
+        _filmPlayer.VoiceSource = VoiceSource;
+        _filmPlayer.Screen = VideoImage;
 
         if (VideoImage != null)
         {
@@ -170,7 +205,9 @@ public class ArchiveMediaWindow : MonoBehaviour
         IsOpen = true;
         gameObject.SetActive(true);
 
+        _note = note;
         _type = note != null ? note.Type : NoteLibrary.MediaType.Text;
+        _isFilm = _type == NoteLibrary.MediaType.Video && note.Film != null;
         _openAge = 0f;
         if (Panel != null) Panel.localScale = new Vector3(1f, OpenTime > 0f ? 0.02f : 1f, 1f);
 
@@ -183,11 +220,15 @@ public class ArchiveMediaWindow : MonoBehaviour
 
         StopMedia();
         SetVisible(_type);
+        PlaceParts();
 
         switch (_type)
         {
             case NoteLibrary.MediaType.Voice: StartVoice(note.Voice); break;
-            case NoteLibrary.MediaType.Video: StartVideo(note.Video); break;
+            case NoteLibrary.MediaType.Video:
+                if (_isFilm) StartFilm();
+                else StartVideo(note.Video);
+                break;
             default: ShowPicture(note != null ? note.Picture : null); break;
         }
     }
@@ -205,7 +246,7 @@ public class ArchiveMediaWindow : MonoBehaviour
 
     private void SetVisible(NoteLibrary.MediaType type)
     {
-        if (Oscilloscope != null) Oscilloscope.gameObject.SetActive(type == NoteLibrary.MediaType.Voice);
+        if (Oscilloscope != null) Oscilloscope.gameObject.SetActive(type == NoteLibrary.MediaType.Voice || (_isFilm && WaveformHeight > 0f && FilmVoice() != null));
 
         // the video picture also catches the "click to replay", so it stays for voice (transparent) and video
         if (VideoImage != null)
@@ -215,6 +256,68 @@ public class ArchiveMediaWindow : MonoBehaviour
         }
 
         if (PictureImage != null) PictureImage.gameObject.SetActive(type == NoteLibrary.MediaType.Image);
+    }
+
+    // film: the picture on top, the thin waveform under it. Everything else: the places set by the builder.
+    private void PlaceParts()
+    {
+        bool wave = Oscilloscope != null && Oscilloscope.gameObject.activeSelf && _isFilm;
+
+        if (Oscilloscope != null && !wave)
+        {
+            Oscilloscope.rectTransform.anchoredPosition = _scopeHomePosition;
+            Oscilloscope.rectTransform.sizeDelta = _scopeHomeSize;
+        }
+        if (VideoImage == null) return;
+        VideoImage.rectTransform.anchoredPosition = _videoHomePosition;
+        if (!_isFilm) return;
+
+        RectTransform area = VideoImage.rectTransform.parent as RectTransform;
+        if (area == null) return;
+        Vector2 room = area.rect.size;
+        float strip = wave ? Mathf.Min(WaveformHeight, room.y * 0.4f) : 0f;
+
+        float height = Mathf.Min(room.y - strip, room.x * 9f / 16f);
+        VideoImage.rectTransform.sizeDelta = new Vector2(height * 16f / 9f, height);
+        VideoImage.rectTransform.anchoredPosition = _videoHomePosition + new Vector2(0f, strip * 0.5f);
+
+        if (!wave) return;
+        Oscilloscope.rectTransform.sizeDelta = new Vector2(height * 16f / 9f, strip - 8f);
+        Oscilloscope.rectTransform.anchoredPosition = _videoHomePosition + new Vector2(0f, (strip - room.y) * 0.5f);
+    }
+
+    // ------------------------------------------------------------------
+    // CODE-VISUAL FILM
+    // ------------------------------------------------------------------
+    // the voice of the note, or the one of the film
+    private AudioClip FilmVoice()
+    {
+        if (_note == null || _note.Film == null) return null;
+        return _note.Voice != null ? _note.Voice : _note.Film.VoiceOver;
+    }
+
+    private void StartFilm()
+    {
+        if (VideoImage == null)
+        {
+            SetStatus(State.Still, MissingText);
+            return;
+        }
+
+        FadeMusicOut();
+        PlayFilm();
+    }
+
+    private void PlayFilm()
+    {
+        if (VoiceSource != null) VoiceSource.volume = VoiceVolume;
+        _filmPlayer.PictureSize = FilmResolution;
+        _filmPlayer.SoundVolume = VoiceVolume;
+        _filmPlayer.VoicePulse = FilmVoicePulse;
+        _filmPlayer.VoiceLight = FilmVoiceLight;
+        _filmPlayer.VoiceLonger = _note.WhenVoiceIsLonger;
+        _filmPlayer.Play(_note.Film, FilmVoice());
+        SetStatus(_filmPlayer.IsPlaying ? State.Playing : State.Still, _filmPlayer.IsPlaying ? PlayingText : MissingText);
     }
 
     // ------------------------------------------------------------------
@@ -373,6 +476,9 @@ public class ArchiveMediaWindow : MonoBehaviour
 
                 if (_type == NoteLibrary.MediaType.Voice && VoiceSource != null && !VoiceSource.isPlaying)
                     SetStatus(State.Ended, EndedText);
+
+                if (_isFilm && _filmPlayer.Finished)
+                    SetStatus(State.Ended, EndedText);
                 break;
 
             case State.Ended:
@@ -400,6 +506,10 @@ public class ArchiveMediaWindow : MonoBehaviour
         {
             PlayVoice();
         }
+        else if (_isFilm)
+        {
+            PlayFilm();
+        }
         else if (_type == NoteLibrary.MediaType.Video && VideoPlayer != null && VideoPlayer.clip != null)
         {
             VideoPlayer.time = 0;
@@ -422,6 +532,8 @@ public class ArchiveMediaWindow : MonoBehaviour
     // ------------------------------------------------------------------
     private void StopMedia()
     {
+        if (_filmPlayer != null) _filmPlayer.Stop();
+
         if (VoiceSource != null)
         {
             VoiceSource.Stop();

@@ -12,6 +12,9 @@ using UnityEngine.UI;
 //   - Charge % = Fixed Charge (tutorial Base gate = 50) or levels before this one / levels in the world
 //     (set on the LevelManager), never below Min Charge and never 100 (the power is not acquired yet).
 //
+// REVIEW: the POWERS page of the menu can open the same card again (Review). The menu already froze the game,
+// so a review never touches the time or the controls, and it does not count as "seen".
+//
 // Test it: tick "Always Show" (ignores the save), or right-click the component > Reset Seen Cards.
 [DisallowMultipleComponent]
 public class PowerCard : MonoBehaviour
@@ -37,6 +40,16 @@ public class PowerCard : MonoBehaviour
 
     [Tooltip("Seconds for the old screen to switch on (the order of the texts is in Power Card Boot, on the Card object)")]
     [Min(0.05f)] public float BootTime = 0.9f;
+
+    [Header("Review (opened from the POWERS page of the menu)")]
+    [Tooltip("Replaces the subtitle (// NEW POWER). Empty = keep the card's own subtitle")]
+    public string ReviewSubtitle = "// POWER FILE";
+
+    [Tooltip("Replaces JUMP TO CONTINUE. Empty = keep the normal text")]
+    public string ReviewCloseText = "PRESS TO CLOSE";
+
+    [Tooltip("The card can't be closed before this (shorter than Skip After: the player asked for the card)")]
+    [Min(0f)] public float ReviewSkipAfter = 0.3f;
 
     [Header("Input (both optional)")]
     [Tooltip("The button that closes the card. Empty = the Jump action of the player")]
@@ -156,6 +169,13 @@ public class PowerCard : MonoBehaviour
     private bool _usingGamepad;
     private int _keyState = -1;
 
+    private bool _ready;              // the set up is done (Start, or the first review)
+    private bool _review;             // opened from the menu, not by a gate
+    private string _continueText = "";
+
+    // true from the opening to the end of the closing fade
+    public bool IsReviewing => _review && _state != State.Hidden;
+
     // ------------------------------------------------------------------
     // SET UP
     // ------------------------------------------------------------------
@@ -171,6 +191,15 @@ public class PowerCard : MonoBehaviour
 
     private void Start()
     {
+        SetUp();
+    }
+
+    // called by Start, or earlier by Review when the menu has just created the card
+    private void SetUp()
+    {
+        if (_ready) return;
+        _ready = true;
+
         _player = FindFirstObjectByType<CC_ELEMENTO>();
 
         _close = CloseAction != null ? CloseAction.action
@@ -187,6 +216,11 @@ public class PowerCard : MonoBehaviour
 
         CardGroup.alpha = 0f;
         CardGroup.gameObject.SetActive(false);
+
+        if (ContinueText != null) _continueText = ContinueText.text;
+
+        // the menu pauses every sound: this one must still be heard during a review
+        if (OpenSound != null) OpenSound.ignoreListenerPause = true;
 
         if (RowTemplate != null) RowTemplate.gameObject.SetActive(false);
         if (KeyTemplate != null) KeyTemplate.SetActive(false);
@@ -239,15 +273,24 @@ public class PowerCard : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             PowerCardData data = Cards[i];
-            if (data == null || data.DiagramRig == null) continue;
+            if (data == null) continue;
             if (!AlwaysShow && PowerCardSave.Seen(data.Element)) continue;
 
-            PowerDiagramRig rig = Instantiate(data.DiagramRig, RigPosition + new Vector3(i * 100f, 0f, 0f), Quaternion.identity);
-            rig.name = data.DiagramRig.name;
-            rig.ApplyFont(MonoFont);
-            rig.End();
-            _rigs[i] = rig;
+            MakeRig(i);
         }
+    }
+
+    // the other rigs are made the first time their card is reviewed
+    private void MakeRig(int i)
+    {
+        PowerCardData data = Cards[i];
+        if (data.DiagramRig == null || i >= _rigs.Length || _rigs[i] != null) return;
+
+        PowerDiagramRig rig = Instantiate(data.DiagramRig, RigPosition + new Vector3(i * 100f, 0f, 0f), Quaternion.identity);
+        rig.name = data.DiagramRig.name;
+        rig.ApplyFont(MonoFont);
+        rig.End();
+        _rigs[i] = rig;
     }
 
     [ContextMenu("Apply Fonts Now")]
@@ -303,7 +346,35 @@ public class PowerCard : MonoBehaviour
         int index = IndexOf(element);
         if (index < 0) return;     // no card for this power: nothing to show
 
-        Show(index);
+        _review = false;
+        PowerCardSave.MarkSeen(element);
+        Show(index, -1);
+    }
+
+    // is there a card for this power? (also works on the prefab, before it is in the scene)
+    public bool HasCard(PowerUpType element)
+    {
+        return IndexOf(element) >= 0;
+    }
+
+    // Opens the card from the menu. charge = the % to show, -1 = the same % as at the gate.
+    public bool Review(PowerUpType element, int charge)
+    {
+        SetUp();
+        if (!enabled || _state != State.Hidden) return false;
+
+        int index = IndexOf(element);
+        if (index < 0) return false;
+
+        _review = true;
+        Show(index, charge);
+        return true;
+    }
+
+    // the menu was closed or left while the card was up
+    public void CloseReview()
+    {
+        if (IsReviewing) Hide();
     }
 
     private int IndexOf(PowerUpType element)
@@ -317,17 +388,17 @@ public class PowerCard : MonoBehaviour
         return -1;
     }
 
-    private void Show(int index)
+    private void Show(int index, int charge)
     {
         _current = Cards[index];
-        PowerCardSave.MarkSeen(_current.Element);
+        MakeRig(index);
 
         Color accent = _current.Accent;
 
         TitleText.text = _current.Title;
         Material titleLook = _current.TitleMaterial != null ? _current.TitleMaterial : TitleMaterial;
         if (titleLook != null) TitleText.fontSharedMaterial = titleLook;
-        SubtitleText.text = _current.Subtitle;
+        SubtitleText.text = _review && !string.IsNullOrEmpty(ReviewSubtitle) ? ReviewSubtitle : _current.Subtitle;
         LabCodeText.text = _current.LabCode;
         FileCodeText.text = _current.FileCode;
         FigureText.text = _current.FigureLabel;
@@ -344,7 +415,7 @@ public class PowerCard : MonoBehaviour
             ChargeGradient.Set(accent, _current.BarEndColour.a > 0f ? _current.BarEndColour : accent);
         if (ChargeBack != null) ChargeBack.color = new Color(accent.r, accent.g, accent.b, ChargeBack.color.a);
         ChargeFill.fillAmount = 0f;
-        _targetCharge = ChargeFor(_current);
+        _targetCharge = charge >= 0 ? Mathf.Min(charge, 100) : ChargeFor(_current);
         _shownCharge = -1;
         SetChargeText(0);
 
@@ -365,11 +436,15 @@ public class PowerCard : MonoBehaviour
 
         CardGroup.alpha = 0f;
         CardGroup.gameObject.SetActive(true);
-        if (ContinueText != null) ContinueText.alpha = 0f;
+        if (ContinueText != null)
+        {
+            ContinueText.text = _review && !string.IsNullOrEmpty(ReviewCloseText) ? ReviewCloseText : _continueText;
+            ContinueText.alpha = 0f;
+        }
 
         _state = State.Open;
         _keyState = -1;
-        Freeze();
+        if (!_review) Freeze();
 
         if (OpenSound != null) OpenSound.Play();
     }
@@ -460,23 +535,26 @@ public class PowerCard : MonoBehaviour
         if (_state == State.Open)
         {
             // other scripts (PauseMenu) can set the time back to 1, so we keep it frozen
-            Freeze();
+            // (during a review the menu does that itself)
+            if (!_review) Freeze();
+
+            float skipAfter = _review ? ReviewSkipAfter : SkipAfter;
 
             CardGroup.alpha = Mathf.Clamp01(_time / FadeTime);
             UpdateCharge();
             UpdateKeys();
 
-            if (ContinueText != null && _time >= SkipAfter)
-                ContinueText.alpha = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin((_time - SkipAfter) * 2.5f));
+            if (ContinueText != null && _time >= skipAfter)
+                ContinueText.alpha = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin((_time - skipAfter) * 2.5f));
 
-            if (_time >= SkipAfter && _close != null && _close.WasPressedThisFrame())
+            if (_time >= skipAfter && ClosePressed())
             {
                 _state = State.Closing;
                 _closeTime = _time;
 
                 // the game starts again in LateUpdate: the other scripts already read this frame's buttons
                 // while the game was frozen, so the closing press can't turn into a jump
-                _unfreezeNow = true;
+                _unfreezeNow = !_review;
             }
 
             return;
@@ -487,6 +565,22 @@ public class PowerCard : MonoBehaviour
         CardGroup.alpha = 1f - Mathf.Clamp01(fade);
 
         if (fade >= 1f) Hide();
+    }
+
+    // At a gate: the Jump action. In the menu the ball's actions are switched off, so the buttons are read directly.
+    private bool ClosePressed()
+    {
+        if (!_review) return _close != null && _close.WasPressedThisFrame();
+
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame
+            || keyboard.spaceKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)) return true;
+
+        Gamepad pad = Gamepad.current;
+        if (pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame
+            || pad.startButton.wasPressedThisFrame)) return true;
+
+        return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
     }
 
     private void LateUpdate()
@@ -601,6 +695,7 @@ public class PowerCard : MonoBehaviour
     private void Hide()
     {
         _state = State.Hidden;
+        _review = false;
         CardGroup.alpha = 0f;
         CardGroup.gameObject.SetActive(false);
 
@@ -631,7 +726,7 @@ public class PowerCard : MonoBehaviour
     // never leave the game frozen if the scene changes while the card is up
     private void OnDestroy()
     {
-        if (_state == State.Open) Release();
+        if (_state == State.Open && !_review) Release();
 
         for (int i = 0; i < _screenMaterials.Length; i++)
             if (_screenMaterials[i] != null) Destroy(_screenMaterials[i]);
@@ -651,6 +746,7 @@ public class PowerCard : MonoBehaviour
     private void ShowFirst()
     {
         if (!Application.isPlaying || _state != State.Hidden || Cards == null || Cards.Length == 0) return;
-        Show(0);
+        _review = false;
+        Show(0, -1);
     }
 }

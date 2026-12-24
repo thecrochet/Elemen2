@@ -65,7 +65,11 @@ public enum SfxType
 
     // added with the boss defeat finale (always add new events at the END of this list)
     BossLunge,       // boss surges up toward the camera
-    BossExplode      // boss implodes/explodes in front of the lens
+    BossExplode,     // boss implodes/explodes in front of the lens
+
+    // added with the electric cable (always add new events at the END of this list)
+    CableEnter,      // the ball turns into a spark and goes into the cable
+    CableExit        // it leaves it (jump, or the end of the cable)
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -244,6 +248,10 @@ public class Sfx : MonoBehaviour
             // Boss defeat finale
             case SfxType.BossLunge: return SfxType.StompWarn;
             case SfxType.BossExplode: return SfxType.GroundPoundImpact;
+
+            // Electric cable
+            case SfxType.CableEnter: return SfxType.DashBoost;
+            case SfxType.CableExit: return SfxType.RechargeUse;
             default:
                 return type;
         }

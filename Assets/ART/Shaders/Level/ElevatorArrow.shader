@@ -6,6 +6,9 @@
 // "Boost" (0..1) is set by the MovingPlatform script: 0 = waiting, it rises while the platform shakes
 // before leaving (faster, brighter wave), and calms down during the ride. You never set it yourself.
 //
+// "Fit Size" (climb slope sign): 0 = every value is in world units (the elevator). 1 = every value is a fraction of
+// the quad, so the same material looks right on a small and on a big slope.
+//
 // USE IT ON: a SQUARE Quad (no collider), child of the platform's "Arrow" pivot.
 // Keep it square: the arrow can turn 90 degrees (elevator going up) and must still fit the platform.
 Shader "Elemento/ElevatorArrow"
@@ -40,6 +43,9 @@ Shader "Elemento/ElevatorArrow"
         _CornerRadius ("Panel Corner Radius (world units)", Range(0, 0.4)) = 0.12
         [HDR] _BorderColor ("Panel Border Color (HDR)", Color) = (1.2, 0.7, 0.08, 1)
         _BorderWidth ("Panel Border Width (world units, 0 = none)", Range(0, 0.05)) = 0.018
+
+        [Header(Scaling)]
+        _FitSize ("Fit Size (0 = world units, 1 = scales with the quad)", Range(0, 1)) = 0
 
         // set by the MovingPlatform script, leave it at 0
         [HideInInspector] _Boost ("Boost", Range(0, 1)) = 0
@@ -86,6 +92,7 @@ Shader "Elemento/ElevatorArrow"
                 float _CornerRadius;
                 float _BorderWidth;
                 float _Boost;
+                float _FitSize;
             CBUFFER_END
 
             struct Attributes
@@ -132,8 +139,10 @@ Shader "Elemento/ElevatorArrow"
             float4 frag(Varyings input) : SV_Target
             {
                 // position in world units, (0,0) = the middle of the quad
-                float2 p = (input.uv - 0.5) * input.size;
-                float2 halfSize = input.size * 0.5;
+                // (with Fit Size, the quad counts as 1 x 1 whatever its real size, so the whole drawing scales with it)
+                float2 quadSize = _FitSize > 0.001 ? float2(_FitSize, _FitSize) : input.size;
+                float2 p = (input.uv - 0.5) * quadSize;
+                float2 halfSize = quadSize * 0.5;
 
                 float boost = saturate(_Boost);
                 float speed = _Speed * (1.0 + boost * _BoostSpeed);

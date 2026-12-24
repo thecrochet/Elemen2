@@ -1,19 +1,30 @@
 using System.Collections;
+using Elemento.Cinematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 using UnityEngine.Video;
 
 // Plays one video full screen, then loads the next scene (the HUB by default).
 // START (gamepad) or ESC (keyboard) skips it at any time.
 // ONE per cutscene scene. Put it on the same object as the VideoPlayer.
 //
-// ONE COPY OF THE VIDEO: put the .mp4 in Assets/StreamingAssets, type its file name in "Web File Name",
+// CODE-VISUAL FILM: put a film in the Film slot and it plays instead of the video, everywhere (desktop and web).
+// It makes its own full-screen picture, nothing else to link.
+//
+// OLD VIDEOS, ONE COPY OF THE VIDEO: put the .mp4 in Assets/StreamingAssets, type its file name in "Web File Name",
 // leave "Clip" empty. Works in the Editor, desktop and web builds.
 // (Clip is only for desktop-only videos: a browser cannot play a VideoClip.)
 [RequireComponent(typeof(VideoPlayer))]
 public class CutsceneVideo : MonoBehaviour
 {
-    [Header("Video")]
+    [Header("Code-Visual film")]
+    [Tooltip("The film made in Elemento > Cinematics > Code-Visual Studio. When it is set, the video slots below are not used.")]
+    public CodeVisualAsset Film;
+    [Tooltip("When the Voice Over of the film is longer than the film: start the film again, or stay on its last picture.")]
+    public CodeVisualPlayer.WhenVoiceIsLonger WhenVoiceIsLonger = CodeVisualPlayer.WhenVoiceIsLonger.LoopFilm;
+
+    [Header("Old video (used when Film is empty)")]
     [Tooltip("Optional, desktop only. Leave empty to use the Web File Name everywhere.")]
     public VideoClip Clip;
     [Tooltip("The file name inside Assets/StreamingAssets (example: CINE_ENDING.mp4). Used on web always, and everywhere when Clip is empty.")]
@@ -44,6 +55,7 @@ public class CutsceneVideo : MonoBehaviour
     [Min(1f)] public float StuckTime = 5f;
 
     private VideoPlayer _video;
+    private CodeVisualPlayer _filmPlayer;
     private bool _leaving;
     private bool _ended;
     private bool _failed;
@@ -70,7 +82,53 @@ public class CutsceneVideo : MonoBehaviour
             return;
         }
 
-        StartCoroutine(Play());
+        StartCoroutine(Film != null ? PlayFilm() : Play());
+    }
+
+    private IEnumerator PlayFilm()
+    {
+        // a full-screen canvas: black, with the 16:9 picture in the middle
+        GameObject canvasGo = new GameObject("FilmCanvas", typeof(Canvas), typeof(CanvasScaler));
+        canvasGo.transform.SetParent(transform, false);
+        Canvas canvas = canvasGo.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 100;
+
+        Image black = Full("Black", canvasGo.transform).AddComponent<Image>();
+        black.color = Color.black;
+        RawImage picture = Full("Picture", canvasGo.transform).AddComponent<RawImage>();
+        AspectRatioFitter fit = picture.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        fit.aspectRatio = 16f / 9f;
+
+        AudioSource voice = canvasGo.AddComponent<AudioSource>();
+        voice.playOnAwake = false;
+        voice.spatialBlend = 0f;
+
+        _filmPlayer = canvasGo.AddComponent<CodeVisualPlayer>();
+        _filmPlayer.Screen = picture;
+        _filmPlayer.VoiceSource = voice;
+        _filmPlayer.VoiceLonger = WhenVoiceIsLonger;
+        _filmPlayer.Play(Film, Film.VoiceOver);
+
+        while (_filmPlayer.IsPlaying) yield return null;
+
+        for (float t = 0f; t < HoldAtEnd; t += Time.unscaledDeltaTime)
+            yield return null;
+
+        Leave();
+    }
+
+    private static GameObject Full(string name, Transform parent)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        return go;
     }
 
     private IEnumerator Play()
@@ -179,6 +237,7 @@ public class CutsceneVideo : MonoBehaviour
 
         StopAllCoroutines();
         if (_video != null) _video.Stop();
+        if (_filmPlayer != null) _filmPlayer.Stop();
 
         PlayerPrefs.SetInt(SeenKey, 1);
 

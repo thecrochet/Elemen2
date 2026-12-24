@@ -66,7 +66,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 486e5a488b6eada4ba0bd2312cc057c0, type: 2}
+  - {fileID: 2100000, guid: 93a7a0250ad35f547a0a3b33af1f4b0d, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -160,10 +160,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DashZone
   Mode: 1
   Size: {x: 3, y: 3}
-  ChargeCount: 1
   BoostSpeed: 26
   BoostTime: 0.25
   ExitSpeed: 18
+  HoldLaunchSpeed: 26
+  HoldLaunchTime: 0.25
+  HoldExitSpeed: 18
+  HoldMaxTime: 4
+  JumpAlsoThrows: 0
   BoostEffect: {fileID: 9146894464862407829}
   Arrows: {fileID: 3213845413465908586}
 --- !u!1001 &9050061130913417083
@@ -174,6 +178,74 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 485172147702845684}
     m_Modifications:
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: InitialModule.startColor.maxColor.b
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: InitialModule.startColor.maxColor.g
+      value: 0.95
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: InitialModule.startColor.maxColor.r
+      value: 0.75
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: InitialModule.startColor.minColor.b
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: InitialModule.startColor.minColor.g
+      value: 0.75
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: InitialModule.startColor.minColor.r
+      value: 0.25
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.atime1
+      value: 26214
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.atime2
+      value: 65535
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.key0.b
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.key0.g
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.key0.r
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.key1.a
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.key1.b
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.key1.g
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.key1.r
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.m_ColorSpace
+      value: -1
+      objectReference: {fileID: 0}
+    - target: {fileID: 245457911524248558, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
+      propertyPath: ColorModule.gradient.maxGradient.m_NumAlphaKeys
+      value: 3
+      objectReference: {fileID: 0}
     - target: {fileID: 368008977635269710, guid: e5e7c5ce2fc43664387b02a9256fe3a7, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0

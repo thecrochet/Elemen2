@@ -9,20 +9,24 @@ using UnityEngine.UI;
 //   RIGHT : one row per power: a small icon, the name, what it does, and a percentage.
 //
 // What a row shows:
-//   OWNED                      -> icon, name, what it does, 100%
+//   OWNED                      -> icon, name, what it does, "STABILIZED" (no progress bar)
 //   owned but not in this level-> same, dimmed, "[OFFLINE IN THIS LEVEL]"
-//   given by a gate (this run) -> same, "GATE" instead of a percentage
+//   given by a gate (this run) -> same, with the finished levels of its world in % and the bar, "[UNTIL LEVEL END]"
+//   discovered in a past level -> same %, "[UNSTABLE]" (its NEW POWER card was seen, the boss is not beaten)
 //   its world is open, not won -> [ENCRYPTED] + finished levels of that world in % (stops at 99% until you win the power)
 //   its world not reached yet  -> [ENCRYPTED], no percentage, nothing given away
 //   Aether                     -> always [ENCRYPTED] until it is owned
 //
 // "World reached" = one of its levels is finished, OR its Hub Lock is open, OR you are playing one of its levels.
 //
+// CONFIRM on a row (Enter / A / click) opens the power's instructions again: the same Power Card as at the gate.
+// It uses the scene's PowerCard. A scene without one (the hub) creates it from "Card Prefab" the first time.
+//
 // SETUP: GameObject > Elemento > UI > Powers Panel builds it inside the menu. Every text, color and world
 // is in the Powers list below: change them here, no code needed.
 public class PowersPanel : MonoBehaviour
 {
-    private enum State { Owned, Offline, Gate, Progress, Hidden }
+    private enum State { Owned, Offline, Gate, Found, Progress, Hidden }
 
     [System.Serializable]
     public class Power
@@ -86,6 +90,28 @@ public class PowersPanel : MonoBehaviour
     [Tooltip("Changes per second of the scramble and the flicker. Off when FLASHING EFFECTS is off.")]
     [Min(1f)] public float ScrambleSpeed = 12f;
 
+    [Header("Percentage")]
+    [Tooltip("Written instead of 100% once the power is yours for good. The progress bar is hidden.")]
+    public string StabilizedLabel = "STABILIZED";
+
+    [Tooltip("On = a power you met at a gate keeps its name and icon in the next levels. Off = it is [ENCRYPTED] again until you cross a gate or beat the boss.")]
+    public bool KeepDiscoveredVisible = true;
+
+    [Tooltip("A discovered power never shows less than this (10 = the same floor as the NEW POWER card).")]
+    [Range(0, 99)] public int MinDiscoveredPercent = 10;
+
+    [Tooltip("The percentage of a discovered power that has no World (the base electricity: 50, like its card).")]
+    [Range(0, 99)] public int NoWorldPercent = 50;
+
+    [Tooltip("Small text after the description: power given by a gate of this level.")]
+    public string GateNote = "[UNTIL LEVEL END]";
+
+    [Tooltip("Small text after the description: power met in a past level, not yours yet.")]
+    public string FoundNote = "[UNSTABLE]";
+
+    [Tooltip("Line under the name of a discovered power that is not yours yet. {0} = the percentage.")]
+    public string StabilizingLine = "STABILIZING {0}%";
+
     [Header("Left side")]
     [Tooltip("On = the keys of the power are written under its name (small and faint).")]
     public bool ShowControls = false;
@@ -94,6 +120,17 @@ public class PowersPanel : MonoBehaviour
     public string DecryptingLine = "DECRYPTING {0}%";
 
     public string NoSignalLine = "NO SIGNAL";
+
+    [Header("Instructions (the Power Card)")]
+    [Tooltip("PowerCard.prefab. Used only in scenes that have no Power Card of their own (the hub)")]
+    public PowerCard CardPrefab;
+
+    [Tooltip("Written under the power's name when its card can be opened. Empty = no line")]
+    public string ReviewLine = "[ENTER] / PAD [A] : INSTRUCTIONS";
+
+    [Tooltip("ON = a card already seen at a gate can be read again, even while its row is still [ENCRYPTED]. " +
+             "OFF = only the powers you have right now")]
+    public bool ReviewSeenCards = true;
 
     [Header("Rows look (alpha of the terminal color)")]
     [Range(0f, 1f)] public float SelectedFill = 0.10f;
@@ -127,6 +164,12 @@ public class PowersPanel : MonoBehaviour
     private string _lockedName = "";
     private readonly char[] _oneGlyph = new char[1];
     private bool _hooked;
+    private PowerCard _card;
+    private CanvasGroup _pageGroup;   // stops the mouse from clicking the page behind the card
+    private bool _reviewing;
+
+    // the menu ignores its own buttons while this is true
+    public bool IsReviewing => _reviewing;
 
     // ------------------------------------------------------------------
     // CALLED BY THE CABINET MENU
@@ -136,6 +179,7 @@ public class PowersPanel : MonoBehaviour
         _text = textColor;
         _back = back;
         HookRows();
+        if (_card == null) _card = FindFirstObjectByType<PowerCard>();
 
         int count = Rows != null ? Mathf.Min(Rows.Length, Powers.Length) : 0;
         _states = new State[count];
@@ -171,14 +215,81 @@ public class PowersPanel : MonoBehaviour
 
     public void Hide()
     {
+        if (_reviewing)
+        {
+            if (_card != null) _card.CloseReview();
+            EndReview();
+        }
+
         if (Stage != null) Stage.Close();
         _selected = -1;
     }
 
     // ------------------------------------------------------------------
+    // INSTRUCTIONS (the Power Card over the menu)
+    // ------------------------------------------------------------------
+    private bool CanReview(int index)
+    {
+        PowerCard source = _card != null ? _card : CardPrefab;
+        if (source == null || !source.HasCard(Powers[index].Type)) return false;
+
+        return Known(_states[index]) || (ReviewSeenCards && PowerCardSave.Seen(Powers[index].Type));
+    }
+
+    private void OpenReview(int index)
+    {
+        if (_reviewing || _states == null || index < 0 || index >= _states.Length || !CanReview(index)) return;
+
+        if (_card == null) _card = Instantiate(CardPrefab);
+
+        // yours = 100%, discovered or world in progress = the % of its row, anything else = the same % as at the gate
+        State state = _states[index];
+        int charge = state != State.Hidden ? _percents[index] : -1;
+
+        if (!_card.Review(Powers[index].Type, charge)) return;
+
+        _reviewing = true;
+        _lastRow = index;
+        BlockMouse(true);
+
+        // nothing selected: the button that closes the card can't press a row behind it
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+    }
+
+    private void EndReview()
+    {
+        _reviewing = false;
+        BlockMouse(false);
+    }
+
+    // the whole page (rows and BACK), not only this panel
+    private void BlockMouse(bool block)
+    {
+        if (_pageGroup == null)
+        {
+            GameObject page = transform.parent != null ? transform.parent.gameObject : gameObject;
+            if (!page.TryGetComponent(out _pageGroup)) _pageGroup = page.AddComponent<CanvasGroup>();
+        }
+
+        _pageGroup.blocksRaycasts = !block;
+    }
+
+    // ------------------------------------------------------------------
     // STATE OF ONE POWER
     // ------------------------------------------------------------------
-    private static State Read(Power power, CC_ELEMENTO player, out int percent)
+    // The player has met this power: owned, given by a gate right now, or its NEW POWER card was already seen.
+    // Also used by the CONTROLS page (unknown powers are written ???).
+    public static bool IsDiscovered(PowerUpType type, CC_ELEMENTO player)
+    {
+        if (type == PowerUpType.None)
+            return ElectricitySave.Has() || PowerCardSave.Seen(type)
+                   || (player != null && (player.OwnsElectricity() || player.HasRunElectricity));
+
+        return PowerSave.Has(type) || PowerCardSave.Seen(type)
+               || (player != null && (player.OwnsPower(type) || player.CurrentPower == type));
+    }
+
+    private State Read(Power power, CC_ELEMENTO player, out int percent)
     {
         percent = 0;
         bool owned, saved, gate;
@@ -199,16 +310,22 @@ public class PowersPanel : MonoBehaviour
 
         if (owned) { percent = 100; return State.Owned; }
         if (saved) { percent = 100; return State.Offline; }
-        if (gate) return State.Gate;
 
-        if (WorldReached(power, out int finished))
-        {
-            // 99% at most: 100% means the power is yours
+        bool reached = WorldReached(power, out int finished);
+
+        // 99% at most: 100% means the power is yours
+        if (power.World != null)
             percent = Mathf.Min(99, Mathf.FloorToInt(finished * 100f / Mathf.Max(1, power.World.LevelCount)));
-            return State.Progress;
+
+        bool found = KeepDiscoveredVisible && power.Type != PowerUpType.Aether && PowerCardSave.Seen(power.Type);
+
+        if (gate || found)
+        {
+            percent = power.World != null ? Mathf.Max(MinDiscoveredPercent, percent) : NoWorldPercent;
+            return gate ? State.Gate : State.Found;
         }
 
-        return State.Hidden;
+        return reached ? State.Progress : State.Hidden;
     }
 
     private static bool WorldReached(Power power, out int finished)
@@ -286,27 +403,34 @@ public class PowersPanel : MonoBehaviour
         {
             string line = known ? power.Description : "";
             if (state == State.Offline) line += "   [OFFLINE IN THIS LEVEL]";
-            if (state == State.Gate) line += "   [UNTIL LEVEL END]";
+            if (state == State.Gate) line += "   " + GateNote;
+            if (state == State.Found) line += "   " + FoundNote;
             row.Description.text = line;
             row.Description.color = Faded(DescriptionText);
         }
 
-        bool showPercent = state != State.Hidden;
+        // yours for good: one word instead of 100%, and no bar
+        bool stable = state == State.Owned || state == State.Offline;
+        bool showBar = !stable && state != State.Hidden;
         if (row.Percent != null)
         {
-            row.Percent.text = state == State.Gate ? "GATE" : (showPercent ? _percents[i] + "%" : "");
-            row.Percent.color = state == State.Owned || state == State.Gate ? _text : Faded(0.6f);
+            row.Percent.text = stable ? StabilizedLabel : (showBar ? _percents[i] + "%" : "");
+
+            Color color = known ? _text : Faded(0.6f);
+            if (state == State.Owned) color = power.Accent;      // the bar is gone: the word keeps the element color
+            if (state == State.Offline) color = Faded(LockedText);
+            row.Percent.color = color;
         }
 
         if (row.BarBack != null)
         {
-            row.BarBack.enabled = showPercent && state != State.Gate;
+            row.BarBack.enabled = showBar;
             row.BarBack.color = Faded(0.12f);
         }
 
         if (row.Bar != null)
         {
-            row.Bar.enabled = showPercent && state != State.Gate;
+            row.Bar.enabled = showBar;
 
             // the bar is stretched from the left: its right edge sits at the percentage
             RectTransform fill = row.Bar.rectTransform;
@@ -316,7 +440,7 @@ public class PowersPanel : MonoBehaviour
             fill.offsetMax = Vector2.zero;
 
             Color bar = known ? power.Accent : _text;
-            bar.a = state == State.Offline ? 0.4f : (known ? 1f : 0.6f);
+            bar.a = known ? 1f : 0.6f;
             row.Bar.color = bar;
         }
     }
@@ -352,11 +476,14 @@ public class PowersPanel : MonoBehaviour
         if (_hooked || Rows == null) return;
         _hooked = true;
 
-        foreach (Row row in Rows)
+        for (int i = 0; i < Rows.Length; i++)
         {
-            if (row.Button == null) continue;
+            Button button = Rows[i].Button;
+            if (button == null) continue;
 
-            Button button = row.Button;
+            int index = i;   // its own copy for the click below
+            button.onClick.AddListener(() => OpenReview(index));
+
             button.transition = Selectable.Transition.None;   // this script draws the highlight
 
             EventTrigger trigger = button.GetComponent<EventTrigger>();
@@ -377,6 +504,16 @@ public class PowersPanel : MonoBehaviour
     private void Update()
     {
         if (_states == null) return;
+
+        if (_reviewing)
+        {
+            if (_card != null && _card.IsReviewing) return;
+
+            // the card is gone: back on the row it was opened from
+            EndReview();
+            if (EventSystem.current != null && Rows[_lastRow].Button != null)
+                EventSystem.current.SetSelectedGameObject(Rows[_lastRow].Button.gameObject);
+        }
 
         GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
         int index = RowIndex(selected);
@@ -424,8 +561,17 @@ public class PowersPanel : MonoBehaviour
 
         if (PreviewInfo != null)
         {
+            bool showReview = !string.IsNullOrEmpty(ReviewLine) && CanReview(index);
             string info;
-            if (state == State.Progress) info = string.Format(DecryptingLine, _percents[index]);
+
+            if (state == State.Gate || state == State.Found)
+            {
+                info = string.Format(StabilizingLine, _percents[index]);
+                if (showReview) info += "\n" + ReviewLine;
+                else if (ShowControls) info += "\n" + _controls[index];
+            }
+            else if (showReview) info = ReviewLine;
+            else if (state == State.Progress) info = string.Format(DecryptingLine, _percents[index]);
             else if (state == State.Hidden) info = NoSignalLine;
             else info = ShowControls ? _controls[index] : "";
 

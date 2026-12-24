@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_ClimbArrow
+  m_Shader: {fileID: 4800000, guid: 332aaa6709290b146a12de61227989b8, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 3001
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _ArrowHeight: 0.76
+    - _Boost: 0
+    - _BoostGlow: 0.8
+    - _BoostSpeed: 2.5
+    - _BorderWidth: 0
+    - _CornerRadius: 0.12
+    - _Count: 3
+    - _Falloff: 4.5
+    - _FitSize: 1
+    - _GlowStrength: 0.4
+    - _GlowWidth: 0.035
+    - _IdleLevel: 0.3
+    - _PanelOpacity: 0
+    - _Sharpness: 0.6
+    - _Spacing: 0.25
+    - _Speed: 1.2
+    - _Thickness: 0.11
+    m_Colors:
+    - _BorderColor: {r: 1.2, g: 0.7, b: 0.08, a: 1}
+    - _Color: {r: 2.6, g: 2, b: 0.1, a: 1}
+    - _HotColor: {r: 6, g: 5.2, b: 2.4, a: 1}
+    - _PanelColor: {r: 0.03, g: 0.025, b: 0.049999982, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

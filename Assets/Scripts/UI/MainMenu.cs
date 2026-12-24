@@ -432,6 +432,8 @@ public class MainMenu : MonoBehaviour
 
         int found = 0;
         int max = 0;
+        int diamonds = 0;
+        int diamondsMax = 0;
 
         if (Worlds != null)
         {
@@ -440,13 +442,18 @@ public class MainMenu : MonoBehaviour
                 if (world == null) continue;
 
                 for (int i = 0; i < world.LevelCount; i++)
+                {
                     found += StarSave.Get(world.SceneName(i));
+                    diamonds += Diamond.CountCollected(world.SceneName(i));
+                }
 
                 max += world.LevelCount * 3;
+                diamondsMax += world.LevelCount * Diamond.PerLevel;
             }
         }
 
         InfoText.text = "CHIPS " + found + " / " + max
+                        + "   DIAMONDS " + diamonds + " / " + diamondsMax
                         + "   FILES " + NoteLibrary.RecoveredCount() + " / " + NoteLibrary.NoteCount;
     }
 
@@ -655,6 +662,7 @@ public class MainMenu : MonoBehaviour
             NoteLibrary.Forget(note);
 
         PowerSave.Clear();
+        PowerCardSave.ResetAll();   // the NEW POWER cards show again, the menu hides the powers again
 
         if (HubLockIds != null)
         {
@@ -686,7 +694,7 @@ public class MainMenu : MonoBehaviour
         SetRow(MasterButton, "MASTER VOLUME   " + GameSettings.Master);
         SetRow(SfxButton, "SOUND EFFECTS   " + GameSettings.SfxVolume);
         SetRow(MusicButton, "MUSIC   " + GameSettings.Music);
-        SetRow(FullscreenButton, "FULLSCREEN   " + OnOff(_fullscreen));
+        SetRow(FullscreenButton, GameSettings.FullscreenLabel(_fullscreen));
         SetRow(TimerButton, "LEVEL TIMER   " + OnOff(GameSettings.ShowTimer));
         SetRow(FlashButton, "FLASHING EFFECTS   " + OnOff(GameSettings.Flashes));
 
@@ -712,13 +720,14 @@ public class MainMenu : MonoBehaviour
         {
             // Unity applies this at the end of the frame: show the value we asked for
             _fullscreen = !_fullscreen;
-            Screen.fullScreen = _fullscreen;
+            GameSettings.SetFullscreen(_fullscreen);
         }
         else return;   // the BACK button
 
-        string keepFullscreen = "FULLSCREEN   " + OnOff(_fullscreen);
+        bool asked = _fullscreen;
         FillOptionsPage();
-        SetRow(FullscreenButton, keepFullscreen);
+        _fullscreen = asked;
+        SetRow(FullscreenButton, GameSettings.FullscreenLabel(asked));
         _shownSelection = null;
         RefreshLabels();
     }

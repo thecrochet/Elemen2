@@ -10,8 +10,8 @@ using UnityEngine.UI;
 // The arcade cabinet menu, for levels AND the hub (it replaces PauseMenu).
 //
 // Flow: Esc / gamepad Start -> cabinet screen with a flashing PRESS START -> terminal menu.
-// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS (PowersPanel), CORES (stars and best
-// times), OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
+// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS (PowersPanel), SECTORS (code name: cores,
+// Chips, Diamonds and best times per world), CONTROLS (ControlsPanel), OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
 // ARCHIVE: Text notes open the reader page. Voice, Video and Image notes open the Archive Media Window (a popup).
 //
 // PAUSE: while the menu is open the game is FROZEN (Time.timeScale = 0, kept at 0 even if another script
@@ -28,12 +28,22 @@ public class CabinetMenu : MonoBehaviour
     [System.Serializable]
     public class World
     {
+        [Tooltip("The World asset (Assets/Data/Worlds): it gives the name, the color and the number of levels. The three fields under it are only used when this is empty.")]
+        public WorldData Data;
+
         public string Name = "FIRE";
 
         // scene name without the number: "W1_L" gives W1_L01, W1_L02...
         public string ScenePrefix = "W1_L";
 
         [Range(1, 20)] public int LevelCount = 20;
+
+        public int Count => Data != null ? Data.LevelCount : LevelCount;
+        public string Prefix => Data != null && !string.IsNullOrEmpty(Data.ScenePrefix) ? Data.ScenePrefix : ScenePrefix;
+        public string Title => "C:\\" + (Data != null ? Data.Title : Name);
+
+        // level: 1, 2, 3...
+        public string Scene(int level) => Prefix + level.ToString("00");
     }
 
     [Header("Where are we?")]
@@ -58,6 +68,12 @@ public class CabinetMenu : MonoBehaviour
     [Min(0f)] public float ToastTime = 2.5f;
 
     [Header("Cores page")]
+    [Tooltip("On = the totals only count levels that are in the Build Settings, so they grow by themselves as you build levels.")]
+    public bool CountOnlyBuiltLevels = true;
+
+    [Tooltip("SECTORS page: how much of the world's color goes in the dark background.")]
+    [Range(0f, 0.3f)] public float WorldScreenTint = 0.07f;
+
     public World[] Worlds =
     {
         new World { Name = "FIRE",  ScenePrefix = "W1_L" },
@@ -116,6 +132,22 @@ public class CabinetMenu : MonoBehaviour
     // the new POWERS page (live ball + list). Empty = the old text page (PowersText) is used.
     public PowersPanel PowersPanel;
 
+    [Header("Controls page and totals (filled by GameObject > Elemento > UI > Menu Upgrade)")]
+    public GameObject ControlsPage;
+    public ControlsPanel ControlsPanel;
+    public Button ControlsButton;
+    public Button ControlsBackButton;
+
+    [Tooltip("The Chips / Diamonds / Files counters: one on the PRESS START screen, one on the main page.")]
+    public MenuTotals[] Totals;
+
+    [Tooltip("The line about THIS level, under the counters of the main page.")]
+    public LevelStrip LevelStrip;
+    public SectorsPanel SectorsPanel;
+    [Tooltip("The thin frame around the screen: it follows the color of the page.")]
+    public Graphic[] SlateFrame;
+
+    [Header("Powers and options buttons (filled by the builder)")]
     public Button PowersButton;
     public Button PowersBackButton;
     public Button OptionsButton;
@@ -151,7 +183,10 @@ public class CabinetMenu : MonoBehaviour
 
     public bool IsPaused => _page != Page.Closed;
 
-    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options, Media }
+    private Color _ink = Color.white;
+    private Color _inkScreen = Color.black;
+
+    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options, Media, Controls }
 
     private static CabinetMenu _instance;
     private readonly HashSet<Button> _dim = new HashSet<Button>();   // missing notes
@@ -198,6 +233,8 @@ public class CabinetMenu : MonoBehaviour
 
         Hook(PowersButton, () => Show(Page.Powers));
         Hook(PowersBackButton, () => Show(Page.Main, PowersButton));
+        Hook(ControlsButton, () => Show(Page.Controls));
+        Hook(ControlsBackButton, () => Show(Page.Main, ControlsButton));
         Hook(OptionsButton, () => Show(Page.Options));
         Hook(OptionsBackButton, CloseOptions);
 
@@ -426,6 +463,11 @@ public class CabinetMenu : MonoBehaviour
                 else if (back) Show(Page.Main, PowersButton);
                 break;
 
+            case Page.Controls:
+                if (start) Close();
+                else if (back) Show(Page.Main, ControlsButton);
+                break;
+
             case Page.Options:
                 if (start) { PlayerPrefs.Save(); Close(); }
                 else if (back) CloseOptions();
@@ -518,9 +560,9 @@ public class CabinetMenu : MonoBehaviour
             if (label == null) continue;
 
             bool isSelected = pair.Key.gameObject == selected;
-            Color dark = ScreenColor;
+            Color dark = _inkScreen;
             dark.a = 1f;
-            Color dimmed = TextColor;
+            Color dimmed = _ink;
             dimmed.a = 0.35f;
 
             // the small note slots have no room for the "> " cursor
@@ -528,7 +570,7 @@ public class CabinetMenu : MonoBehaviour
             bool faint = !pair.Key.interactable || _dim.Contains(pair.Key);
 
             label.text = isSelected && !slot ? "> " + pair.Value : pair.Value;
-            label.color = isSelected ? dark : (faint ? dimmed : TextColor);
+            label.color = isSelected ? dark : (faint ? dimmed : _ink);
         }
 
         if (_page == Page.Archive) ShowPreview(SlotNumber(selected));
@@ -597,6 +639,7 @@ public class CabinetMenu : MonoBehaviour
         if (_page == Page.Media && page != Page.Media && MediaWindow != null) MediaWindow.Close();
 
         _page = page;
+        SetInk(TextColor, ScreenColor);   // the SECTORS page changes it to the world's color
 
         SetActive(BootPage, page == Page.Boot);
         SetActive(MainPage, page == Page.Main);
@@ -606,13 +649,17 @@ public class CabinetMenu : MonoBehaviour
         SetActive(ReaderPage, page == Page.Reader);
         SetActive(PowersPage, page == Page.Powers);
         SetActive(OptionsPage, page == Page.Options);
+        SetActive(ControlsPage, page == Page.Controls);
 
+        if (page == Page.Boot || page == Page.Main) FillTotals();
         if (page == Page.Main) FillMainPage();
         if (page == Page.Cores) FillCoresPage();
         if (page == Page.Archive) FillArchivePage();
         if (page == Page.Reader) FillReaderPage();
         if (page == Page.Powers) FillPowersPage();
         if (page == Page.Options) FillOptionsPage();
+        if (page == Page.Controls && ControlsPanel != null)
+            ControlsPanel.Show(FindFirstObjectByType<CC_ELEMENTO>(), TextColor);
         if (page == Page.Media) OpenMediaWindow();
 
         _shownSelection = null;
@@ -637,6 +684,7 @@ public class CabinetMenu : MonoBehaviour
             case Page.Powers:
                 return PowersPanel != null && PowersPanel.FirstRow != null ? PowersPanel.FirstRow : PowersBackButton;
             case Page.Options: return MasterButton;
+            case Page.Controls: return ControlsBackButton;
             case Page.Media: return null;   // nothing selected: A / Space replays, it never clicks a slot behind
             default: return null;
         }
@@ -669,28 +717,85 @@ public class CabinetMenu : MonoBehaviour
         string sceneName = SceneManager.GetActiveScene().name;
 
         if (HeaderText != null)
-            HeaderText.text = level ? "C:\\ELEMENTO\\" + sceneName + ">" : "C:\\ELEMENTO\\HUB>";
-
-        if (InfoText == null) return;
+            HeaderText.text = "C:\\" + (level ? sceneName : "HUB") + ">";
 
         LevelManager manager = LevelManager.Instance;
 
+        if (LevelStrip != null)
+        {
+            if (InfoText != null) InfoText.gameObject.SetActive(false);
+
+            bool show = level && manager != null;
+            LevelStrip.gameObject.SetActive(show);
+            if (!show) return;
+
+            string[] targets = manager.EnableStars
+                ? new[] { FormatTime(manager.ThreeStarTime), FormatTime(manager.TwoStarTime), FormatTime(manager.OneStarTime) }
+                : null;
+
+            LevelStrip.Show(TextColor, LevelManager.GetSavedStars(sceneName), Diamond.CountCollected(sceneName),
+                            FormatTime(manager.BestTime), targets);
+            return;
+        }
+
+        if (InfoText == null) return;
+
         if (!level || manager == null)
         {
+            // the counters are already on screen: no need to write them twice
+            if (HasTotals)
+            {
+                InfoText.text = "";
+                return;
+            }
+
             CountCores(out int found, out int max);
-            InfoText.text = "CORES " + found + " / " + max
+            InfoText.text = "CHIPS " + found + " / " + max
                             + "   FILES " + NoteLibrary.RecoveredCount() + " / " + NoteLibrary.NoteCount;
             return;
         }
 
         string best = "BEST " + FormatTime(manager.BestTime);
+        string diamonds = "   DIAMONDS " + Diamond.CountCollected(sceneName) + " / " + Diamond.PerLevel;
 
         InfoText.text = manager.EnableStars
-            ? best + "   CORES " + StarText(LevelManager.GetSavedStars(sceneName))
+            ? best + "   CHIPS " + StarText(LevelManager.GetSavedStars(sceneName)) + diamonds
               + "\nTARGETS  ***  " + FormatTime(manager.ThreeStarTime)
               + "   **-  " + FormatTime(manager.TwoStarTime)
               + "   *--  " + FormatTime(manager.OneStarTime)
             : best;
+    }
+
+    // ------------------------------------------------------------------
+    // TOTALS (Chips, Diamonds and Files of the whole game)
+    // ------------------------------------------------------------------
+    private bool HasTotals => Totals != null && Totals.Length > 0 && Totals[0] != null;
+
+    private void FillTotals()
+    {
+        if (!HasTotals) return;
+
+        CountCores(out int chips, out int chipsMax);
+
+        int diamonds = 0;
+        int diamondsMax = 0;
+
+        if (Worlds != null)
+        {
+            foreach (World world in Worlds)
+            {
+                foreach (string scene in Levels(world))
+                {
+                    diamonds += Diamond.CountCollected(scene);
+                    diamondsMax += Diamond.PerLevel;
+                }
+            }
+        }
+
+        int toSpend = ShopSave.Balance(SkinCatalog.CurrencyType.Diamonds);
+
+        foreach (MenuTotals totals in Totals)
+            if (totals != null) totals.Show(TextColor, chips, chipsMax, diamonds, diamondsMax, toSpend);
     }
 
     // ------------------------------------------------------------------
@@ -898,7 +1003,7 @@ public class CabinetMenu : MonoBehaviour
         SetRow(MasterButton, "MASTER VOLUME   " + GameSettings.Master);
         SetRow(SfxButton, "SOUND EFFECTS   " + GameSettings.SfxVolume);
         SetRow(MusicButton, "MUSIC   " + GameSettings.Music);
-        SetRow(FullscreenButton, "FULLSCREEN   " + OnOff(Screen.fullScreen));
+        SetRow(FullscreenButton, GameSettings.FullscreenLabel(Screen.fullScreen));
         SetRow(TimerButton, "LEVEL TIMER   " + OnOff(GameSettings.ShowTimer));
         SetRow(FlashButton, "FLASHING EFFECTS   " + OnOff(GameSettings.Flashes));
 
@@ -924,9 +1029,9 @@ public class CabinetMenu : MonoBehaviour
         {
             // Unity applies this at the end of the frame (and remembers it): show the value we asked for
             bool full = !Screen.fullScreen;
-            Screen.fullScreen = full;
+            GameSettings.SetFullscreen(full);
             FillOptionsPage();
-            SetRow(FullscreenButton, "FULLSCREEN   " + OnOff(full));
+            SetRow(FullscreenButton, GameSettings.FullscreenLabel(full));
             _shownSelection = null;
             RefreshButtonLabels();
             return;
@@ -1022,11 +1127,90 @@ public class CabinetMenu : MonoBehaviour
 
         foreach (World world in Worlds)
         {
-            for (int i = 1; i <= world.LevelCount; i++)
-                found += LevelManager.GetSavedStars(world.ScenePrefix + i.ToString("00"));
-
-            max += world.LevelCount * 3;
+            foreach (string scene in Levels(world))
+            {
+                found += LevelManager.GetSavedStars(scene);
+                max += 3;
+            }
         }
+    }
+
+    // the scenes of a world, in order. A level that is not in the Build Settings yet does not count.
+    private List<string> Levels(World world)
+    {
+        List<string> scenes = new List<string>();
+
+        for (int i = 1; i <= world.Count; i++)
+        {
+            string scene = world.Scene(i);
+            if (!CountOnlyBuiltLevels || Application.CanStreamedLevelBeLoaded(scene)) scenes.Add(scene);
+        }
+
+        return scenes;
+    }
+
+    // The color of the whole screen: the menu's own, or the one of the world on the SECTORS page
+    private void SetInk(Color ink, Color screen)
+    {
+        _ink = ink;
+        _inkScreen = screen;
+
+        if (ScreenImage != null)
+        {
+            ScreenImage.color = screen;
+
+            // texts that belong to no page (the footer)
+            foreach (Transform child in ScreenImage.transform)
+            {
+                TMP_Text text = child.GetComponent<TMP_Text>();
+                if (text != null) text.color = ink;
+            }
+        }
+
+        if (SlateFrame != null)
+        {
+            foreach (Graphic graphic in SlateFrame)
+            {
+                if (graphic == null) continue;
+                Color tint = ink;
+                tint.a = graphic.color.a;
+                graphic.color = tint;
+            }
+        }
+
+        if (CoresPage == null) return;
+
+        foreach (Button button in CoresPage.GetComponentsInChildren<Button>(true))
+        {
+            ColorBlock colors = button.colors;
+            colors.selectedColor = ink;
+            colors.pressedColor = ink;
+            button.colors = colors;
+        }
+    }
+
+    private void FillSectors(World world)
+    {
+        List<string> scenes = Levels(world);
+        string[] best = new string[scenes.Count];
+
+        for (int i = 0; i < best.Length; i++)
+        {
+            float time = PlayerPrefs.GetFloat("BestTime_" + scenes[i], -1f);   // same key as LevelManager
+            if (time >= 0f) best[i] = FormatTime(time);
+        }
+
+        Color ink = world.Data != null ? world.Data.Color : TextColor;
+        ink.a = 1f;
+        Color screen = world.Data != null ? Color.Lerp(Color.black, ink, WorldScreenTint) : ScreenColor;
+        screen.a = ScreenColor.a;
+
+        SetInk(ink, screen);
+        SectorsPanel.Show(world.Title, ink, scenes.ToArray(), best);
+
+        // the buttons take the new color
+        _shownSelection = null;
+        RefreshButtonLabels();
     }
 
     private void FillCoresPage()
@@ -1034,13 +1218,20 @@ public class CabinetMenu : MonoBehaviour
         if (Worlds == null || Worlds.Length == 0) return;
 
         World world = Worlds[_world];
+
+        if (SectorsPanel != null)
+        {
+            FillSectors(world);
+            return;
+        }
+
         StringBuilder left = new StringBuilder("<mspace=0.6em>");
         StringBuilder right = new StringBuilder("<mspace=0.6em>");
         int worldFound = 0;
 
-        for (int i = 1; i <= world.LevelCount; i++)
+        for (int i = 1; i <= world.Count; i++)
         {
-            string scene = world.ScenePrefix + i.ToString("00");
+            string scene = world.Scene(i);
             int stars = LevelManager.GetSavedStars(scene);
             float best = PlayerPrefs.GetFloat("BestTime_" + scene, -1f);   // same key as LevelManager
 
@@ -1054,9 +1245,9 @@ public class CabinetMenu : MonoBehaviour
         CountCores(out int found, out int max);
 
         if (WorldTitleText != null)
-            WorldTitleText.text = "WORLD " + (_world + 1) + " : " + world.Name + "   " + worldFound + " / " + world.LevelCount * 3;
+            WorldTitleText.text = "WORLD " + (_world + 1) + " : " + world.Name + "   " + worldFound + " / " + world.Count * 3;
 
-        if (TotalText != null) TotalText.text = "TOTAL CORES " + found + " / " + max;
+        if (TotalText != null) TotalText.text = "TOTAL CHIPS " + found + " / " + max;
         if (LeftColumnText != null) LeftColumnText.text = left.ToString();
         if (RightColumnText != null) RightColumnText.text = right.ToString();
     }

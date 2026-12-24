@@ -7,13 +7,16 @@ using UnityEngine;
 // STRUCTURE (the menu GameObject > Elemento > Hazards > Fire Jet builds it):
 //   FireJet          this script + a solid Box Collider (the nozzle the ball can stand next to)
 //    +- Nozzle       the picture of the base, no collider
+//    +- Exhaust      the pipe the flame comes out of (Neck, Mouth, Throat), no collider. Picture only.
 //    +- KillZone     Box Collider [trigger] + Hazard (only enabled while the flame is ON)
 //    +- Flame        Particle System (Looping ON, Play On Awake OFF): plays only while the flame is ON
 //    +- WarnEffect   Particle System (Looping ON, Play On Awake OFF): plays only during the warning
 //
 // HEIGHT: how long the flame is (in units, measured from the top of the nozzle). Change it in the
 // Inspector: the kill zone follows right away (also in edit mode, select the jet to see the orange box),
-// and the flame particles are stretched to match when you press Play. 3 = the original jet.
+// and when you press Play the flame follows: faster particles, more of them, and a narrower cone, so a long
+// flame is as full and as wide as a short one. 3 = the original jet.
+// ALWAYS stretch with this field. Never scale the object or edit the KillZone box: the flame cannot see that.
 // The Visual Level Sketcher and the Level Table Builder already write "Height=..." into this field.
 //
 // FAIRNESS: it follows the LEVEL CLOCK like every other moving hazard:
@@ -49,6 +52,10 @@ public class FireJet : MonoBehaviour, IResettable
     [Tooltip("Fine tuning of the particle length only (not the kill zone). 1 = no change. Raise it if the flame looks shorter than the orange gizmo box.")]
     [Range(0.5f, 1.5f)] public float FlameVisualMatch = 1f;
 
+    // On = the flame is already at full length the moment it starts to kill (no invisible danger at the tip)
+    [Tooltip("On = the flame appears at full length at the exact moment the kill zone turns on. Off = it grows out of the nozzle, but the tip kills before the fire gets there.")]
+    public bool FullLengthAtOnce = true;
+
     // Where the flame starts, in the jet's own space (the top of the 0.5 tall nozzle)
     private const float NozzleTop = 0.5f;
 
@@ -65,6 +72,20 @@ public class FireJet : MonoBehaviour, IResettable
     // Looping sparks, played during the warning
     public ParticleSystem WarnEffect;
 
+    [Header("Exhaust look (optional)")]
+    // The parts of the exhaust that heat up. They swap between the 3 materials below, in step with the flame.
+    [Tooltip("The parts of the exhaust that heat up (Neck and Throat). Empty = nothing changes color.")]
+    public Renderer[] HeatParts;
+
+    // Cold: the flame is off
+    public Material HeatOff;
+
+    // Heating up: during the warning (Warn Time)
+    public Material HeatWarn;
+
+    // Burning: the flame kills
+    public Material HeatOn;
+
     private enum Phase
     {
         Off,
@@ -78,19 +99,34 @@ public class FireJet : MonoBehaviour, IResettable
     private float _period;
     private float _warn;
 
-    // the particle speeds as they were made (the length is set from these, so it never adds up)
+    // the particle values as they were made (the length is set from these, so it never adds up)
     private ParticleSystem[] _flameSystems;
-    private float[] _baseSpeeds;
+    private ParticleSystem.MinMaxCurve[] _baseSpeeds;
+    private ParticleSystem.MinMaxCurve[] _baseRates;
+    private int[] _baseMax;
+    private float[] _baseAngles;
+    private float _flameLife;       // the longest life of a flame particle (used to start with a full flame)
 
     private void Awake()
     {
         if (Flame != null)
         {
             _flameSystems = Flame.GetComponentsInChildren<ParticleSystem>(true);
-            _baseSpeeds = new float[_flameSystems.Length];
+            int count = _flameSystems.Length;
+            _baseSpeeds = new ParticleSystem.MinMaxCurve[count];
+            _baseRates = new ParticleSystem.MinMaxCurve[count];
+            _baseMax = new int[count];
+            _baseAngles = new float[count];
 
-            for (int i = 0; i < _flameSystems.Length; i++)
-                _baseSpeeds[i] = _flameSystems[i].main.startSpeedMultiplier;
+            for (int i = 0; i < count; i++)
+            {
+                ParticleSystem.MainModule main = _flameSystems[i].main;
+                _baseSpeeds[i] = main.startSpeed;
+                _baseRates[i] = _flameSystems[i].emission.rateOverTime;
+                _baseMax[i] = main.maxParticles;
+                _baseAngles[i] = _flameSystems[i].shape.angle;
+                _flameLife = Mathf.Max(_flameLife, main.startLifetime.constantMax);
+            }
         }
 
         ApplyHeight();
@@ -129,7 +165,7 @@ public class FireJet : MonoBehaviour, IResettable
     // ------------------------------------------------------------------
     // FLAME LENGTH
     // ------------------------------------------------------------------
-    // Sets the kill zone (always) and the particle speed (only while playing).
+    // Sets the kill zone (always) and the flame particles (only while playing).
     private void ApplyHeight()
     {
         ApplyKillZoneSize();
@@ -139,13 +175,32 @@ public class FireJet : MonoBehaviour, IResettable
         // the particles live the same time, so going faster = going further
         float scale = Height / OriginalHeight * FlameVisualMatch;
 
+        // a longer flame needs more particles (or it has holes) and a narrower cone (or it gets wider than the kill zone)
+        float longer = Mathf.Max(scale, 1f);
+
         for (int i = 0; i < _flameSystems.Length; i++)
         {
             if (_flameSystems[i] == null) continue;
 
             ParticleSystem.MainModule main = _flameSystems[i].main;
-            main.startSpeedMultiplier = _baseSpeeds[i] * scale;
+            main.startSpeed = Scaled(_baseSpeeds[i], scale);
+            main.maxParticles = Mathf.CeilToInt(_baseMax[i] * longer);
+
+            ParticleSystem.EmissionModule emission = _flameSystems[i].emission;
+            emission.rateOverTime = Scaled(_baseRates[i], longer);
+
+            ParticleSystem.ShapeModule shape = _flameSystems[i].shape;
+            shape.angle = Mathf.Atan(Mathf.Tan(_baseAngles[i] * Mathf.Deg2Rad) / longer) * Mathf.Rad2Deg;
         }
+    }
+
+    // Multiplies the slowest AND the fastest value (Unity's own "multiplier" only touches the fastest one)
+    private static ParticleSystem.MinMaxCurve Scaled(ParticleSystem.MinMaxCurve value, float scale)
+    {
+        value.constantMin *= scale;
+        value.constantMax *= scale;
+        value.curveMultiplier *= scale;
+        return value;
     }
 
     // The kill zone goes from the top of the nozzle up to (Height x KillCoverage)
@@ -197,8 +252,25 @@ public class FireJet : MonoBehaviour, IResettable
         if (KillZone != null)
             KillZone.enabled = phase == Phase.On;
 
+        // start with a flame that is already full length: what you see is what kills
+        if (phase == Phase.On && FullLengthAtOnce && Flame != null && !Flame.isEmitting)
+            Flame.Simulate(_flameLife, true, true);
+
         SetPlaying(Flame, phase == Phase.On);
         SetPlaying(WarnEffect, phase == Phase.Warn);
+        SetHeat(phase == Phase.On ? HeatOn : phase == Phase.Warn ? HeatWarn : HeatOff);
+    }
+
+    // Swapping a shared material costs nothing per frame and keeps many jets cheap to draw
+    private void SetHeat(Material material)
+    {
+        if (material == null || HeatParts == null) return;
+
+        for (int i = 0; i < HeatParts.Length; i++)
+        {
+            if (HeatParts[i] != null)
+                HeatParts[i].sharedMaterial = material;
+        }
     }
 
     private static void SetPlaying(ParticleSystem system, bool play)
@@ -207,7 +279,7 @@ public class FireJet : MonoBehaviour, IResettable
 
         if (play)
         {
-            if (!system.isPlaying)
+            if (!system.isEmitting || !system.isPlaying)
                 system.Play(true);
         }
         else if (system.isEmitting)
