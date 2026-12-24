@@ -15,9 +15,11 @@ public class HubDropHatch : MonoBehaviour
     private bool _wasOpen;
     private float _time = -1f;
     private Vector3 _place;
+    private bool _ready;
 
     private void Start()
     {
+        _ready = true;
         _wasOpen = Lock == null || Hatch == null || Lock.IsOpen;
         if (Hatch != null) _place = Hatch.position;
     }
@@ -41,5 +43,17 @@ public class HubDropHatch : MonoBehaviour
         _time = Mathf.Min(_time + Time.deltaTime, FallTime);
         float k = _time / FallTime;
         Hatch.position = _place + Vector3.down * (FallDistance * k * k);
+    }
+
+    // Test Shot: the lid back in its place, solid, ready to fall at the next open (or staying there if the lock is open)
+    public void PutBack()
+    {
+        if (!_ready || Lock == null || Hatch == null) return;
+
+        _wasOpen = Lock.IsOpen;
+        _time = -1f;
+        Hatch.position = _place;
+        foreach (Collider item in Hatch.GetComponentsInChildren<Collider>(true))
+            item.enabled = true;
     }
 }

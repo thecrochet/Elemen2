@@ -16,6 +16,9 @@ using UnityEngine.UI;
 //   - FireBridge (HubBridgeSpark): Build linked, arcs a little thinner and shorter
 //   - the HUB Sfx (scene values only, never its prefab): 3D distance on, Hear Distance 66, the Checkpoint chime silent
 // The camera points are placed from the real geometry (the values tuned in D1): tune them by hand afterwards (select Shot_Fire to see the path).
+//
+// Elemento > Hub > Build Unlock Shot (D2) > Earth: adds the shot of ONE more world to the same system (after D1).
+// Same rules: it lists everything, asks first, deletes nothing, refuses to run twice, and touches nothing of the other worlds.
 public static class HubUnlockBuilder
 {
     private const string PrefabPath = "Assets/Prefabs/Hub/HubUnlockShots.prefab";
@@ -587,6 +590,244 @@ public static class HubUnlockBuilder
             entry.FindPropertyRelative("Lock").objectReferenceValue = links.Locks[i];
             entry.FindPropertyRelative("Quadrant").intValue = i;   // 0 Fire, 1 Earth, 2 Air, 3 Water, 4 Core
         }
+        so.ApplyModifiedProperties();
+    }
+
+    // ==================================================================
+    // D2: ONE MORE WORLD
+    // ==================================================================
+    private const string EarthRootName = "HubUnlock_Earth";
+    private const string WorldEarthPath = "Assets/Data/Worlds/World_Earrth.asset";   // the asset's real name
+
+    private const float EarthCollapseSpeed = 7.8f;   // the farthest block is 12.4 u from the keystone: 1.6 s
+    private const float EarthHideDelay = 1.8f;       // the pile's objects go once the camera has passed them
+    private const float EarthSpreadSeconds = 1.5f;
+    private const float EarthRiseTime = 1.5f;
+    private const float EarthWaveSeconds = 1.8f;     // every rock bursts at least 8 u ahead of the camera
+    private const float EarthBurstScale = 2.2f;      // the rocks burst farther from the camera than the pile
+
+    // the extra rocks behind the pile: distance along the bridge, side, height of the middle, size, tilt (pitch, yaw, roll)
+    private static readonly (float d, float side, float y, Vector3 size, Vector3 tilt)[] EarthRocks =
+    {
+        (64f,   -3.5f, 1.8f, new Vector3(4f, 4f, 3f), new Vector3(-9f, 20f, 12f)),
+        (66.5f,  4.0f, 2.2f, new Vector3(4f, 5f, 4f), new Vector3(12f, -15f, -8f)),
+        (69f,    0.5f, 1.8f, new Vector3(5f, 4f, 3f), new Vector3(-14f, 8f, 10f)),
+        (71.5f, -5.0f, 2.6f, new Vector3(5f, 6f, 4f), new Vector3(10f, 25f, -11f)),
+        (74f,    3.0f, 1.4f, new Vector3(3f, 3f, 3f), new Vector3(20f, -30f, 15f)),
+        (76.5f, -1.5f, 2.2f, new Vector3(5f, 5f, 3f), new Vector3(-10f, 12f, -9f)),
+        (79f,    5.2f, 2.6f, new Vector3(5f, 6f, 4f), new Vector3(9f, -22f, 12f)),
+        (81.5f, -4.0f, 1.8f, new Vector3(3f, 4f, 3f), new Vector3(-16f, 35f, 8f)),
+        (84f,    1.5f, 2.2f, new Vector3(6f, 5f, 4f), new Vector3(11f, -8f, -10f)),
+        (86.5f, -5.5f, 2.2f, new Vector3(4f, 5f, 4f), new Vector3(-12f, 18f, 14f)),
+        (89f,    4.5f, 1.8f, new Vector3(4f, 4f, 3f), new Vector3(15f, -25f, -12f)),
+        (91.5f, -1.0f, 2.6f, new Vector3(5f, 6f, 3f), new Vector3(-8f, 10f, 9f)),
+        (94.5f,  3.5f, 1.4f, new Vector3(3f, 3f, 4f), new Vector3(18f, -18f, 16f)),
+        (98f,   -3.0f, 2.6f, new Vector3(6f, 6f, 4f), new Vector3(-11f, 28f, -13f)),
+    };
+
+    private class EarthLinks
+    {
+        public HubUnlockDirector Director;
+        public HubLock Lock;
+        public HubLandslide Landslide;
+        public Transform Platter;
+        public HubSocketGlow Glow;
+        public WorldData World;
+        public Transform RockVisual;            // the Visual of an ordinary block of the pile (mesh, material, break burst)
+        public ParticleSystem RockBurst;
+    }
+
+    [MenuItem("Elemento/Hub/Build Unlock Shot (D2)/Earth")]
+    private static void BuildEarth()
+    {
+        const string title = "Build Unlock Shot (D2): Earth";
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog(title, "Stop Play mode first.", "OK");
+            return;
+        }
+
+        string problem = FindEarth(out EarthLinks links);
+        if (problem != null)
+        {
+            EditorUtility.DisplayDialog(title, problem, "OK");
+            return;
+        }
+
+        string list =
+            "In " + EditorSceneManager.GetActiveScene().path + ":\n\n" +
+            "CREATE scene objects under " + EarthRootName + ":\n" +
+            "  Shot_Earth: HubUnlockShot (9 s, 5 beats), Focus, 6 camera points\n" +
+            "  Rock_Wave: HubRockWave and " + EarthRocks.Length + " decoration rocks behind the pile (no collider), copies of the look of " + links.RockVisual.parent.name + "\n" +
+            "  Light_From (the entrance of the chip), Break_Burst (one copy of the pile's burst, for the platter and the rocks)\n\n" +
+            "CHANGE " + links.Landslide.name + " (HubLandslide): Collapse Speed " + links.Landslide.CollapseSpeed + " -> " + EarthCollapseSpeed +
+            "; Riders = " + links.Platter.name + " (it falls with the pile); Rider Burst\n" +
+            "CHANGE " + links.Lock.name + " (HubLock): Hide Delay " + links.Lock.HideDelay + " -> " + EarthHideDelay + "\n" +
+            "CHANGE " + links.Glow.name + " (HubSocketGlow): Spread From = Light_From; Spread Seconds " + EarthSpreadSeconds + "; Rise Time " + links.Glow.RiseTime + " -> " + EarthRiseTime + "\n" +
+            "CHANGE " + links.Director.name + " (HubUnlockDirector): Shot_Earth added to Shots; Test Shot = Shot_Earth\n\n" +
+            "Nothing is deleted, the other worlds are not touched. The scene is saved at the end.";
+
+        if (!EditorUtility.DisplayDialog(title, list, "Build", "Cancel"))
+            return;
+
+        Undo.SetCurrentGroupName(title);
+        int group = Undo.GetCurrentGroup();
+        HubUnlockShot shot = MakeEarth(links);
+        AddShot(links.Director, shot);
+        Undo.CollapseUndoOperations(group);
+
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        Selection.activeObject = shot.gameObject;
+        Debug.Log(title + ": done.\n" + list);
+    }
+
+    private static string FindEarth(out EarthLinks links)
+    {
+        links = new EarthLinks();
+        if (!EditorSceneManager.GetActiveScene().path.EndsWith("HUB.unity")) return "Open HUB.unity first.";
+        if (FindByName(EarthRootName) != null) return "Already built (" + EarthRootName + " is in the scene). Nothing was changed.";
+
+        links.Director = Object.FindFirstObjectByType<HubUnlockDirector>(FindObjectsInactive.Include);
+        foreach (HubLock hubLock in Object.FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (hubLock.Id == "Earth") links.Lock = hubLock;
+        links.Landslide = Object.FindFirstObjectByType<HubLandslide>(FindObjectsInactive.Include);
+        links.Platter = FindByName("Slide_Platter");
+        foreach (HubSocketGlow glow in Object.FindObjectsByType<HubSocketGlow>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (links.Lock != null && glow.Lock == links.Lock) links.Glow = glow;
+        links.World = AssetDatabase.LoadAssetAtPath<WorldData>(WorldEarthPath);
+
+        if (links.Director == null) return "HubUnlockDirector not found: run Build Unlock Shots (D1) first.";
+        if (links.Lock == null) return "HubLock Earth not found.";
+        if (links.Landslide == null || links.Landslide.Keystone == null || links.Landslide.Pile == null) return "HubLandslide (with its Keystone and Pile) not found.";
+        if (links.Platter == null) return "Slide_Platter not found.";
+        if (links.Glow == null) return "The HubSocketGlow of the Earth lock was not found.";
+        if (links.World == null) return WorldEarthPath + " not found.";
+
+        foreach (DestructibleObject block in links.Landslide.Pile.GetComponentsInChildren<DestructibleObject>(true))
+        {
+            if (block == links.Landslide.Keystone || block.BreakEffect == null || links.RockVisual != null) continue;
+            Transform visual = block.transform.Find("Visual");
+            if (visual == null || visual.GetComponent<MeshRenderer>() == null || !block.BreakEffect.transform.IsChildOf(visual)) continue;
+            links.RockVisual = visual;
+            links.RockBurst = block.BreakEffect;
+        }
+        if (links.RockVisual == null) return "No block of the pile has a Visual with its break burst inside.";
+        return null;
+    }
+
+    private static HubUnlockShot MakeEarth(EarthLinks links)
+    {
+        var root = new GameObject(EarthRootName);
+        Undo.RegisterCreatedObjectUndo(root, "Build Unlock Shot");
+
+        Vector3 up = Vector3.up;
+        Vector3 along = new Vector3(1f, 0f, 1f).normalized;   // from the lobby to the Earth world, the line of the bridge
+        Vector3 side = Vector3.Cross(up, along);              // to the right, looking at the world
+        Vector3 At(float d, float s, float y) => along * d + side * s + up * y;
+
+        // ---- the extra rocks ----
+        var waveObject = new GameObject("Rock_Wave");
+        waveObject.transform.SetParent(root.transform, false);
+        HubRockWave wave = waveObject.AddComponent<HubRockWave>();
+        var rocks = new Renderer[EarthRocks.Length];
+        for (int i = 0; i < EarthRocks.Length; i++)
+        {
+            var data = EarthRocks[i];
+            GameObject rock = Object.Instantiate(links.RockVisual.gameObject, waveObject.transform);
+            rock.name = "Rock_" + i.ToString("00");
+            rock.layer = 0;
+            rock.transform.SetPositionAndRotation(At(data.d, data.side, data.y), Quaternion.Euler(data.tilt.x, 45f + data.tilt.y, data.tilt.z));
+            rock.transform.localScale = data.size;
+            rocks[i] = rock.GetComponent<MeshRenderer>();
+            // the copy keeps only its mesh: no particle, and never a collider
+            for (int c = rock.transform.childCount - 1; c >= 0; c--) Object.DestroyImmediate(rock.transform.GetChild(c).gameObject);
+            foreach (Collider item in rock.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(item);
+        }
+        wave.Lock = links.Lock;
+        wave.Rocks = rocks;
+        wave.WaveSeconds = EarthWaveSeconds;
+
+        // one burst for the platter and the rocks (the wave makes its copies at the start: a particle system is 5000 lines in the scene file)
+        GameObject burst = Object.Instantiate(links.RockBurst.gameObject, root.transform);
+        burst.name = "Break_Burst";
+        burst.transform.SetPositionAndRotation(new Vector3(links.Platter.position.x, 1f, links.Platter.position.z), Quaternion.identity);
+        foreach (ParticleSystem part in burst.GetComponentsInChildren<ParticleSystem>(true))
+            part.transform.localScale = Vector3.one * (part.name == "Flash" ? 1f : EarthBurstScale);   // its white square stays small: no hard flash
+        wave.Burst = burst.GetComponent<ParticleSystem>();
+
+        Transform lightFrom = Point("Light_From", root.transform, new Vector3(74f, 0f, 74f), new Vector3(120f, 0f, 120f));
+
+        // ---- the shot ----
+        var shotObject = new GameObject("Shot_Earth");
+        shotObject.transform.SetParent(root.transform, false);
+        HubUnlockShot shot = shotObject.AddComponent<HubUnlockShot>();
+        shot.Lock = links.Lock;
+        shot.World = links.World;
+        shot.Focus = Point("Focus", shotObject.transform, new Vector3(112f, 4f, 112f), new Vector3(160f, 4f, 160f));
+        shot.Beats = new[]
+        {
+            new HubUnlockShot.Beat { Name = "Hit", Seconds = 0.4f },
+            new HubUnlockShot.Beat { Name = "Fall", Seconds = 1.6f },
+            new HubUnlockShot.Beat { Name = "Wave", Seconds = 2.4f },
+            new HubUnlockShot.Beat { Name = "World", Seconds = 2.6f },
+            new HubUnlockShot.Beat { Name = "Back", Seconds = 2f },
+        };
+        shot.ZapBeat = shot.CableBeat = shot.BuildBeat = -1;
+        shot.Routes = new HubUnlockShot.CableRoute[0];
+        shot.EarlyStart = links.Landslide;
+        shot.WaveBeat = 2;
+        shot.Wave = wave;
+        shot.RevealBeat = 3;
+        shot.RevealDelay = 0.1f;
+        shot.TextDelay = 0.2f;
+        shot.TextOutBeat = 4;
+        shot.MaxTurnSpeed = 80f;   // the ball can hit the keystone with the player's camera looking anywhere
+
+        Transform parent = shotObject.transform;
+        Vector3 world = new Vector3(125f, 0f, 125f);         // the last point is high: the portal is seen over the ramparts
+        shot.Keys = new[]
+        {
+            Key("Pile_1", parent, At(38f, 3f, 2.2f), At(55f, 0f, 4.5f), 55f, 1, 0.6f),
+            Key("Pile_2", parent, At(41f, 2.6f, 2.5f), At(57f, 0f, 4f), 55f, 1, 1f),
+            Key("Wave_1", parent, At(62f, 1.2f, 5f), At(92f, 0f, 2.5f), 58f, 2, 0.45f),
+            Key("Wave_2", parent, At(88f, 0f, 9f), At(130f, 0f, 1f), 58f, 2, 1f),
+            Key("World_1", parent, At(101f, 0f, 24f), world, 58f, 3, 0.5f),
+            Key("World_2", parent, At(107f, 0f, 41f), world, 58f, 3, 1f),
+        };
+
+        // ---- the existing objects ----
+        var slide = new SerializedObject(links.Landslide);
+        slide.FindProperty("CollapseSpeed").floatValue = EarthCollapseSpeed;
+        SerializedProperty riders = slide.FindProperty("Riders");
+        riders.arraySize = 1;
+        riders.GetArrayElementAtIndex(0).objectReferenceValue = links.Platter;
+        slide.FindProperty("RiderBurst").objectReferenceValue = wave.Burst;
+        slide.ApplyModifiedProperties();
+
+        var hubLock = new SerializedObject(links.Lock);
+        hubLock.FindProperty("HideDelay").floatValue = EarthHideDelay;
+        hubLock.ApplyModifiedProperties();
+
+        var glowSo = new SerializedObject(links.Glow);
+        glowSo.FindProperty("SpreadFrom").objectReferenceValue = lightFrom;
+        glowSo.FindProperty("SpreadSeconds").floatValue = EarthSpreadSeconds;
+        glowSo.FindProperty("RiseTime").floatValue = EarthRiseTime;
+        glowSo.ApplyModifiedProperties();
+
+        EditorUtility.SetDirty(shot);
+        EditorUtility.SetDirty(wave);
+        return shot;
+    }
+
+    // one more shot in the director's list (the others stay as they are)
+    private static void AddShot(HubUnlockDirector director, HubUnlockShot shot)
+    {
+        var so = new SerializedObject(director);
+        SerializedProperty shots = so.FindProperty("Shots");
+        shots.arraySize++;
+        shots.GetArrayElementAtIndex(shots.arraySize - 1).objectReferenceValue = shot;
+        so.FindProperty("TestShot").objectReferenceValue = shot;
         so.ApplyModifiedProperties();
     }
 }

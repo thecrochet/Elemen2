@@ -196,6 +196,14 @@ public class HubLock : MonoBehaviour
         SetActive(HideWhenOpen, false);
     }
 
+    // An unlock shot that ends early (the ball died): the obstacle goes now, or a respawn would show it again until the Hide Delay
+    public void HideAtOnce()
+    {
+        if (!IsOpen) return;
+        CancelInvoke(nameof(HideNow));
+        HideNow();
+    }
+
     private void HideRevealNow()
     {
         SetActive(HideOnReveal, false);
@@ -245,6 +253,26 @@ public class HubLock : MonoBehaviour
         SetActive(HideWhenOpen, true);
         SetActive(ShowOnReveal, false);
         SetActive(HideOnReveal, true);
+
+        int broken = ResetBlocks();
+        if (broken > 0)
+            Debug.LogWarning("HubLock " + Id + ": " + broken + " block(s) were saved as broken by a checkpoint of this Play session, " +
+                             "the test cannot put them back. Stop and start Play to test with the whole obstacle.", this);
+    }
+
+    // What the shot broke is whole again. Returns how many blocks stay broken (saved by a checkpoint).
+    private int ResetBlocks()
+    {
+        int broken = 0;
+        if (Blocks == null) return broken;
+
+        foreach (DestructibleObject block in Blocks)
+        {
+            if (block == null) continue;
+            block.ResetObject();
+            if (block.IsBroken) broken++;
+        }
+        return broken;
     }
 
     // Everything as it was before BeginTest
@@ -264,6 +292,7 @@ public class HubLock : MonoBehaviour
 
         IsOpen = _testWasOpen;
         IsRevealed = _testWasRevealed;
+        ResetBlocks();
         IsTesting = false;
     }
 

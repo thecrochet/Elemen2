@@ -12,6 +12,7 @@ using UnityEngine.InputSystem;
 //     follows the shot, and lands exactly on the gameplay view again: a cut with no blend, the controls come back.
 //   - the ball is never moved. If it dies or respawns anyway, the shot ends at once and the world is finished (revealed, bridge whole).
 //   - two locks at the same moment: the second shot waits for the first.
+//   - a shot with an Early Start (Earth) starts at the hit on its landslide, with no wait; its lock opens while it plays.
 // Every way out (the end, death, Disable, Destroy, an error) gives everything back and finishes the world.
 // Music: the hub track's layer of each world is on once the world is revealed (asked for early by a shot, so it is playing at the reveal).
 // A lock with no shot is revealed in the same frame it opens, as before.
@@ -70,6 +71,8 @@ public class HubUnlockDirector : MonoBehaviour
     private State _state = State.Idle;
     private HubUnlockShot _shot;
     private bool _testing;
+    private bool _early;            // started before its lock opened (HubUnlockShot > Early Start)
+    private int _testCountdown;     // frames before a Test Shot hits its landslide
     private int _route;
     private float _time;
     private float _settle;
@@ -77,6 +80,9 @@ public class HubUnlockDirector : MonoBehaviour
     private float _longest;
     private int _longestFrame;
     private int _frames;
+    private Quaternion _lastRotation;
+    private float _fastestTurn;     // degrees per second
+    private float _fastestTurnAt;
 
     // the queue (a lock opened while another shot plays)
     private HubUnlockShot[] _queue;
@@ -115,6 +121,7 @@ public class HubUnlockDirector : MonoBehaviour
     private int _testQuadrant = -1;
     private HubSocketGlow[] _glows;
     private HubBgQuadrantGlow[] _bgGlows;
+    private HubDropHatch[] _hatches;
 
     // ------------------------------------------------------------------
     // SETUP: everything found and made here, nothing during play
@@ -159,6 +166,7 @@ public class HubUnlockDirector : MonoBehaviour
 
         _glows = FindObjectsByType<HubSocketGlow>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         _bgGlows = FindObjectsByType<HubBgQuadrantGlow>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        _hatches = FindObjectsByType<HubDropHatch>(FindObjectsInactive.Include, FindObjectsSortMode.None);
 
         if (Player == null || GameplayCamera == null || ShotCamera == null)
             Debug.LogWarning("HubUnlockDirector: Player, Gameplay Camera or Shot Camera is missing: the worlds open with no shot.", this);
@@ -166,6 +174,9 @@ public class HubUnlockDirector : MonoBehaviour
 
     private void OnEnable()
     {
+        foreach (HubUnlockShot shot in Shots)
+            if (shot != null && shot.EarlyStart != null) shot.EarlyStart.Started += OnLandslide;
+
         if (Quadrants == null) return;
         foreach (LockQuadrant q in Quadrants)
             if (q.Lock != null) q.Lock.Revealed += OnRevealed;
@@ -181,6 +192,15 @@ public class HubUnlockDirector : MonoBehaviour
 
     private void OnDisable()
     {
+        foreach (HubUnlockShot shot in Shots)
+            if (shot != null && shot.EarlyStart != null) shot.EarlyStart.Started -= OnLandslide;
+        if (_testCountdown > 0)
+        {
+            _testCountdown = 0;
+            if (!s_quitting && _testShot != null) EndTest(_testShot);
+            _testShot = null;
+        }
+
         if (Quadrants != null)
             foreach (LockQuadrant q in Quadrants)
                 if (q.Lock != null) q.Lock.Revealed -= OnRevealed;
@@ -212,6 +232,7 @@ public class HubUnlockDirector : MonoBehaviour
 
         HubUnlockShot shot = ShotOf(hubLock);
         if (shot == null) return false;
+        if (_state != State.Idle && _shot == shot) return true;   // an early start: its shot is already playing
 
         int route = hubLock.IsTesting && TestRoute >= 0 ? TestRoute : shot.FindRoute(hubLock.LastContact);
         if (_state == State.Idle) StartShot(shot, route, hubLock.IsTesting);
@@ -227,6 +248,21 @@ public class HubUnlockDirector : MonoBehaviour
         return true;
     }
 
+    // the keystone of a landslide broke: its shot starts now, the lock opens when the whole pile is down
+    private void OnLandslide(HubLandslide landslide)
+    {
+        if (!isActiveAndEnabled || Player == null || GameplayCamera == null || ShotCamera == null) return;
+        if (_state != State.Idle) return;   // another shot plays: this one waits for its lock, in the queue
+
+        foreach (HubUnlockShot shot in Shots)
+        {
+            if (shot == null || shot.EarlyStart != landslide || !shot.isActiveAndEnabled) continue;
+            if (shot.Lock == null || shot.Lock.IsOpen) continue;
+            StartShot(shot, shot.FindRoute(null), shot.Lock.IsTesting, true);
+            return;
+        }
+    }
+
     private HubUnlockShot ShotOf(HubLock hubLock)
     {
         foreach (HubUnlockShot shot in Shots)
@@ -234,8 +270,11 @@ public class HubUnlockDirector : MonoBehaviour
         return null;
     }
 
-    private void StartShot(HubUnlockShot shot, int route, bool testing)
+    private void StartShot(HubUnlockShot shot, int route, bool testing, bool early = false)
     {
+        _early = early;
+        _fastestTurn = 0f;
+        _fastestTurnAt = 0f;
         _shot = shot;
         _route = route;
         _testing = testing;
@@ -265,6 +304,7 @@ public class HubUnlockDirector : MonoBehaviour
     {
         UpdateMusic();
         if (_restoreBlendFrames > 0 && --_restoreBlendFrames == 0) RestoreBlends();
+        if (_testCountdown > 0 && --_testCountdown == 0) TriggerTest();
         if (_state == State.Idle) return;
 
         try
@@ -282,7 +322,9 @@ public class HubUnlockDirector : MonoBehaviour
     {
         // the ball died or came back somewhere else: end it cleanly
         Vector3 ball = Player.transform.position;
-        if (Player.CurrentState == CharacterState.Dead || (ball - _ballAt).sqrMagnitude > RespawnJump * RespawnJump)
+        float jump = RespawnJump;
+        if (_early) jump += Player.DashMaxSpeed * Time.deltaTime;   // the ball may still be dashing: that is not a respawn
+        if (Player.CurrentState == CharacterState.Dead || (ball - _ballAt).sqrMagnitude > jump * jump)
         {
             EndShot(true);
             return;
@@ -293,7 +335,7 @@ public class HubUnlockDirector : MonoBehaviour
         {
             _settle += Time.deltaTime;
             bool still = _motor == null || (_motor.GroundingStatus.IsStableOnGround && _motor.BaseVelocity.sqrMagnitude < StillSpeed * StillSpeed);
-            if (!still && _settle < MaxSettleWait) return;
+            if (!still && !_early && _settle < MaxSettleWait) return;
 
             _state = State.Playing;
             _time = 0f;
@@ -310,14 +352,29 @@ public class HubUnlockDirector : MonoBehaviour
             _longestFrame = _frames;
         }
 
-        // the music: asked for early enough to play at the reveal
+        // an early start whose lock never opened (a block that does not fall...): give the game back, nothing is revealed
+        if (_early && _time > _shot.OpenTimeout && !_shot.Lock.IsOpen)
+        {
+            Debug.LogWarning("HubUnlockDirector: the lock of " + _shot.name + " did not open in time, the shot ends.", _shot);
+            EndShot(true);
+            return;
+        }
+
+        // the music: asked for early enough to play at the reveal (never before the lock is open)
         int quadrant = QuadrantOf(_shot.Lock);
-        if (quadrant >= 0 && !_layerAsked[quadrant] && _time >= _shot.RevealTime - _shot.MusicLead) AskLayer(quadrant, false);
+        if (quadrant >= 0 && !_layerAsked[quadrant] && _shot.Lock.IsOpen && _time >= _shot.RevealTime - _shot.MusicLead) AskLayer(quadrant, false);
 
         _shot.Tick(_time, dt);
         _shot.Evaluate(Mathf.Min(_time, _shot.Duration), GameplayCamera.State, out Vector3 position, out Quaternion rotation, out float fov);
         ShotCamera.transform.SetPositionAndRotation(position, rotation);
         ShotCamera.Lens.FieldOfView = fov;
+
+        if (_frames > 1 && dt > 0f)
+        {
+            float turn = Quaternion.Angle(_lastRotation, rotation) / dt;
+            if (turn > _fastestTurn) { _fastestTurn = turn; _fastestTurnAt = _time; }
+        }
+        _lastRotation = rotation;
 
         if (_time >= _shot.Duration) EndShot(false);
     }
@@ -448,7 +505,7 @@ public class HubUnlockDirector : MonoBehaviour
             {
                 shot.Finish(early);
                 int quadrant = QuadrantOf(shot.Lock);
-                if (quadrant >= 0 && !_layerAsked[quadrant]) AskLayer(quadrant, false);
+                if (quadrant >= 0 && !_layerAsked[quadrant] && shot.Lock.IsOpen) AskLayer(quadrant, false);
             }
         }
         catch (Exception e) { Debug.LogException(e, this); }
@@ -460,7 +517,8 @@ public class HubUnlockDirector : MonoBehaviour
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (LogFrameTimes && shot != null)
             Debug.Log("HubUnlockDirector: shot " + shot.name + (early ? " ended early" : " done") + " at " + _time.ToString("0.00") +
-                      " s, " + _frames + " frames, longest frame " + (_longest * 1000f).ToString("0.0") + " ms (frame " + _longestFrame + ")", this);
+                      " s, " + _frames + " frames, longest frame " + (_longest * 1000f).ToString("0.0") + " ms (frame " + _longestFrame + ")" +
+                      ", fastest camera turn " + _fastestTurn.ToString("0") + " deg/s at " + _fastestTurnAt.ToString("0.00") + " s", this);
 #endif
 
         if (testing && shot != null) EndTest(shot);
@@ -552,7 +610,7 @@ public class HubUnlockDirector : MonoBehaviour
     public void PlayTestShot()
     {
         if (!Application.isPlaying) { Debug.LogWarning("HubUnlockDirector: Play Test Shot works in Play mode only.", this); return; }
-        if (_state != State.Idle) { Debug.LogWarning("HubUnlockDirector: a shot is already playing.", this); return; }
+        if (_state != State.Idle || _testCountdown > 0) { Debug.LogWarning("HubUnlockDirector: a shot is already playing.", this); return; }
 
         HubUnlockShot shot = TestShot != null ? TestShot : Shots.Length > 0 ? Shots[0] : null;
         if (shot == null || shot.Lock == null) { Debug.LogWarning("HubUnlockDirector: no Test Shot (or it has no Lock).", this); return; }
@@ -569,8 +627,35 @@ public class HubUnlockDirector : MonoBehaviour
         hubLock.BeginTest();
         SetGlows(hubLock, false);
         if (shot.Build != null) shot.Build.ResetClosed();
-        hubLock.Open();   // not saved: the lock is in its test
+        if (shot.Wave != null) shot.Wave.Settle();
+        PutHatchesBack(hubLock);
 
+        if (shot.EarlyStart != null)
+        {
+            // the real start: its keystone is hit. A few frames later: blocks that were switched off must run their Start first.
+            _testShot = shot;
+            _testCountdown = 3;
+            return;
+        }
+
+        hubLock.Open();   // not saved: the lock is in its test
+        CheckTestStarted(shot);
+    }
+
+    private HubUnlockShot _testShot;
+
+    private void TriggerTest()
+    {
+        HubUnlockShot shot = _testShot;
+        _testShot = null;
+        if (shot == null || _state != State.Idle) return;   // every block was already broken: the lock opened, its shot plays
+
+        shot.EarlyStart.Trigger();
+        CheckTestStarted(shot);
+    }
+
+    private void CheckTestStarted(HubUnlockShot shot)
+    {
         if (_state == State.Idle)
         {
             Debug.LogWarning("HubUnlockDirector: the test shot did not start.", this);
@@ -583,6 +668,7 @@ public class HubUnlockDirector : MonoBehaviour
         HubLock hubLock = shot.Lock;
         hubLock.EndTest();
         shot.EndTest();
+        PutHatchesBack(hubLock);
         SetGlows(hubLock, hubLock.IsRevealed);
 
         if (_testQuadrant >= 0)
@@ -591,6 +677,11 @@ public class HubUnlockDirector : MonoBehaviour
             if (PlaysHubTrack()) _engine.SetQuadrantActive(_testQuadrant, _testLayerWas, true);
         }
         _testQuadrant = -1;
+    }
+
+    private void PutHatchesBack(HubLock hubLock)
+    {
+        foreach (HubDropHatch hatch in _hatches) if (hatch != null && hatch.Lock == hubLock) hatch.PutBack();
     }
 
     private void SetGlows(HubLock hubLock, bool lit)

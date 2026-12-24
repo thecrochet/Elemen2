@@ -2,7 +2,12 @@
 
 Mode: claude-code-build
 ONE WORLD PER SESSION, in this order: **D2.1 Earth** (+ the shared code), **D2.2 Air**, **D2.3 Water**, **D2.4 Core**. Stop and report after each; the user
-tests and commits, then says "next world". Read only: sections 1 to 4, YOUR world's section, section 9, and `AI_CONTEXT/CODING_RULES.md`.
+tests and commits. **Build only the world the user names in the chat message. No world named: ask, do not start.**
+
+Docs to read: this file (sections 1 to 4, the section of your world, 9 and 10), `AI_CONTEXT/CODING_RULES.md`. Nothing else unless a step names it.
+
+Recommended for the user: Opus 5.6. Earth and Air = high reasoning. Water and Core = medium.
+Phase E (void fade) is done: its text was in `CURRENT_TASK.md` before this one. Do not build it again.
 This file replaces PART D2 of `HUB_UNLOCK_CAMERA_TASK.md` (D1 = shared system + Fire, done).
 Checked against `main` at commit ff271be (Dec 24 2026), by reading files only, never in Play mode. If the project disagrees with this file, trust the
 project and say so.
@@ -39,7 +44,7 @@ Frame times = the line `HubUnlockDirector` already logs at the end of each shot.
 ## 3. Files you may touch
 - `HubUnlockShot.cs`, `HubUnlockDirector.cs`, `HubLock.cs`, `HubSocketGlow.cs`, `HubBridgeBuild.cs`, `HubLandslide.cs`, `HubDropHatch.cs`,
   `Editor/HubUnlockBuilder.cs` (all in `Assets/Scripts/Hub/`), `HUB.unity`
-- One new script per world at most, in `Assets/Scripts/Hub/`, only if nothing existing can do it.
+- New, only if nothing existing can do it: `Assets/Scripts/Hub/HubRockWave.cs` (Earth: the extra rocks), `Assets/Scripts/Hub/HubPulseRing.cs` (Water: the ring)
 - Not allowed: `CC_ELEMENTO.cs`, `DestructibleObject.cs`, `HubPortal.cs`, `HubPortalVisual.cs`, `HubCameraFlip.cs`, `HubVoidFade.cs`, any shader, any
   shared material, the World assets, `HubLayout.asset`.
 - Every new field: Inspector, tooltip, and a default that leaves the FIRE SHOT EXACTLY AS IT IS.
