@@ -26292,6 +26292,10 @@ PrefabInstance:
       propertyPath: Track
       value: 
       objectReference: {fileID: 11400000, guid: a6cbb5571d5d3c94ebfe7bb1c7b828c9, type: 2}
+    - target: {fileID: 6144860962542792167, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
+      propertyPath: UnlockLayerOnGates
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6159365393496628297, guid: 7988d6300917ba9468312360fbe66cf7, type: 3}
       propertyPath: m_Alpha
       value: 0
@@ -31276,6 +31280,18 @@ PrefabInstance:
     - target: {fileID: 6777267979964716671, guid: c83c3cd5fd1687242a34179a54b3c77f, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7517742587336704578, guid: c83c3cd5fd1687242a34179a54b3c77f, type: 3}
+      propertyPath: Layers.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7517742587336704578, guid: c83c3cd5fd1687242a34179a54b3c77f, type: 3}
+      propertyPath: 'Layers.Array.data[0]'
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 7517742587336704578, guid: c83c3cd5fd1687242a34179a54b3c77f, type: 3}
+      propertyPath: 'Layers.Array.data[1]'
+      value: 5
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

@@ -12,6 +12,9 @@ using UnityEngine;
 // shrunk to almost nothing (invisible). Play() gives it its size back. (Switching renderers on in the middle of the
 // ceremony cost a 36-55 ms frame: the culling had to take in new renderers.)
 //
+// THE PIECES OF EACH ELEMENT (rocks, drops, wind, vapour, glider wing) are switched on in the PowerSlateProfile and drawn by
+// PowerSlateShapes.cs when the scene loads. With the default values nothing is added: Base looks as before.
+//
 // The texts, colours and timings come from the PowerSlateProfile. The layout (where each piece sits) is this prefab:
 // move the children in the prefab to change it. Menu option Flashes OFF: no blinking glitch, only smooth fades.
 public class PowerSlate : MonoBehaviour
@@ -97,6 +100,7 @@ public class PowerSlate : MonoBehaviour
     private static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
     private static readonly int FaceColorId = Shader.PropertyToID("_FaceColor");
     private static readonly int SpecularColorId = Shader.PropertyToID("_SpecularColor");
+    private static readonly int BallPositionId = Shader.PropertyToID("_BallPosition");
 
     private PowerSlateProfile _profile;
     private bool _ready;
@@ -110,6 +114,13 @@ public class PowerSlate : MonoBehaviour
     // our own material copies, one per group that fades on its own
     private Material _rings, _dots, _dash, _labelLines, _calloutDots, _bar, _filament, _title, _halo;
     private Color _titleGlow, _haloColor;
+
+    // the pieces of the element (empty for Base)
+    private Material _orbiter, _ribbon, _canopy;
+    private readonly System.Collections.Generic.List<Mesh> _pieceMeshes = new System.Collections.Generic.List<Mesh>();
+    private Transform[] _extraRings = new Transform[0];
+    private int _firstOrbit;      // 0, or the last orbit when the profile wants only one
+    private bool _spin;           // the orbiters are rocks
 
     private Vector3 _barStart, _barEnd;
     private int _shownValue = -1;
@@ -216,7 +227,9 @@ public class PowerSlate : MonoBehaviour
         }
 
         BuildDashes();
-        BuildFilaments();
+        if (_profile.Lightning) BuildFilaments();
+        else if (Filaments != null) Filaments.gameObject.SetActive(false);
+        BuildElementPieces(power);
 
         _ready = true;
         Hide();
@@ -226,6 +239,8 @@ public class PowerSlate : MonoBehaviour
     {
         Destroy(_rings); Destroy(_labelLines); Destroy(_dots); Destroy(_calloutDots);
         Destroy(_dash); Destroy(_bar); Destroy(_filament); Destroy(_title); Destroy(_halo);
+        Destroy(_orbiter); Destroy(_ribbon); Destroy(_canopy);
+        for (int i = 0; i < _pieceMeshes.Count; i++) Destroy(_pieceMeshes[i]);
         if (_filamentMesh != null) Destroy(_filamentMesh);
         if (_dashMesh != null) Destroy(_dashMesh);
     }
@@ -262,6 +277,102 @@ public class PowerSlate : MonoBehaviour
             float a = i * Mathf.PI * 2f / points;
             line.SetPosition(i, new Vector3(Mathf.Cos(a) * rx, Mathf.Sin(a) * ry, 0f));
         }
+    }
+
+    // Rocks, drops, wind, vapour, wing, extra rings: only what the profile asks for
+    private void BuildElementPieces(Color power)
+    {
+        PowerSlateProfile p = _profile;
+
+        // one orbit instead of two: we keep the last one, it crosses the title (the first one goes the same way as the title)
+        _firstOrbit = p.SecondOrbit ? 0 : Mathf.Max(0, Orbits.Length - 1);
+        for (int i = 0; i < _firstOrbit; i++) if (Orbits[i] != null) Orbits[i].enabled = false;
+
+        // what turns on the orbits
+        bool solid = p.Orbiters == PowerSlateProfile.OrbiterKind.Rocks || p.Orbiters == PowerSlateProfile.OrbiterKind.Drops;
+        if (solid && p.OrbiterMaterial == null)
+        {
+            Debug.LogWarning("PowerSlate: " + p.name + " has no Orbiter Material, the dots are used.", p);
+            solid = false;
+        }
+
+        if (solid) _orbiter = Copy(p.OrbiterMaterial, power);
+        _spin = solid && p.Orbiters == PowerSlateProfile.OrbiterKind.Rocks;
+        Mesh drop = solid && !_spin ? Keep(PowerSlateShapes.Drop()) : null;
+
+        for (int i = 0; i < Electrons.Length; i++)
+        {
+            Transform e = Electrons[i];
+            if (e == null) continue;
+
+            if (p.Orbiters == PowerSlateProfile.OrbiterKind.None) { e.gameObject.SetActive(false); continue; }
+            if (!solid || !e.TryGetComponent(out MeshFilter filter) || !e.TryGetComponent(out MeshRenderer body)) continue;
+
+            filter.sharedMesh = _spin ? Keep(PowerSlateShapes.Rock(i)) : drop;
+            body.sharedMaterial = _orbiter;
+            // not all the same size
+            float size = p.OrbiterSize * (1f - 0.18f * (i % 3));
+            e.localScale = new Vector3(size, size, size);
+        }
+
+        // more rings around the ball: copies of the last one, further out
+        LineRenderer last = CoreRings.Length > 0 ? CoreRings[CoreRings.Length - 1] : null;
+        if (last != null && p.ExtraRings > 0)
+        {
+            float radius = CoreRingRadii != null && CoreRingRadii.Length > 0 ? CoreRingRadii[CoreRingRadii.Length - 1] : 1f;
+            _extraRings = new Transform[p.ExtraRings];
+            for (int i = 0; i < p.ExtraRings; i++)
+            {
+                LineRenderer ring = Instantiate(last, last.transform.parent);
+                ring.name = "ExtraRing" + (i + 1);
+                float r = radius + p.ExtraRingGap * (i + 1);
+                Ellipse(ring, r, r);
+                _extraRings[i] = ring.transform;
+            }
+        }
+
+        // the wind or the vapour along each orbit
+        if (p.Ribbons > 0 && p.RibbonMaterial != null)
+        {
+            _ribbon = Copy(p.RibbonMaterial, power);
+            for (int i = _firstOrbit; i < Orbits.Length; i++)
+            {
+                if (Orbits[i] == null) continue;
+                Mesh mesh = Keep(PowerSlateShapes.Ribbons(OrbitRadii, p.Ribbons, p.RibbonSpread, p.RibbonWidth, p.RibbonWave));
+                AddPiece("Ribbons" + (i + 1), Orbits[i].transform, mesh, _ribbon);
+            }
+        }
+
+        // the glider wing. The cords end on the ball: its position is given in the wing's own tilted space
+        if (p.Canopy && p.CanopyMaterial != null && RingsGroup != null)
+        {
+            _canopy = Copy(p.CanopyMaterial, power);
+            Quaternion tilt = Quaternion.Euler(p.CanopyTilt);
+            Vector3 ball = Quaternion.Inverse(tilt) * -p.CanopyOffset;
+            Mesh mesh = Keep(PowerSlateShapes.Canopy(p.CanopySize, ball, p.CanopyCords, 0.014f));
+            Transform wing = AddPiece("Canopy", RingsGroup, mesh, _canopy);
+            wing.localPosition = p.CanopyOffset;
+            wing.localRotation = tilt;
+        }
+    }
+
+    private Mesh Keep(Mesh mesh)
+    {
+        _pieceMeshes.Add(mesh);   // so OnDestroy can delete it
+        return mesh;
+    }
+
+    private Transform AddPiece(string pieceName, Transform parent, Mesh mesh, Material material)
+    {
+        var piece = new GameObject(pieceName);
+        piece.layer = gameObject.layer;
+        piece.transform.SetParent(parent, false);
+        piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer body = piece.AddComponent<MeshRenderer>();
+        body.sharedMaterial = material;
+        body.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        body.receiveShadows = false;
+        return piece.transform;
     }
 
     // Short dashes pointing away from the ball, all around it, a few left out (like the reference)
@@ -396,6 +507,7 @@ public class PowerSlate : MonoBehaviour
 
         transform.SetPositionAndRotation(ball, facing);
         transform.localScale = _scale;
+        if (_orbiter != null) _orbiter.SetVector(BallPositionId, ball);   // the rocks and drops are lit by the ball
         _soft = !GameSettings.Flashes;
         _time = 0f;
         _shownValue = -1;
@@ -459,6 +571,10 @@ public class PowerSlate : MonoBehaviour
         Fade(_rings, rings);
         Fade(_dots, rings);
         Fade(_dash, rings * 0.8f);
+        Fade(_orbiter, rings);
+        Fade(_ribbon, rings);
+        Fade(_canopy, rings);
+        MoveExtraRings(t);
         MoveElectrons(t);
 
         // filaments: a new jagged shape now and then (Flashes OFF: at most 2 per second, and no blink between shapes)
@@ -550,14 +666,30 @@ public class PowerSlate : MonoBehaviour
             Transform e = Electrons[i];
             if (e == null) continue;
 
-            int orbit = i / 2;
+            // only one orbit: they all share it
+            bool single = _firstOrbit > 0;
+            int orbit = single ? _firstOrbit : i / 2;
             if (orbit >= Orbits.Length || Orbits[orbit] == null) continue;
 
             // two electrons per orbit, opposite; the second orbit turns the other way
             float dir = (orbit & 1) == 0 ? 1f : -1f;
-            float a = (t * _profile.ElectronSpeed * dir + (i & 1) * 0.5f + orbit * 0.13f) * Mathf.PI * 2f;
+            float place = single ? i / (float)Electrons.Length : (i & 1) * 0.5f + orbit * 0.13f;
+            float a = (t * _profile.ElectronSpeed * dir + place) * Mathf.PI * 2f;
             Vector3 local = new Vector3(Mathf.Cos(a) * OrbitRadii.x, Mathf.Sin(a) * OrbitRadii.y, 0f);
             e.position = Orbits[orbit].transform.TransformPoint(local);
+
+            // rocks tumble slowly, each one its own way
+            if (_spin) e.localRotation = Quaternion.Euler(i * 70f, i * 130f, (t * _profile.OrbiterSpin + i * 0.21f) * 360f);
+        }
+    }
+
+    // the shockwave: the extra rings swell one after the other
+    private void MoveExtraRings(float t)
+    {
+        for (int i = 0; i < _extraRings.Length; i++)
+        {
+            float s = 1f + _profile.ExtraRingPulse * Mathf.Sin(t * 5f - i * 0.9f);
+            _extraRings[i].localScale = new Vector3(s, s, 1f);
         }
     }
 

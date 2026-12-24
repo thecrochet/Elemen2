@@ -13,27 +13,28 @@ MonoBehaviour:
   m_Name: PowerSlate_Earth
   m_EditorClassIdentifier: Assembly-CSharp::PowerSlateProfile
   Prefab: {fileID: 5176246422842432247, guid: 8f1aa8027f00e874080083af00eec0f2, type: 3}
-  Title: EARTH // ________
-  Subtitle: EARTH CAPTURE ________
-  StatLabel: ________
+  Title: SEDIMENT // CAPTURED
+  TitleScale: 0.76
+  Subtitle: COMPRESSION COMPLETE
+  StatLabel: SHOCKWAVE
   StatValue: 100
   StatSuffix: '%'
   Callouts:
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
+  - DEBRIS // ORBITAL
+  - CRUST INTEGRITY // STABLE
+  - CORE CHARGE // NOMINAL
+  - BEDROCK // ACTIVE
   CornerLeft: SYS // PWR.03
-  CornerRight: E-01 // ________
-  PowerColor: {r: 1.6, g: 0.8, b: 0.3, a: 1}
-  TitleFace: {r: 1, g: 0.925, b: 0.878125, a: 1}
-  BevelHighlight: {r: 1, g: 0.725, b: 0.55312496, a: 1}
-  BevelShadow: {r: 0.48, g: 0.24, b: 0.089999996, a: 1}
-  TitleGlow: {r: 1.6, g: 0.8, b: 0.3, a: 0.7}
-  HaloColor: {r: 1.2, g: 0.6, b: 0.22500001, a: 0.35}
-  LabelColor: {r: 1, g: 0.8, b: 0.675, a: 1}
-  StatValueColor: {r: 1, g: 0.75, b: 0.59375, a: 1}
-  SmallTextColor: {r: 1, g: 0.625, b: 0.390625, a: 0.8}
+  CornerRight: EA-01 // CAPTURED
+  PowerColor: {r: 0.45, g: 2.4, b: 0.75, a: 1}
+  TitleFace: {r: 0.8781, g: 1, b: 0.8969, a: 1}
+  BevelHighlight: {r: 0.5531, g: 1, b: 0.6219, a: 1}
+  BevelShadow: {r: 0.09, g: 0.48, b: 0.15, a: 1}
+  TitleGlow: {r: 0.3, g: 1.6, b: 0.5, a: 0.7}
+  HaloColor: {r: 0.225, g: 1.2, b: 0.375, a: 0.35}
+  LabelColor: {r: 0.675, g: 1, b: 0.725, a: 1}
+  StatValueColor: {r: 0.5938, g: 1, b: 0.6562, a: 1}
+  SmallTextColor: {r: 0.3906, g: 1, b: 0.4844, a: 0.8}
   TitleIn: 0.35
   RingsDelay: 0.1
   LabelsDelay: 0.3
@@ -44,3 +45,23 @@ MonoBehaviour:
   OutTime: 0.45
   ElectronSpeed: 0.35
   FilamentRate: 14
+  Orbiters: 1
+  OrbiterSize: 0.62
+  OrbiterSpin: 0.12
+  OrbiterMaterial: {fileID: 2100000, guid: 512f23f91e03d843bd11864b9ce3eef5, type: 2}
+  SecondOrbit: 1
+  Lightning: 1
+  ExtraRings: 3
+  ExtraRingGap: 0.12
+  ExtraRingPulse: 0.05
+  Ribbons: 0
+  RibbonMaterial: {fileID: 0}
+  RibbonSpread: 0.3
+  RibbonWidth: 0.3
+  RibbonWave: 0.1
+  Canopy: 0
+  CanopyMaterial: {fileID: 0}
+  CanopySize: {x: 4.2, y: 1, z: 1.9}
+  CanopyOffset: {x: 0.1, y: 1.15, z: 0.3}
+  CanopyTilt: {x: -30, y: 22, z: -10}
+  CanopyCords: 6

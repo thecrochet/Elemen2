@@ -2,20 +2,33 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 // Dresses any Elemento level scene with deep layered machine-city backgrounds under a single PROPS root:
 //   PROPS/Far, PROPS/Mid, PROPS/Frame, PROPS/FG, PROPS/Floor, PROPS/Atmosphere.
-// Safe to run again: replaces only the PROPS root in the active scene.
+// Window: Elemento > Props > Dress Active Level (LevelDresserWindow.cs).
+//
+// RUN IT AGAIN after the layout changed: it reads the level again (start, goal, hazards, diamonds, platforms, KillY)
+// and places everything from zero.
+//   KEPT:     PROPS/Manual. Drag the props you placed or tuned by hand in there and no re-dress touches them.
+//   REPLACED: every other child of PROPS.
+// Never touches gameplay objects. One Ctrl+Z brings the old props back.
+//
+// LOOK: every level has its own theme and seed (AllSpecs). A level that is not in the list (a new W2_L03...) gets an
+// automatic theme from its world and number, so neighbours differ. "New look" only changes the variation number.
 public static class LevelDresser
 {
     public const string PropsPrefabsDir = "Assets/Prefabs/Props";
     public const string PalettePath = "Assets/Data/Props/PropWorldPalette.asset";
     public const int HardPropCap = 45;
+    public const string RootName = "PROPS";
+    public const string ManualGroup = "Manual";
 
     public struct LevelThemeSpec
     {
@@ -63,10 +76,10 @@ public static class LevelDresser
             SceneName = "W1_L03", World = PropWorld.Fire, ThemeName = "Thermal Refinery", Seed = 103,
             LandmarkPrefab = "BG_Heatsink_Fins",
             FarPool = new[] { "BG_Heatsink_Fins", "BG_HeatsinkWall", "BG_CapacitorPillar", "BG_ChipMonolith", "BG_ServerTower_Cluster_A" },
-            MidPool = new[] { "BG_ThermalPipe_Vertical", "BG_HeatRise_Curtain", "BG_Conduit_Bundle_A", "BG_ServerRack_Tall" },
+            MidPool = new[] { "BG_ThermalPipe_Vertical", "BG_Resistor_B", "BG_Conduit_Bundle_A", "BG_ServerRack_Tall" },
             FramePool = new[] { "BG_WarningBar_Frame", "BG_SupportBeam" },
             FgPool = new[] { "FG_HeatsinkCorner_B", "BG_QFPChip" },
-            AnimatedPool = new[] { "BG_CPUFan_Giant", "BG_ServerTower_LED_A" },
+            AnimatedPool = new[] { "BG_ServerTower_LED_B", "BG_ServerTower_LED_A" },
             TargetFar = 12, TargetMid = 6, TargetFrame = 2, TargetFg = 2, TargetFloor = 1
         },
         new LevelThemeSpec {
@@ -81,12 +94,12 @@ public static class LevelDresser
         },
         new LevelThemeSpec {
             SceneName = "W1_L05", World = PropWorld.Fire, ThemeName = "Cooling Hall", Seed = 105,
-            LandmarkPrefab = "BG_CPUFan_Giant_B",
+            LandmarkPrefab = "BG_HeatsinkWall",
             FarPool = new[] { "BG_HeatsinkWall", "BG_Heatsink_Fins", "BG_RAMStick_Tower", "BG_CapacitorPillar", "BG_ChipMonolith" },
             MidPool = new[] { "BG_VentGrate_Slats", "BG_ServerRack_Wide", "BG_CircuitBoard_Panel_A", "BG_QFPChip" },
             FramePool = new[] { "BG_SupportBeam_B", "BG_TrussPillar" },
             FgPool = new[] { "FG_HeatsinkCorner", "BG_QFPChip" },
-            AnimatedPool = new[] { "BG_CPUFan_Giant", "BG_CPUFan_Giant_B", "BG_FloatingRack_Open" },
+            AnimatedPool = new[] { "BG_FloatingRack_Open", "BG_ServerTower_LED_A", "BG_LEDRow_B" },
             TargetFar = 13, TargetMid = 6, TargetFrame = 2, TargetFg = 2, TargetFloor = 1
         },
         new LevelThemeSpec {
@@ -131,12 +144,12 @@ public static class LevelDresser
         },
         new LevelThemeSpec {
             SceneName = "W1_L10", World = PropWorld.Fire, ThemeName = "Overclock Highway", Seed = 110,
-            LandmarkPrefab = "BG_CPUFan_Giant_B",
+            LandmarkPrefab = "BG_DataPyramid_L",
             FarPool = new[] { "BG_HeatsinkWall", "BG_ServerTower_Cluster_B", "BG_RAMStick_Tower", "BG_CapacitorPillar", "BG_ChipMonolith", "BG_Heatsink_Fins" },
             MidPool = new[] { "BG_Conduit_Bundle_B", "BG_RibbonCable_Bundle", "BG_ServerRack_Tall", "BG_QFPChip", "BG_CircuitBoard_Panel_A" },
             FramePool = new[] { "BG_SupportBeam_B", "BG_TrussPillar_B" },
             FgPool = new[] { "BG_RAMStick_Tower", "FG_CapacitorEdge" },
-            AnimatedPool = new[] { "BG_CPUFan_Giant_B", "BG_ServerTower_LED_B", "BG_DataPyramid_L" },
+            AnimatedPool = new[] { "BG_ServerTower_LED_B", "BG_FloatingWireCube_L", "BG_ServerTower_LED_A" },
             TargetFar = 16, TargetMid = 8, TargetFrame = 2, TargetFg = 2, TargetFloor = 2
         },
         new LevelThemeSpec {
@@ -153,10 +166,10 @@ public static class LevelDresser
             SceneName = "W1_L12", World = PropWorld.Fire, ThemeName = "Heatsink Canyon", Seed = 112,
             LandmarkPrefab = "BG_Heatsink_Fins",
             FarPool = new[] { "BG_Heatsink_Fins", "BG_HeatsinkWall", "BG_ChipMonolith", "BG_RAMStick_Tower", "BG_ServerTower_Cluster_B" },
-            MidPool = new[] { "BG_ThermalPipe_Vertical", "BG_HeatRise_Curtain", "BG_Resistor_B", "BG_ServerRack_Wide" },
+            MidPool = new[] { "BG_ThermalPipe_Vertical", "BG_Conduit_Bundle_A", "BG_Resistor_B", "BG_ServerRack_Wide" },
             FramePool = new[] { "BG_WarningBar_Frame", "BG_SupportBeam_B" },
             FgPool = new[] { "FG_HeatsinkCorner_B", "BG_RAMStick_Tower" },
-            AnimatedPool = new[] { "BG_CPUFan_Giant", "BG_ServerTower_LED_B" },
+            AnimatedPool = new[] { "BG_ServerTower_LED_A", "BG_ServerTower_LED_B" },
             TargetFar = 14, TargetMid = 7, TargetFrame = 2, TargetFg = 2, TargetFloor = 2
         },
         new LevelThemeSpec {
@@ -176,27 +189,27 @@ public static class LevelDresser
             MidPool = new[] { "BG_InductorRing_B", "BG_ThermalPipe_Vertical", "BG_QFPChip", "BG_CircuitBoard_Panel_A" },
             FramePool = new[] { "BG_WarningBar_Frame", "BG_TrussPillar_B" },
             FgPool = new[] { "FG_CapacitorEdge_B", "BG_QFPChip" },
-            AnimatedPool = new[] { "BG_CPUFan_Giant", "BG_FloatingWireCube_M", "BG_ServerTower_LED_A" },
+            AnimatedPool = new[] { "BG_ElementVein_A", "BG_FloatingWireCube_M", "BG_ServerTower_LED_A" },
             TargetFar = 13, TargetMid = 6, TargetFrame = 2, TargetFg = 2, TargetFloor = 1
         },
         new LevelThemeSpec {
             SceneName = "W1_L15", World = PropWorld.Fire, ThemeName = "Furnace Foundry", Seed = 115,
             LandmarkPrefab = "BG_ChipMonolith",
             FarPool = new[] { "BG_ChipMonolith", "BG_Heatsink_Fins", "BG_ServerTower_Cluster_B", "BG_CapacitorPillar", "BG_CoreBus_Radiator" },
-            MidPool = new[] { "BG_HeatRise_Curtain", "BG_ThermalPipe_Vertical", "BG_ElementVein_B", "BG_ServerRack_Tall" },
+            MidPool = new[] { "BG_Conduit_Bundle_A", "BG_ThermalPipe_Vertical", "BG_ElementVein_B", "BG_ServerRack_Tall" },
             FramePool = new[] { "BG_WarningBar_Frame", "BG_SupportBeam_B" },
             FgPool = new[] { "BG_QFPChip", "FG_HeatsinkCorner_B" },
-            AnimatedPool = new[] { "BG_CPUFan_Giant_B", "BG_ServerTower_LED_B", "BG_DataPyramid_L" },
+            AnimatedPool = new[] { "BG_ChipPedestal_B", "BG_ServerTower_LED_B", "BG_DataPyramid_L" },
             TargetFar = 14, TargetMid = 7, TargetFrame = 2, TargetFg = 2, TargetFloor = 1
         },
         new LevelThemeSpec {
-            SceneName = "W1_L16_BOOS", World = PropWorld.Fire, ThemeName = "Overheat Megacity", Seed = 116,
-            LandmarkPrefab = "BG_CPUFan_Giant_B",
+            SceneName = "W1_L16", World = PropWorld.Fire, ThemeName = "Overheat Megacity", Seed = 116,
+            LandmarkPrefab = "BG_CoreBus_Radiator",
             FarPool = new[] { "BG_ServerTower_Cluster_B", "BG_ChipMonolith", "BG_Heatsink_Fins", "BG_CapacitorPillar", "BG_RAMStick_Tower", "BG_HeatsinkWall" },
-            MidPool = new[] { "BG_CircuitBoard_Panel_B", "BG_ThermalPipe_Vertical", "BG_QFPChip", "BG_ServerRack_Tall", "BG_Conduit_Bundle_B", "BG_HeatRise_Curtain" },
+            MidPool = new[] { "BG_CircuitBoard_Panel_B", "BG_ThermalPipe_Vertical", "BG_QFPChip", "BG_ServerRack_Tall", "BG_Conduit_Bundle_B" },
             FramePool = new[] { "BG_SupportBeam_B", "BG_TrussPillar_B", "BG_WarningBar_Frame" },
             FgPool = new[] { "BG_QFPChip", "BG_RAMStick_Tower" },
-            AnimatedPool = new[] { "BG_CPUFan_Giant_B", "BG_ServerTower_LED_B", "BG_FloatingWireCube_Nested", "BG_CPUFan_Giant" },
+            AnimatedPool = new[] { "BG_ServerTower_LED_B", "BG_FloatingWireCube_Nested", "BG_ServerTower_LED_A" },
             TargetFar = 22, TargetMid = 12, TargetFrame = 3, TargetFg = 2, TargetFloor = 2
         },
         new LevelThemeSpec {
@@ -216,7 +229,7 @@ public static class LevelDresser
             MidPool = new[] { "BG_VentGrate_Slats", "BG_AirflowStream", "BG_FloatingRack_Open", "BG_CircuitBoard_Panel_A", "BG_QFPChip" },
             FramePool = new[] { "BG_SupportBeam_B", "BG_TrussPillar_B" },
             FgPool = new[] { "BG_RAMStick_Tower", "FG_CornerBracket" },
-            AnimatedPool = new[] { "BG_CoolingFan_BladeHub", "BG_FloatingRack_Open", "BG_DataPyramid_L", "BG_FloatingWireCube_Nested" },
+            AnimatedPool = new[] { "BG_CoolingFan_BladeHub", "BG_CPUFan_Giant", "BG_FloatingRack_Open", "BG_DataPyramid_L", "BG_FloatingWireCube_Nested" },
             TargetFar = 14, TargetMid = 7, TargetFrame = 2, TargetFg = 2, TargetFloor = 1
         },
         new LevelThemeSpec {
@@ -231,18 +244,83 @@ public static class LevelDresser
         }
     };
 
-    [MenuItem("Elemento/Props/Dress Active Level")]
-    public static void DressActiveLevelMenu()
+    // ---------- per-level options (saved on this computer; the window edits them) ----------
+
+    private static string Key(string scene, string what) { return "Elemento.Dress." + scene + "." + what; }
+
+    // 1 = the planned amount, 0.5 = half, 1.5 = fuller (never more than HardPropCap props)
+    public static float GetDensity(string scene) { return EditorPrefs.GetFloat(Key(scene, "Density"), 1f); }
+    public static void SetDensity(string scene, float v) { EditorPrefs.SetFloat(Key(scene, "Density"), Mathf.Clamp(v, 0.4f, 1.5f)); }
+
+    // -1 = the planned amount, otherwise 0..2 blurred foreground props
+    public static int GetForeground(string scene) { return EditorPrefs.GetInt(Key(scene, "Foreground"), -1); }
+    public static void SetForeground(string scene, int v) { EditorPrefs.SetInt(Key(scene, "Foreground"), Mathf.Clamp(v, -1, 2)); }
+
+    // Real depth-of-field blur. Off by default (web build). Foreground props are dark and soft-edged without it.
+    public static bool GetBlur(string scene) { return EditorPrefs.GetBool(Key(scene, "Blur"), false); }
+    public static void SetBlur(string scene, bool v) { EditorPrefs.SetBool(Key(scene, "Blur"), v); }
+
+    // 0 = the original look. Each number is another arrangement of the same theme.
+    public static int GetVariation(string scene) { return EditorPrefs.GetInt(Key(scene, "Variation"), 0); }
+    public static void SetVariation(string scene, int v) { EditorPrefs.SetInt(Key(scene, "Variation"), Mathf.Max(0, v)); }
+
+    // ---------- re-dress / remove ----------
+
+    // Props that a re-dress would delete (everything under PROPS outside Manual), and the ones it keeps.
+    public static void CountProps(Scene sc, out int generated, out int manual)
+    {
+        generated = 0;
+        manual = 0;
+        foreach (GameObject root in sc.GetRootGameObjects())
+        {
+            if (root.name != RootName) continue;
+            foreach (Transform child in root.transform)
+            {
+                int n = 0;
+                foreach (Transform t in child.GetComponentsInChildren<Transform>(true))
+                    if (PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)) n++;
+                if (child.name == ManualGroup) manual += n;
+                else generated += n;
+            }
+        }
+    }
+
+    // Removes the generated props, keeps PROPS/Manual. Does not save.
+    public static string RemoveGenerated()
     {
         Scene sc = SceneManager.GetActiveScene();
-        bool ok = EditorUtility.DisplayDialog(
-            "Dress Active Level",
-            $"This will build or replace the PROPS root in '{sc.name}' with layered Far, Mid, Frame, FG, Floor, and Atmosphere objects (CityCarpet, HorizonHaze, DustMotes, DoF Volume).\n\n" +
-            "Only objects under PROPS are touched. Safe to run again. Proceed?",
-            "OK", "Cancel");
-        if (!ok) return;
+        Undo.IncrementCurrentGroup();
+        int group = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Remove generated props");
+        int removed = 0;
+        foreach (GameObject root in sc.GetRootGameObjects())
+        {
+            if (root.name != RootName) continue;
+            for (int i = root.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = root.transform.GetChild(i);
+                if (child.name == ManualGroup) continue;
+                Undo.DestroyObjectImmediate(child.gameObject);
+                removed++;
+            }
+        }
+        GameObject atmo = FindRootAtmosphere(sc);
+        if (atmo != null) { Undo.DestroyObjectImmediate(atmo); removed++; }
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(sc);
+        return $"Removed {removed} generated groups from {sc.name}. {RootName}/{ManualGroup} kept. Not saved.";
+    }
 
-        Debug.Log(DressActiveScene(saveScene: false));
+    // The boss level keeps Atmosphere at the scene root (so the reveal camera does not try to frame it).
+    private static GameObject FindRootAtmosphere(Scene sc)
+    {
+        foreach (GameObject root in sc.GetRootGameObjects())
+        {
+            if (root.name != "Atmosphere") continue;
+            foreach (Transform t in root.transform)
+                if (t.name.StartsWith("BG_CityCarpet", StringComparison.Ordinal)) return root;
+        }
+        return null;
     }
 
     public static string DressSceneAtPath(string scenePath, bool saveScene)
@@ -255,7 +333,17 @@ public static class LevelDresser
     {
         Scene sc = SceneManager.GetActiveScene();
         if (!TryGetSpec(sc.name, out LevelThemeSpec spec))
-            return $"ERROR: No LevelThemeSpec configured for scene '{sc.name}'.";
+            return $"ERROR: '{sc.name}' is not a level name like W2_L03 (worlds 1 to 5), so nothing was changed.";
+
+        // window options for this level
+        float density = GetDensity(sc.name);
+        int foreground = GetForeground(sc.name);
+        int variation = GetVariation(sc.name);
+        spec.TargetFar = Mathf.Max(4, Mathf.RoundToInt(spec.TargetFar * density));
+        spec.TargetMid = Mathf.Max(1, Mathf.RoundToInt(spec.TargetMid * density));
+        spec.TargetFrame = Mathf.RoundToInt(spec.TargetFrame * density);
+        if (foreground >= 0) spec.TargetFg = foreground;
+        int lookSeed = spec.Seed + variation * 37;   // spec.Seed itself stays the seed of the city carpet asset
 
         PropWorldPalette palette = AssetDatabase.LoadAssetAtPath<PropWorldPalette>(PalettePath);
         if (palette == null)
@@ -264,12 +352,26 @@ public static class LevelDresser
         int propsLayer = LayerMask.NameToLayer("Props");
         if (propsLayer < 0) propsLayer = 0;
 
-        // 1. Remove any existing PROPS root (safe idempotent rebuild)
+        // 1. Take PROPS/Manual out, then remove the old PROPS (one undo step for the whole dressing)
+        Undo.IncrementCurrentGroup();
+        int undoGroup = Undo.GetCurrentGroup();
+        Undo.SetCurrentGroupName("Dress level");
+        List<Transform> manualGroups = new List<Transform>();
         foreach (GameObject existingRoot in sc.GetRootGameObjects())
         {
-            if (existingRoot.name == "PROPS")
-                UnityEngine.Object.DestroyImmediate(existingRoot);
+            if (existingRoot.name != RootName) continue;
+            for (int i = existingRoot.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = existingRoot.transform.GetChild(i);
+                if (child.name != ManualGroup) continue;
+                Undo.SetTransformParent(child, null, "Keep Manual props");
+                manualGroups.Add(child);
+            }
+            Undo.DestroyObjectImmediate(existingRoot);
         }
+        GameObject oldRootAtmo = FindRootAtmosphere(sc);
+        bool atmoAtRoot = oldRootAtmo != null;
+        if (atmoAtRoot) Undo.DestroyObjectImmediate(oldRootAtmo);
 
         // 2. Analyze level geometry (start, goal, hazards, playable bounds, KillY, floating platforms)
         AnalyzeScene(propsLayer, out Bounds playBounds, out Vector3 startPos, out Vector3 goalPos,
@@ -285,7 +387,7 @@ public static class LevelDresser
         Transform floorParent = CreateGroup("Floor", root.transform, propsLayer);
         Transform atmoParent = CreateGroup("Atmosphere", root.transform, propsLayer);
 
-        var rng = new System.Random(spec.Seed * 7919 + 13);
+        var rng = new System.Random(lookSeed * 7919 + 13);
         float NextFloat() => (float)rng.NextDouble();
         float Range(float a, float b) => a + (b - a) * NextFloat();
 
@@ -369,6 +471,8 @@ public static class LevelDresser
         }
 
         // A4. Scene-local Depth of Field Volume (per-level profile asset in Assets/Settings/Dressing/)
+        // Only when "Camera blur" is ticked: it is the most expensive part of the dressing
+        if (GetBlur(sc.name))
         {
             GameObject volGo = new GameObject("Dressing_DoF_Volume");
             volGo.transform.SetParent(atmoParent, false);
@@ -376,7 +480,7 @@ public static class LevelDresser
             var vol = volGo.AddComponent<Volume>();
             vol.isGlobal = true;
             vol.priority = 1f; // Above Volume_Bloom (0); only overrides DepthOfField
-            vol.sharedProfile = DressingPiecesBuilder.GetOrCreateLevelDoFProfile(sc.name, 32f, 105f, 1.2f);
+            vol.sharedProfile = LevelDoFProfile(sc.name);
             volGo.AddComponent<DressingDoFFocus>();
         }
 
@@ -421,9 +525,9 @@ public static class LevelDresser
 
         // --- D. FAR SKYLINE (Z +40..+140, uniform scale 1.5..3.0, varied heights, subtle tilts, overlaps) ---
         int farTarget = Mathf.Min(spec.TargetFar, HardPropCap - placedPropsCount - spec.TargetMid - spec.TargetFg);
-        farTarget = Mathf.Max(6, farTarget);
+        farTarget = Mathf.Max(4, farTarget);
 
-        // On ultra-wide boss run (W1_L16_BOOS), anchor 4 signature skyline pieces around the opening camera vista so it matches target ref
+        // On ultra-wide boss run (W1_L16), anchor 4 signature skyline pieces around the opening camera vista so it matches target ref
         if (spanX > 250f)
         {
             string[] heroOpening = { "BG_QFPChip", "BG_CapacitorPillar", "BG_RAMStick_Tower", "BG_Heatsink_Fins" };
@@ -444,7 +548,7 @@ public static class LevelDresser
                     placedPropsCount++;
                 }
             }
-            farTarget = Mathf.Max(6, farTarget - 4);
+            farTarget = Mathf.Max(4, farTarget - 4);
         }
 
         float farMinX = minX - 18f;
@@ -459,12 +563,12 @@ public static class LevelDresser
             string prefabName;
             if (animatedPlaced < 3 && spec.AnimatedPool.Length > 0 && (i == farTarget / 3 || i == (farTarget * 2) / 3))
             {
-                prefabName = spec.AnimatedPool[animatedPlaced % spec.AnimatedPool.Length];
+                prefabName = spec.AnimatedPool[(animatedPlaced + variation) % spec.AnimatedPool.Length];
                 animatedPlaced++;
             }
             else
             {
-                prefabName = spec.FarPool[(i + spec.Seed) % spec.FarPool.Length];
+                prefabName = spec.FarPool[(i + lookSeed) % spec.FarPool.Length];
             }
 
             float scale = Mathf.Lerp(1.65f, 2.85f, (z - 40f) / 95f) * Range(0.90f, 1.12f);
@@ -509,7 +613,7 @@ public static class LevelDresser
             // Nudge away from nearby hazards so mid props sit in quiet moments
             Vector2 chosen = FindQuietSpot(new Vector2(baseX, baseY), hazardPositions, minX, maxX, minY, maxY);
             float z = Range(10f, 19.5f);
-            string prefabName = spec.MidPool[(i + spec.Seed) % spec.MidPool.Length];
+            string prefabName = spec.MidPool[(i + lookSeed) % spec.MidPool.Length];
 
             GameObject go = SpawnPrefab(prefabName, midParent, propsLayer, palette, spec.World);
             if (go != null)
@@ -551,7 +655,7 @@ public static class LevelDresser
         bool goalFarEnoughHoriz = Mathf.Abs(goalPos.x - startPos.x) >= 20f;
         for (int i = 0; i < fgCount && placedPropsCount < HardPropCap; i++)
         {
-            string prefabName = spec.FgPool[i % spec.FgPool.Length];
+            string prefabName = spec.FgPool[(i + variation) % spec.FgPool.Length];
             GameObject go = SpawnPrefab(prefabName, fgParent, propsLayer, palette, spec.World);
             if (go != null)
             {
@@ -581,15 +685,104 @@ public static class LevelDresser
 
         // Enforce rules: Props layer, zero StaticFlags, zero colliders everywhere under PROPS
         SanitizeTree(root, propsLayer);
+        Undo.RegisterCreatedObjectUndo(root, "Dress level");
 
+        if (atmoAtRoot)
+        {
+            Undo.SetTransformParent(atmoParent, null, "Atmosphere at scene root");
+            atmoParent.SetAsLastSibling();
+        }
+
+        // Hand-made props come back exactly as they were
+        if (manualGroups.Count == 0)
+            CreateGroup(ManualGroup, root.transform, propsLayer);
+        else
+            foreach (Transform m in manualGroups)
+                Undo.SetTransformParent(m, root.transform, "Keep Manual props");
+
+        Undo.CollapseUndoOperations(undoGroup);
         EditorSceneManager.MarkSceneDirty(sc);
         if (saveScene)
             EditorSceneManager.SaveScene(sc);
 
-        return $"DRESSED {sc.name} ({spec.World} / {spec.ThemeName}): totalProps={placedPropsCount}/{HardPropCap} (Far={farParent.childCount}, Mid={midParent.childCount}, Frame={frameParent.childCount}, FG={fgParent.childCount}, Floor={floorParent.childCount}, Atmo={atmoParent.childCount})";
+        return $"DRESSED {sc.name} ({spec.World} / {spec.ThemeName}): totalProps={placedPropsCount}/{HardPropCap} (Far={farParent.childCount}, Mid={midParent.childCount}, Frame={frameParent.childCount}, FG={fgParent.childCount}, Floor={floorParent.childCount}, Atmo={atmoParent.childCount}), variation {variation}, density {density:0.0#}, Manual groups kept: {manualGroups.Count}";
     }
 
-    private static bool TryGetSpec(string sceneName, out LevelThemeSpec spec)
+    // The depth-of-field settings must be saved INSIDE the profile asset. The first version did not do that, so the
+    // profiles on disk are empty and the blur disappeared after an Editor restart (and never reached a build).
+    private static VolumeProfile LevelDoFProfile(string sceneName)
+    {
+        VolumeProfile profile = DressingPiecesBuilder.GetOrCreateLevelDoFProfile(sceneName, 32f, 105f, 1.2f);
+        if (profile.TryGet(out DepthOfField dof) && !AssetDatabase.Contains(dof))
+        {
+            dof.name = "DepthOfField";
+            AssetDatabase.AddObjectToAsset(dof, profile);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+        }
+        return profile;
+    }
+
+    // Theme for a level that is not in AllSpecs: W<world>_L<number>. The level number picks the theme.
+    private static readonly string[] AutoThemes = { "W1_L02", "W1_L01", "W1_L04", "W1_L08", "W1_L09" };
+    private static readonly string[] FireOnly = { "BG_HeatRise_Curtain", "BG_WarningBar_Frame", "BG_ThermalPipe_Vertical", "BG_Heatsink_Fins" };
+
+    private static bool TryAutoSpec(string sceneName, out LevelThemeSpec spec)
+    {
+        spec = default;
+        Match m = Regex.Match(sceneName ?? "", @"^W([1-5])_L(\d+)$", RegexOptions.IgnoreCase);
+        if (!m.Success) return false;
+        PropWorld world = (PropWorld)int.Parse(m.Groups[1].Value);
+        int level = int.Parse(m.Groups[2].Value);
+
+        string baseName = AutoThemes[level % AutoThemes.Length];
+        spec = AllSpecs.First(a => a.SceneName == baseName);   // struct copy: AllSpecs is not changed
+        spec.SceneName = sceneName;
+        spec.World = world;
+        spec.Seed = (int)world * 100 + level;
+
+        string[] landmarks, far, mid;
+        switch (world)
+        {
+            case PropWorld.Earth:
+                landmarks = new[] { "BG_HeavyMonolith_Stack", "BG_DrivePlatter_Ring", "BG_SecurityGate_Frame" };
+                far = new[] { "BG_HeavyMonolith_Stack", "BG_Pillar_Cracked" };
+                mid = new[] { "BG_DrivePlatter_Ring" };
+                break;
+            case PropWorld.Air:
+                landmarks = new[] { "BG_CoolingFan_BladeHub", "BG_CPUFan_Giant_B", "BG_CPUFan_Giant" };
+                far = new[] { "BG_CPUFan_Giant", "BG_CoolingFan_BladeHub" };
+                mid = new[] { "BG_VentGrate_Slats", "BG_FloatingRack_Open" };
+                break;
+            case PropWorld.Water:
+                landmarks = new[] { "BG_CoolantTank_Column", "BG_FrostCrystal_Slab" };
+                far = new[] { "BG_CoolantTank_Column" };
+                mid = new[] { "BG_CoolantPipe_Bend", "BG_FrostCrystal_Slab" };
+                break;
+            case PropWorld.Aether:
+                landmarks = new[] { "BG_NestedHypercube", "BG_InvertedTower", "BG_CoreBus_Radiator" };
+                far = new[] { "BG_InvertedTower", "BG_CoreBus_Radiator" };
+                mid = new[] { "BG_GlitchFrame_Wire" };
+                break;
+            default:   // a Fire level that is not in the list
+                landmarks = new[] { spec.LandmarkPrefab };
+                far = new[] { "BG_Heatsink_Fins" };
+                mid = new[] { "BG_ThermalPipe_Vertical" };
+                break;
+        }
+        spec.LandmarkPrefab = landmarks[level % landmarks.Length];
+        spec.FarPool = Mix(far, spec.FarPool, world);
+        spec.MidPool = Mix(mid, spec.MidPool, world);
+        spec.FramePool = Mix(new[] { "BG_SupportBeam_B" }, spec.FramePool, world);
+        return true;
+    }
+
+    private static string[] Mix(string[] own, string[] shared, PropWorld world)
+    {
+        return own.Concat(shared.Where(n => world == PropWorld.Fire || !FireOnly.Contains(n))).Distinct().ToArray();
+    }
+
+    public static bool TryGetSpec(string sceneName, out LevelThemeSpec spec)
     {
         for (int i = 0; i < AllSpecs.Length; i++)
         {
@@ -599,8 +792,7 @@ public static class LevelDresser
                 return true;
             }
         }
-        spec = default;
-        return false;
+        return TryAutoSpec(sceneName, out spec);
     }
 
     private static Transform CreateGroup(string name, Transform parent, int layer)

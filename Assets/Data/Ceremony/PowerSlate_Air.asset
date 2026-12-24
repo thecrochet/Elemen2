@@ -13,18 +13,19 @@ MonoBehaviour:
   m_Name: PowerSlate_Air
   m_EditorClassIdentifier: Assembly-CSharp::PowerSlateProfile
   Prefab: {fileID: 5176246422842432247, guid: 8f1aa8027f00e874080083af00eec0f2, type: 3}
-  Title: AIR // ________
-  Subtitle: AIR CAPTURE ________
-  StatLabel: ________
+  Title: AEROGEL // CAPTURED
+  TitleScale: 0.79
+  Subtitle: CONVECTION COMPLETE
+  StatLabel: UPDRAFT
   StatValue: 100
   StatSuffix: '%'
   Callouts:
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
-  CornerLeft: SYS // PWR.05
-  CornerRight: A-01 // ________
+  - VAPOR // ORBITAL
+  - FLOW INTEGRITY // STABLE
+  - CORE CHARGE // NOMINAL
+  - GLIDE // ACTIVE
+  CornerLeft: SYS // PWR.04
+  CornerRight: A-01 // CAPTURED
   PowerColor: {r: 1.6, g: 2.2, b: 2.6, a: 1}
   TitleFace: {r: 0.9423077, g: 0.9769231, b: 1, a: 1}
   BevelHighlight: {r: 0.78846157, g: 0.91538465, b: 1, a: 1}
@@ -44,3 +45,23 @@ MonoBehaviour:
   OutTime: 0.45
   ElectronSpeed: 0.35
   FilamentRate: 14
+  Orbiters: 0
+  OrbiterSize: 0.4
+  OrbiterSpin: 0.12
+  OrbiterMaterial: {fileID: 0}
+  SecondOrbit: 0
+  Lightning: 0
+  ExtraRings: 0
+  ExtraRingGap: 0.13
+  ExtraRingPulse: 0
+  Ribbons: 9
+  RibbonMaterial: {fileID: 2100000, guid: aa61ff91e29e3c8a0c47ae6e9e1fce60, type: 2}
+  RibbonSpread: 0.55
+  RibbonWidth: 0.18
+  RibbonWave: 0.05
+  Canopy: 1
+  CanopyMaterial: {fileID: 2100000, guid: 5ff68b0f52492a941a89f723afc767a0, type: 2}
+  CanopySize: {x: 4.2, y: 1, z: 1.9}
+  CanopyOffset: {x: 0.1, y: 1.15, z: 0.3}
+  CanopyTilt: {x: -30, y: 22, z: -10}
+  CanopyCords: 6

@@ -48,6 +48,7 @@ public class GridReveal : MonoBehaviour
     private IEnumerator Reveal()
     {
         _running = true;
+        Sfx.Play(SfxType.GridReveal);
 
         float t = 0f;
         float length = Mathf.Max(FadeTime, 0.01f);

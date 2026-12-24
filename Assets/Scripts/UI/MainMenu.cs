@@ -124,8 +124,8 @@ public class MainMenu : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        Hook(NewGameButton, OnNewGame);
-        Hook(ContinueButton, OnContinue);
+        Hook(NewGameButton, OnNewGame, null);     // these three play their own sound (confirm, or deny if the scene is missing)
+        Hook(ContinueButton, OnContinue, null);
         Hook(OptionsButton, () => Show(Page.Options));
         Hook(QuitButton, Quit);
 
@@ -136,10 +136,10 @@ public class MainMenu : MonoBehaviour
         Hook(FullscreenButton, () => ChangeOption(FullscreenButton, 1, true));
         Hook(TimerButton, () => ChangeOption(TimerButton, 1, true));
         Hook(FlashButton, () => ChangeOption(FlashButton, 1, true));
-        Hook(OptionsBackButton, CloseOptions);
+        Hook(OptionsBackButton, CloseOptions, SfxType.MenuBack);
 
-        Hook(YesButton, StartNewGame);
-        Hook(NoButton, () => Show(Page.Main, NewGameButton));
+        Hook(YesButton, StartNewGame, null);
+        Hook(NoButton, () => Show(Page.Main, NewGameButton), SfxType.MenuBack);
 
         ApplyLook();
     }
@@ -189,11 +189,13 @@ public class MainMenu : MonoBehaviour
         PressStartText.text = StartMessage.Replace("{button}", button.ToUpperInvariant());
     }
 
-    private void Hook(Button button, UnityEngine.Events.UnityAction action)
+    // sound = what a click plays (null = nothing: the action plays its own)
+    private void Hook(Button button, UnityEngine.Events.UnityAction action, SfxType? sound = SfxType.MenuConfirm)
     {
         if (button == null) return;
 
         button.onClick.AddListener(action);
+        if (sound.HasValue) button.onClick.AddListener(() => Sfx.Play(sound.Value));   // after the action: a new volume is heard at once
 
         TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
         _labels[button] = label != null ? label.text : "";
@@ -265,27 +267,44 @@ public class MainMenu : MonoBehaviour
 
                 if (StartAction != null ? StartAction.action.WasPressedThisFrame() : AnyPress(keyboard, pad))
                 {
+                    Sfx.Play(SfxType.MenuConfirm);
                     if (StartGoesStraightIn && EnterHubRequested != null) EnterHub();
                     else GoTo(Page.Main);
                 }
                 return;
 
             case Page.Main:
-                if (back) GoTo(Page.Boot);
+                if (back)
+                {
+                    GoTo(Page.Boot);
+                    Sfx.Play(SfxType.MenuBack);
+                }
                 break;
 
             case Page.Options:
-                if (back) CloseOptions();
+                if (back)
+                {
+                    CloseOptions();
+                    Sfx.Play(SfxType.MenuBack);
+                }
                 else
                 {
                     int step = HorizontalPress(keyboard, pad);
                     Button row = SelectedButton();
-                    if (step != 0 && row != null) ChangeOption(row, step, false);
+                    if (step != 0 && row != null)
+                    {
+                        ChangeOption(row, step, false);
+                        if (row != OptionsBackButton) Sfx.Play(SfxType.MenuMove);
+                    }
                 }
                 break;
 
             case Page.Confirm:
-                if (back) Show(Page.Main, NewGameButton);
+                if (back)
+                {
+                    Show(Page.Main, NewGameButton);
+                    Sfx.Play(SfxType.MenuBack);
+                }
                 break;
         }
 
@@ -464,6 +483,9 @@ public class MainMenu : MonoBehaviour
         GameObject selected = events != null ? events.currentSelectedGameObject : null;
         if (selected == _shownSelection) return;
 
+        // the cursor went from one button to another (a page that just opened has no "from": silent)
+        if (_shownSelection != null && selected != null) Sfx.Play(SfxType.MenuMove);
+
         _shownSelection = selected;
 
         Color dark = ScreenColor;
@@ -498,6 +520,7 @@ public class MainMenu : MonoBehaviour
                 QuestionText.text = "START A NEW GAME?\nALL PROGRESS WILL BE ERASED.";
 
             Show(Page.Confirm);
+            Sfx.Play(SfxType.MenuConfirm);
         }
         else
         {
@@ -508,6 +531,8 @@ public class MainMenu : MonoBehaviour
     private void StartNewGame()
     {
         if (_loading || !SceneExists(NewGameScene)) return;
+
+        Sfx.Play(SfxType.MenuConfirm);
 
         EraseSave();
         PlayerPrefs.SetInt(StartedKey, 1);
@@ -522,11 +547,14 @@ public class MainMenu : MonoBehaviour
 
         if (EnterHubRequested != null)
         {
+            Sfx.Play(SfxType.MenuConfirm);
             EnterHub();
             return;
         }
 
         if (!SceneExists(HubSceneName)) return;
+
+        Sfx.Play(SfxType.MenuConfirm);
 
         StartCoroutine(LoadScene(HubSceneName));
     }
@@ -547,6 +575,8 @@ public class MainMenu : MonoBehaviour
     {
         if (!string.IsNullOrEmpty(sceneName) && Application.CanStreamedLevelBeLoaded(sceneName))
             return true;
+
+        Sfx.Play(SfxType.MenuDeny);
 
         if (StatusText != null)
             StatusText.text = "FILE NOT FOUND: " + sceneName + "\nADD THE SCENE TO THE BUILD SETTINGS.";

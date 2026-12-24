@@ -4525,7 +4525,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 1
-  m_PresetInfoIsWorld: 0
+  m_PresetInfoIsWorld: 1
 --- !u!114 &1926494059304017077
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4562,17 +4562,23 @@ MonoBehaviour:
   BlinkSpeed: 1.5
   Notes: {fileID: 11400000, guid: 1cc6dc0e11b4255458c2dc61d7d7df39, type: 2}
   ToastTime: 2.5
+  CountOnlyBuiltLevels: 1
+  WorldScreenTint: 0.07
   Worlds:
-  - Name: FIRE
+  - Data: {fileID: 0}
+    Name: FIRE
     ScenePrefix: W1_L
     LevelCount: 16
-  - Name: EARTH
+  - Data: {fileID: 0}
+    Name: EARTH
     ScenePrefix: W2_L
     LevelCount: 20
-  - Name: AIR
+  - Data: {fileID: 0}
+    Name: AIR
     ScenePrefix: W3_L
     LevelCount: 20
-  - Name: WATER
+  - Data: {fileID: 0}
+    Name: WATER
     ScenePrefix: W4_L
     LevelCount: 20
   TextColor: {r: 0.35, g: 0.95, b: 1, a: 1}
@@ -4645,6 +4651,9 @@ MonoBehaviour:
   Totals:
   - {fileID: 4002407353552076890}
   - {fileID: 2215678506082372559}
+  LevelStrip: {fileID: 0}
+  SectorsPanel: {fileID: 0}
+  SlateFrame: []
   PowersButton: {fileID: 2610162468050954923}
   PowersBackButton: {fileID: 998590343231409632}
   OptionsButton: {fileID: 8068198538181202515}
@@ -15684,6 +15693,10 @@ MonoBehaviour:
   VoiceVolume: 1
   MusicVolumeWhilePlaying: 0
   MusicFadeTime: 0.6
+  WaveformHeight: 64
+  FilmResolution: {x: 1920, y: 1080}
+  FilmVoicePulse: 5
+  FilmVoiceLight: 0.8
   VideoResolution: {x: 1280, y: 720}
   VideoLoadTimeout: 5
   OpenTime: 0.15
@@ -16904,13 +16917,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40d54e9506b16bb41b3a17e19979f11b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuTotals
-  ChipsLabel: CHIPS
-  DiamondsLabel: DIAMONDS
-  FilesLabel: FILES
   ToSpendLabel: '{0} TO SPEND'
-  LabelSize: 55
+  ToSpendAlpha: 0.6
   ChipsText: {fileID: 1579836944659439077}
   DiamondsText: {fileID: 6381663240777120639}
+  ToSpendText: {fileID: 0}
   FilesText: {fileID: 2547222344334242848}
   Atom: {fileID: 5656422869049945773}
   Tinted:
@@ -22700,6 +22711,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4161676650866242262}
+  - component: {fileID: 2112068473344017124}
   m_Layer: 0
   m_Name: OptionsPage
   m_TagString: Untagged
@@ -22734,6 +22746,22 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &2112068473344017124
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5782597372926469796}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d4925494a482e343abcbebf6ca765df, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StickSensitivityRow
+  LineToCopy: {fileID: 0}
+  BackButton: {fileID: 0}
+  Label: STICK SENSITIVITY
+  NoPadText: NO GAMEPAD
 --- !u!1 &5791007268472244521
 GameObject:
   m_ObjectHideFlags: 0
@@ -35600,13 +35628,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40d54e9506b16bb41b3a17e19979f11b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuTotals
-  ChipsLabel: CHIPS
-  DiamondsLabel: DIAMONDS
-  FilesLabel: FILES
   ToSpendLabel: '{0} TO SPEND'
-  LabelSize: 55
+  ToSpendAlpha: 0.6
   ChipsText: {fileID: 449721709426867174}
   DiamondsText: {fileID: 9083887998603880666}
+  ToSpendText: {fileID: 0}
   FilesText: {fileID: 366409025238453008}
   Atom: {fileID: 7478476723485776856}
   Tinted:

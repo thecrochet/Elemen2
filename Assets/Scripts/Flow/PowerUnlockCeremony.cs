@@ -255,6 +255,9 @@ public class PowerUnlockCeremony : MonoBehaviour
         PreloadSound(SfxType.GateCross);
         PreloadSound(SfxType.BlockBreak);
         PreloadSound(SfxType.PowerUp);
+        PreloadSound(SfxType.CeremonyCharge);
+        PreloadSound(SfxType.CeremonyClimax);
+        PreloadSound(SfxType.PowerOnWave);
     }
 
     private static void PreloadSound(SfxType type)
@@ -394,6 +397,7 @@ public class PowerUnlockCeremony : MonoBehaviour
 
         // ---------------- 2) CHARGE: arcs, the cracks fill with light, the pulse speeds up ----------------
         BeginShellCharge();
+        Sfx.Play(SfxType.CeremonyCharge);
         float pulse = 0f;
 
         for (float t = 0f; t < Profile.ChargeTime; t += Time.deltaTime)
@@ -947,7 +951,7 @@ public class PowerUnlockCeremony : MonoBehaviour
 
     private void Climax(CC_ELEMENTO player, Vector3 portalPosition)
     {
-        Sfx.Play(SfxType.PowerUp);
+        Sfx.Play(SfxType.CeremonyClimax);
         Vfx.PlayTinted(VfxType.PowerUpCollect, portalPosition, Quaternion.identity, Power);
 
         if (ShowElementLook)

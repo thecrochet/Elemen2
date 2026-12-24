@@ -841,6 +841,7 @@ GameObject:
   - component: {fileID: 7603258360820052214}
   - component: {fileID: 7243370438296910944}
   - component: {fileID: 5028488976799860656}
+  - component: {fileID: 506680394731573437}
   m_Layer: 6
   m_Name: Player
   m_TagString: Player
@@ -1121,6 +1122,20 @@ MonoBehaviour:
   CrushTolerance: 0.15
   ShipPlatformsCrush: 0
   LogCrush: 0
+--- !u!114 &506680394731573437
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4479738623647304986}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1538352cd90be9e4b9a155e17593a5ba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StickSensitivity
+  FullSpeedPushAt1: 0.9
+  FullSpeedPushAt10: 0.2
 --- !u!1 &5091565846869425274
 GameObject:
   m_ObjectHideFlags: 0

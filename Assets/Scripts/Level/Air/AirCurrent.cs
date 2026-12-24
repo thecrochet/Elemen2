@@ -27,6 +27,7 @@ public abstract class AirCurrent : MonoBehaviour, IResettable
     private Renderer _arrowRenderer;
     private float _time;
     private float _committedTime;
+    private bool _warning;
 
     // True while the wind blows
     public bool IsBlowing { get; private set; } = true;
@@ -62,7 +63,7 @@ public abstract class AirCurrent : MonoBehaviour, IResettable
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
 
-        UpdateRhythm();
+        UpdateRhythm(true);
     }
 
     private void OnDestroy()
@@ -78,13 +79,15 @@ public abstract class AirCurrent : MonoBehaviour, IResettable
         if (level == null || level.IsClockRunning || level.IsFinished)
             _time += Time.fixedDeltaTime;
 
-        UpdateRhythm();
+        UpdateRhythm(false);
     }
 
-    private void UpdateRhythm()
+    // silent = at the start and after a respawn: no sound
+    private void UpdateRhythm(bool silent)
     {
         bool blowing = true;
         bool visible = true;
+        bool warning = false;
 
         if (Intermittent)
         {
@@ -97,8 +100,16 @@ public abstract class AirCurrent : MonoBehaviour, IResettable
 
             // warning: blink before the wind comes back
             if (!blowing && t > on + off - WarnTime)
+            {
+                warning = true;
                 visible = Mathf.Repeat(t, 0.12f) < 0.06f;
+            }
         }
+
+        if (warning && !_warning && !silent)
+            Sfx.PlayAt(SfxType.AirCurrentWarn, transform.position);
+
+        _warning = warning;
 
         IsBlowing = blowing;
 
@@ -114,6 +125,6 @@ public abstract class AirCurrent : MonoBehaviour, IResettable
     public void ResetObject()
     {
         _time = _committedTime;
-        UpdateRhythm();
+        UpdateRhythm(true);
     }
 }

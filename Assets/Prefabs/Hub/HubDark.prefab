@@ -494,6 +494,8 @@ MonoBehaviour:
   LobbyLight: 0.06
   LobbyLightAlive: 0.9
   RiseTime: 3
+  TitleMinimumAlive: 0.35
+  TitleFadeBack: 1
   FaintOutline: 0.01
   HaloInner: 3
   HaloOuter: 9
@@ -1168,8 +1170,8 @@ MonoBehaviour:
   PadRadius: 1.6
   SparkEvery: {x: 6, y: 14}
   SparkCount: {x: 4, y: 8}
-  ChargeSound: 27
-  FizzleSound: 33
+  ChargeSound: 60
+  FizzleSound: 61
 --- !u!1 &5450484154695918184
 GameObject:
   m_ObjectHideFlags: 0
@@ -1438,7 +1440,7 @@ MonoBehaviour:
   PadRadius: 1.6
   SparkEvery: {x: 6, y: 14}
   SparkCount: {x: 4, y: 8}
-  ChargeSound: 27
+  ChargeSound: 60
   FizzleSound: 33
 --- !u!1 &5556035265267878080
 GameObject:

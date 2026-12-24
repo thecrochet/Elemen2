@@ -138,7 +138,7 @@ public class PowerCard : MonoBehaviour
     public TMP_Text WordTemplate;
 
     [Header("Sound (optional)")]
-    [Tooltip("Plays when the card opens (Play On Awake OFF)")]
+    [Tooltip("Your own sound when the card opens: an Audio Source WITH a clip (Play On Awake OFF).\nEmpty, or no clip = the PowerCardOpen sound of the Sfx prefab.")]
     public AudioSource OpenSound;
 
     private static readonly int RectSizeId = Shader.PropertyToID("_RectSize");
@@ -446,7 +446,8 @@ public class PowerCard : MonoBehaviour
         _keyState = -1;
         if (!_review) Freeze();
 
-        if (OpenSound != null) OpenSound.Play();
+        if (OpenSound != null && OpenSound.clip != null) OpenSound.Play();
+        else Sfx.Play(SfxType.PowerCardOpen);
     }
 
     // MinCharge .. 99 (never 100: the power is only lent, it is acquired after the boss)

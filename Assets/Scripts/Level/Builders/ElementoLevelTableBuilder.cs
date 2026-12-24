@@ -100,9 +100,19 @@ using Elemento.Audio;
 //   - "Update mode" ON: objects in the builder's containers that are NO LONGER in the table (row deleted or
 //     renamed) are LEFTOVERS. Check lists them, Build removes them (same Ctrl+Z as the build).
 //   Hand changes you made in the scene to a built object are lost when its row is rebuilt.
-//   "Clear level" deletes the builder's containers (Environment, PROPS and every Parent in the table) and all
+//   "Clear level" deletes the builder's containers (Environment and every Parent in the table; PROPS too, but only
+//   when "Keep PROPS untouched" is off) and all
 //   their children. It only deletes plain empty roots (Transform only, not a prefab), so template objects like
 //   LevelCore, StartPortal, End_Portal, LevelFrame are never deleted. It asks first and does not save.
+//
+// KEEP PROPS ("Keep PROPS untouched" checkbox, ON by default)
+//   Once a scene has something under its PROPS root, Unity owns the background, not the table:
+//   - prop rows of the table that would go in PROPS are IGNORED (so nothing is replaced and nothing is doubled)
+//   - Update mode never lists or removes anything in PROPS, nor prop prefabs placed by hand in other containers
+//   - Clear level keeps PROPS
+//   - "Overwrite from template" (Single and Batch) moves the old scene's PROPS into the fresh copy
+//   A scene with no props yet still gets the prop rows of the table (first build).
+//   Untick it for a build when the sketch must drive the props again: Build then replaces and removes them.
 //
 // PROPS (prefabs in Assets/Prefabs/Props/): decoration only. They are the one exception to "Z = 0":
 //   give them the Z of their depth band (FG -4..-10, Frame +3..+6, Mid +6..+20, Far +20..+48, Floor below KillY).
@@ -133,6 +143,8 @@ public class ElementoLevelTableBuilder : EditorWindow
     private const string InboxKey = "Elemento.LevelTable.Inbox";
     private const string BuildSettingsKey = "Elemento.LevelTable.AddToBuildSettings";
     private const string LeftoversKey = "Elemento.LevelTable.RemoveLeftovers";
+    private const string KeepPropsKey = "Elemento.LevelTable.KeepProps";
+    private const string CarryScenePath = "Assets/__PropsCarry_TEMP.unity";   // exists only while PROPS is moved over
     private const string MaxZKey = "Elemento.LevelTable.MaxGameplayZ";
     private const string MapKey = "Elemento.LevelTable.FolderMap";
     private const string DefaultInbox = "Assets/LevelTables";
@@ -196,6 +208,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         public List<Msg> Report = new List<Msg>();
         public List<Item> Items = new List<Item>();
         public int ToCreate, ToReplace, ToMove, NewContainers;
+        public int PropsIgnored;     // prop rows left out because "Keep PROPS untouched" is on
         public List<int> NoteNumbers = new List<int>();
         public bool Ok;
     }
@@ -231,13 +244,14 @@ public class ElementoLevelTableBuilder : EditorWindow
     private int _checkedHash;
     private string _checkedScene = "";
     private bool _checkOk;
-    private int _toCreate, _toReplace, _toMove, _newContainers;
+    private int _toCreate, _toReplace, _toMove, _newContainers, _propsIgnored;
     private bool _linkSpawn = true;
     private bool _movePlayer = true;
     private bool _sizeInUnits;
     private bool _autoSketcherBoxes = true;
     private bool _addToBuildSettings;
     private bool _removeLeftovers = true;   // Update mode
+    private bool _keepProps = true;         // PROPS belongs to Unity: the builder never touches it once it has content
     private float _maxGameplayZ = 0.5f;     // how far a non-prop may sit from Z = 0 (Sketcher z-fight offsets)
     private string _inbox = DefaultInbox;
 
@@ -292,6 +306,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _autoSketcherBoxes = EditorPrefs.GetBool(AutoBoxesKey, true);
         _addToBuildSettings = EditorPrefs.GetBool(BuildSettingsKey, false);
         _removeLeftovers = EditorPrefs.GetBool(LeftoversKey, true);
+        _keepProps = EditorPrefs.GetBool(KeepPropsKey, true);
         _maxGameplayZ = EditorPrefs.GetFloat(MaxZKey, 0.5f);
         _inbox = EditorPrefs.GetString(InboxKey, DefaultInbox);
         LoadMap();
@@ -360,12 +375,14 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         EditorGUI.BeginChangeCheck();
         _removeLeftovers = EditorGUILayout.ToggleLeft(
-            "Update mode: Build also removes LEFTOVERS (objects in Environment/PROPS/... that are no longer in the table)", _removeLeftovers);
+            "Update mode: Build also removes LEFTOVERS (objects in the builder's containers that are no longer in the table)", _removeLeftovers);
         if (EditorGUI.EndChangeCheck())
         {
             EditorPrefs.SetBool(LeftoversKey, _removeLeftovers);
             _checkOk = false;
         }
+
+        DrawKeepPropsToggle();
 
         EditorGUI.BeginChangeCheck();
         _maxGameplayZ = EditorGUILayout.Slider(new GUIContent("Max gameplay Z (±)",
@@ -390,11 +407,25 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         using (new EditorGUI.DisabledScope(inTemplate))
         {
-            if (GUILayout.Button("Clear level (deletes Environment, PROPS and the table's containers; keeps template objects)...", GUILayout.Height(20f)))
+            if (GUILayout.Button("Clear level (deletes Environment" + (_keepProps ? "" : ", PROPS") + " and the table's containers; keeps " +
+                                 (_keepProps ? "PROPS and " : "") + "template objects)...", GUILayout.Height(20f)))
                 Defer(ClearLevel);
         }
 
         DrawReport();
+    }
+
+    // Same checkbox in the Single and Batch tabs.
+    private void DrawKeepPropsToggle()
+    {
+        EditorGUI.BeginChangeCheck();
+        _keepProps = EditorGUILayout.ToggleLeft(new GUIContent(
+            "Keep PROPS untouched (props are decorated in Unity; prop rows are only used if the scene has no props yet)",
+            "ON: once the scene has something under PROPS, Build, Update mode, Clear level and Overwrite from template leave it alone, " +
+            "and the table's prop rows are ignored.\nOFF: the table drives the props again. Hand-placed props are removed by Update mode."), _keepProps);
+        if (!EditorGUI.EndChangeCheck()) return;
+        EditorPrefs.SetBool(KeepPropsKey, _keepProps);
+        _checkOk = false;   // the table must be checked again
     }
 
     private void DrawMetaLine()
@@ -755,7 +786,8 @@ public class ElementoLevelTableBuilder : EditorWindow
             int c = EditorUtility.DisplayDialogComplex("\"" + Path.GetFileName(path) + "\" already exists",
                 "Open it: opens the scene as it is (Build then replaces objects with the same names).\n\n" +
                 "Overwrite from template: the old scene is copied to " + BackupFolderName + "/ (outside Assets), " +
-                "then the file is replaced by a fresh copy of " + tplName + ". Links to it (Build Settings, Hub) keep working.",
+                "then the file is replaced by a fresh copy of " + tplName + ". Links to it (Build Settings, Hub) keep working." +
+                (_keepProps ? "\nIts PROPS are moved into the new copy (\"Keep PROPS untouched\" is on)." : "\nIts PROPS are NOT kept (\"Keep PROPS untouched\" is off)."),
                 "Open it", "Cancel", "Overwrite from template");
             if (c == 1) return;
             overwrite = c == 2;
@@ -1716,7 +1748,7 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         if (r.Ok)
         {
-            List<GameObject> left = FindLeftovers(scene, r.Items);
+            List<GameObject> left = FindLeftovers(scene, r.Items, _keepProps);
             if (left.Count > 0)
                 r.Report.Insert(Mathf.Min(1, r.Report.Count), new Msg
                 {
@@ -1730,6 +1762,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _report = r.Report;
         _items = r.Items;
         _toCreate = r.ToCreate; _toReplace = r.ToReplace; _toMove = r.ToMove; _newContainers = r.NewContainers;
+        _propsIgnored = r.PropsIgnored;
         _checkedScene = scene.path;
         _checkedHash = _text.GetHashCode();
         _checkOk = r.Ok;
@@ -1787,6 +1820,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         int diamonds = 0;
         Dictionary<string, int> perParent = new Dictionary<string, int>();
         StringBuilder detail = new StringBuilder();
+        bool propsLocked = _keepProps && SceneHasProps(scene);   // Unity owns PROPS: its rows are left out
         HashSet<string> sizeMessages = new HashSet<string>();   // the same size problem is only reported once per row
 
         foreach (Item it in r.Items)
@@ -1836,6 +1870,12 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (isProp)
             {
                 if (!it.ParentGiven) it.Parent = PropsParent;
+                if (propsLocked && it.Parent.Split('/')[0] == PropsParent)
+                {
+                    it.Skip = true;
+                    r.PropsIgnored++;
+                    continue;
+                }
                 if (Mathf.Abs(it.Pos.z) < 0.001f)
                     report.Add(new Msg { Level = 1, Text = who + ": " + it.Prefab + " is a prop at Z = 0 (the play plane). Give it the Z of its band (FG -4..-10, Mid +6..+20, Far +20..+48)." });
             }
@@ -1930,6 +1970,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                    "\nDiamonds: " + diamonds + (diamonds == 3 ? " (ok)" : " (should be 3)") +
                    (skipped + fixedRows > 0 ? "\nRows skipped: " + skipped + "   Rows fixed automatically: " + fixedRows + "   (yellow messages below)" : "") +
                    "\nSize column read as: " + (inUnits ? "WORLD UNITS" : "BOXES (whole numbers)") + "." +
+                   (propsLocked ? "\nPROPS kept as it is in Unity (\"Keep PROPS untouched\" is on). Prop rows ignored: " + r.PropsIgnored + "." : "") +
                    "\nPer parent: " + string.Join(", ", perParent.Select(kv => kv.Key + " " + kv.Value)) +
                    (forWindow ? "\nNothing has been changed yet. Cross-level checks (Atom numbers used in other levels) run in the Batch tab." : "")
         });
@@ -1952,11 +1993,12 @@ public class ElementoLevelTableBuilder : EditorWindow
     private void Build()
     {
         Scene scene = SceneManager.GetActiveScene();
-        List<GameObject> leftovers = _removeLeftovers ? FindLeftovers(scene, _items) : new List<GameObject>();
+        List<GameObject> leftovers = _removeLeftovers ? FindLeftovers(scene, _items, _keepProps) : new List<GameObject>();
         if (!EditorUtility.DisplayDialog("Build into \"" + scene.name + "\"?",
                 "This will:\n\n- place " + _toCreate + " prefabs (" + _toReplace + " replace objects with the same name)\n- move " + _toMove +
                 " existing objects\n- create " + _newContainers + " empty containers if missing" +
                 (leftovers.Count > 0 ? "\n- REMOVE " + leftovers.Count + " leftovers (no longer in the table): " + ListNames(leftovers, 8) : "") +
+                (_propsIgnored > 0 ? "\n- keep PROPS as it is (" + _propsIgnored + " prop rows of the table are ignored)" : "") +
                 (_linkSpawn ? "\n- link the respawn spawn point if it is empty" : "") +
                 (_movePlayer ? "\n- move the Player to StartPortal/SpawnPoint" : "") +
                 MusicDialogLine(ReadMeta(_text)) +
@@ -2107,21 +2149,45 @@ public class ElementoLevelTableBuilder : EditorWindow
         return g.GetComponents<Component>().Length == 1;   // Transform only
     }
 
-    // Root names the builder may own for this table: Environment, PROPS, and the first part of every Parent.
-    private static HashSet<string> ContainerRoots(List<Item> items)
+    // True when the PROPS root holds something else than empty groups.
+    private static bool SceneHasProps(Scene scene)
+    {
+        foreach (GameObject root in scene.GetRootGameObjects())
+            if (root.name == PropsParent && HasContent(root)) return true;
+        return false;
+    }
+
+    private static bool HasContent(GameObject g)
+    {
+        if (!IsPlainContainer(g)) return true;
+        foreach (Transform c in g.transform)
+            if (HasContent(c.gameObject)) return true;
+        return false;
+    }
+
+    // An instance of a prefab from Assets/Prefabs/Props/
+    private static bool IsPropInstance(GameObject g)
+    {
+        return PrefabUtility.IsPartOfPrefabInstance(g) && IsPropPath(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(g));
+    }
+
+    // Root names the builder may own for this table: Environment, PROPS (unless it is kept), and the first part of every Parent.
+    private static HashSet<string> ContainerRoots(List<Item> items, bool keepProps)
     {
         HashSet<string> roots = new HashSet<string> { DefaultParent, PropsParent };
         if (items != null)
             foreach (Item it in items)
                 if (!it.Existing && !string.IsNullOrEmpty(it.Parent)) roots.Add(it.Parent.Split('/')[0]);
         roots.RemoveWhere(IsProtectedRoot);   // BossSystems is never the builder's
+        if (keepProps) roots.Remove(PropsParent);
         return roots;
     }
 
     // Objects inside the builder's containers that the table does not mention anymore.
     // Plain empty groups (A/B sub-groups) are walked into, never removed themselves.
     // Rows that were SKIPPED still protect their old object, and @existing names are always kept.
-    private static List<GameObject> FindLeftovers(Scene scene, List<Item> items)
+    // keepProps: PROPS is not searched, and prop prefabs placed by hand in other containers are not leftovers.
+    private static List<GameObject> FindLeftovers(Scene scene, List<Item> items, bool keepProps)
     {
         List<GameObject> result = new List<GameObject>();
         HashSet<string> expected = new HashSet<string>(StringComparer.Ordinal);
@@ -2132,11 +2198,13 @@ public class ElementoLevelTableBuilder : EditorWindow
             else expected.Add(it.Parent + "/" + it.Label);
         }
 
+        HashSet<string> roots = ContainerRoots(items, keepProps);
         foreach (GameObject root in scene.GetRootGameObjects())
         {
-            if (!ContainerRoots(items).Contains(root.name) || !IsPlainContainer(root)) continue;
+            if (!roots.Contains(root.name) || !IsPlainContainer(root)) continue;
             CollectLeftovers(root.transform, root.name, expected, keepNames, result);
         }
+        if (keepProps) result.RemoveAll(IsPropInstance);
         return result;
     }
 
@@ -2171,17 +2239,19 @@ public class ElementoLevelTableBuilder : EditorWindow
         // the table (if any) adds its own Parent names; reading it changes nothing
         List<Item> items = new List<Item>();
         if (!string.IsNullOrWhiteSpace(_text)) ReadTable(_text, new List<Msg>(), items);
-        HashSet<string> names = ContainerRoots(items);
+        HashSet<string> names = ContainerRoots(items, _keepProps);
 
         List<GameObject> toDelete = new List<GameObject>();
         List<string> kept = new List<string>();
-        int objects = 0;
+        int objects = 0, propsInside = 0;
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             if (names.Contains(root.name) && IsPlainContainer(root))
             {
                 toDelete.Add(root);
-                objects += root.GetComponentsInChildren<Transform>(true).Length - 1;
+                Transform[] all = root.GetComponentsInChildren<Transform>(true);
+                objects += all.Length - 1;
+                propsInside += all.Count(t => PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject) && IsPropInstance(t.gameObject));
             }
             else kept.Add(root.name);
         }
@@ -2195,6 +2265,7 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         if (!EditorUtility.DisplayDialog("Clear \"" + scene.name + "\"?",
                 "This will DELETE these containers and the " + objects + " objects inside them:\n  " + ListNames(toDelete, 10) +
+                (propsInside > 0 ? "\n\nWARNING: " + propsInside + " decoration props are inside these containers and will be deleted too." : "") +
                 "\n\nKept (template and other objects):\n  " + (kept.Count > 0 ? string.Join(", ", kept.Take(12)) + (kept.Count > 12 ? " ..." : "") : "(none)") +
                 "\n\nObjects moved by @existing rows (StartPortal, End_Portal...) stay where they are; the next Build moves them again." +
                 "\n\nIt does NOT save. One Ctrl+Z brings everything back.",
@@ -2270,6 +2341,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         if (!target.StartsWith("Assets/", StringComparison.Ordinal)) { err = "The scene must be inside Assets/: " + target; return false; }
         if (!File.Exists(template)) { err = template + " does not exist."; return false; }
 
+        string oldScene = null;   // backup of the scene being replaced: its PROPS is moved into the new copy
         if (File.Exists(target))
         {
             if (!overwrite) { err = target + " already exists (choose Overwrite to replace it)."; return false; }
@@ -2283,7 +2355,9 @@ public class ElementoLevelTableBuilder : EditorWindow
             {
                 string backup = BackupScene(target);
                 if (entry != null) entry.BackupPath = backup;
+                oldScene = backup;
             }
+            else if (entry != null) oldScene = entry.BackupPath;   // queue retry: the first backup still has the props
             File.Copy(ProjectRoot() + "/" + template, ProjectRoot() + "/" + target, true);
             AssetDatabase.ImportAsset(target, ImportAssetOptions.ForceUpdate);
         }
@@ -2299,8 +2373,52 @@ public class ElementoLevelTableBuilder : EditorWindow
             created = true;
         }
 
-        EditorSceneManager.OpenScene(target, OpenSceneMode.Single);
+        Scene fresh = EditorSceneManager.OpenScene(target, OpenSceneMode.Single);
+        if (_keepProps && !string.IsNullOrEmpty(oldScene) && !CarryPropsOver(oldScene, fresh, out string carryErr))
+        {
+            RestoreBackup(target, oldScene);
+            EditorSceneManager.OpenScene(target, OpenSceneMode.Single);
+            err = "PROPS could not be moved to the new copy, so the old scene was put back. " + carryErr;
+            return false;
+        }
         return true;
+    }
+
+    // Moves the PROPS root of a backed-up scene into "fresh" (a new copy of the template, already open).
+    // The backup is outside Assets, so a temporary copy is opened next to "fresh", then deleted. The backup is only read.
+    private static bool CarryPropsOver(string backup, Scene fresh, out string err)
+    {
+        err = null;
+        if (!File.Exists(backup)) { err = "Backup not found: " + backup; return false; }
+        Scene old = default;
+        try
+        {
+            File.Copy(backup, ProjectRoot() + "/" + CarryScenePath, true);
+            AssetDatabase.ImportAsset(CarryScenePath, ImportAssetOptions.ForceUpdate);
+            old = EditorSceneManager.OpenScene(CarryScenePath, OpenSceneMode.Additive);
+
+            if (SceneHasProps(old))
+            {
+                // the template's own PROPS (if it ever gets one) gives way to the hand-made one
+                foreach (GameObject root in fresh.GetRootGameObjects())
+                    if (root.name == PropsParent) DestroyImmediate(root);
+                foreach (GameObject root in old.GetRootGameObjects())
+                    if (root.name == PropsParent) SceneManager.MoveGameObjectToScene(root, fresh);
+                EditorSceneManager.MarkSceneDirty(fresh);
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            err = ex.Message;
+            return false;
+        }
+        finally
+        {
+            if (old.IsValid() && old.isLoaded) EditorSceneManager.CloseScene(old, true);
+            AssetDatabase.DeleteAsset(CarryScenePath);
+            SceneManager.SetActiveScene(fresh);
+        }
     }
 
     // Copies a scene file to <project>/SceneBackups/Name_yyyyMMdd-HHmmss.unity (outside Assets, so Unity ignores it).
@@ -2367,6 +2485,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _linkSpawn = EditorGUILayout.ToggleLeft("Link RespawnManager spawn point if empty", _linkSpawn);
         _movePlayer = EditorGUILayout.ToggleLeft("Move Player to StartPortal/SpawnPoint", _movePlayer);
         if (EditorGUI.EndChangeCheck()) EditorPrefs.SetBool(BuildSettingsKey, _addToBuildSettings);
+        DrawKeepPropsToggle();
 
         using (new EditorGUI.DisabledScope(_queueState != 0))
         {
@@ -2617,7 +2736,8 @@ public class ElementoLevelTableBuilder : EditorWindow
         int c = EditorUtility.DisplayDialogComplex(existing.Count + " of these scenes already exist",
             ShortList(existing.Select(e => e.TargetPath), 15) +
             "\n\nSkip them: only new scenes are made.\n" +
-            "Overwrite them: each old scene is copied to " + BackupFolderName + "/ (outside Assets) first, then rebuilt from the template.",
+            "Overwrite them: each old scene is copied to " + BackupFolderName + "/ (outside Assets) first, then rebuilt from the template." +
+            (_keepProps ? " Their PROPS are moved into the new copies." : " Their PROPS are NOT kept (\"Keep PROPS untouched\" is off)."),
             "Skip them", "Cancel", "Overwrite them");
         if (c == 1) return false;
         overwrite = c == 2;

@@ -18,14 +18,14 @@ namespace Elemento.Editor
     /// and puts YOUR choices on the Target Sfx: which variations to keep (A / B / C = SFX_Type_01 / _02 / _03.wav),
     /// Volume, Pitch Variation, Min Interval. Check changes nothing; Apply asks first; only the listed sounds change.
     /// Format:
-    /// { "version": 1, "sfxFolder": "Assets/Audio/SFX",
+    /// { "version": 1, "sfxFolder": "Assets/Audio/Sfx",
     ///   "sounds": [ { "type": "Jump", "keep": ["B"], "volume": 0.65, "pitchVariation": 0.05, "minInterval": 0.04 } ] }
     ///   keep = letters A/B/C, or "files": ["SFX_Jump_02.wav"]. Missing values = the prefab's value stays.
     ///   A type the game doesn't have yet (a planned sound) is skipped.
     /// </summary>
     public class ElementoElectroSfxGenerator : EditorWindow
     {
-        private const string DefaultOutputFolder = "Assets/Audio/SFX";
+        private const string DefaultOutputFolder = "Assets/Audio/Sfx";
         private const int SampleRate = 44100;
 
         private string _outputFolder = DefaultOutputFolder;
@@ -372,7 +372,7 @@ namespace Elemento.Editor
             if (_showManifest)
             {
                 EditorGUILayout.LabelField(
-                    "Put the .wav files in Assets/Audio/SFX first. Pick the sfx_manifest.json, Check, then Apply. It uses Target Sfx (above).",
+                    "Put the .wav files in Assets/Audio/Sfx first. Pick the sfx_manifest.json, Check, then Apply. It uses Target Sfx (above).",
                     EditorStyles.wordWrappedMiniLabel);
 
                 EditorGUILayout.BeginHorizontal();
@@ -429,6 +429,8 @@ namespace Elemento.Editor
 
             string folder = string.IsNullOrWhiteSpace(man.sfxFolder) ? _outputFolder : man.sfxFolder;
             folder = folder.Replace('\\', '/').TrimEnd('/');
+            // an older Audio Studio writes "SFX": same folder, the real name on the disk is "Sfx"
+            if (string.Equals(folder, DefaultOutputFolder, StringComparison.OrdinalIgnoreCase)) folder = DefaultOutputFolder;
             if (!AssetDatabase.IsValidFolder(folder)) { _manifestReport.Add("✖ The SFX folder does not exist: " + folder); return; }
 
             int skipped = 0;
@@ -535,7 +537,7 @@ namespace Elemento.Editor
 @"Add an ""Export sfx_manifest.json"" button to the Radical SFX tab. One line per SFX type that has at least one variant marked Keep:
 {
   ""version"": 1,
-  ""sfxFolder"": ""Assets/Audio/SFX"",
+  ""sfxFolder"": ""Assets/Audio/Sfx"",
   ""sounds"": [
     { ""type"": ""Jump"", ""keep"": [""B""], ""volume"": 0.65, ""pitchVariation"": 0.05, ""minInterval"": 0.04 }
   ]

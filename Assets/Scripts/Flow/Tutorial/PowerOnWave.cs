@@ -68,6 +68,7 @@ public class PowerOnWave : MonoBehaviour
         _origin = origin;
         _time = 0f;
         Radius = 0f;
+        Sfx.Play(SfxType.PowerOnWave);
 
         Shader.SetGlobalVector(WaveId, new Vector4(origin.x, origin.y, origin.z, 0f));
         Shader.SetGlobalVector(TintId, new Vector4(FrontColor.r, FrontColor.g, FrontColor.b, PropDelay));

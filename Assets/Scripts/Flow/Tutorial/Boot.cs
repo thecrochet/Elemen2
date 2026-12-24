@@ -5,6 +5,8 @@ using UnityEngine.SceneManagement;
 // screen ends on black, like the splash itself. Then it picks the first real scene:
 //   no save   -> the tutorial (it starts on the cube of the splash),
 //   a save    -> the title screen.
+//   WEB BUILD -> always the tutorial (Web Always Starts In Tutorial), save or not. The save is kept: a player who already
+//                finished the tutorial finds the portal to the hub on the left (TutorialShortcut).
 // "A save" = the same test as the CONTINUE button of the main menu (MainMenu.HasSave).
 public class Boot : MonoBehaviour
 {
@@ -15,12 +17,19 @@ public class Boot : MonoBehaviour
     [Tooltip("Loaded when a save exists: the HUB, which opens on its title screen (TitleScreen).")]
     public string TitleSceneName = "HUB";
 
+    [Header("Web build (browser)")]
+    [Tooltip("On = in a browser the game always opens on the cube intro, even with a save. PC builds ignore this.")]
+    public bool WebAlwaysStartsInTutorial = true;
+
+    [Tooltip("EDITOR ONLY. On = pressing Play in this scene behaves like the web build. Never used in any build.")]
+    public bool TestWebInEditor = false;
+
     // same key as MainMenu (written by NEW GAME)
     private const string StartedKey = "Save_Started";
 
     private void Start()
     {
-        bool title = HasSave();
+        bool title = HasSave() && !(WebAlwaysStartsInTutorial && IsWeb());
         string scene = title ? TitleSceneName : NewGameSceneName;
 
         if (string.IsNullOrEmpty(scene) || !Application.CanStreamedLevelBeLoaded(scene))
@@ -33,6 +42,15 @@ public class Boot : MonoBehaviour
         if (title) TitleScreen.RequestTitle(false);
 
         SceneManager.LoadScene(scene);
+    }
+
+    private bool IsWeb()
+    {
+#if UNITY_EDITOR
+        return TestWebInEditor;
+#else
+        return Application.platform == RuntimePlatform.WebGLPlayer;
+#endif
     }
 
     // Something to continue: a started game, a power, a recovered note, or a best time in any scene of the build

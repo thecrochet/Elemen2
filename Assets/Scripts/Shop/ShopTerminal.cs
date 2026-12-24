@@ -117,12 +117,14 @@ public class ShopTerminal : MonoBehaviour
 
         ShowPreview();
         Redraw();
+        Sfx.Play(SfxType.MenuOpen);
     }
 
     public void Close()
     {
         if (!IsOpen) return;
 
+        Sfx.Play(SfxType.MenuClose);
         IsOpen = false;
         _closing = true;   // time restarts at the end of the frame, so the same press is not also a jump
         Panel.SetActive(false);
@@ -243,6 +245,7 @@ public class ShopTerminal : MonoBehaviour
         _message = Catalog.Skins[index].Description;
         ShowPreview();
         Redraw();
+        Sfx.Play(SfxType.MenuMove);
     }
 
     private void BuyOrEquip()
@@ -253,22 +256,25 @@ public class ShopTerminal : MonoBehaviour
         {
             Equip(skin);
             _message = skin.Name + " EQUIPPED.";
+            Sfx.Play(SfxType.SkinEquip);
         }
         else if (ShopSave.Balance(Catalog.Currency) < skin.Price)
         {
             int missing = skin.Price - ShopSave.Balance(Catalog.Currency);
             _message = "ACCESS DENIED. " + missing + " MORE " + Catalog.Currency.ToString().ToUpperInvariant() + " NEEDED.";
+            Sfx.Play(SfxType.MenuDeny);
         }
         else if (ConfirmPurchase && _confirming != _selected)
         {
             _confirming = _selected;
             _message = "BUY " + skin.Name + " FOR " + skin.Price + "? PRESS AGAIN TO CONFIRM.";
+            Sfx.Play(SfxType.MenuConfirm);
         }
         else if (ShopSave.TryBuy(skin, Catalog.Currency))
         {
             Equip(skin);
             _message = "DOWNLOAD COMPLETE. " + skin.Name + " EQUIPPED.";
-            Sfx.Play(SfxType.DiamondCollect);
+            Sfx.Play(SfxType.ShopPurchase);
         }
 
         Redraw();

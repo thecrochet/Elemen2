@@ -211,11 +211,20 @@ public class HeatMelter : MonoBehaviour
             BiteBurst.Emit(emit, Mathf.RoundToInt(BurstCount * Mathf.Clamp(p.Size, 1f, 4f)));
         }
 
-        if (BiteSound != null && Time.time - _lastSound >= MinSoundGap)
+        if (Time.time - _lastSound >= MinSoundGap)
         {
             _lastSound = Time.time;
-            BiteSound.pitch = 1f + Random.Range(-PitchJitter, PitchJitter);
-            BiteSound.PlayOneShot(BiteSound.clip);
+
+            // your own clip if the Bite Sound has one, otherwise the HeatMeltBite sound of the Sfx prefab
+            if (BiteSound != null && BiteSound.clip != null)
+            {
+                BiteSound.pitch = 1f + Random.Range(-PitchJitter, PitchJitter);
+                BiteSound.PlayOneShot(BiteSound.clip);
+            }
+            else
+            {
+                Sfx.PlayAt(SfxType.HeatMeltBite, p.Center);
+            }
         }
     }
 

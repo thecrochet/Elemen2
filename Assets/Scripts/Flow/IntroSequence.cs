@@ -68,6 +68,10 @@ public class IntroSequence : MonoBehaviour
     [Tooltip("The last picture of the video fades into the real cube in this time.")]
     [Min(0f)] public float VideoFadeTime = 0.2f;
 
+    [Tooltip("WEB BUILD ONLY: file name of the same video inside Assets/StreamingAssets (a browser cannot play a Video Clip). " +
+             "Use a file WITHOUT sound: browsers block videos with sound before the first click. PC builds ignore this.")]
+    public string WebVideoFile = "INTRO_LOGO_WEB.mp4";
+
     [Tooltip("Optional: a cube cut into pieces that stay on the floor. Use it instead of Intro Cube.")]
     public IntroCube Cube;
 
@@ -172,7 +176,16 @@ public class IntroSequence : MonoBehaviour
     private const float SkipGuard = 0.4f;
     private const float VideoStuckTime = 3f;    // no new picture for this long = the video is broken, go on without it
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+    private const float PrepareTime = 8f;       // a browser downloads the video first: give it more time
+#else
+    private const float PrepareTime = VideoStuckTime;
+#endif
+
     private static bool s_Played;
+
+    // true once the player has the controls (also when the intro did not play at all). TutorialShortcut waits for it.
+    public bool IsOver { get; private set; }
 
     private InputActionReference[] _actions;
     private bool[] _wasEnabled;
@@ -231,6 +244,7 @@ public class IntroSequence : MonoBehaviour
             // already seen: the pieces are on the floor
             if (Cube != null) Cube.Settle();
             LogoGone();
+            IsOver = true;
             return;
         }
 
@@ -412,10 +426,19 @@ public class IntroSequence : MonoBehaviour
         IntroVideo.errorReceived += onError;
         IntroVideo.isLooping = false;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (!string.IsNullOrEmpty(WebVideoFile))
+        {
+            IntroVideo.source = VideoSource.Url;
+            IntroVideo.url = System.IO.Path.Combine(Application.streamingAssetsPath, WebVideoFile);
+            IntroVideo.audioOutputMode = VideoAudioOutputMode.None;
+        }
+#endif
+
         // a video is not "playing" while it is being prepared: wait for it first, or the wait below ends at once
         IntroVideo.Prepare();
         float stuck = 0f;
-        while (!IntroVideo.isPrepared && !_videoFailed && stuck < VideoStuckTime)
+        while (!IntroVideo.isPrepared && !_videoFailed && stuck < PrepareTime)
         {
             stuck += Mathf.Min(Time.unscaledDeltaTime, 0.1f);   // one very long loading frame must not count as "stuck"
             yield return null;
@@ -556,6 +579,7 @@ public class IntroSequence : MonoBehaviour
         ReleasePlayer(GetGroundCenter());
         UnlockInput();
         UnlockMenu();
+        IsOver = true;
     }
 
     private Vector3 GetGroundCenter()

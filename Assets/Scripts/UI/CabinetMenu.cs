@@ -224,19 +224,19 @@ public class CabinetMenu : MonoBehaviour
         _instance = this;
         FitInsideParentCanvas();
 
-        Hook(ResumeButton, Close);
+        Hook(ResumeButton, Close, null);   // Close plays its own sound
         Hook(ArchiveButton, () => Show(Page.Archive));
-        Hook(ArchiveBackButton, () => Show(Page.Main, ArchiveButton));
-        Hook(PreviousNoteButton, () => ChangeNote(-1));
-        Hook(ReaderBackButton, () => Show(Page.Archive, Slot(_note)));
-        Hook(NextNoteButton, () => ChangeNote(1));
+        Hook(ArchiveBackButton, () => Show(Page.Main, ArchiveButton), SfxType.MenuBack);
+        Hook(PreviousNoteButton, () => ChangeNote(-1), null);
+        Hook(ReaderBackButton, () => Show(Page.Archive, Slot(_note)), SfxType.MenuBack);
+        Hook(NextNoteButton, () => ChangeNote(1), null);
 
         Hook(PowersButton, () => Show(Page.Powers));
-        Hook(PowersBackButton, () => Show(Page.Main, PowersButton));
+        Hook(PowersBackButton, () => Show(Page.Main, PowersButton), SfxType.MenuBack);
         Hook(ControlsButton, () => Show(Page.Controls));
-        Hook(ControlsBackButton, () => Show(Page.Main, ControlsButton));
+        Hook(ControlsBackButton, () => Show(Page.Main, ControlsButton), SfxType.MenuBack);
         Hook(OptionsButton, () => Show(Page.Options));
-        Hook(OptionsBackButton, CloseOptions);
+        Hook(OptionsBackButton, CloseOptions, SfxType.MenuBack);
 
         // Enter / click moves one step up (volumes wrap from 10 back to 0)
         Hook(MasterButton, () => ChangeOption(MasterButton, 1, true));
@@ -251,18 +251,18 @@ public class CabinetMenu : MonoBehaviour
             for (int i = 0; i < SlotButtons.Length; i++)
             {
                 int number = i + 1;   // its own copy for the click below
-                Hook(SlotButtons[i], () => OpenNote(number));
+                Hook(SlotButtons[i], () => OpenNote(number), null);   // OpenNote: confirm or deny
             }
         }
         Hook(CoresButton, () => Show(Page.Cores));
         Hook(RestartButton, AskRestart);
         Hook(HubButton, AskHub);
         Hook(QuitButton, AskQuit);
-        Hook(PreviousWorldButton, () => ChangeWorld(-1));
-        Hook(NextWorldButton, () => ChangeWorld(1));
-        Hook(BackButton, () => Show(Page.Main, CoresButton));
+        Hook(PreviousWorldButton, () => ChangeWorld(-1), null);
+        Hook(NextWorldButton, () => ChangeWorld(1), null);
+        Hook(BackButton, () => Show(Page.Main, CoresButton), SfxType.MenuBack);
         Hook(YesButton, () => _confirmedAction?.Invoke());
-        Hook(NoButton, () => Show(Page.Main, _confirmCaller));
+        Hook(NoButton, () => Show(Page.Main, _confirmCaller), SfxType.MenuBack);
 
         ApplyLook();
     }
@@ -318,11 +318,13 @@ public class CabinetMenu : MonoBehaviour
         rect.localRotation = Quaternion.identity;
     }
 
-    private void Hook(Button button, UnityEngine.Events.UnityAction action)
+    // sound = what a click plays (null = nothing: the action plays its own)
+    private void Hook(Button button, UnityEngine.Events.UnityAction action, SfxType? sound = SfxType.MenuConfirm)
     {
         if (button == null) return;
 
         button.onClick.AddListener(action);
+        if (sound.HasValue) button.onClick.AddListener(() => Sfx.Play(sound.Value));   // after the action: a new volume is heard at once
 
         TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
         _labels[button] = label != null ? label.text : "";
@@ -422,7 +424,11 @@ public class CabinetMenu : MonoBehaviour
             case Page.Boot:
                 Blink();
                 if (back) Close();
-                else if (ContinuePressed(keyboard, pad)) _pendingPage = Page.Main;
+                else if (ContinuePressed(keyboard, pad))
+                {
+                    _pendingPage = Page.Main;
+                    Sfx.Play(SfxType.MenuConfirm);
+                }
                 return;
 
             case Page.Main:
@@ -431,7 +437,7 @@ public class CabinetMenu : MonoBehaviour
 
             case Page.Cores:
                 if (start) Close();
-                else if (back) Show(Page.Main, CoresButton);
+                else if (back) GoBack(Page.Main, CoresButton);
                 else if ((keyboard != null && keyboard.qKey.wasPressedThisFrame) ||
                          (pad != null && pad.leftShoulder.wasPressedThisFrame)) ChangeWorld(-1);
                 else if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
@@ -440,12 +446,12 @@ public class CabinetMenu : MonoBehaviour
 
             case Page.Archive:
                 if (start) Close();
-                else if (back) Show(Page.Main, ArchiveButton);
+                else if (back) GoBack(Page.Main, ArchiveButton);
                 break;
 
             case Page.Reader:
                 if (start) Close();
-                else if (back) Show(Page.Archive, Slot(_note));
+                else if (back) GoBack(Page.Archive, Slot(_note));
                 else if ((keyboard != null && keyboard.qKey.wasPressedThisFrame) ||
                          (pad != null && pad.leftShoulder.wasPressedThisFrame)) ChangeNote(-1);
                 else if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
@@ -455,33 +461,44 @@ public class CabinetMenu : MonoBehaviour
             case Page.Media:
                 // replay (A / Space) is read by the window itself
                 if (start) Close();
-                else if (back) Show(Page.Archive, Slot(_note));
+                else if (back) GoBack(Page.Archive, Slot(_note));
                 break;
 
             case Page.Powers:
+                // a power card is open over this page: it reads the buttons itself (B / Esc closes only the card)
+                if (PowersPanel != null && PowersPanel.IsReviewing) return;
+
                 if (start) Close();
-                else if (back) Show(Page.Main, PowersButton);
+                else if (back) GoBack(Page.Main, PowersButton);
                 break;
 
             case Page.Controls:
                 if (start) Close();
-                else if (back) Show(Page.Main, ControlsButton);
+                else if (back) GoBack(Page.Main, ControlsButton);
                 break;
 
             case Page.Options:
                 if (start) { PlayerPrefs.Save(); Close(); }
-                else if (back) CloseOptions();
+                else if (back)
+                {
+                    CloseOptions();
+                    Sfx.Play(SfxType.MenuBack);
+                }
                 else
                 {
                     int step = HorizontalPress(keyboard, pad);
                     Button row = SelectedButton();
-                    if (step != 0 && row != null) ChangeOption(row, step, false);
+                    if (step != 0 && row != null)
+                    {
+                        ChangeOption(row, step, false);
+                        if (row != OptionsBackButton) Sfx.Play(SfxType.MenuMove);
+                    }
                 }
                 break;
 
             case Page.Confirm:
                 if (start) Close();
-                else if (back) Show(Page.Main, _confirmCaller);
+                else if (back) GoBack(Page.Main, _confirmCaller);
                 break;
         }
 
@@ -552,6 +569,10 @@ public class CabinetMenu : MonoBehaviour
         GameObject selected = events != null ? events.currentSelectedGameObject : null;
         if (selected == _shownSelection) return;
 
+        // the cursor went from one button to another (a page that just opened has no "from": silent)
+        // this also covers the rows of the POWERS page
+        if (_shownSelection != null && selected != null) Sfx.Play(SfxType.MenuMove);
+
         _shownSelection = selected;
 
         foreach (KeyValuePair<Button, string> pair in _labels)
@@ -611,12 +632,14 @@ public class CabinetMenu : MonoBehaviour
         _bootSeen = true;
 
         Show(boot ? Page.Boot : Page.Main);
+        Sfx.Play(SfxType.MenuOpen);
     }
 
     public void Close()
     {
         if (!IsPaused) return;
 
+        Sfx.Play(SfxType.MenuClose);
         _page = Page.Closed;
         _pendingPage = Page.Closed;
         _resuming = true;
@@ -628,6 +651,13 @@ public class CabinetMenu : MonoBehaviour
 
         Cursor.lockState = _previousLockMode;
         Cursor.visible = _previousCursorVisible;
+    }
+
+    // Esc / B: one page up, with its sound
+    private void GoBack(Page page, Button select)
+    {
+        Show(page, select);
+        Sfx.Play(SfxType.MenuBack);
     }
 
     private void Show(Page page, Button select = null)
@@ -864,7 +894,13 @@ public class CabinetMenu : MonoBehaviour
 
     private void OpenNote(int number)
     {
-        if (!NoteLibrary.IsRecovered(number)) return;   // nothing to read yet
+        if (!NoteLibrary.IsRecovered(number))   // nothing to read yet
+        {
+            Sfx.Play(SfxType.MenuDeny);
+            return;
+        }
+
+        Sfx.Play(SfxType.MenuConfirm);
 
         _note = number;
         NoteLibrary.Note note = Notes != null ? Notes.Get(number) : null;
@@ -876,7 +912,7 @@ public class CabinetMenu : MonoBehaviour
     private void OpenMediaWindow()
     {
         NoteLibrary.Note note = Notes != null ? Notes.Get(_note) : null;
-        MediaWindow.Open(_note, note, () => Show(Page.Archive, Slot(_note)));
+        MediaWindow.Open(_note, note, () => GoBack(Page.Archive, Slot(_note)));
     }
 
     // previous / next note among the recovered ones only
@@ -888,6 +924,7 @@ public class CabinetMenu : MonoBehaviour
             if (!NoteLibrary.IsRecovered(number)) continue;
 
             _note = number;
+            Sfx.Play(SfxType.MenuMove);
 
             // a Voice / Video / Image note opens its window instead of the text page
             NoteLibrary.Note note = Notes != null ? Notes.Get(number) : null;
@@ -1117,6 +1154,7 @@ public class CabinetMenu : MonoBehaviour
 
         _world = (_world + step + Worlds.Length) % Worlds.Length;
         FillCoresPage();
+        Sfx.Play(SfxType.MenuMove);
     }
 
     private void CountCores(out int found, out int max)

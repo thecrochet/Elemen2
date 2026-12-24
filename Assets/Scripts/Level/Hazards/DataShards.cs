@@ -56,6 +56,8 @@ public class DataShards : MonoBehaviour, IResettable
     private Renderer[][] _renderers;
     private float _time;
     private float _committedTime;
+    private bool _wasWarning;
+    private bool _wasDeadly;
 
     private void Start()
     {
@@ -99,7 +101,7 @@ public class DataShards : MonoBehaviour, IResettable
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
 
-        Place();
+        Place(true);
     }
 
     private void OnDestroy()
@@ -115,10 +117,11 @@ public class DataShards : MonoBehaviour, IResettable
         if (level == null || level.IsClockRunning || level.IsFinished)
             _time += Time.fixedDeltaTime;
 
-        Place();
+        Place(false);
     }
 
-    private void Place()
+    // silent = at the start and after a respawn: no sound
+    private void Place(bool silent)
     {
         float t = _time + TimeOffset;
         float height = Mathf.Max(Height, 1f);
@@ -135,8 +138,20 @@ public class DataShards : MonoBehaviour, IResettable
             deadly = phase < on;
             visible = deadly;
 
-            if (!deadly && phase > on + off - WarnTime)
+            bool warning = !deadly && phase > on + off - WarnTime;
+            if (warning)
                 visible = Mathf.Repeat(phase, 0.12f) < 0.06f;
+
+            if (!silent)
+            {
+                // the pivot is the top: the sound comes from the middle of the column
+                Vector3 middle = transform.position + Vector3.down * (height * 0.5f);
+                if (warning && !_wasWarning) Sfx.PlayAt(SfxType.DataStreamWarn, middle);
+                if (deadly && !_wasDeadly) Sfx.PlayAt(SfxType.DataStreamOn, middle);
+            }
+
+            _wasWarning = warning;
+            _wasDeadly = deadly;
         }
 
         int count = _shards.Length;
@@ -187,7 +202,7 @@ public class DataShards : MonoBehaviour, IResettable
         _time = _committedTime;
 
         if (_shards != null)
-            Place();
+            Place(true);
     }
 
 #if UNITY_EDITOR

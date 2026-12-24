@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 6478661598097848481}
   - component: {fileID: 856719772746465772}
   - component: {fileID: 94564214106719774}
+  - component: {fileID: 8048220852933422236}
   m_Layer: 0
   m_Name: ElementGate_Base
   m_TagString: Untagged
@@ -69,6 +70,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ElementGate
   Element: 4
+  GrantsWallJump: 0
+  OnPowerGiven:
+    m_PersistentCalls:
+      m_Calls: []
   FlashGate: 1
   FlashTime: 0.35
   FlashStrength: 1.2
@@ -76,6 +81,20 @@ MonoBehaviour:
   BurstAtBall: 0
   PlayCollectBurst: 1
   GateRenderer: {fileID: 6647110729993184086}
+--- !u!114 &8048220852933422236
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1715690009009441691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b00f055a633350348a3d2c5305e7d019, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MusicLayerCue
+  Layers: 
+  WaitForNextBar: 1
 --- !u!1 &4633748412945063013
 GameObject:
   m_ObjectHideFlags: 0

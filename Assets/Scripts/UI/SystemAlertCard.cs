@@ -81,7 +81,8 @@ public class SystemAlertCard : MonoBehaviour
     // how dim the texts get between two flashes (0 = invisible, 1 = no blinking)
     [Range(0f, 1f)] public float BlinkMinAlpha = 0.25f;
 
-    // the bell: an Audio Source on this object or a child (Play On Awake OFF, Loop OFF)
+    // OPTIONAL: your own bell for this boss, an Audio Source WITH a clip (Play On Awake OFF, Loop OFF).
+    // Empty, or no clip = the AlertAlarm sound of the Sfx prefab.
     public AudioSource Bell;
 
     // the bell rings with each of the first flashes
@@ -215,6 +216,7 @@ public class SystemAlertCard : MonoBehaviour
             {
                 _closeTime = _time;
                 ApplyOpen(1f);
+                Sfx.Play(SfxType.AlertShatter);
 
                 // the game starts in LateUpdate: every other script already read this frame's buttons
                 // while the game was frozen, so the skip press can't turn into a jump
@@ -363,8 +365,11 @@ public class SystemAlertCard : MonoBehaviour
         {
             _flashIndex = index;
 
-            if (Bell != null && index < BellRings)
-                Bell.Play();
+            if (index < BellRings)
+            {
+                if (Bell != null && Bell.clip != null) Bell.Play();
+                else Sfx.Play(SfxType.AlertAlarm);
+            }
         }
 
         return pulse;

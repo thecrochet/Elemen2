@@ -19,6 +19,8 @@ Shader "Elemento/Portal/Frame"
         _HalfWidth ("Arch: Half Width", Range(0.2, 0.9)) = 0.55
         _HalfHeight ("Arch: Half Height", Range(0.3, 0.95)) = 0.9
         [Toggle] _OpenBottom ("Arch: Open Bottom", Float) = 1
+        _FloorFade ("Arch: Glow Fade Above Floor (0 = off)", Range(0, 1)) = 0.4
+        _FloorSink ("Arch: How Deep It Sits In The Floor", Range(0, 0.5)) = 0.15
 
         [Header(Colors)]
         [HDR] _EdgeColor ("Frame Color", Color) = (0, 2.5, 3, 1)
@@ -34,6 +36,7 @@ Shader "Elemento/Portal/Frame"
         [Header(Motion)]
         _PulseSpeed ("Traveling Light Speed", Float) = 0.35
         _PulseLength ("Traveling Light Tail", Range(1, 16)) = 6
+        _PulseFront ("Traveling Light Front Softness", Range(0.01, 0.25)) = 0.08
 
         [Header(Output)]
         _Brightness ("Brightness (scripts raise it for a moment)", Range(0, 4)) = 1
@@ -68,11 +71,14 @@ Shader "Elemento/Portal/Frame"
                 float _HalfWidth;
                 float _HalfHeight;
                 float _OpenBottom;
+                float _FloorFade;
+                float _FloorSink;
                 float _FrameWidth;
                 float _InnerGap;
                 float _NodeSize;
                 float _PulseSpeed;
                 float _PulseLength;
+                float _PulseFront;
                 float _Brightness;
                 float _Opacity;
             CBUFFER_END
@@ -111,22 +117,33 @@ Shader "Elemento/Portal/Frame"
                     frameMask = lerp(1.0, saturate((p.y - floorY) / 0.01), _OpenBottom);
                 #endif
 
+                // the glow of an arch melts away before it touches the floor (no flat cut on the ground)
+                float floorFade = 1.0;
+                #if defined(_SHAPE_ARCH)
+                    float aboveFloor = p.y + _HalfHeight - _FloorSink;
+                    floorFade = lerp(1.0, smoothstep(0.0, max(_FloorFade, 0.001), aboveFloor), step(0.001, _FloorFade));
+                #endif
+
                 float4 res = float4(0, 0, 0, 0);
 
                 // ---------------- INSIDE (almost nothing: the tunnel shows through) ----------------
-                res = Over(res, _FillColor.rgb, _FillAlpha * inside);
+                res = Over(res, _FillColor.rgb, _FillAlpha * inside * floorFade);
 
                 // ---------------- FRAME ----------------
                 float frame = Stroke(d, _FrameWidth * 0.5) * frameMask;
                 float inset = Stroke(d + _InnerGap, 0.006) * frameMask;
-                float halo = Soft(max(d, 0.0), 0.1) * 0.3 * frameMask;
+                float halo = Soft(max(d, 0.0), 0.1) * 0.3 * frameMask * floorFade;
                 res = AddGlow(res, _EdgeColor.rgb * (frame * 1.2 + inset * 0.6 + halo));
 
                 // ---------------- THE TRAVELING LIGHT ----------------
                 // "turn" goes 0 to 1 around the center; the bright head moves, the tail fades behind it
                 float turn = atan2(p.y, p.x) / PORTAL_TAU;
-                float behind = frac(turn - t * _PulseSpeed);
-                float comet = pow(1.0 - behind, _PulseLength);
+                float behind = frac(t * _PulseSpeed - turn);
+                float tail = pow(1.0 - behind, _PulseLength);
+
+                // the front of the light fades in too, so there is no hard cut in the line
+                float front = smoothstep(1.0 - _PulseFront, 1.0, behind);
+                float comet = max(tail, front);
                 res = AddGlow(res, _PulseColor.rgb * comet * (frame + inset * 0.5));
 
                 // ---------------- NODES ----------------
@@ -144,6 +161,10 @@ Shader "Elemento/Portal/Frame"
                 res = AddGlow(res, _PulseColor.rgb * nodes * 0.8);
 
                 // ---------------- OUTPUT ----------------
+                // everything fades to nothing before the border of the Quad (no straight cut in the glow)
+                float toBorder = QUAD_HALF - max(abs(p.x), abs(p.y));
+                res *= smoothstep(0.0, 0.3, toBorder);
+
                 res.rgb *= _Brightness;
                 return res * _Opacity;
             }

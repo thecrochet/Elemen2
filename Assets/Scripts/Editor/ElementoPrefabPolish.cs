@@ -4,9 +4,10 @@ using UnityEngine;
 
 // PREFAB POLISH: updates the look of 5 existing prefabs. Menu: Elemento > Prefab Polish.
 //
-//   1. Climb Slope arrow   2. Fire Jet exhaust   3. Diamond shine   4. Atom radioactive   5. Dash Boost color
+//   1. Climb Slope arrow   2. Fire Jet exhaust   3. Diamond shine   4. Atom white glow    5. Dash Boost color
 //
-// It ONLY changes the look: no collider, no timing, no gameplay value is touched.
+// It only changes the look, except for the Fire Jet: it is now built into the block, so its solid collider,
+// its flame and its kill zone move down 0.5. No timing is touched.
 // Each item first lists what it will create or change, and waits for your OK.
 // Safe to run twice: parts already there are kept, and a material that already exists keeps YOUR values.
 // The prefabs are found by name + script, so they can be moved to another folder.
@@ -21,9 +22,12 @@ public static class ElementoPrefabPolish
 
     private const string JetText =
         "FIRE JET (FireJet + its 4 variants)\n" +
-        "~ Nozzle: becomes a low dark base (picture only)\n" +
-        "+ child Exhaust: Neck, Mouth, Throat (no colliders)\n" +
-        "+ materials M_FireJet_Body, M_FireJet_HeatOff, _HeatWarn, _HeatOn\n\n";
+        "~ Nozzle: sunk into the block, 1 x 0.5, level with the floor\n" +
+        "~ Solid collider: moved down with it, so the ball rolls straight over\n" +
+        "~ Flame and kill zone: start at floor level (they started 0.5 higher)\n" +
+        "+ child Vent: the funnel and the 4 vents that heat up\n" +
+        "- child Exhaust (the old pipe on top) is removed\n" +
+        "~ M_FireJet_HeatOff, _HeatWarn, _HeatOn: use the JetVent shader\n\n";
 
     private const string DiamondText =
         "DIAMOND\n" +
@@ -32,15 +36,17 @@ public static class ElementoPrefabPolish
 
     private const string AtomText =
         "ATOM\n" +
-        "~ Nucleus, rings and electrons: new radioactive green materials\n" +
-        "+ child Glow (crackling halo + wave) and child Mist (vapor)\n" +
-        "+ materials M_Atom_Nucleus, M_Atom_Shell, M_Atom_Glow, M_Atom_Mist\n\n";
+        "~ Rings and electrons: back to their original white material (M_Shape_Diamond)\n" +
+        "~ Nucleus: white glowing ball\n" +
+        "~ Collect effect: gets its own ring material back (it showed as a big square)\n" +
+        "+ child Glow (soft white halo + wave) and child Mist (faint vapor), if missing\n" +
+        "+ materials M_Atom_Nucleus, M_Atom_Glow, M_Atom_Mist (if they are still green, they turn white)\n\n";
 
     private const string BoostText =
         "DASH BOOST (DashBoost + its 4 variants)\n" +
         "~ Arrows: uses M_DashZone_Boost, no longer the material shared with Dash Hold\n" +
-        "~ M_DashZone_Boost: restyled in ice blue, once (nothing uses it today)\n" +
-        "~ FX_Boost inside DashBoost: ice blue (Dash Hold keeps its orange one)\n\n";
+        "~ M_DashZone_Boost: amber gold (only if it is still the blue or the old orange)\n" +
+        "~ FX_Boost inside DashBoost: amber gold (Dash Hold keeps its own)\n\n";
 
     // ------------------------------------------------------------------
     // MENUS
@@ -68,7 +74,7 @@ public static class ElementoPrefabPolish
     [MenuItem(Menu + "3. Diamond Shine", false, 22)]
     private static void MenuDiamond() { Run(DiamondText, PolishDiamond); }
 
-    [MenuItem(Menu + "4. Atom Radioactive", false, 23)]
+    [MenuItem(Menu + "4. Atom White Glow", false, 23)]
     private static void MenuAtom() { Run(AtomText, PolishAtom); }
 
     [MenuItem(Menu + "5. Dash Boost Color", false, 24)]
@@ -92,7 +98,7 @@ public static class ElementoPrefabPolish
         }
 
         return EditorUtility.DisplayDialog("Prefab Polish",
-            text + "(+ = created, ~ = changed)\n" +
+            text + "(+ = created, ~ = changed, - = removed)\n" +
             "Prefabs cannot be undone with Ctrl+Z: commit in Git first if you want a way back.", "Do it", "Cancel");
     }
 
@@ -150,51 +156,112 @@ public static class ElementoPrefabPolish
     private static void Jet(List<string> log)
     {
         Material body = MakeGrid("M_FireJet_Body", new Color(1.5f, 0.12f, 0.06f), new Color(0.035f, 0.03f, 0.04f), 0f, 0f, log);
-        Material off = MakeGrid("M_FireJet_HeatOff", new Color(0.9f, 0.1f, 0.03f), new Color(0.12f, 0.012f, 0.004f), 0f, 0f, log);
-        Material warn = MakeGrid("M_FireJet_HeatWarn", new Color(2.6f, 0.8f, 0.08f), new Color(1.3f, 0.28f, 0.02f), 0.6f, 16f, log);
-        Material on = MakeGrid("M_FireJet_HeatOn", new Color(4f, 2.4f, 0.7f), new Color(3.2f, 1.5f, 0.3f), 0.15f, 18f, log);
+        Material off = MakeVent("M_FireJet_HeatOff", new Color(0.9f, 0.1f, 0.03f), new Color(0.12f, 0.012f, 0.004f), 0f, 0f, log);
+        Material warn = MakeVent("M_FireJet_HeatWarn", new Color(2.6f, 0.8f, 0.08f), new Color(1.3f, 0.28f, 0.02f), 0.6f, 16f, log);
+        Material on = MakeVent("M_FireJet_HeatOn", new Color(4f, 2.4f, 0.7f), new Color(3.2f, 1.5f, 0.3f), 0.15f, 18f, log);
 
         if (body == null || off == null || warn == null || on == null) return;
 
         Edit<FireJet>("FireJet", log, (root, jet) =>
         {
-            // Everything stays inside the old 1 x 0.5 x 1 block, so the solid collider still matches the picture.
+            // The pivot stays on the floor surface, so the jets already placed in your levels do not move:
+            // the picture goes DOWN into the block instead of standing on it.
+            // The blocks are 2 deep: the housing is a hair bigger, so its front and top show on the block.
             Transform nozzle = root.transform.Find("Nozzle");
 
-            if (nozzle != null)
-            {
-                nozzle.localPosition = new Vector3(0f, 0.1f, 0f);
-                nozzle.localScale = new Vector3(1f, 0.2f, 1f);
-                nozzle.GetComponent<Renderer>().sharedMaterial = body;
-            }
-            else
-            {
-                log.Add("   FireJet: no child named Nozzle, the base was not changed.");
-            }
+            if (nozzle == null)
+                nozzle = NewPart(PrimitiveType.Cube, "Nozzle", root.transform, Vector3.zero, Vector3.one, body).transform;
 
-            Transform exhaust = root.transform.Find("Exhaust");
+            nozzle.localPosition = new Vector3(0f, -0.25f, 0f);
+            nozzle.localScale = new Vector3(1f, 0.52f, 2.04f);
+            nozzle.GetComponent<Renderer>().sharedMaterial = body;
 
-            if (exhaust == null)
-            {
-                exhaust = new GameObject("Exhaust").transform;
-                exhaust.SetParent(root.transform, false);
-                NewPart(PrimitiveType.Cube, "Neck", exhaust, new Vector3(0f, 0.26f, 0f), new Vector3(0.5f, 0.12f, 0.5f), off);
-                NewPart(PrimitiveType.Cube, "Mouth", exhaust, new Vector3(0f, 0.39f, 0f), new Vector3(0.8f, 0.14f, 0.8f), body);
-                NewPart(PrimitiveType.Cube, "Throat", exhaust, new Vector3(0f, 0.48f, 0f), new Vector3(0.62f, 0.04f, 0.62f), off);
-            }
+            Transform old = root.transform.Find("Exhaust");
+            if (old != null) Object.DestroyImmediate(old.gameObject);
 
-            var heat = new List<Renderer>();
-            foreach (string part in new[] { "Neck", "Throat" })
+            Transform vent = root.transform.Find("Vent");
+
+            if (vent == null)
+                vent = NewPart(PrimitiveType.Quad, "Vent", root.transform, Vector3.zero, Vector3.one, off).transform;
+
+            vent.localPosition = new Vector3(0f, -0.25f, -1.03f);
+            vent.localScale = new Vector3(1f, 0.5f, 1f);
+
+            // solid, but 0.02 under the floor: the ball always rolls on the block itself and never feels a seam
+            BoxCollider solid = root.GetComponent<BoxCollider>();
+
+            if (solid != null)
             {
-                Transform t = exhaust.Find(part);
-                if (t != null) heat.Add(t.GetComponent<Renderer>());
+                solid.center = new Vector3(0f, -0.25f, 0f);
+                solid.size = new Vector3(1f, 0.46f, 1f);
             }
 
-            jet.HeatParts = heat.ToArray();
+            jet.FlameStart = 0f;
+            SitAtFloor(jet.Flame);
+            SitAtFloor(jet.WarnEffect);
+
+            // the kill zone box, for the Scene view (the script sets it again when the game starts)
+            BoxCollider kill = jet.KillZone as BoxCollider;
+
+            if (kill != null)
+            {
+                float length = jet.Height * jet.KillCoverage;
+                kill.size = new Vector3(kill.size.x, length, kill.size.z);
+                kill.center = new Vector3(kill.center.x, length * 0.5f - kill.transform.localPosition.y, kill.center.z);
+            }
+
+            jet.HeatParts = new[] { vent.GetComponent<Renderer>() };
             if (jet.HeatOff == null) jet.HeatOff = off;
             if (jet.HeatWarn == null) jet.HeatWarn = warn;
             if (jet.HeatOn == null) jet.HeatOn = on;
         });
+    }
+
+    private static void SitAtFloor(ParticleSystem system)
+    {
+        if (system == null) return;
+
+        Vector3 position = system.transform.localPosition;
+        system.transform.localPosition = new Vector3(position.x, 0f, position.z);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(system.transform);
+    }
+
+    // The heat materials. The first version used the block shader: those are switched to JetVent once, then your values are kept.
+    private static Material MakeVent(string name, Color edge, Color fill, float pulseAmount, float pulseSpeed, List<string> log)
+    {
+        const string shaderName = "Elemento/JetVent";
+
+        System.Action<Material> look = m =>
+        {
+            m.SetColor("_EdgeColor", edge);
+            m.SetColor("_FillColor", fill);
+            m.SetFloat("_LineWidth", 0.018f);
+            m.SetFloat("_GlowWidth", 0.05f);
+            m.SetFloat("_GlowStrength", 0.4f);
+            m.SetFloat("_PulseAmount", pulseAmount);
+            m.SetFloat("_PulseSpeed", pulseSpeed);
+            m.renderQueue = 3000;
+        };
+
+        Shader shader = Shader.Find(shaderName);
+
+        if (shader == null)
+        {
+            log.Add("! Shader '" + shaderName + "' was not found: the Fire Jet was skipped.");
+            return null;
+        }
+
+        Material material = MakeMaterial(name, shaderName, look, log);
+
+        if (material.shader != shader)
+        {
+            material.shader = shader;
+            look(material);
+            EditorUtility.SetDirty(material);
+            log.Add("~ " + name + ": now uses JetVent.");
+        }
+
+        return material;
     }
 
     // ------------------------------------------------------------------
@@ -242,33 +309,26 @@ public static class ElementoPrefabPolish
     // ------------------------------------------------------------------
     private static void PolishAtom(List<string> log)
     {
-        Material nucleus = MakeMaterial("M_Atom_Nucleus", "Elemento/OrbCore", m =>
+        Material nucleus = MakeWhite("M_Atom_Nucleus", "Elemento/OrbCore", "_CoreColor", m =>
         {
-            m.SetColor("_CoreColor", new Color(1.2f, 3f, 0.15f));
-            m.SetColor("_RimColor", new Color(3f, 4.2f, 1f));
-            m.SetFloat("_SwirlAmount", 0.5f);
+            m.SetColor("_CoreColor", new Color(2f, 2.3f, 2.5f));
+            m.SetColor("_RimColor", new Color(3.2f, 3.6f, 3.8f));
+            m.SetFloat("_SwirlAmount", 0.4f);
             m.SetFloat("_SwirlSpeed", 2.5f);
-            m.SetFloat("_PulseAmount", 0.3f);
+            m.SetFloat("_PulseAmount", 0.25f);
             m.SetFloat("_PulseSpeed", 5f);
         }, log);
 
-        Material shell = MakeMaterial("M_Atom_Shell", "Elemento/NeonShape", m =>
+        Material glow = MakeWhite("M_Atom_Glow", "Elemento/PickupGlow", "_HaloColor", m =>
         {
-            m.SetColor("_EdgeColor", new Color(0.9f, 2.3f, 0.12f));
-            m.SetColor("_FillColor", new Color(0.04f, 0.08f, 0f));
-            m.SetFloat("_CoreWhite", 0.15f);                         // low = the green stays green
-        }, log);
-
-        Material glow = MakeMaterial("M_Atom_Glow", "Elemento/PickupGlow", m =>
-        {
-            m.SetColor("_HaloColor", new Color(0.7f, 2.2f, 0.1f));
-            m.SetFloat("_HaloStrength", 0.45f);
+            m.SetColor("_HaloColor", new Color(1.2f, 1.45f, 1.6f));
+            m.SetFloat("_HaloStrength", 0.3f);
             m.SetFloat("_HaloSize", 0.9f);
             m.SetFloat("_PulseAmount", 0.35f);
             m.SetFloat("_PulseSpeed", 3f);
             m.SetFloat("_Flicker", 0.35f);
-            m.SetColor("_WaveColor", new Color(0.8f, 2.4f, 0.12f));
-            m.SetFloat("_WaveStrength", 0.7f);
+            m.SetColor("_WaveColor", new Color(1.4f, 1.7f, 1.9f));
+            m.SetFloat("_WaveStrength", 0.5f);
             m.SetFloat("_WaveSpeed", 0.6f);
             m.SetFloat("_WaveRadius", 1f);
             m.SetFloat("_WaveWidth", 0.04f);
@@ -276,19 +336,38 @@ public static class ElementoPrefabPolish
             m.SetFloat("_Forward", 0f);                              // stays behind the front of the nucleus
         }, log);
 
-        Material mist = MakeMaterial("M_Atom_Mist", "Elemento/OrbMist", m =>
+        Material mist = MakeWhite("M_Atom_Mist", "Elemento/OrbMist", "_Tint", m =>
         {
-            m.SetColor("_Tint", new Color(0.6f, 1.8f, 0.15f));
-            m.SetFloat("_Strength", 0.45f);
+            m.SetColor("_Tint", new Color(0.85f, 0.95f, 1f));
+            m.SetFloat("_Strength", 0.3f);
             m.SetFloat("_RiseSpeed", 0.45f);
         }, log);
 
+        Material shell = FindMaterial("M_Shape_Diamond");            // the original material of the atom
+
+        if (shell == null) log.Add("! M_Shape_Diamond was not found: the atom was skipped.");
         if (nucleus == null || shell == null || glow == null || mist == null) return;
 
         Edit<Atom>("Atom", log, (root, atom) =>
         {
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             {
+                // The collect effect also has a part called "Ring": it is a particle and must keep its own material (P_Ring).
+                // An earlier version of this tool painted it with the atom's material (= a big square): put the original back.
+                if (r is ParticleSystemRenderer)
+                {
+                    Renderer source = PrefabUtility.GetCorrespondingObjectFromSource(r);
+
+                    if (source != null && r.sharedMaterial != source.sharedMaterial)
+                    {
+                        r.sharedMaterial = source.sharedMaterial;
+                        PrefabUtility.RecordPrefabInstancePropertyModifications(r);
+                        log.Add("~ Atom collect effect: '" + r.name + "' has its own material back.");
+                    }
+
+                    continue;
+                }
+
                 if (r.name == "Nucleus") r.sharedMaterial = nucleus;
                 else if (r.name == "Ring" || r.name == "Electron") r.sharedMaterial = shell;
             }
@@ -302,6 +381,25 @@ public static class ElementoPrefabPolish
         });
     }
 
+    // Makes the material, or repaints it once if it is still the green of the first version. Your own white values are kept.
+    private static Material MakeWhite(string name, string shaderName, string colorName, System.Action<Material> look, List<string> log)
+    {
+        Material material = MakeMaterial(name, shaderName, look, log);
+
+        if (material == null) return null;
+
+        Color now = material.GetColor(colorName);
+
+        if (now.g > now.b * 3f)
+        {
+            look(material);
+            EditorUtility.SetDirty(material);
+            log.Add("~ " + name + ": green to white.");
+        }
+
+        return material;
+    }
+
     // ------------------------------------------------------------------
     // 5. DASH BOOST
     // ------------------------------------------------------------------
@@ -311,14 +409,14 @@ public static class ElementoPrefabPolish
 
         if (boost == null) return;
 
-        // the material was already in the project, in orange: restyle it once. When it is blue, your own values are kept.
+        // still the old framed orange, or the blue of the first version? Restyle it once. After that your own values are kept.
         Color now = boost.GetColor("_Color");
 
-        if (now.r > now.b)
+        if (now.b > now.r || boost.GetFloat("_FrameWidth") > 0f)
         {
             BoostLook(boost);
             EditorUtility.SetDirty(boost);
-            log.Add("~ M_DashZone_Boost: now ice blue.");
+            log.Add("~ M_DashZone_Boost: now amber gold.");
         }
 
         Edit<DashZone>("DashBoost", log, (root, zone) =>
@@ -331,9 +429,9 @@ public static class ElementoPrefabPolish
             foreach (ParticleSystem system in zone.BoostEffect.GetComponentsInChildren<ParticleSystem>(true))
             {
                 ParticleSystem.MainModule main = system.main;
-                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.25f, 0.75f, 1f), new Color(0.75f, 0.95f, 1f));
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.7f, 0.15f), new Color(1f, 0.92f, 0.6f));
 
-                // the old fade went through yellow: white keeps the start color, only the alpha fades
+                // white keeps the start color, only the alpha fades
                 Gradient fade = new Gradient();
                 fade.SetKeys(
                     new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
@@ -352,9 +450,9 @@ public static class ElementoPrefabPolish
     // Fast, thin and OPEN (no frame): a stream you run through. Dash Hold keeps its slow orange framed box.
     private static void BoostLook(Material m)
     {
-        m.SetColor("_Color", new Color(0.12f, 1.5f, 3f));
-        m.SetColor("_HotColor", new Color(3f, 5f, 6f));
-        m.SetColor("_TailColor", new Color(0.05f, 0.35f, 2f));
+        m.SetColor("_Color", new Color(3f, 1.75f, 0.12f));
+        m.SetColor("_HotColor", new Color(6f, 5f, 2.2f));
+        m.SetColor("_TailColor", new Color(1.7f, 0.6f, 0.03f));
         m.SetColor("_FrameColor", new Color(0f, 0f, 0f));
         m.SetFloat("_FrameWidth", 0f);
         m.SetFloat("_Spacing", 1.4f);
@@ -369,6 +467,90 @@ public static class ElementoPrefabPolish
         m.SetFloat("_GlowStrength", 0.5f);
         m.SetFloat("_FadeLength", 0.8f);
         m.SetFloat("_Fill", 0f);
+    }
+
+    // ------------------------------------------------------------------
+    // SNAP THE FIRE JETS OF THE OPEN LEVEL
+    // ------------------------------------------------------------------
+    // The jet built into a block only looks right when its pivot is exactly on the surface of that block.
+    // This looks under every jet of the open scene, lists the ones that are off, and moves them after your OK.
+    [MenuItem(Menu + "Snap Fire Jets To Blocks (open level)", false, 40)]
+    private static void SnapJets()
+    {
+        if (Application.isPlaying)
+        {
+            EditorUtility.DisplayDialog("Snap Fire Jets", "Stop Play mode first.", "OK");
+            return;
+        }
+
+        const float reach = 0.6f;       // a jet further than this from a block is left alone
+
+        Physics.SyncTransforms();
+
+        var jets = new List<Transform>();
+        var moves = new List<float>();
+        int good = 0;
+        string lines = "";
+        string lonely = "";
+
+        foreach (FireJet jet in Object.FindObjectsByType<FireJet>(FindObjectsSortMode.None))
+        {
+            Transform t = jet.transform;
+            float nearest = float.MaxValue;
+
+            // from a bit in front of the jet, straight back toward the block behind it
+            foreach (RaycastHit hit in Physics.RaycastAll(t.position + t.up * reach, -t.up, reach * 2f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.GetComponentInParent<FireJet>() != null) continue;     // its own box, or another jet
+                nearest = Mathf.Min(nearest, hit.distance);
+            }
+
+            string where = "(" + t.position.x.ToString("0.##") + ", " + t.position.y.ToString("0.##") + ")  ";
+
+            if (nearest == float.MaxValue)
+            {
+                lonely += where;
+                continue;
+            }
+
+            float move = reach - nearest;       // + = out of the block, - = toward the block
+
+            if (Mathf.Abs(move) < 0.01f)
+            {
+                good++;
+                continue;
+            }
+
+            jets.Add(t);
+            moves.Add(move);
+            if (jets.Count <= 12) lines += where + "moves " + move.ToString("0.00") + "\n";
+        }
+
+        if (jets.Count > 12) lines += "... and " + (jets.Count - 12) + " more\n";
+
+        string text = good + " jet(s) already on a block.\n" + jets.Count + " to move:\n" + lines;
+        if (lonely.Length > 0) text += "\nNo block found next to these, check them by hand:\n" + lonely;
+
+        if (jets.Count == 0)
+        {
+            EditorUtility.DisplayDialog("Snap Fire Jets", text, "OK");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("Snap Fire Jets", text + "\n\nCtrl+Z brings them back.", "Move them", "Cancel")) return;
+
+        Undo.SetCurrentGroupName("Snap Fire Jets");
+        int group = Undo.GetCurrentGroup();
+
+        for (int i = 0; i < jets.Count; i++)
+        {
+            Undo.RecordObject(jets[i], "Snap Fire Jet");
+            jets[i].position += jets[i].up * moves[i];
+            PrefabUtility.RecordPrefabInstancePropertyModifications(jets[i]);
+        }
+
+        Undo.CollapseUndoOperations(group);
+        Debug.Log("[Snap Fire Jets] " + jets.Count + " moved. No block found: " + (lonely.Length > 0 ? lonely : "none"));
     }
 
     // ------------------------------------------------------------------

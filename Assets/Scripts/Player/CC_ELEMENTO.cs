@@ -522,6 +522,10 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     private WaterZone _water;                // the pool we are in (null = none)
     private WaterZone _leftWater;            // the pool we have just left
 
+    // the wind we already heard, so its sound plays once when the glide enters it
+    private UpdraftFan _heardUpdraft;
+    private GustLane _heardGust;
+
     // flip pads (Vapor and Ice)
     private bool _padGravityRequested;
     private bool _padGravityFlipped;         // what the pad asked for
@@ -1109,6 +1113,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideUnlocked = false;
         _glideOpenTime = 0f;
         _glideCloseTimer = 0f;
+        _heardUpdraft = null;
+        _heardGust = null;
 
         // the air loops only exist in the air: turn them off when we touch the ground
         // (SetLoop does nothing if the loop is already off, so this costs nothing)
@@ -1331,6 +1337,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (IsGliding)
             ApplyAirCurrents(updraft, gust, upSpeedBefore, horizontalBefore, ref horizontal, ref vertical, up, deltaTime);
 
+        PlayWindSounds(IsGliding ? updraft : null, IsGliding ? gust : null);
+
         // wall slide: we touch a wall AND push towards it AND we are falling
         // (-_wallNormal points INTO the wall)
         bool pushingIntoWall = Vector3.Dot(_moveInput, -_wallNormal) > 0.1f;
@@ -1400,6 +1408,16 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         }
     }
 
+    // One sound when the glide catches a wind (null = not in it any more)
+    private void PlayWindSounds(UpdraftFan updraft, GustLane gust)
+    {
+        if (updraft != null && updraft != _heardUpdraft) Sfx.Play(SfxType.UpdraftLift);
+        if (gust != null && gust != _heardGust) Sfx.Play(SfxType.GustEnter);
+
+        _heardUpdraft = updraft;
+        _heardGust = gust;
+    }
+
     private void ApplyAirCurrents(UpdraftFan updraft, GustLane gust, float upSpeedBefore, Vector3 horizontalBefore,
                                   ref Vector3 horizontal, ref Vector3 vertical, Vector3 up, float deltaTime)
     {
@@ -1461,6 +1479,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             }
         }
 
+        // the splashes (going straight from one pool into another is silent)
+        if (CurrentState != CharacterState.Dead)
+        {
+            if (found != null && _water == null) Sfx.Play(SfxType.WaterSplashIn);
+            else if (found == null && _water != null) Sfx.Play(SfxType.WaterSplashOut);
+        }
+
         _leftWater = found == null ? _water : null;
         _water = found;
 
@@ -1479,7 +1504,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         ApplyJump(ref currentVelocity);   // leaves the ground and uses up the press
         currentVelocity += _kinematicMotor.CharacterUp * (strength - JumpStrength);
         _isBouncing = true;
-        Sfx.Play(SfxType.Jump);
+        Sfx.Play(SfxType.SwimStroke);
     }
 
     // leaving the surface upwards while holding Jump = a hop out of the pool
@@ -1665,6 +1690,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             TransitionToState(CharacterState.Default);
 
         TransitionToState(CharacterState.Held);
+        Sfx.Play(SfxType.DashHoldCatch);
     }
 
     private void HandleHold(float deltaTime)
@@ -3284,6 +3310,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _glideOpenTime = 0f;
         _glideCloseTimer = 0f;
         IsGliding = false;
+        _heardUpdraft = null;
+        _heardGust = null;
 
         _padLaunchSpeed = 0f;
         _padLaunchDirection = Vector3.zero;

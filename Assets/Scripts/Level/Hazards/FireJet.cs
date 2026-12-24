@@ -5,9 +5,9 @@ using UnityEngine;
 //   OFF  ->  WARN (a few sparks, the player sees it is about to light)  ->  ON (the flame kills)  ->  OFF ...
 //
 // STRUCTURE (the menu GameObject > Elemento > Hazards > Fire Jet builds it):
-//   FireJet          this script + a solid Box Collider (the nozzle the ball can stand next to)
-//    +- Nozzle       the picture of the base, no collider
-//    +- Exhaust      the pipe the flame comes out of (Neck, Mouth, Throat), no collider. Picture only.
+//   FireJet          this script + a solid Box Collider (inside the block, just under the floor: the ball rolls over it)
+//    +- Nozzle       the housing, 1 wide x 0.5 tall, sunk into the block (its top is level with the floor). Picture only.
+//    +- Vent         the front of the jet: the funnel and the 4 vents that heat up. Picture only.
 //    +- KillZone     Box Collider [trigger] + Hazard (only enabled while the flame is ON)
 //    +- Flame        Particle System (Looping ON, Play On Awake OFF): plays only while the flame is ON
 //    +- WarnEffect   Particle System (Looping ON, Play On Awake OFF): plays only during the warning
@@ -56,8 +56,10 @@ public class FireJet : MonoBehaviour, IResettable
     [Tooltip("On = the flame appears at full length at the exact moment the kill zone turns on. Off = it grows out of the nozzle, but the tip kills before the fire gets there.")]
     public bool FullLengthAtOnce = true;
 
-    // Where the flame starts, in the jet's own space (the top of the 0.5 tall nozzle)
-    private const float NozzleTop = 0.5f;
+    // Where the flame and the kill zone start, in the jet's own space.
+    // 0 = floor level, for the jet built into a block. 0.5 = the old jet that sits on top of the floor.
+    [Tooltip("Where the flame starts. 0 = floor level (jet built into the block). 0.5 = the old jet that sat on top of the floor.")]
+    public float FlameStart = 0.5f;
 
     // The flame particles were made for this length
     private const float OriginalHeight = 3f;
@@ -74,7 +76,7 @@ public class FireJet : MonoBehaviour, IResettable
 
     [Header("Exhaust look (optional)")]
     // The parts of the exhaust that heat up. They swap between the 3 materials below, in step with the flame.
-    [Tooltip("The parts of the exhaust that heat up (Neck and Throat). Empty = nothing changes color.")]
+    [Tooltip("The parts that heat up (the Vent). Empty = nothing changes color.")]
     public Renderer[] HeatParts;
 
     // Cold: the flame is off
@@ -212,7 +214,7 @@ public class FireJet : MonoBehaviour, IResettable
         float length = Height * KillCoverage;
 
         // the wanted center, in the jet's own space, then moved into the kill zone's own space
-        Vector3 centerInJet = new Vector3(0f, NozzleTop + length * 0.5f, 0f);
+        Vector3 centerInJet = new Vector3(0f, FlameStart + length * 0.5f, 0f);
         Vector3 centerInKillZone = box.transform.InverseTransformPoint(transform.TransformPoint(centerInJet));
 
         // keep the width and depth, only change the length
@@ -350,8 +352,8 @@ public class FireJet : MonoBehaviour, IResettable
 
         // the full flame length (the soft tip included), as a thin line
         Gizmos.color = new Color(1f, 0.8f, 0.2f, 0.6f);
-        Vector3 start = transform.TransformPoint(new Vector3(0f, NozzleTop, 0f));
-        Vector3 end = transform.TransformPoint(new Vector3(0f, NozzleTop + Height, 0f));
+        Vector3 start = transform.TransformPoint(new Vector3(0f, FlameStart, 0f));
+        Vector3 end = transform.TransformPoint(new Vector3(0f, FlameStart + Height, 0f));
         Gizmos.DrawLine(start, end);
 
         UnityEditor.Handles.Label(end + transform.up * 0.3f,

@@ -13,18 +13,19 @@ MonoBehaviour:
   m_Name: PowerSlate_Water
   m_EditorClassIdentifier: Assembly-CSharp::PowerSlateProfile
   Prefab: {fileID: 5176246422842432247, guid: 8f1aa8027f00e874080083af00eec0f2, type: 3}
-  Title: WATER // ________
-  Subtitle: WATER CAPTURE ________
-  StatLabel: ________
+  Title: HYDROLYSIS // CAPTURED
+  TitleScale: 0.69
+  Subtitle: INVERSION COMPLETE
+  StatLabel: FLOW
   StatValue: 100
   StatSuffix: '%'
   Callouts:
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
-  - ________ // ________
-  CornerLeft: SYS // PWR.04
-  CornerRight: W-01 // ________
+  - DROPLET // ORBITAL
+  - RING INTEGRITY // STABLE
+  - CORE CHARGE // NOMINAL
+  - VAPOR // ACTIVE
+  CornerLeft: SYS // PWR.05
+  CornerRight: W-01 // CAPTURED
   PowerColor: {r: 0.8, g: 1.8, b: 2.4, a: 1}
   TitleFace: {r: 0.90000004, g: 0.9625, b: 1, a: 1}
   BevelHighlight: {r: 0.6333333, g: 0.86249995, b: 1, a: 1}
@@ -44,3 +45,23 @@ MonoBehaviour:
   OutTime: 0.45
   ElectronSpeed: 0.35
   FilamentRate: 14
+  Orbiters: 2
+  OrbiterSize: 0.62
+  OrbiterSpin: 0
+  OrbiterMaterial: {fileID: 2100000, guid: bcf6a95f097f0f33cc439a52ef6e3890, type: 2}
+  SecondOrbit: 1
+  Lightning: 0
+  ExtraRings: 0
+  ExtraRingGap: 0.13
+  ExtraRingPulse: 0
+  Ribbons: 3
+  RibbonMaterial: {fileID: 2100000, guid: cfd205e7cd549da53cd94547f18747b3, type: 2}
+  RibbonSpread: 0.14
+  RibbonWidth: 0.6
+  RibbonWave: 0.14
+  Canopy: 0
+  CanopyMaterial: {fileID: 0}
+  CanopySize: {x: 4.2, y: 1, z: 1.9}
+  CanopyOffset: {x: 0.1, y: 1.15, z: 0.3}
+  CanopyTilt: {x: -30, y: 22, z: -10}
+  CanopyCords: 6

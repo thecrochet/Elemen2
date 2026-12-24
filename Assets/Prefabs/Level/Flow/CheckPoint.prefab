@@ -132,6 +132,7 @@ GameObject:
   - component: {fileID: 2262118429365035540}
   - component: {fileID: 5122380283408228384}
   - component: {fileID: 6275885214251818732}
+  - component: {fileID: 9002193220565667716}
   m_Layer: 0
   m_Name: CheckPoint
   m_TagString: Untagged
@@ -192,6 +193,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Checkpoint
   RespawnPoint: {fileID: 6542270699076609950}
   ActivateEffect: {fileID: 3230063474389622145}
+--- !u!114 &9002193220565667716
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6201442772768980534}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b00f055a633350348a3d2c5305e7d019, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MusicLayerCue
+  Layers: 
+  WaitForNextBar: 1
 --- !u!1001 &185124768359902280
 PrefabInstance:
   m_ObjectHideFlags: 0

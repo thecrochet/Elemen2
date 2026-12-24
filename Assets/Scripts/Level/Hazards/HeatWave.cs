@@ -77,7 +77,8 @@ public class HeatWave : MonoBehaviour, IResettable
     // seconds the mouth takes to close again
     [Min(0.01f)] public float SurgeFallTime = 0.8f;
 
-    // optional: a roar that plays once each time the wave starts to surge (Play On Awake OFF, Loop OFF)
+    // OPTIONAL: your own roar, an Audio Source WITH a clip (Play On Awake OFF, Loop OFF).
+    // Empty, or no clip = the HeatWaveSurge sound of the Sfx prefab.
     public AudioSource SurgeRoar;
 
     [Header("Calm / frenzy (look only, set per zone above)")]
@@ -115,7 +116,8 @@ public class HeatWave : MonoBehaviour, IResettable
     // an orange image on the left edge of the screen, with a Canvas Group
     public CanvasGroup EdgeGlow;
 
-    // a looping sound: it gets louder and higher when the wave is close
+    // a looping sound: it gets louder and higher when the wave is close.
+    // It needs a clip in its Audio Source (SFX_HeatWaveHum_Loop). It follows the SOUND EFFECTS option.
     public AudioSource Hum;
     [Range(0f, 1f)] public float HumMaxVolume = 0.8f;
     public float HumMinPitch = 0.8f;
@@ -410,8 +412,11 @@ public class HeatWave : MonoBehaviour, IResettable
         Surge = Mathf.MoveTowards(Surge, _surgeTarget ? 1f : 0f, deltaTime / Mathf.Max(seconds, 0.01f));
 
         // the roar plays once, on the frame the surge starts
-        if (_surgeTarget && !_wasSurging && SurgeRoar != null)
-            SurgeRoar.Play();
+        if (_surgeTarget && !_wasSurging)
+        {
+            if (SurgeRoar != null && SurgeRoar.clip != null) SurgeRoar.Play();
+            else Sfx.Play(SfxType.HeatWaveSurge);
+        }
 
         _wasSurging = _surgeTarget;
     }
@@ -426,7 +431,7 @@ public class HeatWave : MonoBehaviour, IResettable
 
         if (Hum != null)
         {
-            Hum.volume = heat * HumMaxVolume;
+            Hum.volume = heat * HumMaxVolume * GameSettings.SfxVolume / GameSettings.MaxVolume;
             Hum.pitch = Mathf.Lerp(HumMinPitch, HumMaxPitch, heat) + Surge * HumSurgePitch + Intensity * HumIntensityPitch;
         }
     }

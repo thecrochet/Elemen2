@@ -100,6 +100,7 @@ public class LevelSelectTerminal : MonoBehaviour
         Time.timeScale = 0f;
         Panel.SetActive(true);
         Redraw();
+        Sfx.Play(SfxType.MenuOpen);
     }
 
     // same as Open, with a chosen line highlighted (used when you come back from a level)
@@ -115,6 +116,7 @@ public class LevelSelectTerminal : MonoBehaviour
     {
         if (!IsOpen) return;
 
+        Sfx.Play(SfxType.MenuClose);
         LastRow[_world.name] = _selected;
         IsOpen = false;
         _closing = true;   // time restarts at the end of the frame, so the same press is not also a jump
@@ -195,6 +197,7 @@ public class LevelSelectTerminal : MonoBehaviour
         _selected = (_selected + direction + _world.LevelCount) % _world.LevelCount;
         _message = "";
         Redraw();
+        Sfx.Play(SfxType.MenuMove);
     }
 
     // ------------------------------------------------------------------
@@ -238,11 +241,13 @@ public class LevelSelectTerminal : MonoBehaviour
         {
             LastRow[_world.name] = _selected;
             IsOpen = false;
+            Sfx.Play(SfxType.MenuConfirm);
             // the music fades out (0.15 s), then the game unpauses and the level loads
             Elemento.Audio.ElementoMusicEngine.LoadSceneWithFade(_world.SceneName(_selected), true);
             return;
         }
 
+        Sfx.Play(SfxType.MenuDeny);
         Redraw();
     }
 

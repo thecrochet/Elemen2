@@ -389,16 +389,229 @@ MonoBehaviour:
   - Name: BossLunge
     Type: 48
     Clips: []
+    Volume: 0.7
+    PitchVariation: 0
+    MinInterval: 0.5
+  - Name: BossExplode
+    Type: 49
+    Clips: []
+    Volume: 0.92
+    PitchVariation: 0
+    MinInterval: 0.5
+  - Name: MenuOpen
+    Type: 50
+    Clips: []
+    Volume: 0.55
+    PitchVariation: 0.02
+    MinInterval: 0.05
+  - Name: MenuClose
+    Type: 51
+    Clips: []
+    Volume: 0.55
+    PitchVariation: 0.02
+    MinInterval: 0.05
+  - Name: MenuBack
+    Type: 52
+    Clips:
+    - {fileID: 8300000, guid: b6f1cd501cb3ec6419593e539cce5c8c, type: 3}
+    Volume: 0.55
+    PitchVariation: 0.02
+    MinInterval: 0.05
+  - Name: MenuDeny
+    Type: 53
+    Clips: []
+    Volume: 0.6
+    PitchVariation: 0.02
+    MinInterval: 0.15
+  - Name: ShopPurchase
+    Type: 54
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.04
+    MinInterval: 0.05
+  - Name: SkinEquip
+    Type: 55
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.04
+    MinInterval: 0.05
+  - Name: PowerCardOpen
+    Type: 56
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.04
+    MinInterval: 0.05
+  - Name: AlertAlarm
+    Type: 57
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.02
+    MinInterval: 0.3
+  - Name: AlertShatter
+    Type: 58
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.02
+    MinInterval: 0.3
+  - Name: HubLockOpen
+    Type: 59
+    Clips: []
+    Volume: 0.92
+    PitchVariation: 0
+    MinInterval: 0.5
+  - Name: HubContactActivate
+    Type: 60
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.04
+    MinInterval: 0.05
+  - Name: HubContactExpire
+    Type: 61
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.04
+    MinInterval: 0.05
+  - Name: GridReveal
+    Type: 62
+    Clips: []
+    Volume: 0.7
+    PitchVariation: 0
+    MinInterval: 0.5
+  - Name: CeremonyCharge
+    Type: 63
+    Clips: []
+    Volume: 0.7
+    PitchVariation: 0
+    MinInterval: 0.5
+  - Name: CeremonyClimax
+    Type: 64
+    Clips:
+    - {fileID: 8300000, guid: ee58a687af3d8814db775fb74a5f5c9d, type: 3}
+    Volume: 0.92
+    PitchVariation: 0
+    MinInterval: 0.5
+  - Name: PowerOnWave
+    Type: 65
+    Clips: []
+    Volume: 0.7
+    PitchVariation: 0
+    MinInterval: 0.5
+  - Name: DashHoldCatch
+    Type: 66
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.04
+    MinInterval: 0.05
+  - Name: WaterSplashIn
+    Type: 67
+    Clips: []
+    Volume: 0.65
+    PitchVariation: 0.06
+    MinInterval: 0.2
+  - Name: WaterSplashOut
+    Type: 68
+    Clips: []
+    Volume: 0.65
+    PitchVariation: 0.06
+    MinInterval: 0.2
+  - Name: SwimStroke
+    Type: 69
+    Clips: []
+    Volume: 0.45
+    PitchVariation: 0.08
+    MinInterval: 0.08
+  - Name: GustEnter
+    Type: 70
+    Clips: []
+    Volume: 0.6
+    PitchVariation: 0.05
+    MinInterval: 0.3
+  - Name: UpdraftLift
+    Type: 71
+    Clips: []
+    Volume: 0.6
+    PitchVariation: 0.05
+    MinInterval: 0.3
+  - Name: AirCurrentWarn
+    Type: 72
+    Clips: []
+    Volume: 0.5
+    PitchVariation: 0.04
+    MinInterval: 0.12
+  - Name: LaserWarn
+    Type: 73
+    Clips: []
+    Volume: 0.5
+    PitchVariation: 0.04
+    MinInterval: 0.12
+  - Name: LaserOn
+    Type: 74
+    Clips: []
+    Volume: 0.65
+    PitchVariation: 0.04
+    MinInterval: 0.1
+  - Name: PolarityWarn
+    Type: 75
+    Clips: []
+    Volume: 0.5
+    PitchVariation: 0.04
+    MinInterval: 0.12
+  - Name: PolarityOn
+    Type: 76
+    Clips: []
+    Volume: 0.65
+    PitchVariation: 0.04
+    MinInterval: 0.1
+  - Name: MemoryLeakWarn
+    Type: 77
+    Clips: []
+    Volume: 0.5
+    PitchVariation: 0.04
+    MinInterval: 0.12
+  - Name: MemoryLeakDischarge
+    Type: 78
+    Clips: []
+    Volume: 0.65
+    PitchVariation: 0.04
+    MinInterval: 0.1
+  - Name: DataStreamWarn
+    Type: 79
+    Clips: []
+    Volume: 0.5
+    PitchVariation: 0.04
+    MinInterval: 0.12
+  - Name: DataStreamOn
+    Type: 80
+    Clips: []
+    Volume: 0.65
+    PitchVariation: 0.04
+    MinInterval: 0.1
+  - Name: HeatWaveSurge
+    Type: 81
+    Clips: []
+    Volume: 0.8
+    PitchVariation: 0.02
+    MinInterval: 0.3
+  - Name: HeatMeltBite
+    Type: 82
+    Clips: []
+    Volume: 0.55
+    PitchVariation: 0.12
+    MinInterval: 0.12
+  - Name: CableEnter
+    Type: 83
+    Clips: []
     Volume: 1
     PitchVariation: 0.05
     MinInterval: 0.05
-  - Name: BossExplode
-    Type: 49
+  - Name: CableExit
+    Type: 84
     Clips: []
     Volume: 1
     PitchVariation: 0.05
     MinInterval: 0.05
   MasterVolume: 1
   VoiceCount: 12
+  MenuVoiceCount: 6
   HearDistance: 25
   MaxPan: 0.6

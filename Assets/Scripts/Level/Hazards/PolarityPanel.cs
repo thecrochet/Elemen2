@@ -158,6 +158,13 @@ public class PolarityPanel : MonoBehaviour, IResettable
 
             // a new lit phase can flip the ball again (but never right at the start or after a respawn)
             _flippedThisOn = force && phase == Phase.On;
+
+            // sounds: only when the phase really changes (not at the start or after a respawn)
+            if (!force)
+            {
+                if (phase == Phase.Warn) Sfx.PlayAt(SfxType.PolarityWarn, transform.position);
+                else if (phase == Phase.On) Sfx.PlayAt(SfxType.PolarityOn, transform.position);
+            }
         }
 
         // the look: idle when OFF, flashing when WARN, lit when ON

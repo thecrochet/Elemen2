@@ -213,6 +213,14 @@ public class LaserBeam : MonoBehaviour, IResettable
         {
             _phase = phase;
 
+            // sounds: only when the phase really changes (not at the start or after a respawn), from the middle of the beam
+            if (!force)
+            {
+                Vector3 middle = transform.TransformPoint(new Vector3(Length * 0.5f, 0f, 0f));
+                if (phase == Phase.Warn) Sfx.PlayAt(SfxType.LaserWarn, middle);
+                else if (phase == Phase.On) Sfx.PlayAt(SfxType.LaserOn, middle);
+            }
+
             if (KillZone != null)
                 KillZone.enabled = phase == Phase.On;
         }

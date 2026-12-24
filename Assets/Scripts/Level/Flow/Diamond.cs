@@ -130,6 +130,15 @@ public class Diamond : MonoBehaviour, IResettable
             // the collect effect keeps its own look
             if (renderer is ParticleSystemRenderer || renderer.sharedMaterial == null) continue;
 
+            // Only the glass becomes a ghost. The glowing core and the sparkles (Core, Shine) use other shaders:
+            // with the glass material they would show as flat shapes (a blue square), so a ghost simply has none.
+            // The object is turned off, not the renderer: a respawn turns the renderers back on.
+            if (!renderer.sharedMaterial.HasProperty(EdgeColorId))
+            {
+                renderer.gameObject.SetActive(false);
+                continue;
+            }
+
             // both halves of the diamond share the same copy
             if (_ghostMaterial == null)
             {

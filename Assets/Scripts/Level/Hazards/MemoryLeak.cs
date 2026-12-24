@@ -58,6 +58,8 @@ public class MemoryLeak : MonoBehaviour, IResettable
     private bool _dead;
     private bool _committedDead;
     private bool _showsElectric;
+    private bool _wasWarning;
+    private bool _wasElectric;
 
     private void Start()
     {
@@ -68,7 +70,7 @@ public class MemoryLeak : MonoBehaviour, IResettable
             RespawnManager.Instance.Register(this);
 
         Paint(false);
-        Show();
+        Show(true);
     }
 
     private void OnDestroy()
@@ -84,14 +86,15 @@ public class MemoryLeak : MonoBehaviour, IResettable
         if (level == null || level.IsClockRunning || level.IsFinished)
             _time += Time.fixedDeltaTime;
 
-        bool electric = Show();
+        bool electric = Show(false);
 
         if (!_dead)
             Touch(electric);
     }
 
     // Places and draws the jellyfish. Returns true while it is deadly.
-    private bool Show()
+    // silent = at the start, after a respawn or when it dies: no sound
+    private bool Show(bool silent)
     {
         float swing = 0.5f - 0.5f * Mathf.Cos(_time / Mathf.Max(DriftPeriod, 0.5f) * Mathf.PI * 2f);
         float bob = Mathf.Sin(_time / Mathf.Max(BobPeriod, 0.2f) * Mathf.PI * 2f) * BobAmount;
@@ -103,6 +106,15 @@ public class MemoryLeak : MonoBehaviour, IResettable
 
         bool electric = t >= calm + WarnTime;
         bool warning = !electric && t >= calm;
+
+        if (!silent && !_dead)
+        {
+            if (warning && !_wasWarning) Sfx.PlayAt(SfxType.MemoryLeakWarn, transform.position);
+            if (electric && !_wasElectric) Sfx.PlayAt(SfxType.MemoryLeakDischarge, transform.position);
+        }
+
+        _wasWarning = warning;
+        _wasElectric = electric;
 
         // it swells while calm, and stays big until the discharge ends
         float scale = Mathf.Lerp(SmallScale, BigScale, Mathf.Clamp01(t / calm));
@@ -183,7 +195,7 @@ public class MemoryLeak : MonoBehaviour, IResettable
             if (BreakEffect != null)
                 BreakEffect.Play(true);
 
-            Show();
+            Show(true);
         }
     }
 
@@ -197,7 +209,7 @@ public class MemoryLeak : MonoBehaviour, IResettable
     {
         _time = _committedTime;
         _dead = _committedDead;
-        Show();
+        Show(true);
     }
 
 #if UNITY_EDITOR

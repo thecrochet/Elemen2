@@ -225,6 +225,10 @@ public class TitleScreen : MonoBehaviour
 
     private void OnDestroy()
     {
+        // NEW GAME leaves this scene without going through HandOver. The controls are shared by every scene:
+        // never leave them switched off, or the ball stays dead in the next scene. (Does nothing if already given back.)
+        UnlockInput();
+
         if (Current == this) Current = null;
         if (Menu != null) Menu.EnterHubRequested -= EnterHub;
         if (_grid != null) Destroy(_grid);

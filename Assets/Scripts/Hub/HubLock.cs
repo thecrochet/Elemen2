@@ -106,6 +106,7 @@ public class HubLock : MonoBehaviour
 
         HoldContacts();
         SetActive(ShowWhenOpen, true);
+        Sfx.Play(SfxType.HubLockOpen);
 
         if (OpenEffect != null)
             OpenEffect.Play(true);

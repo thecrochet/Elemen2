@@ -67,9 +67,53 @@ public enum SfxType
     BossLunge,       // boss surges up toward the camera
     BossExplode,     // boss implodes/explodes in front of the lens
 
+    // added after the SFX audit, Dec 2026 (always add new events at the END of this list)
+    // --- menus, shop and cards ---
+    MenuOpen,            // a menu, the shop or the level select opens
+    MenuClose,           // it closes
+    MenuBack,            // back / cancel
+    MenuDeny,            // locked level, missing note, not enough diamonds
+    ShopPurchase,        // a skin is bought
+    SkinEquip,           // an owned skin is equipped
+    PowerCardOpen,       // the "NEW POWER" card opens
+    AlertAlarm,          // one ring of the boss alert card
+    AlertShatter,        // the boss alert card breaks apart
+
+    // --- hub ---
+    HubLockOpen,         // a hub world opens for good
+    HubContactActivate,  // a contact pad turns on
+    HubContactExpire,    // a timed contact pad runs out
+
+    // --- tutorial and power ceremony ---
+    GridReveal,          // the neon grid fades in
+    CeremonyCharge,      // the ball charges in the portal (about 2.6 s)
+    CeremonyClimax,      // the shell breaks, the power is yours
+    PowerOnWave,         // the light wave runs through the level
+
+    // --- world mechanics and hazards ---
+    DashHoldCatch,       // the barrel catches the ball
+    WaterSplashIn,       // into the coolant pool
+    WaterSplashOut,      // out of the coolant pool
+    SwimStroke,          // one stroke in the Swim pool
+    GustEnter,           // gliding into a gust lane
+    UpdraftLift,         // gliding into an updraft
+    AirCurrentWarn,      // an intermittent wind is about to come back
+    LaserWarn,
+    LaserOn,
+    PolarityWarn,
+    PolarityOn,
+    MemoryLeakWarn,
+    MemoryLeakDischarge,
+    DataStreamWarn,
+    DataStreamOn,
+
+    // --- boss: OVERHEAT.SYS ---
+    HeatWaveSurge,       // the wave speeds up to catch the ball
+    HeatMeltBite,        // the wave eats a block
+
     // added with the electric cable (always add new events at the END of this list)
-    CableEnter,      // the ball turns into a spark and goes into the cable
-    CableExit        // it leaves it (jump, or the end of the cable)
+    CableEnter,          // the ball turns into a spark and goes into the cable
+    CableExit            // it leaves it (jump, or the end of the cable)
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -93,6 +137,9 @@ public class SfxEntry
 // If there is no Sfx object in the scene, these lines simply do nothing.
 //
 // It makes NO garbage while playing: the AudioSources are created once, and reused in turns.
+//
+// PAUSE: the menus pause every sound of the game (AudioListener.pause). The menu and card sounds (see IsMenuSound)
+// have their own AudioSources that ignore that pause, so you hear them while the game is frozen.
 public class Sfx : MonoBehaviour
 {
     public static Sfx Instance { get; private set; }
@@ -102,7 +149,7 @@ public class Sfx : MonoBehaviour
         if (Instance != null)
         {
             TellTheMusic(type);
-            Instance.PlayInternal(type, 1f, 0f);
+            Instance.PlayInternal(type, 1f, 0f, IsMenuSound(type));
         }
     }
 
@@ -123,6 +170,10 @@ public class Sfx : MonoBehaviour
     // How many sounds can play at the same time
     public int VoiceCount = 12;
 
+    // Same, for the menu and card sounds. They keep playing while the game is paused.
+    [Tooltip("AudioSources kept for the menu and card sounds: they are heard while the game is paused.")]
+    public int MenuVoiceCount = 6;
+
     // A sound placed in the level (PlayAt) can't be heard further than this (in units from the camera)
     public float HearDistance = 25f;
 
@@ -136,6 +187,8 @@ public class Sfx : MonoBehaviour
     private float[] _lastPlayTime;   // when each event played last
     private AudioSource[] _sources;
     private int _nextSource;
+    private AudioSource[] _menuSources;   // these ignore AudioListener.pause
+    private int _nextMenuSource;
     private Transform _listener;     // the camera (the AudioListener)
 
     private void Awake()
@@ -160,14 +213,51 @@ public class Sfx : MonoBehaviour
         }
 
         // create the AudioSources once (2D sounds: the distance is handled by PlayAt)
-        _sources = new AudioSource[Mathf.Max(VoiceCount, 1)];
+        _sources = MakeSources(VoiceCount, false);
+        _menuSources = MakeSources(MenuVoiceCount, true);
+    }
 
-        for (int i = 0; i < _sources.Length; i++)
+    private AudioSource[] MakeSources(int count, bool heardWhilePaused)
+    {
+        AudioSource[] sources = new AudioSource[Mathf.Max(count, 1)];
+
+        for (int i = 0; i < sources.Length; i++)
         {
             AudioSource source = gameObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 0f;
-            _sources[i] = source;
+            source.ignoreListenerPause = heardWhilePaused;
+            sources[i] = source;
+        }
+
+        return sources;
+    }
+
+    // The sounds of the menus and cards: they must be heard while the game is paused
+    private static bool IsMenuSound(SfxType type)
+    {
+        switch (type)
+        {
+            case SfxType.MenuMove:
+            case SfxType.MenuConfirm:
+            case SfxType.MenuOpen:
+            case SfxType.MenuClose:
+            case SfxType.MenuBack:
+            case SfxType.MenuDeny:
+            case SfxType.ShopPurchase:
+            case SfxType.SkinEquip:
+            case SfxType.PowerCardOpen:
+            case SfxType.AlertAlarm:
+            case SfxType.AlertShatter:
+            case SfxType.EndCardOpen:
+            case SfxType.CoreChipLight:
+            case SfxType.CoreStamp:
+            case SfxType.CircuitComplete:
+            case SfxType.NewBestStamp:
+            case SfxType.TimeDecrypt:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -190,7 +280,7 @@ public class Sfx : MonoBehaviour
     {
         if (_listener == null)
         {
-            PlayInternal(type, 1f, 0f);
+            PlayInternal(type, 1f, 0f, IsMenuSound(type));
             return;
         }
 
@@ -208,7 +298,7 @@ public class Sfx : MonoBehaviour
         if (closeness > 0.5f)
             TellTheMusic(type);
 
-        PlayInternal(type, closeness * closeness, pan);
+        PlayInternal(type, closeness * closeness, pan, IsMenuSound(type));
     }
 
     // The music engine (if the scene has one) can answer some sounds: a dash opens the music a little, a death dips it...
@@ -216,8 +306,10 @@ public class Sfx : MonoBehaviour
     private static void TellTheMusic(SfxType type)
     {
         Elemento.Audio.ElementoMusicEngine music = Elemento.Audio.ElementoMusicEngine.Instance;
-        if (music != null)
-            music.NotifySfx(type);
+        if (music == null) return;
+
+        // the ceremony used to play PowerUp: the music must still answer it the same way
+        music.NotifySfx(type == SfxType.CeremonyClimax ? SfxType.PowerUp : type);
     }
 
     // A new event with no clip yet plays the sound it used before, so nothing goes silent while you add clips
@@ -249,6 +341,45 @@ public class Sfx : MonoBehaviour
             case SfxType.BossLunge: return SfxType.StompWarn;
             case SfxType.BossExplode: return SfxType.GroundPoundImpact;
 
+            // Added after the SFX audit: a stand-in until each one gets its own clip
+            case SfxType.MenuOpen: return SfxType.EndCardOpen;
+            case SfxType.MenuClose: return SfxType.RechargeReturn;
+            case SfxType.MenuBack: return SfxType.MenuMove;
+            case SfxType.MenuDeny: return SfxType.TimeOrbMalus;
+            case SfxType.ShopPurchase: return SfxType.DiamondCollect;
+            case SfxType.SkinEquip: return SfxType.RechargeUse;
+            case SfxType.PowerCardOpen: return SfxType.EndCardOpen;
+            case SfxType.AlertAlarm: return SfxType.StompWarn;
+            case SfxType.AlertShatter: return SfxType.BlockBreak;
+
+            case SfxType.HubLockOpen: return SfxType.PowerUp;
+            case SfxType.HubContactActivate: return SfxType.ChargeGain;
+            case SfxType.HubContactExpire: return SfxType.CrackHit;
+
+            case SfxType.GridReveal: return SfxType.GateCross;
+            case SfxType.CeremonyCharge: return SfxType.ChargeGain;
+            case SfxType.CeremonyClimax: return SfxType.PowerUp;
+            case SfxType.PowerOnWave: return SfxType.GateCross;
+
+            case SfxType.DashHoldCatch: return SfxType.RechargeUse;
+            case SfxType.WaterSplashIn: return SfxType.LeaperSplash;
+            case SfxType.WaterSplashOut: return SfxType.LeaperSplash;
+            case SfxType.SwimStroke: return SfxType.Jump;
+            case SfxType.GustEnter: return SfxType.LaneEnter;
+            case SfxType.UpdraftLift: return SfxType.GlideOpen;
+            case SfxType.AirCurrentWarn: return SfxType.FireJetWarn;
+            case SfxType.LaserWarn: return SfxType.StompWarn;
+            case SfxType.LaserOn: return SfxType.FireJetOn;
+            case SfxType.PolarityWarn: return SfxType.CrumbleWarn;
+            case SfxType.PolarityOn: return SfxType.GravityFlip;
+            case SfxType.MemoryLeakWarn: return SfxType.LeaperWarn;
+            case SfxType.MemoryLeakDischarge: return SfxType.FireJetOn;
+            case SfxType.DataStreamWarn: return SfxType.CrumbleWarn;
+            case SfxType.DataStreamOn: return SfxType.TimeDecrypt;
+
+            case SfxType.HeatWaveSurge: return SfxType.LeaperLeap;
+            case SfxType.HeatMeltBite: return SfxType.CrumbleFall;
+
             // Electric cable
             case SfxType.CableEnter: return SfxType.DashBoost;
             case SfxType.CableExit: return SfxType.RechargeUse;
@@ -257,19 +388,33 @@ public class Sfx : MonoBehaviour
         }
     }
 
-    private void PlayInternal(SfxType type, float volumeScale, float pan)
+    // A slot whose clip was deleted ("Missing") counts as empty, so the stand-in sound still plays
+    private static bool HasClip(SfxEntry entry)
+    {
+        if (entry == null || entry.Clips == null) return false;
+
+        for (int i = 0; i < entry.Clips.Length; i++)
+        {
+            if (entry.Clips[i] != null) return true;
+        }
+
+        return false;
+    }
+
+    // menuSound is decided by the sound that was ASKED for, so a stand-in is heard in the menus too
+    private void PlayInternal(SfxType type, float volumeScale, float pan, bool menuSound)
     {
         int index = (int)type;
         if (index < 0 || index >= _entries.Length) return;
 
         SfxEntry entry = _entries[index];
 
-        if (entry == null || entry.Clips == null || entry.Clips.Length == 0)
+        if (!HasClip(entry))
         {
             // no clip yet for this event: use the sound of the older event it replaces (one step only)
             SfxType fallback = FallbackOf(type);
             if (fallback != type)
-                PlayInternal(fallback, volumeScale, pan);
+                PlayInternal(fallback, volumeScale, pan, menuSound);
 
             return;
         }
@@ -283,8 +428,17 @@ public class Sfx : MonoBehaviour
         if (clip == null) return;
 
         // use the AudioSources in turns, so sounds can overlap
-        AudioSource source = _sources[_nextSource];
-        _nextSource = (_nextSource + 1) % _sources.Length;
+        AudioSource source;
+        if (menuSound)
+        {
+            source = _menuSources[_nextMenuSource];
+            _nextMenuSource = (_nextMenuSource + 1) % _menuSources.Length;
+        }
+        else
+        {
+            source = _sources[_nextSource];
+            _nextSource = (_nextSource + 1) % _sources.Length;
+        }
 
         source.clip = clip;
         source.volume = entry.Volume * MasterVolume * volumeScale

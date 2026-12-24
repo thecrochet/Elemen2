@@ -34,9 +34,13 @@ public class HubContact : MonoBehaviour
 
     private float _left;
     private bool _held;      // the lock is open: on for ever
+    private bool _playsSound;
 
     private void Awake()
     {
+        // a HubConductor on the same object plays its own two sounds (chosen in its Inspector)
+        _playsSound = GetComponent<HubConductor>() == null;
+
         if (LitVisual != null)
             LitVisual.SetActive(false);
     }
@@ -52,6 +56,7 @@ public class HubContact : MonoBehaviour
         if (LitVisual != null)
             LitVisual.SetActive(false);
 
+        if (_playsSound) Sfx.PlayAt(SfxType.HubContactExpire, transform.position);
         Discharged?.Invoke();
     }
 
@@ -78,6 +83,9 @@ public class HubContact : MonoBehaviour
         if (Mode == ContactMode.GroundPound && !IsGroundPounding(player)) return;
 
         _left = ChargeSeconds;
+
+        // here and not in TurnOn: a hub that is already open lights its contacts silently
+        if (!IsTouched && _playsSound) Sfx.PlayAt(SfxType.HubContactActivate, transform.position);
         TurnOn();
     }
 

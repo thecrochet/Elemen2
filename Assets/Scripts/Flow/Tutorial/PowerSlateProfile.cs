@@ -9,6 +9,9 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "PowerSlate_New", menuName = "Elemento/Power Slate Profile")]
 public class PowerSlateProfile : ScriptableObject
 {
+    // What turns on the orbits. (Add new ones at the end only: the assets save the number.)
+    public enum OrbiterKind { Dots, Rocks, Drops, None }
+
     [Header("The slate")]
     [Tooltip("The prefab with the PowerSlate component (Assets/Prefabs/Tutorial/PowerSlate).")]
     public PowerSlate Prefab;
@@ -74,6 +77,52 @@ public class PowerSlateProfile : ScriptableObject
     public float ElectronSpeed = 0.35f;
     [Tooltip("Filaments: new jagged shapes per second (menu option Flashes OFF: at most 2).")]
     [Range(1f, 40f)] public float FilamentRate = 14f;
+
+    [Header("Pieces of this element (the default values = the electricity look)")]
+    [Tooltip("What turns on the orbits. Dots = glowing electrons (Base). Rocks = Earth, and the embers of Fire (same shape, other material). Drops = Water. None = nothing.")]
+    public OrbiterKind Orbiters = OrbiterKind.Dots;
+    [Tooltip("Size of the rocks, embers or drops (world units). Not used by the dots.")]
+    [Range(0.05f, 1.5f)] public float OrbiterSize = 0.4f;
+    [Tooltip("Rocks and embers only: turns per second on themselves.")]
+    public float OrbiterSpin = 0.12f;
+    [Tooltip("M_Slate_Rock, M_Slate_Ember or M_Slate_Drop. Empty = the dots stay.")]
+    public Material OrbiterMaterial;
+    [Tooltip("ON = two crossed orbits (an X). OFF = one orbit only, like the rings of a planet (Air).")]
+    public bool SecondOrbit = true;
+    [Tooltip("The lightning around the ball.")]
+    public bool Lightning = true;
+    [Tooltip("More glowing rings around the ball, outside the two normal ones (the shockwave of Earth).")]
+    [Range(0, 6)] public int ExtraRings = 0;
+    [Tooltip("Distance between the extra rings (world units).")]
+    [Range(0.02f, 0.6f)] public float ExtraRingGap = 0.13f;
+    [Tooltip("How much the extra rings swell in and out (0.1 = 10 percent). 0 = still.")]
+    [Range(0f, 0.5f)] public float ExtraRingPulse = 0f;
+
+    [Header("Ribbons along the orbits (wind of Air, vapour of Water, hot air of Fire)")]
+    [Tooltip("How many soft bands follow each orbit. 0 = none.")]
+    [Range(0, 16)] public int Ribbons = 0;
+    [Tooltip("M_Slate_Wind, M_Slate_Vapour or M_Slate_Heat. Empty = no ribbons.")]
+    public Material RibbonMaterial;
+    [Tooltip("How far apart the bands are (0 = all on the orbit, 1 = from half the size to one and a half).")]
+    [Range(0f, 1.5f)] public float RibbonSpread = 0.3f;
+    [Tooltip("Width of a band (world units).")]
+    [Range(0.01f, 1.5f)] public float RibbonWidth = 0.3f;
+    [Tooltip("How much the bands wave around the orbit (world units).")]
+    [Range(0f, 0.6f)] public float RibbonWave = 0.1f;
+
+    [Header("Glider wing above the ball (Air)")]
+    [Tooltip("ON = the wing shows. OFF = only the wind.")]
+    public bool Canopy = false;
+    [Tooltip("M_Slate_Canopy. Empty = no wing.")]
+    public Material CanopyMaterial;
+    [Tooltip("Width, height of the arch, depth (world units).")]
+    public Vector3 CanopySize = new Vector3(4.2f, 1f, 1.9f);
+    [Tooltip("Where the wing sits, from the ball (world units).")]
+    public Vector3 CanopyOffset = new Vector3(0.1f, 1.15f, 0.3f);
+    [Tooltip("The tilt of the wing (degrees).")]
+    public Vector3 CanopyTilt = new Vector3(-30f, 22f, -10f);
+    [Tooltip("How many thin cords go from the wing to the ball. 0 = none.")]
+    [Range(0, 12)] public int CanopyCords = 6;
 
     // Seconds from the start of the slate to the moment it is fully on screen (the bar is full)
     public float InTime => Mathf.Max(BarDelay + BarFillTime, TitleIn);
