@@ -49,16 +49,27 @@ public static class ElementoMenuUpgradeBuilder
 
         bool controls = menu.ControlsPage == null;
         bool slate = menu.SectorsPanel == null;
+        bool atoms = !slate && SectorsNeedAtoms(menu);
 
-        if (!controls && !slate)
+        if (!controls && !slate && !atoms)
         {
             EditorUtility.DisplayDialog(Title,
-                "This menu already has the Controls page, the counters and the Sectors page.\n\nTo build one again, delete its " +
+                "This menu already has the Controls page, the counters and the Sectors page (with the atom marks).\n\nTo build one again, delete its " +
                 "object and empty its slot on the CabinetMenu first (Controls Page / Sectors Panel).", "OK");
             return;
         }
 
         string message = "This will add to '" + menu.name + "':\n\n";
+
+        if (atoms)
+        {
+            message +=
+                "SECTORS page already built: NOTHING is deleted or duplicated. Only this is added:\n" +
+                "- an 'Atom' mark (ProgressIconGraphic) in each of the " + CountMissingAtoms(menu) + " rows that has none, linked to Row > Atom\n" +
+                "- on every row, only MOVED / RESIZED: the Name, Chips, Diamonds and Time parts (to make room for the atom)\n" +
+                "- on every Name text: font size " + NameSize + " (same for all rows), no auto size, long names end with '...'\n";
+            message += "\n";
+        }
 
         if (controls)
             message +=
@@ -93,6 +104,7 @@ public static class ElementoMenuUpgradeBuilder
         if (menu.ControlsPage == null) BuildControls(menu);
 
         if (menu.SectorsPanel == null) BuildSlate(menu);
+        else if (SectorsNeedAtoms(menu)) AddAtoms(menu.SectorsPanel, menu);
 
         EditorUtility.SetDirty(menu);
         EditorSceneManager.MarkSceneDirty(menu.gameObject.scene);
@@ -384,15 +396,98 @@ public static class ElementoMenuUpgradeBuilder
             panel.Rows[i] = new SectorsPanel.Row
             {
                 Root = box,
-                Name = Label("Name", box.transform, "00_LEVEL", 32f, -250f, 0f, 240f, TextAlignmentOptions.Left, menu),
-                Chips = Marks(box.transform, "Chips", SectorMarks.MarkShape.Chip, -40f, 0f, 20f, 31f),
-                Diamonds = Marks(box.transform, "Diamonds", SectorMarks.MarkShape.Diamond, 100f, 0f, 24f, 33f),
-                Time = Label("Time", box.transform, "0:00.00", 32f, 270f, 0f, 200f, TextAlignmentOptions.Right, menu),
+                Name = Label("Name", box.transform, "00_LEVEL", NameSize, NameX, 0f, NameWidth, TextAlignmentOptions.Left, menu),
+                Chips = Marks(box.transform, "Chips", SectorMarks.MarkShape.Chip, ChipsX, 0f, 20f, 31f),
+                Diamonds = Marks(box.transform, "Diamonds", SectorMarks.MarkShape.Diamond, DiamondsX, 0f, 24f, 33f),
+                Atom = NewAtom(box.transform),
+                Time = Label("Time", box.transform, "0:00.00", 32f, TimeX, 0f, TimeWidth, TextAlignmentOptions.Right, menu),
                 Line = Line(box.transform, 0f, -27f, 744f, 1f, 0.15f)
             };
+
+            FixName(panel.Rows[i].Name);
         }
 
         panel.Tinted = tinted.ToArray();
+    }
+
+    // ---- SECTORS row layout (row = 760 wide, centre 0). One text size for every level name. ----
+    private const float NameSize = 24f;
+    private const float NameX = -215f, NameWidth = 330f;   // -380 .. -50
+    private const float ChipsX = 0f, DiamondsX = 105f;
+    private const float AtomX = 195f, AtomSize = 28f;
+    private const float TimeX = 305f, TimeWidth = 150f;    // 230 .. 380
+
+    private static ProgressIconGraphic NewAtom(Transform row)
+    {
+        ProgressIconGraphic atom = ElementoCabinetMenuBuilder.Box("Atom", row, AtomX, 0f, AtomSize, AtomSize).AddComponent<ProgressIconGraphic>();
+        atom.color = Neon;
+        atom.raycastTarget = false;
+        return atom;
+    }
+
+    // same size for all names: no auto size, a longer name ends with "..."
+    private static void FixName(TMP_Text name)
+    {
+        if (name == null) return;
+        name.fontSize = NameSize;
+        name.enableAutoSizing = false;
+        name.textWrappingMode = TextWrappingModes.NoWrap;
+        name.overflowMode = TextOverflowModes.Ellipsis;
+    }
+
+    private static void Place(Component part, float x, float width)
+    {
+        if (part == null) return;
+        RectTransform rect = part.transform as RectTransform;
+        rect.anchoredPosition = new Vector2(x, rect.anchoredPosition.y);
+        if (width > 0f) rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
+    }
+
+    private static bool SectorsNeedAtoms(CabinetMenu menu)
+    {
+        return CountMissingAtoms(menu) > 0;
+    }
+
+    private static int CountMissingAtoms(CabinetMenu menu)
+    {
+        int missing = 0;
+        SectorsPanel panel = menu.SectorsPanel;
+        if (panel == null || panel.Rows == null) return 0;
+
+        foreach (SectorsPanel.Row row in panel.Rows)
+            if (row != null && row.Root != null && row.Atom == null) missing++;
+        return missing;
+    }
+
+    // The page is already built: add only the atom marks, and move / resize the parts of each row.
+    // Nothing is deleted, nothing is created twice (a row that has an Atom is left alone).
+    private static void AddAtoms(SectorsPanel panel, CabinetMenu menu)
+    {
+        foreach (SectorsPanel.Row row in panel.Rows)
+        {
+            if (row == null || row.Root == null) continue;
+
+            if (row.Atom == null)
+            {
+                // a leftover "Atom" object that is not linked: link it, do not make a second one
+                Transform old = row.Root.transform.Find("Atom");
+                ProgressIconGraphic found = old != null ? old.GetComponent<ProgressIconGraphic>() : null;
+
+                if (found != null) row.Atom = found;
+                else
+                {
+                    row.Atom = NewAtom(row.Root.transform);
+                    Track(row.Atom.gameObject);
+                }
+            }
+
+            FixName(row.Name);
+            Place(row.Name, NameX, NameWidth);
+            Place(row.Chips, ChipsX, 0f);
+            Place(row.Diamonds, DiamondsX, 0f);
+            Place(row.Atom, AtomX, 0f);
+            Place(row.Time, TimeX, TimeWidth);
+        }
     }
 
     // a thin line around the screen, brighter in the corners. It follows the screen's size.

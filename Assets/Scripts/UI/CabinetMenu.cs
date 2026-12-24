@@ -1244,7 +1244,7 @@ public class CabinetMenu : MonoBehaviour
         screen.a = ScreenColor.a;
 
         SetInk(ink, screen);
-        SectorsPanel.Show(world.Title, ink, scenes.ToArray(), best);
+        SectorsPanel.Show(world.Title, ink, scenes.ToArray(), best, world.Data);
 
         // the buttons take the new color
         _shownSelection = null;

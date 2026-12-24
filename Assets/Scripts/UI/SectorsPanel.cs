@@ -16,6 +16,8 @@ public class SectorsPanel : MonoBehaviour
         public TMP_Text Name;
         public SectorMarks Chips;
         public SectorMarks Diamonds;
+        [Tooltip("The atom mark at the end of the row. Only shown if the level hides an atom.")]
+        public ProgressIconGraphic Atom;
         public TMP_Text Time;
         public Graphic Line;
     }
@@ -45,7 +47,8 @@ public class SectorsPanel : MonoBehaviour
     public Graphic[] Tinted;
 
     // scenes: the levels to list, in order. best: ready to read, null = never finished.
-    public void Show(string title, Color color, string[] scenes, string[] best)
+    // data: the World asset, for the level names and the atoms. null = old look (number + RowLabel, no atoms).
+    public void Show(string title, Color color, string[] scenes, string[] best, WorldData data = null)
     {
         if (Tinted != null)
         {
@@ -80,10 +83,21 @@ public class SectorsPanel : MonoBehaviour
 
             // "W1_L07" -> "07"
             string number = scenes[i].Length > 2 ? scenes[i].Substring(scenes[i].Length - 2) : scenes[i];
-            Write(row.Name, string.Format(RowLabel, number), tint);
+            bool numbered = int.TryParse(number, out int level) && level >= 1;
+
+            // the World asset gives the name (empty name = the number only); without it, the old label
+            Write(row.Name, data != null && numbered ? data.DisplayName(level - 1) : string.Format(RowLabel, number), tint);
             Write(row.Time, best[i] ?? NoTime, tint);
             if (row.Chips != null) row.Chips.Set(levelChips, tint);
             if (row.Diamonds != null) row.Diamonds.Set(levelDiamonds, tint);
+
+            if (row.Atom != null)
+            {
+                int note = 0;
+                bool hasAtom = data != null && numbered && data.TryGetAtom(level - 1, out note);
+                row.Atom.gameObject.SetActive(hasAtom);
+                if (hasAtom) row.Atom.Set(NoteLibrary.IsRecovered(note), tint);
+            }
 
             if (row.Line != null)
             {
