@@ -79,6 +79,9 @@ public class HubLightDirector : MonoBehaviour
     // (the real value, or the title minimum while the title screen is up)
     public float Alive { get; private set; }
 
+    // The ball's halo is multiplied by this: 1 = normal, 0 = off. HubVoidFade dims it while the ball is dissolved.
+    public float HaloScale { get; set; } = 1f;
+
     private float _realAlive;     // what the opened worlds give
     private float _titleFloor;    // 0 = no title, TitleMinimumAlive = title screen up
 
@@ -280,7 +283,7 @@ public class HubLightDirector : MonoBehaviour
         Shader.SetGlobalFloat(OnId, 1f);
         Shader.SetGlobalVector(WorldId, new Vector4(lobby, FaintOutline, 0f, lobby));
         Shader.SetGlobalVector(TintId, Vector4.zero);   // no tint: every world keeps its own color
-        Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, Player != null ? HaloStrength : 0f));
+        Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, Player != null ? HaloStrength * HaloScale : 0f));
         Shader.SetGlobalVector(HaloSizeId, new Vector4(HaloInner, Mathf.Max(HaloOuter, HaloInner + 0.01f), 0f, 0f));
         Shader.SetGlobalVector(FlashTintId, Vector4.zero);   // tutorial only (lights one whole prop)
         Shader.SetGlobalVector(PropGlowId, Vector4.zero);    // tutorial only (faint glow of the props)

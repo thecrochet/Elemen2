@@ -46,6 +46,7 @@ Shader "Elemento/Ball/Aether"
             #pragma vertex vert
             #pragma fragment frag
             #include "ElementCommon.hlsl"
+            #include "BallDissolve.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _TintColor;
@@ -139,7 +140,7 @@ Shader "Elemento/Ball/Aether"
                                           _RimColor.rgb, _RimPower, _RimStrength);
                 // tutorial intro: fade the whole ball (colour and alpha together, it is premultiplied)
                 col *= 1.0 - _ElementoBallHide;
-                return half4(col);
+                return BallDissolve(half4(col), TransformObjectToWorld(IN.posOS));
             }
             ENDHLSL
         }

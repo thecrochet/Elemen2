@@ -70,6 +70,7 @@ public class RespawnManager : MonoBehaviour
 
     private bool _isDead;
     private bool _locked;   // true once the level is complete
+    private bool _quietFall;   // hub only: HubVoidFade runs this fall, it decides when the player comes back
     private float _respawnTime;
     private float _runStartTime;
 
@@ -127,12 +128,18 @@ public class RespawnManager : MonoBehaviour
         // manual respawn = instant, even while dead
         if (RestartAction != null && RestartAction.action.WasPressedThisFrame())
         {
+            // hub only: the ball comes back softly (levels have no HubVoidFade)
+            if (HubVoidFade.Instance != null && HubVoidFade.Instance.TakeRestart()) return;
+
             Respawn();
             return;
         }
 
         if (_isDead)
         {
+            // a quiet fall ends when HubVoidFade says so
+            if (_quietFall) return;
+
             // the short delay is over: back to the last checkpoint
             if (Time.time >= _respawnTime)
                 Respawn();
@@ -141,7 +148,34 @@ public class RespawnManager : MonoBehaviour
 
         // fell out of the level
         if (Player.transform.position.y < KillY || Player.transform.position.y > KillTopY)
+        {
+            // hub only: a soft fade instead of a death
+            if (HubVoidFade.Instance != null && HubVoidFade.Instance.TakeFall()) return;
+
             KillPlayer();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // QUIET FALL (hub only, called by HubVoidFade): the same death and respawn, with no sound and no burst.
+    // HubVoidFade chooses the moment of the respawn instead of Respawn Delay.
+    // ------------------------------------------------------------------
+    // false = the player is already dead, or the level is complete
+    public bool BeginQuietFall()
+    {
+        if (_isDead || _locked) return false;
+
+        _isDead = true;
+        _quietFall = true;
+        Player.Die(true);
+        return true;
+    }
+
+    // Also used for a quiet restart (nobody died). It always brings the player back: he must never stay dead.
+    public void FinishQuietFall()
+    {
+        _quietFall = false;
+        Respawn(true);
     }
 
     // Called by Checkpoint when the player touches it.
@@ -168,6 +202,9 @@ public class RespawnManager : MonoBehaviour
         // already dead: a second hazard touching us in the same moment must not count twice
         if (_isDead || _locked) return;
 
+        // hub only: a hazard at the return point, while the ball was still forming. The fade ends, then a normal death.
+        if (HubVoidFade.Instance != null) HubVoidFade.Instance.Cancel();
+
         _isDead = true;
         _respawnTime = Time.time + RespawnDelay;
 
@@ -180,12 +217,13 @@ public class RespawnManager : MonoBehaviour
         }
     }
 
-    private void Respawn()
+    private void Respawn(bool quiet = false)
     {
         _isDead = false;
+        _quietFall = false;
 
         // 1) the player goes back to the last checkpoint (or the start), with the power he had there
-        Player.Respawn(_spawnPosition, _spawnRotation, _checkpointPower);
+        Player.Respawn(_spawnPosition, _spawnRotation, _checkpointPower, quiet);
 
         // 2) LOAD: every object goes back to its last saved state (a plain for loop = no garbage)
         for (int i = 0; i < _resettables.Count; i++)

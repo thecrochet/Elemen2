@@ -54,6 +54,7 @@ Shader "Elemento/Ball/Christmas_TreeGlobe"
             #pragma target 3.0
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "BallDissolve.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _UprightMode;
@@ -272,6 +273,7 @@ Shader "Elemento/Ball/Christmas_TreeGlobe"
 
             half4 frag(Varyings IN) : SV_Target
             {
+                BallDissolveClip(IN.positionWS);
                 float t = _Time.y;
                 float3 V_ws = normalize(_WorldSpaceCameraPos - IN.positionWS);
                 float3 N_ws = normalize(IN.normalWS);

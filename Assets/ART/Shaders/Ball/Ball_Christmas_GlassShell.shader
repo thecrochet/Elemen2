@@ -50,6 +50,7 @@ Shader "Elemento/Ball/Christmas_GlassShell"
             #pragma target 3.0
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "BallDissolve.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _UprightMode;
@@ -247,7 +248,7 @@ Shader "Elemento/Ball/Christmas_GlassShell"
                     + snowbank
                 );
 
-                return half4(finalCol, finalAlpha);
+                return BallDissolveAlpha(half4(finalCol, finalAlpha), IN.positionWS);
             }
             ENDHLSL
         }

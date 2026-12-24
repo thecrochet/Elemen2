@@ -136,6 +136,26 @@ public class BallVisuals : MonoBehaviour
     private PowerUpType _swapElement = PowerUpType.None;    // None = wearing the base skin
     private float _swapHold;
 
+    // void of the hub (see FADE at the end of the file). Levels never use it.
+    private static readonly int DissolveId = Shader.PropertyToID("_BallDissolve");
+    private static readonly int DissolvePlaceId = Shader.PropertyToID("_BallDissolvePlace");
+    private static readonly int DissolveEdgeId = Shader.PropertyToID("_BallDissolveEdge");
+
+    private bool _fading;
+    private bool _fadeShrinks;      // this skin cannot dissolve: it shrinks instead
+    private bool _fadeReforming;
+    private float _fadeAmount;      // 0 = whole, 1 = gone
+    private Vector3 _fadeOffset;    // the drawn ball sinks, the character does not move
+    private float _fadeStartSize;   // the pop or the pulse it had when the fade started
+    private float _fadeTime;
+
+    // Shader globals survive "Enter Play Mode without domain reload": always start with a whole ball
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetDissolve()
+    {
+        Shader.SetGlobalFloat(DissolveId, 0f);
+    }
+
     private void OnEnable()
     {
         if (Player != null)
@@ -146,6 +166,8 @@ public class BallVisuals : MonoBehaviour
     {
         if (Player != null)
             Player.MoveStarted -= OnMoveStarted;
+
+        EndFade();
     }
 
     private void Start()
@@ -185,6 +207,12 @@ public class BallVisuals : MonoBehaviour
     // LateUpdate runs after the motor moved the character, so we use the final position
     private void LateUpdate()
     {
+        if (_fading)
+        {
+            UpdateFade();
+            return;
+        }
+
         // dead = the ball is hidden (the respawn is instant, so there is nothing to wait for)
         if (Player.CurrentState == CharacterState.Dead)
         {
@@ -208,15 +236,7 @@ public class BallVisuals : MonoBehaviour
         {
             _wasDead = false;
             BallRenderer.enabled = true;
-            _lastPosition = transform.position;
-            _ridden = null;
-
-            // the checkpoint skin comes back (no pop: it is not a "switch")
-            _pulseTimer = 0f;
-            _popTimer = 0f;
-            _swapElement = PowerUpType.None;
-            _shownPower = Player.CurrentPower;
-            ApplyMaterial(_shownPower);
+            ComeBack();
             return;
         }
 
@@ -233,6 +253,19 @@ public class BallVisuals : MonoBehaviour
         }
         UpdateParachute();
         UpdateScale();
+    }
+
+    private void ComeBack()
+    {
+        _lastPosition = transform.position;
+        _ridden = null;
+
+        // the checkpoint skin comes back (no pop: it is not a "switch")
+        _pulseTimer = 0f;
+        _popTimer = 0f;
+        _swapElement = PowerUpType.None;
+        _shownPower = Player.CurrentPower;
+        ApplyMaterial(_shownPower);
     }
 
     // ------------------------------------------------------------------
@@ -526,5 +559,97 @@ public class BallVisuals : MonoBehaviour
 
         if (MorphShell != null && MorphShell.enabled)
             MorphShell.enabled = false;
+    }
+
+    // ------------------------------------------------------------------
+    // FADE (only HubVoidFade calls these): the ball stays visible while the character is dead, and dissolves.
+    // Everything is on the drawn sphere: the character and its collision never move.
+    // ------------------------------------------------------------------
+    // the middle of the drawn ball (world), with the sinking
+    public Vector3 DrawnCenter => BallMesh.position;
+
+    // shrinks = this skin cannot take the dissolve, it shrinks softly instead. edge = 0 with Flashes OFF.
+    public void BeginFade(bool shrinks, float edge)
+    {
+        _fading = true;
+        _fadeShrinks = shrinks;
+        _fadeReforming = false;
+        _fadeAmount = 0f;
+        _fadeOffset = Vector3.zero;
+        _fadeTime = 0f;
+        _fadeStartSize = BallMesh.localScale.x / Mathf.Max(_baseScale.x, 0.0001f);
+        Shader.SetGlobalFloat(DissolveEdgeId, edge);
+        HideShellNow();
+    }
+
+    public void SetFade(float amount, Vector3 worldOffset)
+    {
+        _fadeAmount = Mathf.Clamp01(amount);
+        _fadeOffset = worldOffset;
+    }
+
+    // the character is back at its return point: its own skin again, and now the cells close
+    public void FadeComeBack(bool shrinks)
+    {
+        _fadeShrinks = shrinks;
+        _fadeReforming = true;
+        _fadeStartSize = 1f;
+        ComeBack();
+    }
+
+    // the skin the ball wears now, and the one it comes back with
+    public Material WornMaterial => BallRenderer.sharedMaterial;
+    public Material ReturnMaterial => GetMaterial(Player.CurrentPower);
+
+    // the ball is whole again, exactly as before the fade. Safe to call at any time.
+    public void EndFade()
+    {
+        if (!_fading) return;
+        _fading = false;
+        _wasDead = false;
+
+        Shader.SetGlobalFloat(DissolveId, 0f);
+
+        if (BallMesh != null)
+        {
+            BallMesh.localPosition = _basePosition;
+            BallMesh.localScale = _baseScale;
+        }
+
+        // still dead = the normal rules hide the ball until the respawn
+        if (BallRenderer != null) BallRenderer.enabled = true;
+        _lastPosition = transform.position;
+    }
+
+    private void UpdateFade()
+    {
+        _fadeTime += Time.deltaTime;
+
+        // after the return the player can already roll while the last cells close
+        if (Player.CurrentState != CharacterState.Dead) UpdateRolling();
+        else _lastPosition = transform.position;
+
+        // the sail folds by itself
+        if (Sail != null) Sail.SetOpen(false);
+        if (ParachuteVisual != null && ParachuteVisual.activeSelf) ParachuteVisual.SetActive(false);
+
+        // a pulse or a pop ends softly
+        float size = Mathf.Lerp(_fadeStartSize, 1f, Mathf.Clamp01(_fadeTime / 0.15f));
+        if (_fadeShrinks) size *= Mathf.SmoothStep(0f, 1f, 1f - _fadeAmount);
+
+        BallMesh.localScale = _baseScale * size;
+        BallMesh.localPosition = _basePosition;
+        BallMesh.position += _fadeOffset;
+
+        bool visible = _fadeAmount < 1f;
+        if (BallRenderer.enabled != visible) BallRenderer.enabled = visible;
+
+        // from the bottom up, both ways: the bottom goes first, and it comes back first
+        float side = transform.up.y >= 0f ? 1f : -1f;
+        if (_fadeReforming) side = -side;
+
+        Vector3 center = BallMesh.position;
+        Shader.SetGlobalVector(DissolvePlaceId, new Vector4(center.x, center.y, center.z, side));
+        Shader.SetGlobalFloat(DissolveId, _fadeShrinks ? 0f : _fadeAmount);
     }
 }

@@ -47,6 +47,7 @@ Shader "Elemento/Ball/BaseSpark"
             #pragma vertex vert
             #pragma fragment frag
             #include "ElementCommon.hlsl"
+            #include "BallDissolve.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _TintColor;
@@ -112,7 +113,7 @@ Shader "Elemento/Ball/BaseSpark"
 
                 float4 col = ComposeGlass(front, mid, back, v, _TintColor.rgb, _GlassAlpha, _BackDim,
                                           _RimColor.rgb, _RimPower, _RimStrength);
-                return half4(col);
+                return BallDissolve(half4(col), TransformObjectToWorld(IN.posOS));
             }
             ENDHLSL
         }

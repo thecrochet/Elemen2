@@ -3172,15 +3172,16 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
     // DEATH AND RESPAWN (called by RespawnManager)
     // ------------------------------------------------------------------
     // The character stops and can't be touched anymore (BallVisuals hides the ball)
-    public void Die()
+    // quiet = no death sound and no burst (the void of the hub, see HubVoidFade). All the rest is the same.
+    public void Die(bool quiet = false)
     {
         if (CurrentState == CharacterState.Dead) return;
 
         TransitionToState(CharacterState.Dead);
         ClearHeldOrbs();
-        Sfx.Play(SfxType.Death);
+        if (!quiet) Sfx.Play(SfxType.Death);
         Vfx.StopLoops();
-        Vfx.PlayTinted(VfxType.Death, BallCenter, Quaternion.identity, CurrentPower);
+        if (!quiet) Vfx.PlayTinted(VfxType.Death, BallCenter, Quaternion.identity, CurrentPower);
     }
 
     // The level is complete (called by LevelManager): the character stops and ignores the controls.
@@ -3220,7 +3221,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
 
     // Puts the character back at the last checkpoint (or the level start), ready to run, in ONE call.
     // No scene reload: that is what keeps the retry instant (pillar 2).
-    public void Respawn(Vector3 position, Quaternion rotation, PowerUpType power)
+    // quiet = no respawn sound and no burst (see Die).
+    public void Respawn(Vector3 position, Quaternion rotation, PowerUpType power, bool quiet = false)
     {
         // 1) teleport. SetPosition is the right way to teleport a KCC character
         //    (the walkthrough says so too: never move the transform directly).
@@ -3330,6 +3332,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // 5) the power we had when we reached the checkpoint
         SetPower(power);
 
+        if (quiet) return;
         Sfx.Play(SfxType.Respawn);
         Vfx.PlayTinted(VfxType.Respawn, BallCenter, Quaternion.identity, power);
     }
