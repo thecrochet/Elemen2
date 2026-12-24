@@ -34,14 +34,14 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 
 ## Level Rules & Pacing [LOCKED]
 - One continuous space, one new concept per level.
-- **Speedrun time targets (World 1):** levels 1-4 `10–15 s`; 5-9 about `20 s`; level 10 (mid-world) about `30 s`; 11-19 `30–45 s`; boss `90–100 s`. Worlds 2-4 follow the same curve and may run a bit longer.
+- **Speedrun time targets (World 1):** levels 1-4 `10–15 s`; 5-9 about `20 s`; level 10 (mid-world) about `30 s`; 11 and up `30–45 s`; boss `90–100 s`. Worlds 2-4 follow the same curve and may run a bit longer.
 - **Checkpoint Rule:** Maximum 1 checkpoint per level, placed strictly on a flat, stable floor.
 - **Safety & Endings:** Line continuous solid safety floors under long aerial/glide sections to prevent unfair void drops, and end every level with a flat, obstacle-free run-up (`>= 6 u`) before `End_Portal`.
 - **Control Prompts:** Show `TutorialSIgn_*` / `ControlPrompt` only when a new input appears.
 - **Stars (players see "Chips"; called Cores before END1b, the code keeps Stars):** 0–3, depend only on finish time. Stars unlock secret levels and the secret world. Worlds open by beating the previous boss; boss doors need no stars.
-- **Diamonds:** currency for ball skins in the Hub shop. Hidden or hard to reach, only in some levels. Saved when the level is finished.
+- **Diamonds:** currency for ball skins in the Hub shop. Exactly 3 in every level, hidden or hard to reach. Saved when the level is finished.
 - **Atoms:** narrative explanation pieces. 30 in total, each gives one story note and one piece of a large atom; collecting them also unlocks rewards. Mostly in levels (saved on finish), a few in the hub (saved on pickup), none in boss levels.
-- **World 1 (Fire) Structure:** Tutorial + 20 levels (`1–7` teach, `8–13` test, `14–19` master, `20` boss). Dash is introduced at `1-6`.
+- **World 1 (Fire) Structure:** Tutorial + 16 levels: 15 levels + the boss at `1-16` (user decision Dec 18 2026). Dash is introduced at `1-6`.
 
 ## Tutorial exceptions (`Tutorial/W0_Tutorial.unity` only) [LOCKED 2026-12-12]
 - Nobody can die: no hazards, no kill pits; every gap has a catch floor with a way back up.
@@ -57,9 +57,9 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 - Locks: chips are dim until their access puzzle is solved (saved on this computer).
 
 ## Level Objects
-- **Built (`[BUILT]`):** `Hazard`, `RotatingSaw` (`Saw_Slow`, `Saw_Fast`), `SpinArm`, `StompBlock`, `Cannon`, `FireJet`, `LavaLeaper`, `BouncePad`, `EarthHoverPad`, `DestructibleObject` (`CrackedBlock`), `DashWall` (`DashWall_DashOnly`, `DashWall_Tough`, `DashWall_ChainRow`), `CrumblingBlock`, `MovingPlatform`, `OneWayPlatform`, `IceSurface`, `DashZone` (`Hint`, `Boost`, `Lane`, `Charge`, `SuperDash`), `ElementGate` (`Fire`, `Earth`, `Water`, `Air`, `Aether`, `Base`), `RechargeOrb`, `Checkpoint`, `CameraZone`, `Diamond`, `Atom`, `StartPortal`, `End_Portal`, `TutorialSIgn_*`.
+- **Built (`[BUILT]`):** `Hazard`, `RotatingSaw` (`Saw_Slow`, `Saw_Fast`), `SpinArm`, `StompBlock`, `Cannon`, `FireJet`, `LavaLeaper`, `BouncePad`, `EarthHoverPad`, `DestructibleObject` (`CrackedBlock`), `DashWall` (`DashWall_DashOnly`, `DashWall_Tough`, `DashWall_ChainRow`), `CrumblingBlock`, `MovingPlatform`, `OneWayPlatform`, `IceSurface`, `DashZone` (`Hint`, `Boost`, `Hold`; the old Lane, Charge and SuperDash modes are removed), `ElectricCable`, `TeleportPortal`, `ElementGate` (`Fire`, `Earth`, `Water`, `Air`, `Aether`, `Base`), `RechargeOrb`, `Checkpoint`, `CameraZone`, `Diamond`, `Atom`, `StartPortal`, `End_Portal`, `TutorialSIgn_*`.
 - **Visual Rule:** No idle particles on static level objects; short event bursts only (`FireJet` and `LavaLeaper` may show warning effects).
 
-## Bosses [LOCKED Names, PLANNED Builds]
+## Bosses [LOCKED Names. OVERHEAT.SYS is BUILT (`W1_L16`), the others are PLANNED]
 - `OVERHEAT.SYS` (Fire), `DEFENDER.BIN` (Earth), `FAN.DRV` (Air, alternate name `[OPEN]`), `CACHE_PURGE.BAT` (Water), `BSOD.SYS` (Final).
-- Presented as high-intensity 90–100 s survival sprints announced via full-screen **System Alert Cards** (never the word "BOSS"). `[PLANNED]`
+- Presented as high-intensity 90–100 s survival sprints announced via full-screen **System Alert Cards** (never the word "BOSS").

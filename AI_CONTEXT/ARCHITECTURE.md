@@ -3,7 +3,7 @@
 Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` / `KinematicCharacterController`) and `Legacy` folders are out of scope.
 
 ## Template Scene & 7-Container Standard
-- **Template Scene:** `Assets/Scenes/Templates/LEVEL_TEMPLATE.unity` (always duplicate this exact file for new levels; never search for other template scenes).
+- **Template Scene:** `Assets/Scenes/Templates/LEVEL_TEMPLATE.unity` (always duplicate this exact file for new levels; boss levels use `LEVEL_TEMPLATE_BOSS.unity` in the same folder; never search for other template scenes).
 - **7 Root Containers (Every playable level organizes root GameObjects cleanly at `Z = 0`):**
   1. `LevelCore` (existing from template: `Player` with `CC_ELEMENTO` / `BallVisuals` / `KinematicCharacterMotor`, `CameraRig`, `LevelManager`, `RespawnManager`, `Vfx`, `Sfx`, `LevelUI`, `DebugOverlay`, kill pits)
   2. `Environment` (foundation blocks and platforms)
@@ -49,23 +49,25 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 - 3D scene: `IsSideScroller = false` on the Player; no `LevelManager`, no `LevelLoadout`; many checkpoints allowed.
 - Wall jump comes from base Electricity, not Water.
 - Scripts in `Assets/Scripts/Hub/`: `HubLock` (opens and saves), `HubContact` (Touch / GroundPound / Dash), `HubSocketGlow` (dim to lit chip),
-  `GravityShaft` (Water power only inside; sets the hub loadout with `CC_ELEMENTO.SetLoadout`). Prefabs in `Assets/Prefabs/Hub/`.
+  `GravityShaft` (Water power only inside; sets the hub loadout with `CC_ELEMENTO.SetLoadout`), `HubPortal` (trigger that opens the level list of its
+  `WorldData`), `LevelSelectTerminal` (the level list), `HubArrival` (where the ball lands after a level: its `Returns` list), `HubLightDirector` (dark / lit hub),
+  `StarGate` (secret doors, in Chips). Prefabs in `Assets/Prefabs/Hub/`, world assets in `Assets/Data/Worlds/` (`World_Earrth` is spelled that way).
 
 ## Core Systems & Managers
 - `Core/LevelManager` (`IResettable`): level clock, best time (`BestTime_<sceneName>`), level finish, scene loading (`NextSceneName` or next build index).
 - `Core/RespawnManager`: 0.25 s respawn delay, `KillY` / `KillTopY`, commits/resets every `IResettable` at start and checkpoints.
 - `Core/Vfx`: singleton playing `FX_<VfxType>` children by enum (22 ball effects + tinted one-shots). Keep one active instance per scene.
-- `Core/Sfx`: 34 `SfxType` events with fallback logic.
+- `Core/Sfx`: about 85 `SfxType` events with fallback logic.
 - `PowerUpType` (file at `Assets/Scripts/PowerUpType.cs`, not in Core): ordered enum `Fire = 0, Air = 1, Earth = 2, Water = 3, None = 4, Aether = 5` (append only).
 - `Core/LevelLoadout` & `PowerMask`: scene loadout mask (`AllowedPowers`, `freeMode`, `unlockAll`) intersected with permanent `PowerSave` (`Unlocked_Powers`).
 
 ## Player & Camera
-- `Player/CC_ELEMENTO`: KCC controller (`IsSideScroller = true`, `Z = 0`). States: `Default`, `Dashing`, `GroundPound`, `Dead`, `Finished`, `Held`. Supports Jump, Double Jump, Fire Dash (with block momentum), Earth Ground Pound (with Mario slam through stacked breakables), Wall Jump (base Electricity, not Water) & Water Gravity Flip, Air Glide, Slope Climb, One-Way Drop-Through, `GiveRecharge`, and `LaunchFromPadSlamOnly`.
+- `Player/CC_ELEMENTO`: KCC controller (`IsSideScroller = true`, `Z = 0`). States: `Default`, `Dashing`, `GroundPound`, `Dead`, `Finished`, `Held`, `Cable`. Supports Jump, Double Jump, Fire Dash (with block momentum), Earth Ground Pound (with Mario slam through stacked breakables), Wall Jump (base Electricity, not Water) & Water Gravity Flip, Air Glide, Slope Climb, One-Way Drop-Through, `GiveRecharge`, and `LaunchFromPadSlamOnly`.
 - `Player/BallVisuals`: rests in Base Spark (or Aether), morphs into element material during moves (`MoveStarted` + state morphing), dims when air charges are spent, pulses on recharge.
 - `Camera/CameraZoneBlender`: blends Cinemachine 3 Position Composer settings between `CameraZone` triggers.
 
 ## UI cards (freeze the game while up)
-- `UI/SystemAlertCard` (boss intro, `AlertGrid` shader) and `UI/CabinetMenu` (pause/archive terminal menu).
+- `UI/SystemAlertCard` (boss intro, `AlertGrid` shader) and `UI/CabinetMenu` (pause/archive terminal menu; pages include CONTROLS and SECTORS = `UI/SectorsPanel`, the progress of each world).
 - `UI/PowerCard/PowerCard`: "NEW POWER" card, opens on `ElementGate.NewPowerCrossed` the first time per save file for each power
   (`PowerCardSave`). Freezes time + level clock, Jump closes it (unfreeze in `LateUpdate`). One `PowerCardData` asset per power
   (`Assets/Data/PowerCards/`), each pointing to a diagram rig prefab (`PowerDiagramRig` + `DiagramArc` / `DiagramSpinner` /
@@ -75,4 +77,4 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 ## Level Builders, Layers & Input
 - `NeonBlock`: procedural mesh + collider builder (`Anchor`: `TopLeft` on ground/ledge/one-way, `Center` on `DashWall`/moving/crumbling). Resize via whole-number `NeonBlock.Size`, never root `Transform.localScale`.
 - **Layers & Tags:** Default (0), Player (3), Destructible (6), Hazard (7), Interactable (8). **Zero custom tags**—never create or assign custom tags; scripts identify objects by component/interface.
-- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Stars_<sceneName>` (best Cores 0-3), `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`, `HubOpen_<id>`, `PowerCard_<Element>` (1 = that power's card was seen).
+- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Stars_<sceneName>` (best Chips 0-3), `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`, `HubOpen_<id>`, `PowerCard_<Element>` (1 = that power's card was seen).

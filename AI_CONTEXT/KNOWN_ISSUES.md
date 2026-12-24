@@ -8,12 +8,12 @@
 5. **Duplicate `Vfx` in `LevelCore`:** `LevelCore` has historically contained two nested `Vfx` instances (one disabled). Keep only one active `Vfx` per scene so `Vfx.Instance` is unambiguous.
 6. **Diamond / Atom Collect Burst:** `SetVisible` previously disabled `ParticleSystemRenderer` or lacked a child `FX_*` reference on older prefab copies; verify `CollectEffect` slots when placing collectibles.
 7. **ScreenFade Edit-Time Alpha:** `ScreenFade` forces alpha at runtime; ensure edit-time alpha is `0` so it does not obscure the Scene view.
-8. **Input Conflicts:** `Enter` and gamepad West overlap on `GroudPound` (spelled without `n` in the Input Action asset) and `Attack`. Gamepad `Dash` is on West (X) since Dec 18 2026; checked: no clash with GroudPound on gamepad. Never change bindings yourself; `GlideAction` slot on `CC_ELEMENTO` is optional/empty (falls back to Jump button).
+8. **Input (checked Dec 24 2026):** Dash = gamepad West (X) / keyboard X or J. `GroudPound` (spelled without `n` in the Input Action asset) = gamepad East (B) / Enter. Flip = North (Y) / Backspace. Glide = left trigger / Tab. The unused `Attack` action still shares West and Enter. Never change bindings yourself.
 9. **`PowerUpPickup.cs`:** Dead commented-out file; leave untouched unless explicitly asked to delete.
 10. **`LevelManager` Scene Wrap:** Wraps back to build index `0` after the last scene in `EditorBuildSettings`.
-11. **Build Settings are out of date:** they list `Assets/Scenes/DEMO_SCENE.unity` (not found in the repo) and `Hub/OLD_HUB.unity`, but not `Hub/HUB.unity`, `Menus/Menu.unity` or `W1_L20.unity`. The shop only counts Diamonds from scenes in Build Settings, so every playable level must be added.
-12. **Diamond Ids:** the shop counts only Diamond `Id` 0 to 3 per scene.
-13. **Atom Note Numbers:** every placed `Atom` needs a unique `NoteNumber` from 1 to 30 across the whole game (0 = not set). The level validator was not checked for this.
+11. **Build Settings (checked Dec 24 2026):** Boot, HUB, W0_Tutorial, MainMenu, W1_L01 to W1_L16 and W1_CINE_ENDING are listed. The shop and the menu totals only count scenes in Build Settings, so every new playable level must be added (by the user).
+12. **Diamond Ids:** only `Id` 0, 1 and 2 count (3 per level). Use the Renumber button on a Diamond, never type Ids.
+13. **Atom Note Numbers:** every placed `Atom` needs a unique `NoteNumber` from 1 to 30 across the whole game (0 = not set). Placed on Dec 24 2026: 1 (W1_L04), 5 (W1_L07), 11 and 12 (HUB), and 4 in W1_L16, which the user is removing (no atoms in boss levels).
 14. **Folders that differ only by capitals:** `Assets/PREFABS` and `Assets/Prefabs`, `Assets/SCRIPTS` and `Assets/Scripts`, `Prefabs/LEVEL` and `Prefabs/Level`. Windows shows each pair as one folder. Do not move or delete without a task.
 15. **Awkward prefab names:** `DashWall_ChainRow 1`, `GroundPoundChainRow 2`, `MovingPlatform 1`, `DasWall_weak`, `Block_Green Variant`. Do not rename without a task.
 

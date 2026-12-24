@@ -10,17 +10,25 @@ Elemento is a 2.5D precision platformer in Unity 6 (6000.3, URP 17.3, New Input 
 5. `AI_CONTEXT/KNOWN_ISSUES.md` only when asked, or when you hit something that looks like a bug.
 
 ## Source of truth
-- The Unity project files are the truth. The docs were last checked on December 5, 2026 (branch `ELEMENTO`) and may be stale. If a doc and the project disagree, trust the project, say so in your report, and do not "fix" the doc silently.
+- The Unity project files are the truth. The docs were last checked on December 24, 2026 (branch `main`) and may be stale. If a doc and the project disagree, trust the project, say so in your report, and do not "fix" the doc silently.
 - Never invent numbers. Tuning values live in the scripts and prefabs; read them there.
 - If something is not verified, write "not verified".
 
-## Hard limits (no task can override these; stop and report instead)
+## Hard limits (only the two exceptions below can lift some of these; otherwise stop and report)
 - **No code:** never create or edit `.cs`, shader, `.hlsl`, `.asmdef` or `.inputactions` files, including temporary ones.
 - **No Git writes:** never commit, push, pull, merge, rebase, reset, restore, stash or switch branches. `git status` and `git diff` are allowed. The user commits.
 - **No prefab changes:** never create a prefab or prefab variant, never edit a prefab asset, and never use Apply Overrides.
 - **No packages, Project Settings, Quality Settings or Build Settings changes.**
 - Never delete, rename or move existing files or assets.
 - Do not use CLI `eval`, builder menus or Editor commands to get around these limits.
+
+## Claude Code build exception (only when CURRENT_TASK.md says `Mode: claude-code-build`)
+For Claude Code only, never for Antigravity / Gemini. It is active only when the user ALSO confirms the phase in the chat. Then, and only for the files listed in that phase:
+- You MAY create and edit the listed `.cs`, shader and `.hlsl` files.
+- You MAY create and edit the listed prefabs, materials, data assets and scene, through the Unity Editor (`unity-pipeline`, its `eval` included), never by editing them as text files.
+- You MAY run a builder menu the task names. A menu that opens a dialog blocks the CLI: ask the user to click it.
+- Still forbidden, always: Git writes, packages, Project / Quality / Build Settings, deleting, renaming or moving existing assets, and any file that is not listed.
+- One phase per session. Stop and report at its end.
 
 ## Cinematics exception (only when CURRENT_TASK.md says `Mode: cinematic`)
 Cinematics are built by Editor-only builder scripts, the same way as `EKA87TeaserBuilder.cs`. In a cinematic task, and only then:
@@ -43,7 +51,7 @@ Cinematics are built by Editor-only builder scripts, the same way as `EKA87Tease
 
 ## Unity CLI rules
 - Drive the Editor with the **Unity CLI** (`unity command`). It talks to the running Editor through the **Unity Pipeline** package (`com.unity.pipeline`, in `Packages/manifest.json`). They work together; they are not alternatives.
-- Load the matching skill (`unity-cli` or `unity-pipeline`) if it exists. Do not guess command names; list them first.
+- Load the `unity-pipeline` skill if it exists (never the `unity-cli` skill). Do not guess command names; list them first.
 - If the CLI cannot reach the Editor, stop and report. Do not fall back to editing YAML.
 - Read the Console after each step. Zero new errors and zero new warnings is the bar.
 - Never leave the Editor in Play mode. 
@@ -55,7 +63,7 @@ Cinematics are built by Editor-only builder scripts, the same way as `EKA87Tease
 - Never write a whole prefab, scene or asset as raw YAML from scratch (thousands of lines, huge token cost). Duplicate the closest existing asset and change only the fields the task lists, or use an existing menu command.
 - One task per chat: start a new conversation for each CURRENT_TASK.md so old reads are not re-sent.
 - Batch independent actions. Stop and ask when the task is ambiguous instead of guessing.
-- Skills: use only the ones the task needs (unity-cli, unity-pipeline, ui-ugui).
+- Skills: use only the ones the task needs (unity-pipeline, ui-ugui).
 
 ## Report format (end of every task)
 1. Files changed (path, one line each).
