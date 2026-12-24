@@ -1,7 +1,9 @@
 using UnityEngine;
 
-// HubBridgeSpark: the moment the Fire bridge comes back. When its lock opens, arcs jump across the gap
-// and the missing piece rises into place. A bridge that was already open (saved) just stands there.
+// HubBridgeSpark: the moment the Fire bridge comes back. Arcs jump across the gap.
+//   - no Build linked: when its lock opens, the arcs strike and the missing piece rises into place (the old way).
+//   - a HubBridgeBuild linked: the build calls Strike() when its last segment locks. The piece does not rise.
+// A bridge that was already open (saved) just stands there.
 [DisallowMultipleComponent]
 public class HubBridgeSpark : MonoBehaviour
 {
@@ -12,6 +14,8 @@ public class HubBridgeSpark : MonoBehaviour
     public Transform EdgeA;
     public Transform EdgeB;
     public HubArc[] Arcs;
+    [Tooltip("Optional: the bridge builds itself in segments (unlock shot). Then the piece does not rise and the build calls Strike().")]
+    public HubBridgeBuild Build;
 
     [Min(0.1f)] public float ArcTime = 1.6f;
     [Min(0.1f)] public float RiseTime = 1.2f;
@@ -33,6 +37,8 @@ public class HubBridgeSpark : MonoBehaviour
 
     private void Update()
     {
+        if (Build != null) return;   // the build drives it
+
         if (!_wasOpen && Lock.IsOpen)
         {
             _wasOpen = true;
@@ -47,7 +53,8 @@ public class HubBridgeSpark : MonoBehaviour
         Piece.position = _place + Vector3.down * (RiseFrom * down * down * down);
     }
 
-    private void Strike()
+    // the arcs across the gap, their sound and their light
+    public void Strike()
     {
         if (EdgeA == null || EdgeB == null) return;
 
@@ -64,7 +71,8 @@ public class HubBridgeSpark : MonoBehaviour
         if (lights == null) return;
 
         float strength = LightStrength * (GameSettings.Flashes ? 1f : 0.3f);
-        lights.Flash(HubLightDirector.FlashUse.Arc, EdgeA.position + Vector3.up, LightRadius, strength, ArcTime);
-        lights.Flash(HubLightDirector.FlashUse.Arc, EdgeB.position + Vector3.up, LightRadius, strength, ArcTime);
+        bool soft = !GameSettings.Flashes;
+        lights.Flash(HubLightDirector.FlashUse.Arc, EdgeA.position + Vector3.up, LightRadius, strength, ArcTime, soft);
+        lights.Flash(HubLightDirector.FlashUse.Arc, EdgeB.position + Vector3.up, LightRadius, strength, ArcTime, soft);
     }
 }

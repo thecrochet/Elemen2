@@ -54,10 +54,13 @@ public class HubLightDirector : MonoBehaviour
     [Range(0f, 2f)] public float HaloStrength = 0.8f;
     public float BallCenterHeight = 0.5f;
 
-    [Header("A world opens")]
-    [Tooltip("A burst of light around the ball.")]
+    [Header("A world lights up (its lock is revealed)")]
+    [Tooltip("A burst of light: around the ball, or on the world when its unlock shot shows it.")]
     [Range(0f, 2f)] public float BurstStrength = 0.7f;
+    [Tooltip("Radius around the ball (no shot).")]
     [Min(1f)] public float BurstRadius = 30f;
+    [Tooltip("Radius on the world, when an unlock shot shows it (the shot's Focus).")]
+    [Min(1f)] public float WorldBurstRadius = 45f;
     [Min(0.1f)] public float BurstTime = 2.5f;
 
     [Header("Music: soft glimmers on the lobby floor, at the start of some bars")]
@@ -123,6 +126,23 @@ public class HubLightDirector : MonoBehaviour
             Locks = FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None);
     }
 
+    private void OnEnable()
+    {
+        foreach (HubLock hubLock in Locks)
+            if (hubLock != null) hubLock.Revealed += OnRevealed;
+    }
+
+    // the burst: on the world its shot shows, or around the ball
+    private void OnRevealed(HubLock hubLock)
+    {
+        Transform focus = hubLock.RevealFocus;
+        Vector3 place = focus != null ? focus.position
+            : Player != null ? Player.transform.position + Player.transform.up * BallCenterHeight : Vector3.zero;
+
+        float strength = BurstStrength * (GameSettings.Flashes ? 1f : 0.3f);
+        Flash(FlashUse.Burst, place, focus != null ? WorldBurstRadius : BurstRadius, strength, BurstTime, !GameSettings.Flashes);
+    }
+
     private void Start()
     {
         // worlds already opened (saved): lit at once. Every HubLock has read its save in its Awake.
@@ -135,6 +155,8 @@ public class HubLightDirector : MonoBehaviour
     private void OnDisable()
     {
         ListenTo(null);
+        foreach (HubLock hubLock in Locks)
+            if (hubLock != null) hubLock.Revealed -= OnRevealed;
         if (Instance != this) return;   // another director took over
 
         Instance = null;
@@ -225,7 +247,7 @@ public class HubLightDirector : MonoBehaviour
         int count = 0;
         foreach (HubLock hubLock in Locks)
         {
-            if (hubLock != null && hubLock.IsOpen) count++;
+            if (hubLock != null && hubLock.IsRevealed) count++;   // a world counts once it lights up
         }
         return count;
     }
@@ -243,13 +265,7 @@ public class HubLightDirector : MonoBehaviour
 
         FindEngine();
 
-        int opened = CountOpened();
-        if (opened > _opened)
-        {
-            float strength = BurstStrength * (GameSettings.Flashes ? 1f : 0.3f);
-            Flash(FlashUse.Burst, ball, BurstRadius, strength, BurstTime, !GameSettings.Flashes);
-        }
-        _opened = opened;
+        _opened = CountOpened();   // the burst comes from OnRevealed
 
         // RiseTime is for ONE world
         _realAlive = Mathf.MoveTowards(_realAlive, TargetAlive(), dt / (RiseTime * Mathf.Max(1, Locks.Length)));

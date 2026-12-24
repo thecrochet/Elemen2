@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -9,7 +10,11 @@ using UnityEditor;
 //   - Contacts : each HubContact is on at the same moment (the short circuit; a timed contact can go off again)
 //   - Blocks   : each DestructibleObject is broken (debris, stacked blocks)
 //
-// Then ShowWhenOpen is switched on (bridge, portal) and HideWhenOpen off (debris).
+// Two moments:
+//   1) OPEN    : saved at once (closing the game now loses nothing). ShowWhenOpen on, HideWhenOpen off (the obstacle: bridge piece, pile...).
+//   2) REVEALED: the world lights up. ShowOnReveal on (the portal, the lit CPU face), HideOnReveal off a moment later (the sleeping portal...).
+//      A HubUnlockShot (camera shot) calls Reveal() at its own beat. With no shot it is the same frame as Open.
+//      A lock already open when the scene loads is revealed at once, silently.
 // Put this on an object that stays active, NOT inside the things it hides.
 public class HubLock : MonoBehaviour
 {
@@ -22,7 +27,7 @@ public class HubLock : MonoBehaviour
     public HubContact[] Contacts;
     public DestructibleObject[] Blocks;
 
-    [Header("Result")]
+    [Header("Result (at the open)")]
     public GameObject[] ShowWhenOpen;
     public GameObject[] HideWhenOpen;
 
@@ -32,16 +37,44 @@ public class HubLock : MonoBehaviour
     // Optional: a ParticleSystem (Play On Awake OFF), played when it opens
     public ParticleSystem OpenEffect;
 
+    [Header("Result (when the world lights up)")]
+    [Tooltip("Switched on when the world is revealed: the real portal (it ignites by itself), the lit CPU face.")]
+    public GameObject[] ShowOnReveal;
+    [Tooltip("Switched off a moment after the reveal: the sleeping portal, the dark CPU face.")]
+    public GameObject[] HideOnReveal;
+    [Tooltip("Seconds both are on together, so nothing blinks.")]
+    [Min(0f)] public float RevealOverlap = 0.3f;
+
     public bool IsOpen { get; private set; }
+
+    // the world is lit (always true once open, except during its unlock shot)
+    public bool IsRevealed { get; private set; }
+
+    // the contact the ball touched last (the one with the most charge when the lock opened). Null for a lock with no contact.
+    public HubContact LastContact { get; private set; }
+
+    // where the light of the reveal goes (set by the shot). Null = around the ball.
+    public Transform RevealFocus { get; private set; }
+
+    // true during a Test Shot: nothing is saved
+    public bool IsTesting { get; private set; }
+
+    public event Action<HubLock> Opened;
+    public event Action<HubLock> Revealed;
 
     private void Awake()
     {
         IsOpen = PlayerPrefs.GetInt(Prefix + Id, 0) == 1;
+        IsRevealed = IsOpen;
 
         SetActive(ShowWhenOpen, IsOpen);
+        SetActive(ShowOnReveal, IsRevealed);
 
         if (IsOpen)
+        {
             SetActive(HideWhenOpen, false);
+            SetActive(HideOnReveal, false);
+        }
     }
 
     // after every Awake: a timed contact (Charge Seconds above 0) of an open lock stays lit
@@ -100,23 +133,72 @@ public class HubLock : MonoBehaviour
     {
         if (IsOpen) return;
 
+        LastContact = FindLastContact();
         IsOpen = true;
-        PlayerPrefs.SetInt(Prefix + Id, 1);
-        PlayerPrefs.Save();
 
-        HoldContacts();
+        if (!IsTesting)
+        {
+            PlayerPrefs.SetInt(Prefix + Id, 1);
+            PlayerPrefs.Save();
+            HoldContacts();
+        }
+
         SetActive(ShowWhenOpen, true);
-        Sfx.Play(SfxType.HubLockOpen);
 
         if (OpenEffect != null)
             OpenEffect.Play(true);
 
         Invoke(nameof(HideNow), HideDelay);
+
+        Opened?.Invoke(this);
+
+        // a camera shot reveals the world at its own beat; no shot = now, as before
+        HubUnlockDirector director = HubUnlockDirector.Instance;
+        if (director == null || !director.TryPlay(this))
+            Reveal(null);
+    }
+
+    // The world lights up. focus = where its light goes (null = the ball). Does nothing before Open or twice.
+    public void Reveal(Transform focus)
+    {
+        if (!IsOpen || IsRevealed) return;
+
+        IsRevealed = true;
+        RevealFocus = focus;
+
+        SetActive(ShowOnReveal, true);
+        Sfx.Play(SfxType.HubLockOpen);
+
+        CancelInvoke(nameof(HideRevealNow));
+        if (RevealOverlap > 0f) Invoke(nameof(HideRevealNow), RevealOverlap);
+        else HideRevealNow();
+
+        Revealed?.Invoke(this);
+    }
+
+    private HubContact FindLastContact()
+    {
+        if (Contacts == null) return null;
+
+        HubContact best = null;
+        float bestCharge = -1f;
+        foreach (HubContact contact in Contacts)
+        {
+            if (contact == null || contact.Charge <= bestCharge) continue;
+            best = contact;
+            bestCharge = contact.Charge;
+        }
+        return best;
     }
 
     private void HideNow()
     {
         SetActive(HideWhenOpen, false);
+    }
+
+    private void HideRevealNow()
+    {
+        SetActive(HideOnReveal, false);
     }
 
     private static void SetActive(GameObject[] objects, bool active)
@@ -128,6 +210,61 @@ public class HubLock : MonoBehaviour
             if (item != null)
                 item.SetActive(active);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // TEST SHOT (HubUnlockDirector): closes the look, opens again without saving, then puts everything back
+    // ------------------------------------------------------------------
+    private bool[][] _testActive;
+    private bool _testWasOpen;
+    private bool _testWasRevealed;
+
+    // Puts the closed look back (nothing saved, nothing erased). Call Open() after it, then EndTest().
+    public void BeginTest()
+    {
+        if (IsTesting) return;
+
+        GameObject[][] lists = { ShowWhenOpen, HideWhenOpen, ShowOnReveal, HideOnReveal };
+        _testActive = new bool[lists.Length][];
+        for (int l = 0; l < lists.Length; l++)
+        {
+            GameObject[] list = lists[l] ?? Array.Empty<GameObject>();
+            _testActive[l] = new bool[list.Length];
+            for (int i = 0; i < list.Length; i++)
+                _testActive[l][i] = list[i] != null && list[i].activeSelf;
+        }
+
+        _testWasOpen = IsOpen;
+        _testWasRevealed = IsRevealed;
+        IsTesting = true;
+
+        CancelInvoke();
+        IsOpen = false;
+        IsRevealed = false;
+        SetActive(ShowWhenOpen, false);
+        SetActive(HideWhenOpen, true);
+        SetActive(ShowOnReveal, false);
+        SetActive(HideOnReveal, true);
+    }
+
+    // Everything as it was before BeginTest
+    public void EndTest()
+    {
+        if (!IsTesting) return;
+
+        CancelInvoke();
+        GameObject[][] lists = { ShowWhenOpen, HideWhenOpen, ShowOnReveal, HideOnReveal };
+        for (int l = 0; l < lists.Length; l++)
+        {
+            GameObject[] list = lists[l];
+            if (list == null) continue;
+            for (int i = 0; i < list.Length && i < _testActive[l].Length; i++)
+                if (list[i] != null) list[i].SetActive(_testActive[l][i]);
+        }
+
+        IsOpen = _testWasOpen;
+        IsRevealed = _testWasRevealed;
+        IsTesting = false;
     }
 
 #if UNITY_EDITOR

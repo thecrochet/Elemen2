@@ -22,6 +22,10 @@ public class HubCable : MonoBehaviour
     // the part that should be lit, 0 to 1
     public float Fill { get; set; }
 
+    // -1 = not used (the normal behaviour above). 0 to 1 = this part is shown AT ONCE, in place of everything else:
+    // an unlock shot draws the light itself (the pulse runs along the cable, the bridge wiring follows the segments).
+    public float OverrideFill { get; set; } = -1f;
+
     private static readonly int FillId = Shader.PropertyToID("_Fill");
     private static readonly int LengthId = Shader.PropertyToID("_Length");
 
@@ -64,6 +68,12 @@ public class HubCable : MonoBehaviour
     private void LateUpdate()
     {
         if (!Application.isPlaying) return;
+
+        if (OverrideFill >= 0f)
+        {
+            Show(Mathf.Clamp01(OverrideFill));
+            return;
+        }
 
         float wanted = Fill;
         if (LitByBlock != null && LitByBlock.IsBroken) wanted = 1f;

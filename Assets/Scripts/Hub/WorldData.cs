@@ -19,6 +19,8 @@ public class WorldData : ScriptableObject
     public string AlertLine = "SYSTEM ALERT // 001";
     public string Title = "OVERHEAT";
     public string Subtitle = "THERMAL PROTECTION FAILURE";
+    [Tooltip("The middle line of the card shown when this world opens in the hub (between Title and Subtitle).")]
+    public string UnlockLine = "SYSTEM ACTIVATED";
     public string StatusLine = "PROCESS STATUS: CRITICAL";
     public string Folder = "C:\\FIRE";
     public Color Color = new Color(1f, 0.45f, 0.25f);

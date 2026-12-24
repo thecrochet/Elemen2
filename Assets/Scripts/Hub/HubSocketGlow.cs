@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// A chip that is dark until its HubLock opens, then fades up to full light.
+// A chip that is dark until its HubLock is REVEALED (the lock opens, or its unlock shot reaches the reveal), then fades up to full light.
 // Put this on an object of its own (not inside HUB_LAYOUT) and drag the chip's objects into "Roots".
 //
 // Two ways, chosen by itself:
@@ -38,6 +38,9 @@ public class HubSocketGlow : MonoBehaviour
     // 0 = closed, 1 = open and fully lit. HubMotes follows it.
     public float Lit => _blend;
 
+    // the zone light it sends right now (dark hub). HubBridgeBuild matches its segments to it.
+    public float ZoneLight => _zone;
+
     private static readonly int EdgeId = Shader.PropertyToID("_EdgeColor");
     private static readonly int GridId = Shader.PropertyToID("_GridColor");
     private static readonly int ZoneId = Shader.PropertyToID("_ZoneLight");
@@ -55,6 +58,7 @@ public class HubSocketGlow : MonoBehaviour
     private MaterialPropertyBlock _block;
     private bool _dark;
     private float _blend;   // 0 = dim, 1 = lit
+    private float _zone;
 
     private void Start()
     {
@@ -63,19 +67,28 @@ public class HubSocketGlow : MonoBehaviour
         CollectTargets();
 
         // already open (saved): lit at once, no fade. HubLock reads the save in its Awake.
-        _blend = Lock != null && Lock.IsOpen ? 1f : 0f;
+        _blend = Lock != null && Lock.IsRevealed ? 1f : 0f;
         if (_blend < 1f) ShowHidden(false);
         Apply();
     }
 
     private void Update()
     {
-        if (_blend >= 1f || Lock == null || !Lock.IsOpen) return;
+        if (_blend >= 1f || Lock == null || !Lock.IsRevealed) return;
 
         if (_blend <= 0f) ShowHidden(true);
 
         float time = _dark ? RiseTime : FadeDuration;
         _blend = time <= 0f ? 1f : Mathf.MoveTowards(_blend, 1f, Time.deltaTime / time);
+        Apply();
+    }
+
+    // Test Shot: back to closed (false) or fully lit (true) at once
+    public void ResetLit(bool lit)
+    {
+        if (_block == null) return;   // Start has not run yet
+        _blend = lit ? 1f : 0f;
+        ShowHidden(lit);
         Apply();
     }
 
@@ -135,6 +148,7 @@ public class HubSocketGlow : MonoBehaviour
             float left = 1f - _blend;
             zone += OpenFlash * left * left * left * (GameSettings.Flashes ? 1f : 0f);
         }
+        _zone = zone;
 
         foreach (Target target in _targets)
         {

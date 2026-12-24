@@ -1,12 +1,12 @@
 using UnityEngine;
 
 // REVIEW FLAG (Claude): New Hub runtime script driving distant background quadrant glow from HubLock state.
-// Smoothly brightens a Hub background quadrant cluster via MaterialPropertyBlock when its HubLock opens.
+// Smoothly brightens a Hub background quadrant cluster via MaterialPropertyBlock when its HubLock is revealed (the world lights up).
 // Zero-GC at runtime: caches child MeshRenderers and MaterialPropertyBlock in Awake and disables itself once lit.
 public class HubBgQuadrantGlow : MonoBehaviour
 {
     [Header("Link")]
-    [Tooltip("HubLock controlling this quadrant. Stays at LockedMultiplier until Lock.IsOpen becomes true.")]
+    [Tooltip("HubLock controlling this quadrant. Stays at LockedMultiplier until Lock.IsRevealed becomes true.")]
     public HubLock Lock;
 
     [Header("Brightness")]
@@ -40,7 +40,7 @@ public class HubBgQuadrantGlow : MonoBehaviour
 
     private void Start()
     {
-        _lit = Lock != null && Lock.IsOpen;
+        _lit = Lock != null && Lock.IsRevealed;
         _t = _lit ? 1f : 0f;
         ApplyMultiplier(_lit ? UnlockedMultiplier : LockedMultiplier);
 
@@ -50,7 +50,7 @@ public class HubBgQuadrantGlow : MonoBehaviour
 
     private void Update()
     {
-        if (_lit || Lock == null || !Lock.IsOpen)
+        if (_lit || Lock == null || !Lock.IsRevealed)
             return;
 
         if (FadeDuration <= 0f)
@@ -71,6 +71,15 @@ public class HubBgQuadrantGlow : MonoBehaviour
             _lit = true;
             enabled = false;
         }
+    }
+
+    // Test Shot: back to closed (false) or fully lit (true) at once
+    public void ResetLit(bool lit)
+    {
+        _lit = lit;
+        _t = lit ? 1f : 0f;
+        ApplyMultiplier(lit ? UnlockedMultiplier : LockedMultiplier);
+        enabled = !lit && Lock != null;
     }
 
     private void ApplyMultiplier(float multiplier)

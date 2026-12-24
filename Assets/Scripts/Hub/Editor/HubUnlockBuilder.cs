@@ -1,0 +1,555 @@
+#if UNITY_EDITOR
+using System.Collections.Generic;
+using System.Text;
+using TMPro;
+using Unity.Cinemachine;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+
+// Elemento > Hub > Build Unlock Shots (D1): builds the hub's unlock-shot system and the Fire shot, in HUB.unity.
+// It lists everything it will create or change and asks first. It never deletes anything, and refuses to run twice.
+//   - NEW prefab Assets/Prefabs/Hub/HubUnlockShots.prefab (director, card, shot camera), placed in the scene
+//   - NEW scene objects under HubUnlock_Fire: Shot_Fire (camera points, pulse), Bridge_Build (segments, wiring, sparks)
+//   - the 5 locks: the portal and the lit CPU face move to Show On Reveal, the sleeping portal and the dark face to Hide On Reveal
+//   - FireBridge (HubBridgeSpark): Build linked, arcs a little thinner
+// The camera points are placed from the real geometry: tune them by hand afterwards (select Shot_Fire to see the path).
+public static class HubUnlockBuilder
+{
+    private const string PrefabPath = "Assets/Prefabs/Hub/HubUnlockShots.prefab";
+    private const string RootName = "HubUnlockShots";
+    private const string FireRootName = "HubUnlock_Fire";
+    private const string WorldFirePath = "Assets/Data/Worlds/World_Fire.asset";
+    private const string TitleFontPath = "Assets/ART/Fonts/TMP/Montserrat_Bold_SDF.asset";
+    private const string TitleGlowPath = "Assets/ART/Fonts/TMP/Montserrat_Bold_SDF - Alert Glow.mat";
+    private const string TextFontPath = "Assets/ART/Fonts/TMP/Montserrat_Medium_SDF.asset";
+    private const string TextGlowPath = "Assets/ART/Fonts/TMP/Montserrat_Medium_SDF - Alert Glow.mat";
+    private const string MonoFontPath = "Assets/ART/Fonts/TMP/ShareTechMono_SDF.asset";
+    private const int SegmentCount = 10;
+
+    private static readonly string[] LockIds = { "Fire", "Earth", "Air", "Water", "Core" };
+
+    private class Links
+    {
+        public HubLock[] Locks = new HubLock[5];
+        public Transform Gap;
+        public HubBridgeSpark Spark;
+        public HubConductor PadA, PadB;
+        public HubSocketGlow Glow;
+        public HubPortal Portal;
+        public CC_ELEMENTO Player;
+        public CinemachineCamera GameplayCamera;
+        public Canvas Counter;
+        public Elemento.Audio.ElementoMusicEngine Engine;
+        public WorldData World;
+        public TMP_FontAsset Title, Text, Mono;
+        public Material TitleGlow, TextGlow;
+    }
+
+    [MenuItem("Elemento/Hub/Build Unlock Shots (D1)")]
+    private static void Build()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("Build Unlock Shots", "Stop Play mode first.", "OK");
+            return;
+        }
+
+        string problem = Find(out Links links);
+        if (problem != null)
+        {
+            EditorUtility.DisplayDialog("Build Unlock Shots", problem, "OK");
+            return;
+        }
+
+        string moves = DescribeMoves(links, out _);
+        string list =
+            "In " + EditorSceneManager.GetActiveScene().path + ":\n\n" +
+            "CREATE prefab " + PrefabPath + " (HubUnlockDirector, the card canvas with Montserrat / ShareTechMono, a Shot Camera) and place it in the scene, linked to the ball, the gameplay camera, the chip counter, the hub track and the 5 locks.\n\n" +
+            "CREATE scene objects under " + FireRootName + ":\n" +
+            "  Shot_Fire: HubUnlockShot, Focus, 6 camera points, 2 zap points, Pulse_Arc (copy of FireBridge/Arc_1)\n" +
+            "  Bridge_Build: HubBridgeBuild on the pose of Bridge_Fire_Gap, " + SegmentCount + " segments (cube, same material, no collider),\n" +
+            "    Wire_A / Wire_B (copies of Cable_A, along the slab to the portal), Sparks (copy of Conductor_A/Sparks)\n\n" +
+            "CHANGE the locks (lists only):\n" + moves + "\n" +
+            "CHANGE FireBridge (HubBridgeSpark): Build = Bridge_Build; Arc_1 / Arc_2 Width 1.4 -> 0.9\n\n" +
+            "Nothing is deleted. The scene is saved at the end.";
+
+        if (!EditorUtility.DisplayDialog("Build Unlock Shots (D1)", list, "Build", "Cancel"))
+            return;
+
+        Undo.SetCurrentGroupName("Build Unlock Shots");
+        int group = Undo.GetCurrentGroup();
+
+        GameObject director = MakeDirectorPrefab(links);
+        HubUnlockShot shot = MakeFire(links, director.GetComponentInChildren<HubUnlockText>(true));
+        MoveLists(links);
+        LinkDirector(director.GetComponent<HubUnlockDirector>(), links, shot);
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        Selection.activeObject = shot.gameObject;
+        Debug.Log("Build Unlock Shots (D1): done.\n" + list);
+    }
+
+    // ------------------------------------------------------------------
+    // FIND
+    // ------------------------------------------------------------------
+    private static string Find(out Links links)
+    {
+        links = new Links();
+        if (!EditorSceneManager.GetActiveScene().path.EndsWith("HUB.unity")) return "Open HUB.unity first.";
+        if (GameObject.Find(RootName) != null || GameObject.Find(FireRootName) != null)
+            return "Already built (" + RootName + " or " + FireRootName + " is in the scene). Nothing was changed.";
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) != null) return PrefabPath + " already exists. Nothing was changed.";
+
+        foreach (HubLock hubLock in Object.FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            int i = System.Array.IndexOf(LockIds, hubLock.Id);
+            if (i >= 0) links.Locks[i] = hubLock;
+        }
+        for (int i = 0; i < LockIds.Length; i++)
+            if (links.Locks[i] == null) return "HubLock " + LockIds[i] + " not found.";
+
+        links.Gap = FindByName("Bridge_Fire_Gap");
+        links.Spark = Object.FindFirstObjectByType<HubBridgeSpark>(FindObjectsInactive.Include);
+        foreach (HubConductor pad in Object.FindObjectsByType<HubConductor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (pad.name == "Conductor_A") links.PadA = pad;
+            if (pad.name == "Conductor_B") links.PadB = pad;
+        }
+        foreach (HubSocketGlow glow in Object.FindObjectsByType<HubSocketGlow>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (glow.Lock == links.Locks[0]) links.Glow = glow;
+        foreach (HubPortal portal in Object.FindObjectsByType<HubPortal>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (portal.name == "FirePortal") links.Portal = portal;
+        links.Player = Object.FindFirstObjectByType<CC_ELEMENTO>(FindObjectsInactive.Include);
+        TitleScreen title = Object.FindFirstObjectByType<TitleScreen>(FindObjectsInactive.Include);
+        links.GameplayCamera = title != null ? title.GameplayCamera : null;
+        HubStarCounter counter = Object.FindFirstObjectByType<HubStarCounter>(FindObjectsInactive.Include);
+        links.Counter = counter != null ? counter.GetComponentInParent<Canvas>(true) : null;
+        links.Engine = Object.FindFirstObjectByType<Elemento.Audio.ElementoMusicEngine>(FindObjectsInactive.Include);
+        links.World = AssetDatabase.LoadAssetAtPath<WorldData>(WorldFirePath);
+        links.Title = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TitleFontPath);
+        links.Text = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TextFontPath);
+        links.Mono = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(MonoFontPath);
+        links.TitleGlow = AssetDatabase.LoadAssetAtPath<Material>(TitleGlowPath);
+        links.TextGlow = AssetDatabase.LoadAssetAtPath<Material>(TextGlowPath);
+
+        if (links.Gap == null || links.Gap.GetComponent<BoxCollider>() == null || links.Gap.Find("Visual") == null) return "Bridge_Fire_Gap (with its BoxCollider and Visual) not found.";
+        if (links.Spark == null || links.Spark.Arcs == null || links.Spark.Arcs.Length == 0) return "FireBridge (HubBridgeSpark with its arcs) not found.";
+        if (links.PadA == null || links.PadB == null || links.PadA.Cable == null || links.PadB.Cable == null) return "Conductor_A / Conductor_B (with their cables) not found.";
+        if (links.PadA.Sparks == null) return "Conductor_A has no Sparks.";
+        if (links.Glow == null) return "The HubSocketGlow of the Fire lock was not found.";
+        if (links.Portal == null) return "FirePortal not found.";
+        if (links.Player == null || links.GameplayCamera == null) return "The ball or the gameplay camera (TitleScreen > Gameplay Camera) was not found.";
+        if (links.Counter == null) return "The chip counter canvas (HubStarCounter) was not found.";
+        if (links.Engine == null || links.Engine.Track == null) return "The music engine (with its track) was not found.";
+        if (links.World == null) return WorldFirePath + " not found.";
+        if (links.Title == null || links.Text == null || links.Mono == null || links.TitleGlow == null || links.TextGlow == null)
+            return "A font or glow material is missing: Montserrat_Bold_SDF, Montserrat_Medium_SDF, ShareTechMono_SDF and their Alert Glow materials.";
+        return null;
+    }
+
+    private static Transform FindByName(string name)
+    {
+        foreach (Transform t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (t.name == name) return t;
+        return null;
+    }
+
+    // ------------------------------------------------------------------
+    // THE LISTS OF THE LOCKS
+    // ------------------------------------------------------------------
+    private static bool GoesToShowOnReveal(GameObject item)
+    {
+        return item != null && (item.GetComponent<HubPortal>() != null || item.name.StartsWith("Face_") && item.name.EndsWith("_Lit"));
+    }
+
+    private static bool GoesToHideOnReveal(GameObject item)
+    {
+        return item != null && (item.name.EndsWith("_Portal_Asleep") || item.name.StartsWith("Face_") && item.name.EndsWith("_Dark"));
+    }
+
+    private static string DescribeMoves(Links links, out int count)
+    {
+        var text = new StringBuilder();
+        count = 0;
+        foreach (HubLock hubLock in links.Locks)
+        {
+            var show = new List<string>();
+            var hide = new List<string>();
+            foreach (GameObject item in hubLock.ShowWhenOpen ?? new GameObject[0]) if (GoesToShowOnReveal(item)) show.Add(item.name);
+            foreach (GameObject item in hubLock.HideWhenOpen ?? new GameObject[0]) if (GoesToHideOnReveal(item)) hide.Add(item.name);
+            count += show.Count + hide.Count;
+            text.Append("  ").Append(hubLock.Id).Append(": Show When Open -> Show On Reveal: ").Append(show.Count > 0 ? string.Join(", ", show) : "-")
+                .Append(" | Hide When Open -> Hide On Reveal: ").Append(hide.Count > 0 ? string.Join(", ", hide) : "-").Append('\n');
+        }
+        return text.ToString();
+    }
+
+    private static void MoveLists(Links links)
+    {
+        foreach (HubLock hubLock in links.Locks)
+        {
+            var showOpen = new List<GameObject>();
+            var showReveal = new List<GameObject>(hubLock.ShowOnReveal ?? new GameObject[0]);
+            foreach (GameObject item in hubLock.ShowWhenOpen ?? new GameObject[0])
+                (GoesToShowOnReveal(item) ? showReveal : showOpen).Add(item);
+
+            var hideOpen = new List<GameObject>();
+            var hideReveal = new List<GameObject>(hubLock.HideOnReveal ?? new GameObject[0]);
+            foreach (GameObject item in hubLock.HideWhenOpen ?? new GameObject[0])
+                (GoesToHideOnReveal(item) ? hideReveal : hideOpen).Add(item);
+
+            var so = new SerializedObject(hubLock);
+            SetArray(so.FindProperty("ShowWhenOpen"), showOpen);
+            SetArray(so.FindProperty("HideWhenOpen"), hideOpen);
+            SetArray(so.FindProperty("ShowOnReveal"), showReveal);
+            SetArray(so.FindProperty("HideOnReveal"), hideReveal);
+            so.ApplyModifiedProperties();
+        }
+    }
+
+    private static void SetArray(SerializedProperty property, List<GameObject> items)
+    {
+        property.arraySize = items.Count;
+        for (int i = 0; i < items.Count; i++) property.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
+    }
+
+    // ------------------------------------------------------------------
+    // THE DIRECTOR PREFAB (director, card, shot camera)
+    // ------------------------------------------------------------------
+    private static GameObject MakeDirectorPrefab(Links links)
+    {
+        var root = new GameObject(RootName);
+        root.AddComponent<HubUnlockDirector>();
+
+        var cameraObject = new GameObject("ShotCamera");
+        cameraObject.transform.SetParent(root.transform, false);
+        CinemachineCamera shotCamera = cameraObject.AddComponent<CinemachineCamera>();
+        shotCamera.Priority.Enabled = true;
+        shotCamera.Priority.Value = 100;
+        shotCamera.Lens = links.GameplayCamera.Lens;
+        cameraObject.SetActive(false);
+
+        MakeCard(root.transform, links);
+
+        // root becomes the scene instance of the new prefab
+        PrefabUtility.SaveAsPrefabAssetAndConnect(root, PrefabPath, InteractionMode.AutomatedAction);
+        Undo.RegisterCreatedObjectUndo(root, "Build Unlock Shots");
+        return root;
+    }
+
+    private static void MakeCard(Transform parent, Links links)
+    {
+        var canvasObject = new GameObject("UnlockCard", typeof(RectTransform));
+        canvasObject.transform.SetParent(parent, false);
+        Canvas canvas = canvasObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 60;
+        CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        CanvasGroup group = canvasObject.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
+        group.interactable = false;
+        HubUnlockText card = canvasObject.AddComponent<HubUnlockText>();
+
+        // the card: left third of the screen, a little above the middle
+        RectTransform rect = Node("Card", canvasObject.transform, Vector2.zero, new Vector2(600f, 250f));
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(110f, 60f);
+
+        CoreChipGraphic band = Graphic<CoreChipGraphic>("Band", rect, new Vector2(300f, 0f), new Vector2(1000f, 440f));
+        band.Shape = CoreChipGraphic.ChipShape.Glow;
+        band.GlowSize = new Vector2(900f, 360f);
+        band.GlowCore = 0.3f;
+        band.color = new Color(0f, 0f, 0f, 0.55f);
+
+        var tinted = new List<Graphic>();
+        tinted.AddRange(Brackets(rect, 36f, 2f));
+
+        TMP_Text titleText = Text("Title", rect, new Vector2(36f, 52f), new Vector2(560f, 110f), links.Title, 96f);
+        titleText.fontSharedMaterial = links.TitleGlow;
+        Image rule = Graphic<Image>("Rule", rect, new Vector2(36f, -6f), new Vector2(420f, 2f));
+        rule.rectTransform.pivot = new Vector2(0f, 0.5f);
+        tinted.Add(rule);
+        TMP_Text line = Text("UnlockLine", rect, new Vector2(36f, -40f), new Vector2(560f, 44f), links.Mono, 34f);
+        line.characterSpacing = 6f;
+        TMP_Text subtitle = Text("Subtitle", rect, new Vector2(36f, -86f), new Vector2(560f, 40f), links.Text, 28f);
+        subtitle.fontSharedMaterial = links.TextGlow;
+
+        card.Canvas = canvas;
+        card.Group = group;
+        card.Title = titleText;
+        card.Line = line;
+        card.Subtitle = subtitle;
+        card.Band = band;
+        card.Tinted = tinted.ToArray();
+        canvas.enabled = false;
+    }
+
+    private static RectTransform Node(string name, Transform parent, Vector2 position, Vector2 size)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        RectTransform rect = (RectTransform)go.transform;
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
+        return rect;
+    }
+
+    // a graphic placed from the card's left edge (pivot left)
+    private static T Graphic<T>(string name, Transform parent, Vector2 position, Vector2 size) where T : Graphic
+    {
+        RectTransform rect = Node(name, parent, position, size);
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = position;
+        T graphic = rect.gameObject.AddComponent<T>();
+        graphic.raycastTarget = false;
+        return graphic;
+    }
+
+    private static TMP_Text Text(string name, Transform parent, Vector2 position, Vector2 size, TMP_FontAsset font, float fontSize)
+    {
+        RectTransform rect = Node(name, parent, position, size);
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+        rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = position;
+        TextMeshProUGUI text = rect.gameObject.AddComponent<TextMeshProUGUI>();
+        text.font = font;
+        text.fontSize = fontSize;
+        text.alignment = TextAlignmentOptions.MidlineLeft;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.overflowMode = TextOverflowModes.Overflow;
+        text.raycastTarget = false;
+        text.text = name;
+        return text;
+    }
+
+    // L-shaped corners inside a rect
+    private static List<Graphic> Brackets(RectTransform parent, float length, float thickness)
+    {
+        var made = new List<Graphic>();
+        for (int corner = 0; corner < 4; corner++)
+        {
+            Vector2 anchor = new Vector2(corner % 2, corner / 2);
+            for (int arm = 0; arm < 2; arm++)
+            {
+                RectTransform rect = Node("Bracket" + corner + (arm == 0 ? "H" : "V"), parent, Vector2.zero,
+                                          arm == 0 ? new Vector2(length, thickness) : new Vector2(thickness, length));
+                rect.anchorMin = rect.anchorMax = anchor;
+                rect.pivot = anchor;
+                rect.anchoredPosition = Vector2.zero;
+                Image image = rect.gameObject.AddComponent<Image>();
+                image.raycastTarget = false;
+                made.Add(image);
+            }
+        }
+        return made;
+    }
+
+    // ------------------------------------------------------------------
+    // FIRE: the shot and the bridge build
+    // ------------------------------------------------------------------
+    private static HubUnlockShot MakeFire(Links links, HubUnlockText card)
+    {
+        var root = new GameObject(FireRootName);
+        Undo.RegisterCreatedObjectUndo(root, "Build Unlock Shots");
+
+        Transform gap = links.Gap;
+        BoxCollider box = gap.GetComponent<BoxCollider>();
+        Transform visual = gap.Find("Visual");
+        Vector3 center = gap.TransformPoint(box.center);
+        Vector3 along = gap.forward;                  // toward the Fire world (the slab is 20 long on its Z)
+        Vector3 side = Vector3.Cross(Vector3.up, along).normalized;
+        float halfLength = box.size.z * 0.5f;
+        float top = center.y + box.size.y * 0.5f;
+        Vector3 portal = links.Portal.transform.position;
+
+        // ---- the bridge build, on the pose of the slab ----
+        var buildObject = new GameObject("Bridge_Build");
+        buildObject.transform.SetParent(root.transform, false);
+        buildObject.transform.SetPositionAndRotation(center, gap.rotation);
+        HubBridgeBuild build = buildObject.AddComponent<HubBridgeBuild>();
+
+        MeshFilter visualMesh = visual.GetComponent<MeshFilter>();
+        MeshRenderer visualRenderer = visual.GetComponent<MeshRenderer>();
+        var segments = new Renderer[SegmentCount];
+        float length = box.size.z / SegmentCount;
+        for (int i = 0; i < SegmentCount; i++)
+        {
+            var segment = new GameObject("Segment_" + i.ToString("00"));
+            segment.transform.SetParent(buildObject.transform, false);
+            segment.transform.localPosition = new Vector3(0f, 0f, -halfLength + length * (i + 0.5f));
+            segment.transform.localScale = new Vector3(box.size.x, box.size.y, length);
+            segment.AddComponent<MeshFilter>().sharedMesh = visualMesh.sharedMesh;
+            MeshRenderer renderer = segment.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = visualRenderer.sharedMaterials;
+            renderer.shadowCastingMode = visualRenderer.shadowCastingMode;
+            renderer.receiveShadows = visualRenderer.receiveShadows;
+            renderer.enabled = false;
+            segments[i] = renderer;
+        }
+
+        // the wiring: from the end of each pad's cable, along the slab, to the portal
+        HubCable wireA = Wire("Wire_A", links.PadA.Cable, root.transform, along, halfLength * 2f, portal, side, out float onBridge);
+        HubCable wireB = Wire("Wire_B", links.PadB.Cable, root.transform, along, halfLength * 2f, portal, side, out _);
+
+        GameObject sparks = Object.Instantiate(links.PadA.Sparks.gameObject, buildObject.transform);
+        sparks.name = "Sparks";
+        sparks.transform.localPosition = Vector3.zero;
+
+        build.Lock = links.Locks[0];
+        build.Slab = gap;
+        build.SlabRenderer = visualRenderer;
+        build.SlabCollider = box;
+        build.Segments = segments;
+        build.Wires = new[] { wireA, wireB };
+        build.WireOnBridge = onBridge;
+        build.Sparks = sparks.GetComponent<ParticleSystem>();
+        build.Spark = links.Spark;
+        build.Glow = links.Glow;
+
+        var spark = new SerializedObject(links.Spark);
+        spark.FindProperty("Build").objectReferenceValue = build;
+        spark.ApplyModifiedProperties();
+        foreach (HubArc arc in links.Spark.Arcs)
+        {
+            if (arc == null) continue;
+            var arcSo = new SerializedObject(arc);
+            arcSo.FindProperty("Width").floatValue = 0.9f;
+            arcSo.ApplyModifiedProperties();
+        }
+
+        // ---- the shot ----
+        var shotObject = new GameObject("Shot_Fire");
+        shotObject.transform.SetParent(root.transform, false);
+        HubUnlockShot shot = shotObject.AddComponent<HubUnlockShot>();
+        shot.Lock = links.Locks[0];
+        shot.World = links.World;
+        shot.Build = build;
+        shot.Focus = Point("Focus", shotObject.transform, portal + along * 25f + Vector3.up * 4f, portal);
+
+        GameObject pulse = Object.Instantiate(links.Spark.Arcs[0].gameObject, shotObject.transform);
+        pulse.name = "Pulse_Arc";
+        HubArc pulseArc = pulse.GetComponent<HubArc>();
+        pulseArc.Width = 0.7f;
+        pulseArc.Rise = 0.02f;
+        pulseArc.Jag = 0.06f;
+        shot.Pulse = pulseArc;
+
+        Vector3 up = Vector3.up;
+        Vector3 lobbyEdge = center - along * halfLength;
+        shot.Keys = new[]
+        {
+            Key("Bridge_Low_1", shotObject.transform, lobbyEdge + along * 4f + side * 11f + up * 1.4f, center + along * 3f + up * 1f, 50f, 2, 0.3f),
+            Key("Bridge_Low_2", shotObject.transform, center + along * 1f + side * 10f + up * 1.8f, center + along * 5f + up * 1.5f, 50f, 2, 1f),
+            Key("World_1", shotObject.transform, center - along * 2f + side * 16f + up * 9f, portal + up * 2f, 55f, 3, 0.4f),
+            Key("World_2", shotObject.transform, center - along * 14f + side * 24f + up * 30f, portal + along * 30f, 55f, 3, 1f),
+        };
+
+        shot.Routes = new[]
+        {
+            Route(links.PadA, Point("Zap_A", shotObject.transform, ZapEye(links.PadA), links.PadA.transform.position + up * 0.5f)),
+            Route(links.PadB, Point("Zap_B", shotObject.transform, ZapEye(links.PadB), links.PadB.transform.position + up * 0.5f)),
+        };
+
+        EditorUtility.SetDirty(shot);
+        EditorUtility.SetDirty(build);
+        return shot;
+    }
+
+    // a point behind the pad, opposite to where its cable leaves, a little high
+    private static Vector3 ZapEye(HubConductor pad)
+    {
+        Vector3 start = pad.Cable.transform.TransformPoint(pad.Cable.Points[0]);
+        Vector3 next = pad.Cable.transform.TransformPoint(pad.Cable.Points[1]);
+        Vector3 away = start - next;
+        away.y = 0f;
+        away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.back;
+        Vector3 side = Vector3.Cross(Vector3.up, away);
+        return pad.transform.position + away * 5.5f + side * 2.5f + Vector3.up * 2.2f;
+    }
+
+    private static HubUnlockShot.CableRoute Route(HubConductor pad, Transform zap)
+    {
+        return new HubUnlockShot.CableRoute { Contact = pad.GetComponent<HubContact>(), Conductor = pad, ZapPoint = zap, ZapFieldOfView = 45f };
+    }
+
+    private static HubUnlockShot.CameraKey Key(string name, Transform parent, Vector3 eye, Vector3 look, float fov, int beat, float along)
+    {
+        return new HubUnlockShot.CameraKey { Point = Point(name, parent, eye, look), FieldOfView = fov, Beat = beat, Along = along };
+    }
+
+    private static Transform Point(string name, Transform parent, Vector3 eye, Vector3 look)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye, Vector3.up));
+        return go.transform;
+    }
+
+    private static HubCable Wire(string name, HubCable source, Transform parent, Vector3 along, float bridgeLength, Vector3 portal,
+                                 Vector3 side, out float onBridge)
+    {
+        GameObject copy = Object.Instantiate(source.gameObject, parent);
+        copy.name = name;
+        copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        copy.transform.localScale = Vector3.one;
+        HubCable wire = copy.GetComponent<HubCable>();
+
+        Vector3 start = source.transform.TransformPoint(source.Points[source.Points.Length - 1]);
+        Vector3 bridgeEnd = start + along * bridgeLength;
+        float offset = Vector3.Dot(start - portal, side) > 0f ? 0.55f : -0.55f;
+        Vector3 end = new Vector3(portal.x, start.y, portal.z) + side * offset;
+        wire.Points = new[] { start, bridgeEnd, end };
+        wire.Lock = null;
+        wire.LitByBlock = null;
+        wire.FillTime = 0.05f;
+
+        copy.SetActive(false);   // OnEnable draws the new points
+        copy.SetActive(true);
+
+        float total = bridgeLength + Vector3.Distance(bridgeEnd, end);
+        onBridge = total > 0f ? bridgeLength / total : 1f;
+        return wire;
+    }
+
+    // ------------------------------------------------------------------
+    // THE DIRECTOR'S LINKS (scene instance)
+    // ------------------------------------------------------------------
+    private static void LinkDirector(HubUnlockDirector director, Links links, HubUnlockShot shot)
+    {
+        var so = new SerializedObject(director);
+        so.FindProperty("Player").objectReferenceValue = links.Player;
+        so.FindProperty("GameplayCamera").objectReferenceValue = links.GameplayCamera;
+        so.FindProperty("ShotCamera").objectReferenceValue = director.GetComponentInChildren<CinemachineCamera>(true);
+        so.FindProperty("Text").objectReferenceValue = director.GetComponentInChildren<HubUnlockText>(true);
+        so.FindProperty("TestShot").objectReferenceValue = shot;
+        so.FindProperty("HubTrack").objectReferenceValue = links.Engine.Track;
+
+        SerializedProperty shots = so.FindProperty("Shots");
+        shots.arraySize = 1;
+        shots.GetArrayElementAtIndex(0).objectReferenceValue = shot;
+
+        SerializedProperty hud = so.FindProperty("HideDuringShot");
+        hud.arraySize = 1;
+        hud.GetArrayElementAtIndex(0).objectReferenceValue = links.Counter;
+
+        SerializedProperty quadrants = so.FindProperty("Quadrants");
+        quadrants.arraySize = LockIds.Length;
+        for (int i = 0; i < LockIds.Length; i++)
+        {
+            SerializedProperty entry = quadrants.GetArrayElementAtIndex(i);
+            entry.FindPropertyRelative("Lock").objectReferenceValue = links.Locks[i];
+            entry.FindPropertyRelative("Quadrant").intValue = i;   // 0 Fire, 1 Earth, 2 Air, 3 Water, 4 Core
+        }
+        so.ApplyModifiedProperties();
+    }
+}
+#endif

@@ -180,6 +180,10 @@ public class Sfx : MonoBehaviour
     // How much a sound on the left or right side is moved in the stereo (0 = none, 1 = fully)
     [Range(0f, 1f)] public float MaxPan = 0.6f;
 
+    [Tooltip("OFF (the levels, a side view): the distance and the pan use the world X and Y only, as today.\n" +
+             "ON (the 3D hub only): the full 3D distance to the camera, and the pan from the camera's own right side.")]
+    public bool Use3DDistance = false;
+
     // ------------------------------------------------------------------
     // PRIVATE VARIABLES
     // ------------------------------------------------------------------
@@ -284,9 +288,18 @@ public class Sfx : MonoBehaviour
             return;
         }
 
-        float dx = position.x - _listener.position.x;
-        float dy = position.y - _listener.position.y;
-        float distance = Mathf.Sqrt(dx * dx + dy * dy);
+        Vector3 offset = position - _listener.position;
+        float distance, dx;
+        if (Use3DDistance)
+        {
+            distance = offset.magnitude;
+            dx = Vector3.Dot(offset, _listener.right);   // how far to the camera's right
+        }
+        else
+        {
+            dx = offset.x;
+            distance = Mathf.Sqrt(offset.x * offset.x + offset.y * offset.y);
+        }
 
         // too far: nobody hears it, so don't even start it
         if (distance >= HearDistance) return;
