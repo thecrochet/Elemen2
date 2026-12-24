@@ -1,57 +1,143 @@
 using System.Collections.Generic;
-using System.Text;
 using KinematicCharacterController;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
-// The DOS-style level select. The whole screen is ONE TextMeshPro text.
+// The DOS-style level select of a world: header top-left, the list in the middle with the selected level big and glowing,
+// keys bottom-left, the world's totals bottom-right. Built by Elemento > UI > Build Level List (TerminalCanvas.prefab).
 // Put this on an object that stays ACTIVE (the Canvas), and give it the panel to show and hide.
 //
 // Controls: up/down (arrows, W/S, d-pad, left stick), Enter/Space/A = run, Esc/Backspace/B = back.
 // While it is open the game is frozen (Time.timeScale = 0), so the ball ignores the buttons,
 // and the pause menu (CabinetMenu) is switched off, so Esc only closes this screen.
+// Everything moves with unscaled time. Progress is read once when the screen opens (LevelProgress).
 public class LevelSelectTerminal : MonoBehaviour
 {
     public static LevelSelectTerminal Instance { get; private set; }
 
     [Header("Links")]
     public GameObject Panel;
-    public TMP_Text ScreenText;
+    [Tooltip("The big selected row.")]
+    public LevelRow Focus;
+    [Tooltip("The small rows, reused while the list slides (Visible Rows + 2).")]
+    public LevelRow[] Rows;
+
+    [Header("Header and footer (filled by the builder)")]
+    public Image PanelImage;
+    [Tooltip("The dark band behind the list (soft edges come from its RectMask2D parent).")]
+    public Graphic Band;
+    public TMP_Text AlertText;
+    public TMP_Text TitleText;
+    public TMP_Text SubtitleText;
+    public TMP_Text StatusText;
+    public TMP_Text KeysText;
+    public TMP_Text MoreAbove;
+    public TMP_Text MoreBelow;
+    public TMP_Text ChipsTotal;
+    public TMP_Text DiamondsTotal;
+    public TMP_Text AtomsTotal;
+    [Tooltip("The bright part of each bar: its right edge moves with the total.")]
+    public RectTransform ChipsBar;
+    public RectTransform DiamondsBar;
+    public RectTransform AtomsBar;
+    public ProgressIconGraphic AtomsIcon;
+    [Tooltip("Brackets, lines, icons and bars: they take the world's color and keep their own transparency.")]
+    public Graphic[] Tinted;
 
     [Header("List")]
-    [Range(3, 20)] public int VisibleRows = 8;
-    [Min(10)] public int NameColumns = 30;
+    [Tooltip("Small rows shown at once. An even number is rounded up to the next odd one, so the selection stays in the middle.")]
+    [Range(3, 15)] public int VisibleRows = 9;
+    [Tooltip("Distance between two small rows.")]
+    [Min(10f)] public float RowPitch = 48f;
+    [Tooltip("Room taken by the selected row.")]
+    [Min(10f)] public float FocusPitch = 92f;
+    [Tooltip("Height of the selected row on the screen (0 = middle of the canvas).")]
+    public float ListCenterY = -50f;
+    [Tooltip("Text size of a small row.")]
+    [Min(8f)] public float NormalSize = 30f;
+    [Tooltip("Largest text size of the selected row (long names shrink to fit the frame).")]
+    [Min(8f)] public float FocusSize = 52f;
 
-    // width of every character, so the columns line up like a real terminal
-    [Range(0.4f, 1f)] public float CharacterSpacing = 0.6f;
+    [Header("Look")]
+    public Color NormalColor = new Color(0.92f, 0.93f, 0.95f, 1f);
+    [Tooltip("Locked rows: readable, but clearly dimmer than the open ones.")]
+    public Color LockedColor = new Color(0.55f, 0.57f, 0.64f, 1f);
+    [Tooltip("The second half of the status line (after the ':').")]
+    public Color StatusValueColor = Color.white;
+    [Tooltip("How dark the panel over the hub is (0 = invisible, 1 = solid). Near 1: the hub is only a faint ghost behind.")]
+    [Range(0f, 1f)] public float PanelAlpha = 0.94f;
+    [Tooltip("Extra dark band behind the list and its columns (soft left and right edges), so nothing bright sits behind the text.")]
+    [Range(0f, 1f)] public float BandAlpha = 0.85f;
+    [Tooltip("Brightness lost per row of distance from the selection.")]
+    [Range(0f, 0.5f)] public float FadePerRow = 0.14f;
+    [Tooltip("Brightness of the farthest rows (never lower).")]
+    [Range(0f, 1f)] public float MinAlpha = 0.45f;
+    [Tooltip("Selected row text: 0 = the world color, 1 = white.")]
+    [Range(0f, 1f)] public float FocusWhiten = 0.55f;
+    [Tooltip("Thin glow around the selected name (overlay canvas: no Bloom, so the text draws its own).")]
+    [Range(0f, 1f)] public float FocusGlowAlpha = 0.45f;
+    [Tooltip("How far the selected name's glow reaches. Small = thin, sharp letters.")]
+    [Range(0f, 1f)] public float FocusGlowDilate = 0.08f;
+    [Range(0f, 1f)] public float FocusGlowSoftness = 0.4f;
+    [Tooltip("Soft glow around the title (no outline).")]
+    [Range(0f, 1f)] public float TitleGlowAlpha = 0.35f;
+    [Range(0f, 1f)] public float TitleGlowDilate = 0.1f;
+    [Range(0f, 1f)] public float TitleGlowSoftness = 0.6f;
+    [Tooltip("Soft halo behind the selected row. The project is in Linear color space: small values already show a lot.")]
+    [Range(0f, 1f)] public float HaloAlpha = 0.05f;
+    [Tooltip("Fill inside the bracket frame of the selected row.")]
+    [Range(0f, 1f)] public float FrameFillAlpha = 0.03f;
 
     [Header("Feel")]
+    [Tooltip("Time for the list to slide one row (unscaled seconds).")]
+    [Min(0f)] public float SlideTime = 0.12f;
     [Min(0.1f)] public float HoldDelay = 0.35f;
     [Min(0.02f)] public float HoldRepeat = 0.08f;
+    [Tooltip("Blink speed of the '>' (0 = always on).")]
     [Min(0f)] public float CursorBlink = 0.4f;
 
     [Header("Testing")]
-    // ignore the "finish the previous level first" rule
+    [Tooltip("Ignore the 'finish the previous level first' rule.")]
     public bool DebugUnlockAll = false;
+    [Tooltip("Draw the list as if nothing was ever played. Your save (PlayerPrefs) is not touched.")]
+    public bool PreviewFreshSave = false;
 
     public bool IsOpen { get; private set; }
 
     // remembers the highlighted line of each world while the game runs
     private static readonly Dictionary<string, int> LastRow = new Dictionary<string, int>();
+    private static readonly int UnderlayColorId = Shader.PropertyToID("_UnderlayColor");
+    private static readonly int UnderlayDilateId = Shader.PropertyToID("_UnderlayDilate");
+    private static readonly int UnderlaySoftnessId = Shader.PropertyToID("_UnderlaySoftness");
+    private static readonly int OutlineWidthId = Shader.PropertyToID("_OutlineWidth");
 
-    private readonly StringBuilder _text = new StringBuilder(1024);
     private WorldData _world;
+    private LevelProgress.Level[] _levels = new LevelProgress.Level[0];
+    private string[] _names = new string[0];
+    private string[] _times = new string[0];
+    private string _status = "";
+    private string _colorTag = "";
+    private bool _showingMessage;
+
     private int _selected;
-    private int _firstRow;
+    private float _shown;          // the selection as the list draws it (slides toward _selected)
+    private float _slideFrom;
+    private float _slideStart;
+    private bool _sliding;
+
     private int _heldDirection;
     private float _nextRepeat;
     private int _openedFrame;
     private bool _closing;
     private bool _cursorOn;
-    private string _message = "";
     private CabinetMenu _menu;       // the pause menu we switched off while open (null = none)
+
+    private Material _titleMaterial;
+    private Material _focusMaterial;
+
+    private int Count => _world != null ? _world.LevelCount : 0;
 
     private void Awake()
     {
@@ -60,11 +146,12 @@ public class LevelSelectTerminal : MonoBehaviour
         if (Panel != null)
             Panel.SetActive(false);
 
-        if (ScreenText != null)
-        {
-            ScreenText.richText = true;
-            ScreenText.parseCtrlCharacters = false;   // keeps "\" in C:\FIRE
-        }
+        // own copies of the glow materials, so the world color never changes the shared assets
+        _titleMaterial = CloneMaterial(TitleText);
+        _focusMaterial = CloneMaterial(Focus != null ? Focus.Name : null);
+
+        if (Focus == null || Rows == null || Rows.Length == 0)
+            Debug.LogWarning("LevelSelectTerminal: rows are missing. Run Elemento > UI > Build Level List.", this);
     }
 
     private void OnDestroy()
@@ -74,21 +161,49 @@ public class LevelSelectTerminal : MonoBehaviour
 
         if (IsOpen || _closing)
             Time.timeScale = 1f;
+
+        if (_titleMaterial != null) Destroy(_titleMaterial);
+        if (_focusMaterial != null) Destroy(_focusMaterial);
+    }
+
+    private static Material CloneMaterial(TMP_Text text)
+    {
+        if (text == null || text.fontSharedMaterial == null) return null;
+
+        Material copy = new Material(text.fontSharedMaterial) { name = text.fontSharedMaterial.name + " (Level List)" };
+        text.fontSharedMaterial = copy;
+        return copy;
+    }
+
+    private static void SetGlow(Material material, Color color, float alpha, float dilate, float softness)
+    {
+        if (material == null) return;
+
+        color.a = alpha;
+        material.SetColor(UnderlayColorId, color);
+        material.SetFloat(UnderlayDilateId, dilate);
+        material.SetFloat(UnderlaySoftnessId, softness);
+
+        // the title's base material has a thick black outline: that is the double contour
+        material.SetFloat(OutlineWidthId, 0f);
+        material.DisableKeyword("OUTLINE_ON");
     }
 
     public void Open(WorldData world, CC_ELEMENTO player)
     {
-        if (IsOpen || _closing || world == null || Panel == null || ScreenText == null) return;
+        if (IsOpen || _closing || world == null || Panel == null || Focus == null || Rows == null) return;
 
         // stop the ball, so it does not keep rolling when the screen closes
         if (player != null && player.TryGetComponent(out KinematicCharacterMotor motor))
             motor.BaseVelocity = Vector3.zero;
 
         _world = world;
-        _selected = LastRow.TryGetValue(world.name, out int row) ? Mathf.Clamp(row, 0, world.LevelCount - 1) : NewestOpenLevel();
-        _firstRow = 0;
+        ReadWorld();
+
+        _selected = LastRow.TryGetValue(world.name, out int row) ? Mathf.Clamp(row, 0, Count - 1) : NewestOpenLevel();
+        _shown = _selected;
+        _sliding = false;
         _heldDirection = 0;
-        _message = "";
         _openedFrame = Time.frameCount;
         IsOpen = true;
 
@@ -99,7 +214,8 @@ public class LevelSelectTerminal : MonoBehaviour
 
         Time.timeScale = 0f;
         Panel.SetActive(true);
-        Redraw();
+        DrawScreen();
+        Layout();
         Sfx.Play(SfxType.MenuOpen);
     }
 
@@ -137,7 +253,31 @@ public class LevelSelectTerminal : MonoBehaviour
 
     private void Update()
     {
-        if (!IsOpen || Time.frameCount == _openedFrame) return;
+        if (!IsOpen) return;
+
+        if (_sliding)
+        {
+            float t = SlideTime > 0f ? (Time.unscaledTime - _slideStart) / SlideTime : 1f;
+            if (t >= 1f)
+            {
+                _sliding = false;
+                _shown = _selected;
+            }
+            else
+            {
+                _shown = Mathf.Lerp(_slideFrom, _selected, Mathf.SmoothStep(0f, 1f, t));
+            }
+            Layout();
+        }
+
+        bool cursorOn = CursorBlink <= 0f || (int)(Time.unscaledTime / CursorBlink) % 2 == 0;
+        if (cursorOn != _cursorOn)
+        {
+            _cursorOn = cursorOn;
+            if (Focus.Caret != null) Focus.Caret.enabled = cursorOn;
+        }
+
+        if (Time.frameCount == _openedFrame) return;
 
         Keyboard keys = Keyboard.current;
         Gamepad pad = Gamepad.current;
@@ -159,10 +299,6 @@ public class LevelSelectTerminal : MonoBehaviour
         }
 
         Move(keys, pad);
-
-        bool cursorOn = CursorBlink <= 0f || (int)(Time.unscaledTime / CursorBlink) % 2 == 0;
-        if (cursorOn != _cursorOn)
-            Redraw();
     }
 
     private void Move(Keyboard keys, Gamepad pad)
@@ -194,19 +330,31 @@ public class LevelSelectTerminal : MonoBehaviour
 
         _heldDirection = direction;
         _nextRepeat = Time.unscaledTime + (newPress ? HoldDelay : HoldRepeat);
-        _selected = (_selected + direction + _world.LevelCount) % _world.LevelCount;
-        _message = "";
-        Redraw();
+        Select((_selected + direction + Count) % Count);
         Sfx.Play(SfxType.MenuMove);
     }
 
+    // one row away = the list slides; a wrap from the last level to the first jumps
+    private void Select(int index)
+    {
+        bool slide = Mathf.Abs(index - _selected) == 1 && SlideTime > 0f;
+        _slideFrom = _shown;
+        _slideStart = Time.unscaledTime;
+        _sliding = slide;
+        _selected = index;
+        if (!slide) _shown = index;
+
+        if (_showingMessage) ShowStatus(_status);
+        Layout();
+    }
+
     // ------------------------------------------------------------------
-    // RULES
+    // RULES (same as before; the finished flags are read once when the list opens)
     // ------------------------------------------------------------------
     // a level is finished once it has a saved best time (even with 0 stars)
     private bool IsFinished(int index)
     {
-        return PlayerPrefs.HasKey("BestTime_" + _world.SceneName(index));
+        return index >= 0 && index < _levels.Length && _levels[index].Finished;
     }
 
     // one at a time: the first level is open, then each finished level opens the next
@@ -217,15 +365,15 @@ public class LevelSelectTerminal : MonoBehaviour
 
     private bool IsInstalled(int index)
     {
-        return Application.CanStreamedLevelBeLoaded(_world.SceneName(index));
+        return index >= 0 && index < _levels.Length && _levels[index].Installed;
     }
 
     private int NewestOpenLevel()
     {
         int newest = 0;
-        for (int i = 1; i < _world.LevelCount; i++)
+        for (int i = 1; i < Count; i++)
         {
-            if (PlayerPrefs.HasKey("BestTime_" + _world.SceneName(i - 1)))
+            if (IsFinished(i - 1))
                 newest = i;
         }
         return newest;
@@ -234,9 +382,9 @@ public class LevelSelectTerminal : MonoBehaviour
     private void Run()
     {
         if (!IsUnlocked(_selected))
-            _message = "ACCESS DENIED. CLEAR THE PREVIOUS PROCESS.";
+            ShowMessage("ACCESS DENIED. CLEAR THE PREVIOUS PROCESS.");
         else if (!IsInstalled(_selected))
-            _message = "FILE NOT FOUND: " + _world.SceneName(_selected);
+            ShowMessage("FILE NOT FOUND: " + _world.SceneName(_selected));
         else
         {
             LastRow[_world.name] = _selected;
@@ -248,64 +396,202 @@ public class LevelSelectTerminal : MonoBehaviour
         }
 
         Sfx.Play(SfxType.MenuDeny);
-        Redraw();
     }
 
     // ------------------------------------------------------------------
     // DRAWING
     // ------------------------------------------------------------------
-    private void Redraw()
+    // reads the save once and builds every string of the screen (only when the list opens)
+    private void ReadWorld()
     {
-        _cursorOn = CursorBlink <= 0f || (int)(Time.unscaledTime / CursorBlink) % 2 == 0;
-
-        // scroll only when the selection leaves the window
-        int rows = Mathf.Min(VisibleRows, _world.LevelCount);
-        if (_selected < _firstRow) _firstRow = _selected;
-        if (_selected >= _firstRow + rows) _firstRow = _selected - rows + 1;
-
-        string color = "#" + ColorUtility.ToHtmlStringRGB(_world.Color);
-
-        _text.Clear();
-        _text.Append("<mspace=").Append(CharacterSpacing.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append("em>");
-        _text.Append("<color=").Append(color).Append('>').Append(_world.AlertLine).Append('\n');
-        // the title is twice as big, so its letters are spaced twice as wide (else they overlap)
-        _text.Append("<size=200%><mspace=").Append((CharacterSpacing * 2f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))
-             .Append("em>").Append(_world.Title).Append("</mspace></size></color>\n");
-        _text.Append(_world.Subtitle).Append('\n');
-        _text.Append("----------------------------------------\n");
-        _text.Append(_firstRow > 0 ? "  ... more above\n" : "\n");
-
-        for (int i = _firstRow; i < _firstRow + rows; i++)
+        int count = Count;
+        if (_levels.Length < count)
         {
-            bool selected = i == _selected;
-            string line = _world.Folder + "\\" + _world.DisplayName(i);
-
-            if (selected && _cursorOn)
-                line += "_";
-
-            if (line.Length > NameColumns)
-                line = line.Substring(0, NameColumns);
-
-            string state;
-            if (!IsUnlocked(i)) state = "[LOCKED]";
-            else if (!IsInstalled(i)) state = "[NO FILE]";
-            else state = "[CHIP:" + LevelManager.GetSavedStars(_world.SceneName(i)) + "]";
-
-            string rowColor = selected ? color : (IsUnlocked(i) ? "#D8DCE6" : "#5C6272");
-
-            _text.Append("<color=").Append(rowColor).Append('>');
-            _text.Append(selected ? "> " : "  ");
-            _text.Append(line.PadRight(NameColumns)).Append("  ").Append(state);
-            _text.Append("</color>\n");
+            _levels = new LevelProgress.Level[count];
+            _names = new string[count];
+            _times = new string[count];
         }
 
-        _text.Append(_firstRow + rows < _world.LevelCount ? "  ... more below\n" : "\n");
-        _text.Append("----------------------------------------\n");
-        _text.Append("<color=").Append(color).Append('>');
-        _text.Append(_message.Length > 0 ? _message : _world.StatusLine);
-        _text.Append("</color>\n");
-        _text.Append("ENTER / A = EXECUTE    ESC / B = BACK");
+        LevelProgress.Totals totals = LevelProgress.ReadWorld(_world, _levels, PreviewFreshSave);
 
-        ScreenText.text = _text.ToString();
+        for (int i = 0; i < count; i++)
+        {
+            _names[i] = _world.Folder + "\\" + _world.DisplayName(i);
+            _times[i] = LevelProgress.FormatTime(_levels[i].BestTime);
+        }
+
+        WriteTotal(ChipsTotal, ChipsBar, totals.Chips, totals.ChipsMax);
+        WriteTotal(DiamondsTotal, DiamondsBar, totals.Diamonds, totals.DiamondsMax);
+        WriteTotal(AtomsTotal, AtomsBar, totals.Atoms, totals.AtomsMax);
+        if (AtomsIcon != null) AtomsIcon.Set(totals.AtomsMax > 0 && totals.Atoms == totals.AtomsMax, AccentColor());
+    }
+
+    private Color AccentColor()
+    {
+        Color color = _world.Color;
+        color.a = 1f;
+        return color;
+    }
+
+    private void DrawScreen()
+    {
+        Color accent = AccentColor();
+        _colorTag = "<color=#" + ColorUtility.ToHtmlStringRGB(accent) + ">";
+
+        if (PanelImage != null)
+        {
+            Color panel = PanelImage.color;
+            panel.a = PanelAlpha;
+            PanelImage.color = panel;
+        }
+
+        if (Tinted != null)
+        {
+            foreach (Graphic graphic in Tinted)
+            {
+                if (graphic == null) continue;
+                Color tint = accent;
+                tint.a = graphic.color.a;
+                graphic.color = tint;
+            }
+        }
+
+        if (Band != null)
+        {
+            Color band = Band.color;
+            band.a = BandAlpha;
+            Band.color = band;
+        }
+
+        // clean letters with a soft glow (our own copies of the materials: no outline, no hard second contour)
+        SetGlow(_titleMaterial, accent, TitleGlowAlpha, TitleGlowDilate, TitleGlowSoftness);
+        SetGlow(_focusMaterial, accent, FocusGlowAlpha, FocusGlowDilate, FocusGlowSoftness);
+
+        Write(AlertText, _world.AlertLine, accent);
+        Write(TitleText, _world.Title, accent);
+        Write(SubtitleText, _world.Subtitle, NormalColor);
+
+        // "PROCESS STATUS: CRITICAL": the label in the world color, the value in white
+        string line = _world.StatusLine ?? "";
+        int colon = line.IndexOf(':');
+        string value = "<color=#" + ColorUtility.ToHtmlStringRGB(StatusValueColor) + ">";
+        _status = colon >= 0 && colon < line.Length - 1
+            ? line.Substring(0, colon + 1) + value + line.Substring(colon + 1) + "</color>"
+            : line;
+        if (StatusText != null) StatusText.color = accent;
+        ShowStatus(_status);
+
+        if (KeysText != null)
+        {
+            KeysText.color = NormalColor;
+            KeysText.text = "ENTER " + _colorTag + "/</color> A = EXECUTE      ESC " + _colorTag + "/</color> B = BACK";
+        }
+
+        // sizes from the Inspector
+        Focus.Expanded = true;
+        if (Focus.Name != null) Focus.Name.fontSizeMax = FocusSize;
+        Focus.SetAccent(accent);
+        Focus.SetGlow(HaloAlpha, FrameFillAlpha);
+        Focus.Unbind();
+
+        foreach (LevelRow row in Rows)
+        {
+            if (row == null) continue;
+            row.Expanded = false;
+            if (row.Name != null) row.Name.fontSize = NormalSize;
+            row.Unbind();
+        }
+
+        _cursorOn = true;
+        if (Focus.Caret != null) Focus.Caret.enabled = true;
+    }
+
+    private void ShowMessage(string message)
+    {
+        _showingMessage = true;
+        if (StatusText != null) StatusText.text = message;
+    }
+
+    private void ShowStatus(string status)
+    {
+        _showingMessage = false;
+        if (StatusText != null) StatusText.text = status;
+    }
+
+    // places every row for the current slide position (on open, on a move, and each frame of a slide)
+    private void Layout()
+    {
+        int count = Count;
+        if (count == 0) return;
+
+        int half = VisibleRows / 2;
+        float view = ViewCenter(_shown, half);
+        float extra = (FocusPitch - RowPitch) * 0.5f;
+        Color accent = AccentColor();
+        int first = Mathf.FloorToInt(view) - half;   // the pool covers one more row below, for the slide
+
+        for (int k = 0; k < Rows.Length; k++)
+        {
+            LevelRow row = Rows[k];
+            if (row == null) continue;
+
+            int level = first + k;
+            if (level < 0 || level >= count)
+            {
+                row.Place(ListCenterY, 0f);
+                continue;
+            }
+
+            if (row.BoundLevel != level) Bind(row, level, accent);
+
+            float distance = level - _shown;
+            float y = ListCenterY - (level - view) * RowPitch - extra * Mathf.Clamp(distance, -1f, 1f);
+            float away = Mathf.Abs(distance);
+
+            float fade = Mathf.Clamp(1f - FadePerRow * (away - 1f), MinAlpha, 1f);
+            float window = Mathf.Clamp01(half + 1f - Mathf.Abs(level - view));   // fades out past the last visible row
+            float underFocus = Mathf.Clamp01((away - 0.25f) * 2f);               // hidden under the big row
+            row.Place(y, fade * window * underFocus);
+        }
+
+        // the big row sits on the selected level at once; the small rows slide under it
+        if (Focus.BoundLevel != _selected) Bind(Focus, _selected, accent);
+        float target = ViewCenter(_selected, half);
+        float pop = _sliding ? Mathf.Lerp(0.55f, 1f, Mathf.Clamp01((Time.unscaledTime - _slideStart) / SlideTime)) : 1f;
+        Focus.Place(ListCenterY - (_selected - target) * RowPitch, pop);
+
+        int top = Mathf.RoundToInt(target) - half;
+        int shown = half * 2 + 1;
+        bool scrolls = count > shown;
+        if (MoreAbove != null) MoreAbove.enabled = scrolls && top > 0;
+        if (MoreBelow != null) MoreBelow.enabled = scrolls && top + shown < count;
+    }
+
+    // the level drawn in the middle: follows the selection, but stops at both ends so the list never shows empty rows
+    private float ViewCenter(float selection, int half)
+    {
+        int count = Count;
+        if (count <= half * 2 + 1) return (count - 1) * 0.5f;
+        return Mathf.Clamp(selection, half, count - 1 - half);
+    }
+
+    private void Bind(LevelRow row, int level, Color accent)
+    {
+        bool unlocked = IsUnlocked(level);
+        Color ink = row.Expanded ? Color.Lerp(accent, Color.white, FocusWhiten) : NormalColor;
+        row.Bind(level, _names[level], _times[level], _levels[level], unlocked, level == Count - 1, ink, accent, LockedColor);
+    }
+
+    private static void WriteTotal(TMP_Text text, RectTransform bar, int count, int max)
+    {
+        if (text != null) text.text = count + "<alpha=#80> / " + max;
+        if (bar != null) bar.anchorMax = new Vector2(max > 0 ? Mathf.Clamp01(count / (float)max) : 0f, 1f);
+    }
+
+    private static void Write(TMP_Text text, string words, Color color)
+    {
+        if (text == null) return;
+        text.text = words;
+        text.color = color;
     }
 }
