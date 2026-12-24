@@ -31,7 +31,9 @@ Shader "Elemento/Portal/CoolingFan"
         _EdgeWidth ("Leading Edge Width", Range(0.002, 0.03)) = 0.007
 
         [Header(Wind)]
-        [IntRange] _StreakCount ("Streaks Around", Range(12, 96)) = 48
+        [IntRange] _StreakCount ("Streaks Around", Range(12, 96)) = 32
+        _StreakAmount ("Part of Cells With a Streak", Range(0, 1)) = 0.25
+        _StreakWidth ("Streak Width", Range(0.001, 0.02)) = 0.004
         _WindAmount ("Wind Strength", Range(0, 2)) = 0.4
         _WindSpeed ("Wind Speed (alone)", Float) = 0.25
         _WindFromSpin ("Wind Speed (from the blades)", Float) = 0.12
@@ -80,6 +82,8 @@ Shader "Elemento/Portal/CoolingFan"
                 float _BladeFill;
                 float _EdgeWidth;
                 float _StreakCount;
+                float _StreakAmount;
+                float _StreakWidth;
                 float _WindAmount;
                 float _WindSpeed;
                 float _WindFromSpin;
@@ -91,7 +95,7 @@ Shader "Elemento/Portal/CoolingFan"
                 float _Opacity;
             CBUFFER_END
 
-            // thin dashes that run toward the centre (the fan pulls the air in). q = position, seed = which layer, t = clock
+            // soft dashes that run toward the centre (the fan pulls the air in). q = position, seed = which layer, t = clock
             float Wind(float2 q, float seed, float t)
             {
                 float r = length(q);
@@ -104,10 +108,15 @@ Shader "Elemento/Portal/CoolingFan"
 
                 // a phase that grows with time at a fixed place = the dash moves to a smaller radius (inward)
                 float flow = frac(r * 1.4 + t * (0.6 + h) + h * 7.0);
-                float dash = smoothstep(0.0, 0.12, flow) * (1.0 - smoothstep(0.3, 0.75, flow));
+                float dash = smoothstep(0.0, 0.25, flow) * (1.0 - smoothstep(0.25, 0.8, flow));
 
-                float streak = 1.0 - smoothstep(0.0015, 0.0015 + fwidth(across) * 1.5 + 0.002, abs(across));
-                float keep = step(0.62, h);                               // only some cells have a streak
+                // soft round profile. The pixel size comes from q (smooth), never from "across" (it jumps at every cell border,
+                // which drew dotted lines). Never thinner than a pixel; a widened streak gets dimmer, so it never sparkles.
+                float px = max(length(fwidth(q)), 1e-4);
+                float w = max(_StreakWidth, px * 0.8);
+                float streak = exp(-(across * across) / (w * w)) * (_StreakWidth / w);
+
+                float keep = step(1.0 - _StreakAmount, h);               // only some cells have a streak
                 float where = smoothstep(_HubRadius * 1.2, _Radius * 0.7, r) * (1.0 - smoothstep(_Radius * 0.95, _Radius * 1.25, r));
                 return streak * dash * keep * where;
             }
@@ -126,7 +135,7 @@ Shader "Elemento/Portal/CoolingFan"
                 float windClock = _Time.y * _WindSpeed + spin * _WindFromSpin;
                 float2 q1 = PortalBack(p, IN.viewShift, _DepthBack);
                 float2 q2 = PortalBack(p, IN.viewShift, _DepthBack * 2.0) * 1.08;
-                float wind = Wind(q1, 1.0, windClock) + Wind(q2, 2.0, windClock * 0.8) * 0.55;
+                float wind = Wind(q1, 1.0, windClock) + Wind(q2, 2.0, windClock * 0.8) * 0.35;
                 light += _WindColor.rgb * wind * _WindAmount;
 
                 // ---------------- 2) THE BLADES (ghosts) ----------------

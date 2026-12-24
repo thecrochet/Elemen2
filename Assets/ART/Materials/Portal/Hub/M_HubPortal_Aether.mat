@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_HubPortal_Aether
-  m_Shader: {fileID: 4800000, guid: dbfb966b157f28f41bbb4925e440846f, type: 3}
+  m_Shader: {fileID: 4800000, guid: bbbca27b2aafd084486db1ea46c57331, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -61,25 +61,33 @@ Material:
     - _GlassAlpha: 0.5
     - _LineWidth: 0.012
     - _LinkDist: 1.1
+    - _NebulaScale: 1.8
+    - _NebulaSpeed: 0.015
+    - _Opacity: 1
     - _QueueOffset: 0
-    - _RimPower: 2.5
-    - _RimStrength: 0.45
+    - _RimPower: 7
+    - _RimStrength: 0.8
     - _SampleGI: 0
+    - _SpaceAlpha: 0.97
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
+    - _StarAmount: 0.5
+    - _StarDensity: 9
     - _StarScale: 2.24
-    - _StarSize: 0.05
+    - _StarSize: 0.12
     - _Surface: 0
-    - _TwinkleSpeed: 2
+    - _TwinkleSpeed: 0.8
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _LineColor: {r: 1.2, g: 0.5, b: 1.8, a: 1}
-    - _NebulaColor: {r: 0.18, g: 0.036000002, b: 0.36, a: 0.6}
-    - _RimColor: {r: 1.4, g: 0.5, b: 2.2, a: 1}
-    - _StarColor: {r: 2.5, g: 1.4, b: 3, a: 1}
+    - _NebulaColor: {r: 0.055, g: 0.0125, b: 0.105, a: 0.25}
+    - _RimColor: {r: 0.9, g: 0.4, b: 1.6, a: 1}
+    - _SpaceColor: {r: 0.012, g: 0.004, b: 0.03, a: 1}
+    - _StarColor: {r: 2.2, g: 1.9, b: 3, a: 1}
+    - _StarColorFar: {r: 0.9, g: 0.6, b: 1.6, a: 1}
     - _TintColor: {r: 0.08, g: 0.015, b: 0.2, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
