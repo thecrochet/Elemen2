@@ -13,8 +13,9 @@ using UnityEngine.UI;
 //   - NEW prefab Assets/Prefabs/Hub/HubUnlockShots.prefab (director, card, shot camera), placed in the scene
 //   - NEW scene objects under HubUnlock_Fire: Shot_Fire (camera points, pulse), Bridge_Build (segments, wiring, sparks)
 //   - the 5 locks: the portal and the lit CPU face move to Show On Reveal, the sleeping portal and the dark face to Hide On Reveal
-//   - FireBridge (HubBridgeSpark): Build linked, arcs a little thinner
-// The camera points are placed from the real geometry: tune them by hand afterwards (select Shot_Fire to see the path).
+//   - FireBridge (HubBridgeSpark): Build linked, arcs a little thinner and shorter
+//   - the HUB Sfx (scene values only, never its prefab): 3D distance on, Hear Distance 66, the Checkpoint chime silent
+// The camera points are placed from the real geometry (the values tuned in D1): tune them by hand afterwards (select Shot_Fire to see the path).
 public static class HubUnlockBuilder
 {
     private const string PrefabPath = "Assets/Prefabs/Hub/HubUnlockShots.prefab";
@@ -27,6 +28,10 @@ public static class HubUnlockBuilder
     private const string TextGlowPath = "Assets/ART/Fonts/TMP/Montserrat_Medium_SDF - Alert Glow.mat";
     private const string MonoFontPath = "Assets/ART/Fonts/TMP/ShareTechMono_SDF.asset";
     private const int SegmentCount = 10;
+
+    // the HUB Sfx (scene values): sounds placed in the 3D hub are heard by their real distance and side from the camera.
+    // 66 keeps the ball's own sounds as loud as before at the gameplay camera's distance (11.9 / (1 - sqrt(0.67))).
+    private const float HubHearDistance = 66f;
 
     private static readonly string[] LockIds = { "Fire", "Earth", "Air", "Water", "Core" };
 
@@ -45,6 +50,7 @@ public static class HubUnlockBuilder
         public WorldData World;
         public TMP_FontAsset Title, Text, Mono;
         public Material TitleGlow, TextGlow;
+        public Sfx Sfx;
     }
 
     [MenuItem("Elemento/Hub/Build Unlock Shots (D1)")]
@@ -72,7 +78,8 @@ public static class HubUnlockBuilder
             "  Bridge_Build: HubBridgeBuild on the pose of Bridge_Fire_Gap, " + SegmentCount + " segments (cube, same material, no collider),\n" +
             "    Wire_A / Wire_B (copies of Cable_A, along the slab to the portal), Sparks (copy of Conductor_A/Sparks)\n\n" +
             "CHANGE the locks (lists only):\n" + moves + "\n" +
-            "CHANGE FireBridge (HubBridgeSpark): Build = Bridge_Build; Arc_1 / Arc_2 Width 1.4 -> 0.9\n\n" +
+            "CHANGE FireBridge (HubBridgeSpark): Build = Bridge_Build; Arc Time 1.2; Arc_1 / Arc_2 Width 1.4 -> 0.9\n\n" +
+            "CHANGE Sfx (scene values, not its prefab): Use 3D Distance on; Hear Distance " + HubHearDistance + "; Sounds > Checkpoint > Volume 0\n\n" +
             "Nothing is deleted. The scene is saved at the end.";
 
         if (!EditorUtility.DisplayDialog("Build Unlock Shots (D1)", list, "Build", "Cancel"))
@@ -84,6 +91,7 @@ public static class HubUnlockBuilder
         GameObject director = MakeDirectorPrefab(links);
         HubUnlockShot shot = MakeFire(links, director.GetComponentInChildren<HubUnlockText>(true));
         MoveLists(links);
+        SetSound(links.Sfx);
         LinkDirector(director.GetComponent<HubUnlockDirector>(), links, shot);
 
         Undo.CollapseUndoOperations(group);
@@ -135,6 +143,7 @@ public static class HubUnlockBuilder
         links.Mono = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(MonoFontPath);
         links.TitleGlow = AssetDatabase.LoadAssetAtPath<Material>(TitleGlowPath);
         links.TextGlow = AssetDatabase.LoadAssetAtPath<Material>(TextGlowPath);
+        links.Sfx = Object.FindFirstObjectByType<Sfx>(FindObjectsInactive.Include);
 
         if (links.Gap == null || links.Gap.GetComponent<BoxCollider>() == null || links.Gap.Find("Visual") == null) return "Bridge_Fire_Gap (with its BoxCollider and Visual) not found.";
         if (links.Spark == null || links.Spark.Arcs == null || links.Spark.Arcs.Length == 0) return "FireBridge (HubBridgeSpark with its arcs) not found.";
@@ -148,6 +157,8 @@ public static class HubUnlockBuilder
         if (links.World == null) return WorldFirePath + " not found.";
         if (links.Title == null || links.Text == null || links.Mono == null || links.TitleGlow == null || links.TextGlow == null)
             return "A font or glow material is missing: Montserrat_Bold_SDF, Montserrat_Medium_SDF, ShareTechMono_SDF and their Alert Glow materials.";
+        if (links.Sfx == null) return "The Sfx manager was not found in the scene.";
+        if (CheckpointVolume(new SerializedObject(links.Sfx)) == null) return "The Sfx manager has no Checkpoint entry in its Sounds.";
         return null;
     }
 
@@ -265,9 +276,10 @@ public static class HubUnlockBuilder
 
         CoreChipGraphic band = Graphic<CoreChipGraphic>("Band", rect, new Vector2(300f, 0f), new Vector2(1000f, 440f));
         band.Shape = CoreChipGraphic.ChipShape.Glow;
-        band.GlowSize = new Vector2(900f, 360f);
-        band.GlowCore = 0.3f;
-        band.color = new Color(0f, 0f, 0f, 0.55f);
+        band.GlowSize = new Vector2(940f, 380f);
+        band.GlowCore = 0.55f;
+        band.color = new Color(0f, 0f, 0f, 0.55f);   // its alpha is driven by the card (Band Alpha)
+        card.BandAlpha = 0.8f;                        // dark enough to read the text over the bright portal
 
         var tinted = new List<Graphic>();
         tinted.AddRange(Brackets(rect, 36f, 2f));
@@ -417,6 +429,7 @@ public static class HubUnlockBuilder
 
         var spark = new SerializedObject(links.Spark);
         spark.FindProperty("Build").objectReferenceValue = build;
+        spark.FindProperty("ArcTime").floatValue = 1.2f;
         spark.ApplyModifiedProperties();
         foreach (HubArc arc in links.Spark.Arcs)
         {
@@ -444,11 +457,11 @@ public static class HubUnlockBuilder
         shot.Pulse = pulseArc;
 
         Vector3 up = Vector3.up;
-        Vector3 lobbyEdge = center - along * halfLength;
         shot.Keys = new[]
         {
-            Key("Bridge_Low_1", shotObject.transform, lobbyEdge + along * 4f + side * 11f + up * 1.4f, center + along * 3f + up * 1f, 50f, 2, 0.3f),
-            Key("Bridge_Low_2", shotObject.transform, center + along * 1f + side * 10f + up * 1.8f, center + along * 5f + up * 1.5f, 50f, 2, 1f),
+            // far enough to the side to frame the whole gap while it builds
+            Key("Bridge_Low_1", shotObject.transform, center - along * 2f + side * 14f + up * 3f, center + along * 1f + up * 0.3f, 50f, 2, 0.3f),
+            Key("Bridge_Low_2", shotObject.transform, center + along * 3f + side * 12.5f + up * 2.4f, center + along * 4f + up * 0.8f, 50f, 2, 1f),
             Key("World_1", shotObject.transform, center - along * 2f + side * 16f + up * 9f, portal + up * 2f, 55f, 3, 0.4f),
             Key("World_2", shotObject.transform, center - along * 14f + side * 24f + up * 30f, portal + along * 30f, 55f, 3, 1f),
         };
@@ -473,7 +486,32 @@ public static class HubUnlockBuilder
         away.y = 0f;
         away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.back;
         Vector3 side = Vector3.Cross(Vector3.up, away);
-        return pad.transform.position + away * 5.5f + side * 2.5f + Vector3.up * 2.2f;
+        return pad.transform.position + away * 7f + side * 3f + Vector3.up * 3.2f;
+    }
+
+    // ------------------------------------------------------------------
+    // THE HUB SFX (scene instance: its prefab keeps the levels' values)
+    // ------------------------------------------------------------------
+    private static void SetSound(Sfx sfx)
+    {
+        var so = new SerializedObject(sfx);
+        so.FindProperty("Use3DDistance").boolValue = true;
+        so.FindProperty("HearDistance").floatValue = HubHearDistance;
+        CheckpointVolume(so).floatValue = 0f;   // the chime of the hub checkpoints, heard on the Fire bridge
+        so.ApplyModifiedProperties();
+    }
+
+    private static SerializedProperty CheckpointVolume(SerializedObject sfx)
+    {
+        SerializedProperty sounds = sfx.FindProperty("Sounds");
+        if (sounds == null) return null;
+        for (int i = 0; i < sounds.arraySize; i++)
+        {
+            SerializedProperty entry = sounds.GetArrayElementAtIndex(i);
+            SerializedProperty type = entry.FindPropertyRelative("Type");
+            if (type != null && type.intValue == (int)SfxType.Checkpoint) return entry.FindPropertyRelative("Volume");
+        }
+        return null;
     }
 
     private static HubUnlockShot.CableRoute Route(HubConductor pad, Transform zap)
