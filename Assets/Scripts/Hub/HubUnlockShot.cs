@@ -11,6 +11,9 @@ using UnityEngine;
 //   - Build  : (optional) the HubBridgeBuild started at the start of its beat; the world is revealed when its wiring reaches the portal.
 //   - Early  : (optional) the shot starts at the hit on a HubLandslide, before its lock opens (the whole pile must fall first).
 //   - Wave   : (optional) a HubRockWave started at the start of its beat.
+//   - Block  : (optional, per route) for a lock opened by blocks (the Air pins): the route of the block broken LAST. It bursts again at
+//              the Zap beat, its trace stays dark until the pulse runs along it.
+//   - Hatch  : (optional) a HubDropHatch dropped at the start of its beat.
 // Select this object to see the path of each route and the view of each point in the Scene window.
 // Context menu "Check Camera Path": lists every collider the camera would go through.
 // No allocation per frame: the arrays are made at Start.
@@ -35,6 +38,8 @@ public class HubUnlockShot : MonoBehaviour
         [Min(0)] public int Beat;
         [Tooltip("When, inside that beat: 0 = its start, 1 = its end.")]
         [Range(0f, 1f)] public float Along;
+        [Tooltip("Only a place to go through: the view does not stop on the direction of this point, it goes on turning between the points around it.")]
+        public bool PlaceOnly;
     }
 
     [Serializable]
@@ -47,6 +52,12 @@ public class HubUnlockShot : MonoBehaviour
         [Tooltip("The camera point of the Zap beat for this pad (an empty object looking at the pad).")]
         public Transform ZapPoint;
         [Range(10f, 100f)] public float ZapFieldOfView;
+        [Tooltip("A lock opened by blocks (no pad): the block of this route, and its trace. Empty with a pad.")]
+        public DestructibleObject Block;
+        [Tooltip("The trace of this block (with a pad: its Conductor's cable is used).")]
+        public HubCable Trace;
+
+        public HubCable Cable => Conductor != null ? Conductor.Cable : Trace;
     }
 
     [Header("What")]
@@ -79,6 +90,8 @@ public class HubUnlockShot : MonoBehaviour
     [Range(0f, 2f)] public float ZapLight = 0.9f;
     [Min(1f)] public float ZapLightRadius = 9f;
     public SfxType ZapSound = SfxType.ChargeGain;
+    [Tooltip("The camera is at the route's Zap Point this long after the end of the Zap beat (for a softer start). 0 = at its end.")]
+    [Min(0f)] public float ZapPointLate = 0f;
 
     [Header("Cable (the pulse runs to the gap)")]
     [Tooltip("The beat of the pulse (-1 = none).")]
@@ -88,6 +101,8 @@ public class HubUnlockShot : MonoBehaviour
     public HubArc Pulse;
     [Tooltip("Length of the pulse (units).")]
     [Min(0.2f)] public float PulseLength = 2.5f;
+    [Tooltip("The camera flies behind the pulse. Off = only the camera points move it.")]
+    public bool ChaseCable = true;
     [Tooltip("How far behind the pulse the camera flies (units along the cable).")]
     [Min(0f)] public float ChaseDistance = 7f;
     [Tooltip("How high above the cable the camera flies.")]
@@ -117,6 +132,11 @@ public class HubUnlockShot : MonoBehaviour
     public int WaveBeat = -1;
     public HubRockWave Wave;
 
+    [Header("Hatch (optional)")]
+    [Tooltip("The lid falls at the start of this beat (-1 = none). Its Wait For Shot must be on.")]
+    public int HatchBeat = -1;
+    public HubDropHatch Hatch;
+
     [Header("Reveal, text, music")]
     [Tooltip("The world is revealed Reveal Delay after the start of this beat. -1 = after the build (or after the cable).")]
     public int RevealBeat = -1;
@@ -143,6 +163,7 @@ public class HubUnlockShot : MonoBehaviour
     private readonly Vector3[] _f = new Vector3[MaxKeys];
     private readonly Vector3[] _u = new Vector3[MaxKeys];
     private readonly float[] _fov = new float[MaxKeys];
+    private readonly bool[] _placeOnly = new bool[MaxKeys];
     private int _n;
 
     // Max Turn Speed: the view of the last frame (x = pitch, y = yaw), what the path asked for, and when
@@ -159,7 +180,7 @@ public class HubUnlockShot : MonoBehaviour
     private HubUnlockText _text;
     private Transform _ball;
     private bool _testing;
-    private bool _zapped, _pulsing, _pulseDone, _built, _waved, _revealed, _textShown, _textHidden;
+    private bool _zapped, _pulsing, _pulseDone, _built, _waved, _dropped, _revealed, _textShown, _textHidden;
     private int _arcsLeft;
     private float _nextArc;
 
@@ -185,7 +206,7 @@ public class HubUnlockShot : MonoBehaviour
 
         for (int r = 0; r < count; r++)
         {
-            HubCable cable = Routes[r].Conductor != null ? Routes[r].Conductor.Cable : null;
+            HubCable cable = Routes[r].Cable;
             if (cable == null || cable.Points == null || cable.Points.Length < 2)
             {
                 _cable[r] = _round[r] = new Vector3[0];
@@ -229,18 +250,33 @@ public class HubUnlockShot : MonoBehaviour
         return beat >= 0 && beat < Beats.Length ? Mathf.Max(Beats[beat].Seconds, 0.05f) : 0f;
     }
 
-    // the route of the pad touched last (route -1 = found from the lock)
-    public int FindRoute(HubContact last)
+    // the route of the pad touched last, or of the block broken last (route -1 = found from the lock)
+    public int FindRoute(HubContact last, DestructibleObject lastBlock = null)
     {
         if (Routes == null) return -1;
         for (int i = 0; i < Routes.Length; i++)
+        {
             if (Routes[i].Contact != null && Routes[i].Contact == last) return i;
+            if (Routes[i].Block != null && Routes[i].Block == lastBlock) return i;
+        }
         return Routes.Length > 0 ? 0 : -1;
     }
 
     // ------------------------------------------------------------------
     // ONE RUN
     // ------------------------------------------------------------------
+    // Called by the director at the open, before the camera leaves: the trace of the last block waits for the pulse
+    public void Hold(int route, bool testing)
+    {
+        if (CableBeat < 0 || route < 0 || Routes == null || route >= Routes.Length) return;
+        if (Routes[route].Block == null || Routes[route].Cable == null) return;
+
+        Route = route;
+        _testing = testing;
+        _pulseDone = false;   // Finish gives the trace back, even if the camera never leaves
+        Routes[route].Cable.OverrideFill = 0f;
+    }
+
     // Called by the director when the camera leaves. start = the gameplay camera's view right now.
     public void Begin(int route, CameraState start, Transform ball, HubUnlockText text, bool testing)
     {
@@ -251,12 +287,17 @@ public class HubUnlockShot : MonoBehaviour
         _ball = ball;
         _text = text;
         _testing = testing;
-        _zapped = _pulsing = _pulseDone = _built = _waved = _revealed = _textShown = _textHidden = false;
+        _zapped = _pulsing = _pulseDone = _built = _waved = _dropped = _revealed = _textShown = _textHidden = false;
         _arcsLeft = 0;
 
         BuildPath(route, start.GetFinalPosition(), start.GetFinalOrientation(), start.Lens.FieldOfView);
         _view = _asked = PitchYaw(start.GetFinalOrientation() * Vector3.forward);
         _viewTime = 0f;
+
+        // a real open has broken them all
+        if (testing && route >= 0 && Routes[route].Block != null && Lock != null && Lock.Blocks != null)
+            foreach (DestructibleObject block in Lock.Blocks)
+                if (block != null && !block.IsBroken) block.TakeHit(HitSource.GroundPound);
     }
 
     // where the camera is at time t. end = the gameplay camera's view right now (the path lands exactly on it).
@@ -268,6 +309,16 @@ public class HubUnlockShot : MonoBehaviour
         _f[last] = endRotation * Vector3.forward;
         _u[last] = endRotation * Vector3.up;
         _fov[last] = end.Lens.FieldOfView;
+
+        // a point that is only a place: the view halfway (by time) between the points around it. Pitch and yaw apart: it stays level.
+        for (int i = 1; i < last; i++)
+        {
+            if (!_placeOnly[i]) continue;
+            Vector2 a = PitchYaw(_f[i - 1]), b = PitchYaw(_f[i + 1]);
+            float k = (_t[i] - _t[i - 1]) / Mathf.Max(_t[i + 1] - _t[i - 1], 1e-4f);
+            _f[i] = Quaternion.Euler(Mathf.LerpAngle(a.x, b.x, k), Mathf.LerpAngle(a.y, b.y, k), 0f) * Vector3.forward;
+            _u[i] = Vector3.up;
+        }
 
         Sample(t, out position, out Vector3 forward, out Vector3 up, out fov);
         rotation = Quaternion.LookRotation(forward, up);
@@ -319,7 +370,7 @@ public class HubUnlockShot : MonoBehaviour
     public void Tick(float t, float dt)
     {
         CableRoute route = Route >= 0 && Routes != null && Route < Routes.Length ? Routes[Route] : default;
-        HubCable cable = route.Conductor != null ? route.Conductor.Cable : null;
+        HubCable cable = route.Cable;
         HubLightDirector lights = HubLightDirector.Instance;
         bool soft = !GameSettings.Flashes;
 
@@ -353,6 +404,17 @@ public class HubUnlockShot : MonoBehaviour
 
             if (cable != null && CableBeat >= 0 && t < BeatStart(CableBeat))
                 cable.OverrideFill = 1f - Smooth((t - zapStart) / zapLength);
+        }
+
+        // ---- zap of a block: it bursts once more, its trace is still dark ----
+        if (ZapBeat >= 0 && route.Block != null && !_zapped && t >= BeatStart(ZapBeat))
+        {
+            _zapped = true;
+            Vector3 place = route.Block.transform.position;
+            if (!_testing && route.Block.BreakEffect != null) route.Block.BreakEffect.Play(true);   // a test has just broken it
+            Sfx.PlayAt(ZapSound, place);
+            if (lights != null)
+                lights.Flash(HubLightDirector.FlashUse.Arc, place, ZapLightRadius, ZapLight * (soft ? 0.4f : 1f), BeatLength(ZapBeat) + 0.4f, soft);
         }
 
         // ---- cable: the pulse runs to the gap, the cable lights up behind it ----
@@ -401,6 +463,13 @@ public class HubUnlockShot : MonoBehaviour
             Wave.Begin();
         }
 
+        // ---- the lid falls ----
+        if (Hatch != null && HatchBeat >= 0 && !_dropped && open && t >= BeatStart(HatchBeat))
+        {
+            _dropped = true;
+            Hatch.Drop();
+        }
+
         // ---- the world lights up (the wiring reached the portal, or its beat came), the card ----
         if (!_revealed && open && (RevealBeat < 0 && Build != null && _built ? Build.WiringArrived || t >= RevealTime + 0.5f : t >= RevealTime))
         {
@@ -436,7 +505,7 @@ public class HubUnlockShot : MonoBehaviour
     public void Finish(bool early)
     {
         CableRoute route = Route >= 0 && Routes != null && Route < Routes.Length ? Routes[Route] : default;
-        HubCable cable = route.Conductor != null ? route.Conductor.Cable : null;
+        HubCable cable = route.Cable;
         EndPulse(cable, HubLightDirector.Instance);
         _pulseDone = true;
 
@@ -453,7 +522,7 @@ public class HubUnlockShot : MonoBehaviour
     public void EndTest()
     {
         CableRoute route = Route >= 0 && Routes != null && Route < Routes.Length ? Routes[Route] : default;
-        if (route.Conductor != null && route.Conductor.Cable != null) route.Conductor.Cable.OverrideFill = -1f;
+        if (route.Cable != null) route.Cable.OverrideFill = -1f;
         if (Build != null)
         {
             if (Lock != null && Lock.IsOpen) Build.Complete();
@@ -475,16 +544,16 @@ public class HubUnlockShot : MonoBehaviour
             {
                 if (key.Point == null) continue;
                 float at = BeatStart(key.Beat) + BeatLength(key.Beat) * key.Along;
-                Add(at, key.Point.position, key.Point.forward, key.Point.up, key.FieldOfView);
+                Add(at, key.Point.position, key.Point.forward, key.Point.up, key.FieldOfView, key.PlaceOnly);
             }
 
         if (route >= 0 && Routes != null && route < Routes.Length)
         {
             CableRoute r = Routes[route];
             if (ZapBeat >= 0 && r.ZapPoint != null)
-                Add(BeatStart(ZapBeat + 1), r.ZapPoint.position, r.ZapPoint.forward, r.ZapPoint.up, r.ZapFieldOfView);
+                Add(BeatStart(ZapBeat + 1) + ZapPointLate, r.ZapPoint.position, r.ZapPoint.forward, r.ZapPoint.up, r.ZapFieldOfView);
 
-            if (CableBeat >= 0 && _round != null && route < _round.Length && _round[route].Length > 1)
+            if (CableBeat >= 0 && ChaseCable && _round != null && route < _round.Length && _round[route].Length > 1)
             {
                 Vector3[] path = _round[route];
                 float[] dist = _roundDist[route];
@@ -511,7 +580,7 @@ public class HubUnlockShot : MonoBehaviour
         SortKeys();
     }
 
-    private void Add(float time, Vector3 position, Vector3 forward, Vector3 up, float fov)
+    private void Add(float time, Vector3 position, Vector3 forward, Vector3 up, float fov, bool placeOnly = false)
     {
         if (_n >= MaxKeys) return;
         _t[_n] = time;
@@ -519,6 +588,7 @@ public class HubUnlockShot : MonoBehaviour
         _f[_n] = forward;
         _u[_n] = up;
         _fov[_n] = fov;
+        _placeOnly[_n] = placeOnly;
         _n++;
     }
 
@@ -540,6 +610,7 @@ public class HubUnlockShot : MonoBehaviour
         (_f[a], _f[b]) = (_f[b], _f[a]);
         (_u[a], _u[b]) = (_u[b], _u[a]);
         (_fov[a], _fov[b]) = (_fov[b], _fov[a]);
+        (_placeOnly[a], _placeOnly[b]) = (_placeOnly[b], _placeOnly[a]);
     }
 
     // Hermite through the keys, Catmull-Rom tangents by time; still at both ends (ease in and out)
@@ -722,7 +793,8 @@ public class HubUnlockShot : MonoBehaviour
                 }
                 previous = p;
             }
-            string label = Routes != null && Routes.Length > 0 && Routes[r].Contact != null ? Routes[r].Contact.name : "route " + r;
+            string label = Routes != null && Routes.Length > 0 && Routes[r].Contact != null ? Routes[r].Contact.name
+                         : Routes != null && Routes.Length > 0 && Routes[r].Block != null ? Routes[r].Block.name : "route " + r;
             report += "\n" + label + ": " + (hits.Length == 0 ? "no collider crossed" : hits);
         }
         Debug.Log("HubUnlockShot " + name + ", the camera path (the start and the end are the gameplay view in the Editor):" + report, this);

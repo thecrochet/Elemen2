@@ -17,7 +17,7 @@ using UnityEngine.UI;
 //   - the HUB Sfx (scene values only, never its prefab): 3D distance on, Hear Distance 66, the Checkpoint chime silent
 // The camera points are placed from the real geometry (the values tuned in D1): tune them by hand afterwards (select Shot_Fire to see the path).
 //
-// Elemento > Hub > Build Unlock Shot (D2) > Earth: adds the shot of ONE more world to the same system (after D1).
+// Elemento > Hub > Build Unlock Shot (D2) > Earth, Air, Water: adds the shot of ONE more world to the same system (after D1).
 // Same rules: it lists everything, asks first, deletes nothing, refuses to run twice, and touches nothing of the other worlds.
 public static class HubUnlockBuilder
 {
@@ -817,6 +817,464 @@ public static class HubUnlockBuilder
 
         EditorUtility.SetDirty(shot);
         EditorUtility.SetDirty(wave);
+        return shot;
+    }
+
+    // ------------------------------------------------------------------
+    // AIR: the dive
+    // ------------------------------------------------------------------
+    private const string AirRootName = "HubUnlock_Air";
+    private const string WorldAirPath = "Assets/Data/Worlds/World_Air.asset";
+
+    private const float AirGround = -25f;            // the top of the world's floor under the hole
+    private const float AirFallTime = 1.2f;
+    private const float AirSpreadSeconds = 1.6f;
+    private const float AirRiseTime = 1.4f;
+
+    private class AirLinks
+    {
+        public HubUnlockDirector Director;
+        public HubLock Lock;
+        public HubDropHatch Hatch;
+        public HubSocketGlow Glow;
+        public WorldData World;
+        public HubArc Pulse;                         // the pulse of a shot already built (Fire): its look is copied
+        public ParticleSystem Burst;                 // the break burst of a pin
+        public HubCable[] Traces;                    // one per pin, same order as the lock's Blocks
+        public float Distance;                       // from the lid to the floor
+    }
+
+    [MenuItem("Elemento/Hub/Build Unlock Shot (D2)/Air")]
+    private static void BuildAir()
+    {
+        const string title = "Build Unlock Shot (D2): Air";
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog(title, "Stop Play mode first.", "OK");
+            return;
+        }
+
+        string problem = FindAir(out AirLinks links);
+        if (problem != null)
+        {
+            EditorUtility.DisplayDialog(title, problem, "OK");
+            return;
+        }
+
+        string list =
+            "In " + EditorSceneManager.GetActiveScene().path + ":\n\n" +
+            "CREATE scene objects under " + AirRootName + ":\n" +
+            "  Shot_Air: HubUnlockShot (9 s, 5 beats, one route per pin), Focus, 3 pin points, 6 camera points, Pulse_Arc (copy of " + links.Pulse.name + ")\n" +
+            "  Land_Burst (copy of a pin's break burst, bigger: the dust where the lid lands)\n" +
+            "  Light_From (the floor under the hole)\n\n" +
+            "CHANGE " + links.Hatch.name + " (HubDropHatch): Fall Time " + links.Hatch.FallTime + " -> " + AirFallTime + "; Fall Distance " + links.Hatch.FallDistance +
+            " -> " + links.Distance + " (down to the floor); Wait For Shot on; Land Burst, Land Light\n" +
+            "CHANGE " + links.Glow.name + " (HubSocketGlow): Spread From = Light_From; Spread Seconds " + AirSpreadSeconds + "; Rise Time " + links.Glow.RiseTime + " -> " + AirRiseTime + "\n" +
+            "CHANGE " + links.Director.name + " (HubUnlockDirector): Shot_Air added to Shots; Test Shot = Shot_Air\n\n" +
+            "Nothing is deleted, the other worlds are not touched. The scene is saved at the end.";
+
+        if (!EditorUtility.DisplayDialog(title, list, "Build", "Cancel"))
+            return;
+
+        Undo.SetCurrentGroupName(title);
+        int group = Undo.GetCurrentGroup();
+        HubUnlockShot shot = MakeAir(links);
+        AddShot(links.Director, shot);
+        Undo.CollapseUndoOperations(group);
+
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        Selection.activeObject = shot.gameObject;
+        Debug.Log(title + ": done.\n" + list);
+    }
+
+    private static string FindAir(out AirLinks links)
+    {
+        links = new AirLinks();
+        if (!EditorSceneManager.GetActiveScene().path.EndsWith("HUB.unity")) return "Open HUB.unity first.";
+        if (FindByName(AirRootName) != null) return "Already built (" + AirRootName + " is in the scene). Nothing was changed.";
+
+        links.Director = Object.FindFirstObjectByType<HubUnlockDirector>(FindObjectsInactive.Include);
+        foreach (HubLock hubLock in Object.FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (hubLock.Id == "Air") links.Lock = hubLock;
+        foreach (HubDropHatch hatch in Object.FindObjectsByType<HubDropHatch>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (links.Lock != null && hatch.Lock == links.Lock) links.Hatch = hatch;
+        foreach (HubSocketGlow glow in Object.FindObjectsByType<HubSocketGlow>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (links.Lock != null && glow.Lock == links.Lock) links.Glow = glow;
+        links.World = AssetDatabase.LoadAssetAtPath<WorldData>(WorldAirPath);
+
+        if (links.Director == null) return "HubUnlockDirector not found: run Build Unlock Shots (D1) first.";
+        if (links.Lock == null || links.Lock.Blocks == null || links.Lock.Blocks.Length == 0) return "HubLock Air (with its pins in Blocks) not found.";
+        if (links.Hatch == null || links.Hatch.Hatch == null) return "The HubDropHatch of the Air lock (with its Hatch) was not found.";
+        if (links.Glow == null) return "The HubSocketGlow of the Air lock was not found.";
+        if (links.World == null) return WorldAirPath + " not found.";
+
+        foreach (HubUnlockShot shot in links.Director.Shots)
+            if (shot != null && shot.Pulse != null && links.Pulse == null) links.Pulse = shot.Pulse;
+        if (links.Pulse == null) return "No shot with a Pulse (Shot_Fire) was found.";
+
+        HubCable[] cables = Object.FindObjectsByType<HubCable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        links.Traces = new HubCable[links.Lock.Blocks.Length];
+        for (int i = 0; i < links.Traces.Length; i++)
+        {
+            DestructibleObject pin = links.Lock.Blocks[i];
+            if (pin == null) return "An entry of the Blocks of the Air lock is empty.";
+            foreach (HubCable cable in cables)
+                if (cable.LitByBlock == pin && cable.Points != null && cable.Points.Length > 1) links.Traces[i] = cable;
+            if (links.Traces[i] == null) return "No trace (HubCable with Lit By Block) for " + pin.name + ".";
+            if (links.Burst == null) links.Burst = pin.BreakEffect;
+        }
+        if (links.Burst == null) return "No pin has a Break Effect.";
+
+        Renderer lid = links.Hatch.Hatch.GetComponentInChildren<Renderer>(true);
+        if (lid == null) return "The Air hatch has no Renderer.";
+        links.Distance = Mathf.Round((lid.bounds.min.y - AirGround) * 100f) / 100f;
+        return null;
+    }
+
+    private static HubUnlockShot MakeAir(AirLinks links)
+    {
+        var root = new GameObject(AirRootName);
+        Undo.RegisterCreatedObjectUndo(root, "Build Unlock Shot");
+
+        Vector3 up = Vector3.up;
+        Vector3 hole = links.Hatch.Hatch.position;
+        hole.y = 0f;                                          // the middle of the hole, on the lid
+        Vector3 world = new Vector3(-125f, AirGround, -120f); // what the camera looks at under the lid
+
+        // ---- the dust: a pin's burst, wide as the lid, more and bigger pieces ----
+        GameObject burst = Object.Instantiate(links.Burst.gameObject, root.transform);
+        burst.name = "Land_Burst";
+        burst.transform.SetPositionAndRotation(hole + up * (AirGround + 0.5f), Quaternion.identity);
+        foreach (ParticleSystem part in burst.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            part.transform.localScale = Vector3.one;
+            if (part.name == "Flash")
+            {
+                ParticleSystem.EmissionModule none = part.emission;   // its white square: no hard flash
+                none.enabled = false;
+                continue;
+            }
+            ParticleSystem.MainModule main = part.main;
+            main.maxParticles = 90;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 13f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.8f);
+            main.gravityModifier = 0.6f;
+            ParticleSystem.EmissionModule emission = part.emission;
+            emission.SetBurst(0, new ParticleSystem.Burst(0f, 80));
+            ParticleSystem.ShapeModule shape = part.shape;
+            shape.rotation = new Vector3(-90f, 0f, 0f);       // the pieces fly up
+            shape.scale = new Vector3(8f, 8f, 0.5f);
+            shape.randomDirectionAmount = 0.3f;
+        }
+
+        Transform lightFrom = Point("Light_From", root.transform, hole + up * AirGround, world);
+
+        // ---- the shot ----
+        var shotObject = new GameObject("Shot_Air");
+        shotObject.transform.SetParent(root.transform, false);
+        Transform parent = shotObject.transform;
+        HubUnlockShot shot = shotObject.AddComponent<HubUnlockShot>();
+        shot.Lock = links.Lock;
+        shot.World = links.World;
+        shot.Focus = Point("Focus", parent, new Vector3(-112f, -21f, -112f), new Vector3(-160f, -21f, -160f));
+        shot.Beats = new[]
+        {
+            new HubUnlockShot.Beat { Name = "Pin", Seconds = 0.6f },
+            new HubUnlockShot.Beat { Name = "Trace", Seconds = 1.4f },
+            new HubUnlockShot.Beat { Name = "Dive", Seconds = 2.3f },
+            new HubUnlockShot.Beat { Name = "World", Seconds = 2.7f },
+            new HubUnlockShot.Beat { Name = "Back", Seconds = 2f },
+        };
+        shot.ZapBeat = 0;
+        shot.ZapPointLate = 0.5f;
+        shot.CableBeat = 1;
+        shot.ChaseCable = false;
+        shot.BuildBeat = -1;
+        shot.HatchBeat = 2;
+        shot.Hatch = links.Hatch;
+        shot.RevealBeat = 3;
+        shot.RevealDelay = 0.1f;
+        shot.TextDelay = 0.2f;
+        shot.TextOutBeat = 4;
+        shot.MaxTurnSpeed = 80f;   // the pin can be slammed with the player's camera looking anywhere
+
+        GameObject pulse = Object.Instantiate(links.Pulse.gameObject, parent);
+        pulse.name = "Pulse_Arc";
+        shot.Pulse = pulse.GetComponent<HubArc>();
+
+        // The camera is over the hole and looks BACK at the pin: the trace runs toward it, and the look never has to turn around
+        // for the dive (the pins are on the side of the world).
+        shot.Routes = new HubUnlockShot.CableRoute[links.Traces.Length];
+        for (int i = 0; i < links.Traces.Length; i++)
+        {
+            HubCable trace = links.Traces[i];
+            Vector3 from = trace.transform.TransformPoint(trace.Points[0]);
+            Vector3 to = trace.transform.TransformPoint(trace.Points[trace.Points.Length - 1]);
+            Vector3 look = Vector3.Lerp(from, to, 0.4f);
+            Vector3 back = hole - look;
+            back.y = 0f;
+            shot.Routes[i] = new HubUnlockShot.CableRoute
+            {
+                Block = links.Lock.Blocks[i],
+                Trace = trace,
+                ZapPoint = Point("Pin_" + (i + 1), parent, hole + back.normalized * 0.5f + up * 6.5f, look),
+                ZapFieldOfView = 55f,
+            };
+        }
+
+        // down through the hole and back up: always 2 u or more from its edges (8 x 8), 5 u or more behind the lid
+        shot.Keys = new[]
+        {
+            Key("Hole_Top", parent, hole + new Vector3(1.4f, 8f, 1.4f), hole + new Vector3(-1.24f, 0f, -1.24f), 58f, 1, 1f),
+            Key("Dive_1", parent, hole + new Vector3(1.3f, 0.8f, 1.3f), hole + new Vector3(-4f, -24f, -4f), 60f, 2, 0.5f),
+            Key("Dive_2", parent, hole + new Vector3(0.4f, -7f, 0.4f), hole + new Vector3(-30f, -24f, -28f), 60f, 2, 1f),
+            Key("World_1", parent, hole + new Vector3(-0.4f, -8.4f, -0.4f), world + up * 4f, 60f, 3, 0.5f),
+            Key("World_2", parent, hole + new Vector3(-0.6f, -8.4f, -0.6f), world + up * 5f, 60f, 3, 1f),
+            Key("Back_Up", parent, hole + new Vector3(0f, 3.5f, 0f), hole + new Vector3(-10f, 1f, -10f), 58f, 4, 0.5f),
+        };
+        shot.Keys[shot.Keys.Length - 1].PlaceOnly = true;   // the view turns to the ball during the whole way back
+
+        // ---- the existing objects ----
+        var hatchSo = new SerializedObject(links.Hatch);
+        hatchSo.FindProperty("FallTime").floatValue = AirFallTime;
+        hatchSo.FindProperty("FallDistance").floatValue = links.Distance;
+        hatchSo.FindProperty("WaitForShot").boolValue = true;
+        hatchSo.FindProperty("LandBurst").objectReferenceValue = burst.GetComponent<ParticleSystem>();
+        hatchSo.FindProperty("LandLight").floatValue = 0.6f;
+        hatchSo.ApplyModifiedProperties();
+
+        var glowSo = new SerializedObject(links.Glow);
+        glowSo.FindProperty("SpreadFrom").objectReferenceValue = lightFrom;
+        glowSo.FindProperty("SpreadSeconds").floatValue = AirSpreadSeconds;
+        glowSo.FindProperty("RiseTime").floatValue = AirRiseTime;
+        glowSo.ApplyModifiedProperties();
+
+        EditorUtility.SetDirty(shot);
+        return shot;
+    }
+
+    // ------------------------------------------------------------------
+    // WATER: the wave
+    // ------------------------------------------------------------------
+    private const string WaterRootName = "HubUnlock_Water";
+    private const string WorldWaterPath = "Assets/Data/Worlds/World_Water.asset";
+    private const string RingMaterialPath = "Assets/ART/Materials/Tutorial/M_Ceremony_Shockwave.mat";   // an existing wave of light, not changed
+
+    private const int WaterSegments = 18;
+    private const float WaterSpreadSeconds = 1.7f;
+    private const float WaterRiseTime = 1.3f;
+    private const float WaterRingSize = 70f;         // its last diameter
+
+    private class WaterLinks
+    {
+        public HubUnlockDirector Director;
+        public HubLock Lock;
+        public Transform Pad;
+        public Transform Bridge;
+        public BoxCollider BridgeBox;
+        public MeshRenderer BridgeVisual;
+        public HubSocketGlow Glow;
+        public WorldData World;
+        public Material Ring;
+    }
+
+    [MenuItem("Elemento/Hub/Build Unlock Shot (D2)/Water")]
+    private static void BuildWater()
+    {
+        const string title = "Build Unlock Shot (D2): Water";
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog(title, "Stop Play mode first.", "OK");
+            return;
+        }
+
+        string problem = FindWater(out WaterLinks links);
+        if (problem != null)
+        {
+            EditorUtility.DisplayDialog(title, problem, "OK");
+            return;
+        }
+
+        string list =
+            "In " + EditorSceneManager.GetActiveScene().path + ":\n\n" +
+            "CREATE scene objects under " + WaterRootName + ":\n" +
+            "  Shot_Water: HubUnlockShot (9 s, 4 beats), Focus, 6 camera points\n" +
+            "  Bridge_Build: HubBridgeBuild on the pose of " + links.Bridge.name + ", " + WaterSegments + " segments from the top to the lobby (cube, same material, no collider)\n" +
+            "  Slam_Ring: HubPulseRing on a flat quad over the pad (material " + links.Ring.name + ", not changed)\n" +
+            "  Light_From (the pad)\n\n" +
+            "CHANGE " + links.Glow.name + " (HubSocketGlow): Spread From = Light_From; Spread Seconds " + WaterSpreadSeconds + "; Rise Time " + links.Glow.RiseTime + " -> " + WaterRiseTime + "\n" +
+            "CHANGE " + links.Director.name + " (HubUnlockDirector): Shot_Water added to Shots; Test Shot = Shot_Water\n\n" +
+            "Nothing is deleted, the other worlds are not touched. The scene is saved at the end.";
+
+        if (!EditorUtility.DisplayDialog(title, list, "Build", "Cancel"))
+            return;
+
+        Undo.SetCurrentGroupName(title);
+        int group = Undo.GetCurrentGroup();
+        HubUnlockShot shot = MakeWater(links);
+        AddShot(links.Director, shot);
+        Undo.CollapseUndoOperations(group);
+
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+        Selection.activeObject = shot.gameObject;
+        Debug.Log(title + ": done.\n" + list);
+    }
+
+    private static string FindWater(out WaterLinks links)
+    {
+        links = new WaterLinks();
+        if (!EditorSceneManager.GetActiveScene().path.EndsWith("HUB.unity")) return "Open HUB.unity first.";
+        if (FindByName(WaterRootName) != null) return "Already built (" + WaterRootName + " is in the scene). Nothing was changed.";
+
+        links.Director = Object.FindFirstObjectByType<HubUnlockDirector>(FindObjectsInactive.Include);
+        foreach (HubLock hubLock in Object.FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (hubLock.Id == "Water") links.Lock = hubLock;
+        foreach (HubSocketGlow glow in Object.FindObjectsByType<HubSocketGlow>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (links.Lock != null && glow.Lock == links.Lock) links.Glow = glow;
+        links.World = AssetDatabase.LoadAssetAtPath<WorldData>(WorldWaterPath);
+
+        if (links.Director == null) return "HubUnlockDirector not found: run Build Unlock Shots (D1) first.";
+        if (links.Lock == null || links.Lock.Contacts == null || links.Lock.Contacts.Length == 0 || links.Lock.Contacts[0] == null)
+            return "HubLock Water (with its pad in Contacts) not found.";
+        if (links.Glow == null) return "The HubSocketGlow of the Water lock was not found.";
+        if (links.World == null) return WorldWaterPath + " not found.";
+
+        links.Pad = links.Lock.Contacts[0].transform;
+        foreach (GameObject item in links.Lock.ShowWhenOpen ?? new GameObject[0])
+            if (item != null && item.name == "Bridge_Water") links.Bridge = item.transform;
+        Transform visual = links.Bridge != null ? links.Bridge.Find("Visual") : null;
+        if (visual != null) links.BridgeVisual = visual.GetComponent<MeshRenderer>();
+        if (links.Bridge != null) links.BridgeBox = links.Bridge.GetComponent<BoxCollider>();
+        if (links.BridgeBox == null || links.BridgeVisual == null) return "Bridge_Water (with its BoxCollider and Visual) is not in Show When Open of the Water lock.";
+
+        links.Ring = AssetDatabase.LoadAssetAtPath<Material>(RingMaterialPath);
+        if (links.Ring == null) return RingMaterialPath + " not found.";
+        return null;
+    }
+
+    private static HubUnlockShot MakeWater(WaterLinks links)
+    {
+        var root = new GameObject(WaterRootName);
+        Undo.RegisterCreatedObjectUndo(root, "Build Unlock Shot");
+
+        Vector3 up = Vector3.up;
+        Vector3 along = new Vector3(1f, 0f, -1f).normalized;   // from the lobby to the Water world
+        Vector3 side = new Vector3(1f, 0f, 1f).normalized;     // toward the bridge and the empty side behind it (the climb is on the other one)
+        Vector3 At(float d, float s, float y) => along * d + side * s + up * y;
+
+        // ---- the bridge build, on the pose of the slab: the first segment is the one at the top ----
+        Transform slab = links.Bridge;
+        BoxCollider box = links.BridgeBox;
+        var buildObject = new GameObject("Bridge_Build");
+        buildObject.transform.SetParent(root.transform, false);
+        buildObject.transform.SetPositionAndRotation(slab.TransformPoint(box.center), slab.rotation);
+        HubBridgeBuild build = buildObject.AddComponent<HubBridgeBuild>();
+
+        Mesh mesh = links.BridgeVisual.GetComponent<MeshFilter>().sharedMesh;
+        var segments = new Renderer[WaterSegments];
+        float length = box.size.z / WaterSegments;
+        for (int i = 0; i < WaterSegments; i++)
+        {
+            var segment = new GameObject("Segment_" + i.ToString("00"));
+            segment.transform.SetParent(buildObject.transform, false);
+            segment.transform.localPosition = new Vector3(0f, 0f, box.size.z * 0.5f - length * (i + 0.5f));
+            segment.transform.localScale = new Vector3(box.size.x, box.size.y, length);
+            segment.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = segment.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = links.BridgeVisual.sharedMaterials;
+            renderer.shadowCastingMode = links.BridgeVisual.shadowCastingMode;
+            renderer.receiveShadows = links.BridgeVisual.receiveShadows;
+            renderer.enabled = false;
+            segments[i] = renderer;
+        }
+
+        build.Lock = links.Lock;
+        build.Slab = slab;
+        build.SlabRenderer = links.BridgeVisual;
+        build.SlabCollider = box;
+        build.Segments = segments;
+        build.Wires = new HubCable[0];
+        build.Glow = links.Glow;
+        build.FlyFrom = Quaternion.Inverse(slab.rotation) * (Vector3.down * 9f);   // straight from below, the slab is tilted
+        build.AlternateSides = false;
+        build.FlyTurn = 0f;
+        build.FlyTime = 1f;              // about 9 segments move together: a wave, not a row of clicks
+        build.Overshoot = 0.05f;
+        build.Rhythm = 0.8f;
+        build.FlyLight = 0.6f;
+        build.HoldLight = 0.35f;
+        build.LockFlash = 0.35f;
+        build.FlashFade = 0.8f;
+        build.LockLightStrength = 0f;    // only 2 lights for so many segments: they would cut each other
+        build.SwapDelay = 2.2f;          // after the bridge has its full light: the swap cannot be seen
+        build.LockSound = SfxType.RechargeReturn;
+        build.SparksPerLock = 0;
+
+        // ---- the ring: flat on the ground, a little above the landing and its lip ----
+        GameObject ringObject = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        ringObject.name = "Slam_Ring";
+        Object.DestroyImmediate(ringObject.GetComponent<Collider>());   // decoration only
+        ringObject.transform.SetParent(root.transform, false);
+        ringObject.transform.SetPositionAndRotation(new Vector3(links.Pad.position.x, links.Pad.position.y - 0.15f, links.Pad.position.z), Quaternion.Euler(90f, 0f, 0f));
+        ringObject.transform.localScale = new Vector3(WaterRingSize, WaterRingSize, 1f);
+        MeshRenderer ringRenderer = ringObject.GetComponent<MeshRenderer>();
+        ringRenderer.sharedMaterial = links.Ring;
+        ringRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ringRenderer.receiveShadows = false;
+        ringRenderer.enabled = false;
+        ringObject.AddComponent<HubPulseRing>().Lock = links.Lock;
+
+        Transform lightFrom = Point("Light_From", root.transform, links.Pad.position, At(160f, 0f, 20f));
+
+        // ---- the shot ----
+        var shotObject = new GameObject("Shot_Water");
+        shotObject.transform.SetParent(root.transform, false);
+        Transform parent = shotObject.transform;
+        HubUnlockShot shot = shotObject.AddComponent<HubUnlockShot>();
+        shot.Lock = links.Lock;
+        shot.World = links.World;
+        shot.Focus = Point("Focus", parent, new Vector3(120f, 24f, -120f), new Vector3(160f, 24f, -160f));
+        shot.Beats = new[]
+        {
+            new HubUnlockShot.Beat { Name = "Slam", Seconds = 0.8f },
+            new HubUnlockShot.Beat { Name = "Bridge", Seconds = 2.8f },
+            new HubUnlockShot.Beat { Name = "World", Seconds = 3.4f },
+            new HubUnlockShot.Beat { Name = "Back", Seconds = 2f },
+        };
+        shot.ZapBeat = shot.CableBeat = -1;
+        shot.Routes = new HubUnlockShot.CableRoute[0];
+        shot.BuildBeat = 1;
+        shot.Build = build;
+        shot.RevealBeat = 2;
+        shot.RevealDelay = 0.5f;   // the camera has turned back to the world
+        shot.TextDelay = 0.2f;
+        shot.TextOutBeat = 3;
+        shot.MaxTurnSpeed = 80f;   // the pad can be slammed with the player's camera looking anywhere
+
+        // d = along the diagonal of the world (the pad: 98), s = to the side (the bridge: 10), y
+        Vector3 world = new Vector3(142f, 18f, -140f);
+        shot.Keys = new[]
+        {
+            Key("Slam_1", parent, At(88f, 22f, 31f), At(96f, 4f, 19f), 56f, 1, 0.08f),
+            Key("Bridge_1", parent, At(84f, 42f, 27f), At(82f, 10f, 13f), 58f, 1, 0.45f),
+            Key("Bridge_2", parent, At(70f, 46f, 21f), At(60f, 10f, 8f), 58f, 1, 0.86f),
+            Key("Turn", parent, At(86f, 36f, 29f), At(106f, 12f, 21f), 58f, 2, 0.17f),
+            Key("World_1", parent, At(114f, 12f, 36f), world, 58f, 2, 0.55f),
+            Key("World_2", parent, At(134f, 2f, 42f), world, 58f, 2, 1f),
+        };
+
+        // ---- the existing objects ----
+        var glowSo = new SerializedObject(links.Glow);
+        glowSo.FindProperty("SpreadFrom").objectReferenceValue = lightFrom;
+        glowSo.FindProperty("SpreadSeconds").floatValue = WaterSpreadSeconds;
+        glowSo.FindProperty("RiseTime").floatValue = WaterRiseTime;
+        glowSo.ApplyModifiedProperties();
+
+        EditorUtility.SetDirty(shot);
+        EditorUtility.SetDirty(build);
         return shot;
     }
 

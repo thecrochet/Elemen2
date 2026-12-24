@@ -53,6 +53,9 @@ public class HubLock : MonoBehaviour
     // the contact the ball touched last (the one with the most charge when the lock opened). Null for a lock with no contact.
     public HubContact LastContact { get; private set; }
 
+    // the block that broke last (the last pin). Null for a lock with no block, or none broken yet. A Test Shot does not change it.
+    public DestructibleObject LastBlock { get; private set; }
+
     // where the light of the reveal goes (set by the shot). Null = around the ball.
     public Transform RevealFocus { get; private set; }
 
@@ -75,6 +78,21 @@ public class HubLock : MonoBehaviour
             SetActive(HideWhenOpen, false);
             SetActive(HideOnReveal, false);
         }
+    }
+
+    private void OnEnable()
+    {
+        if (Blocks != null && Blocks.Length > 0) DestructibleObject.Broken += OnBlockBroken;
+    }
+
+    private void OnDisable()
+    {
+        DestructibleObject.Broken -= OnBlockBroken;
+    }
+
+    private void OnBlockBroken(DestructibleObject block, HitSource source, Bounds bounds)
+    {
+        if (!IsOpen && !IsTesting && Array.IndexOf(Blocks, block) >= 0) LastBlock = block;
     }
 
     // after every Awake: a timed contact (Charge Seconds above 0) of an open lock stays lit
@@ -194,6 +212,12 @@ public class HubLock : MonoBehaviour
     private void HideNow()
     {
         SetActive(HideWhenOpen, false);
+    }
+
+    // The Hide Delay stops: the caller calls HideAtOnce() when it is done (HubDropHatch: the lid must not vanish before the end of its fall)
+    public void HoldHide()
+    {
+        CancelInvoke(nameof(HideNow));
     }
 
     // An unlock shot that ends early (the ball died): the obstacle goes now, or a respawn would show it again until the Hide Delay

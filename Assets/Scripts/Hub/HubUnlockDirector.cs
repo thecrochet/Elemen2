@@ -59,7 +59,7 @@ public class HubUnlockDirector : MonoBehaviour
 
     [Header("Test (Play mode)")]
     public HubUnlockShot TestShot;
-    [Tooltip("-1 = the pad touched last (or the first route), 0 or 1 = that route.")]
+    [Tooltip("-1 = the pad touched last, or the block broken last (or the first route). 0, 1, 2 = that route.")]
     public int TestRoute = -1;
     [Tooltip("Editor / development build: one line at the end of each shot with its longest frame.")]
     public bool LogFrameTimes = true;
@@ -234,7 +234,7 @@ public class HubUnlockDirector : MonoBehaviour
         if (shot == null) return false;
         if (_state != State.Idle && _shot == shot) return true;   // an early start: its shot is already playing
 
-        int route = hubLock.IsTesting && TestRoute >= 0 ? TestRoute : shot.FindRoute(hubLock.LastContact);
+        int route = hubLock.IsTesting && TestRoute >= 0 ? TestRoute : shot.FindRoute(hubLock.LastContact, hubLock.LastBlock);
         if (_state == State.Idle) StartShot(shot, route, hubLock.IsTesting);
         else if (_queued < _queue.Length)
         {
@@ -289,6 +289,7 @@ public class HubUnlockDirector : MonoBehaviour
         try
         {
             LockEverything();
+            shot.Hold(route, testing);
         }
         catch (Exception e)
         {
