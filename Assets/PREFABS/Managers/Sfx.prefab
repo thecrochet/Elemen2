@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4457013112382249472}
   - component: {fileID: 2344236048841480111}
+  - component: {fileID: 4041226308168466997}
   m_Layer: 0
   m_Name: Sfx
   m_TagString: Untagged
@@ -615,3 +616,61 @@ MonoBehaviour:
   MenuVoiceCount: 6
   HearDistance: 25
   MaxPan: 0.6
+  Use3DDistance: 0
+--- !u!114 &4041226308168466997
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8916067785358600651}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ca1873eb8e7b5045b69d96c366aec1f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GamepadRumble
+  Events:
+  - Name: Dash
+    Event: 4
+    Heavy: 0.25
+    Light: 0.6
+    Duration: 0.12
+    Fade: 0.5
+  - Name: DashBoost
+    Event: 25
+    Heavy: 0.35
+    Light: 0.7
+    Duration: 0.16
+    Fade: 0.5
+  - Name: GroundPoundImpact
+    Event: 6
+    Heavy: 1
+    Light: 0.5
+    Duration: 0.22
+    Fade: 0.7
+  - Name: PadLaunch
+    Event: 7
+    Heavy: 0.45
+    Light: 0.25
+    Duration: 0.12
+    Fade: 0.5
+  - Name: Death
+    Event: 10
+    Heavy: 0.8
+    Light: 1
+    Duration: 0.25
+    Fade: 0.6
+  - Name: CeremonyClimax
+    Event: 64
+    Heavy: 0.8
+    Light: 0.8
+    Duration: 0.6
+    Fade: 0.8
+  - Name: BossExplode
+    Event: 49
+    Heavy: 1
+    Light: 1
+    Duration: 0.8
+    Fade: 0.8
+  MasterStrength: 1
+  OnlyWhenUsingGamepad: 1

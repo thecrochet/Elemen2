@@ -149,6 +149,7 @@ public class Sfx : MonoBehaviour
         if (Instance != null)
         {
             TellTheMusic(type);
+            GamepadRumble.Notify(type, 1f);
             Instance.PlayInternal(type, 1f, 0f, IsMenuSound(type));
         }
     }
@@ -284,6 +285,7 @@ public class Sfx : MonoBehaviour
     {
         if (_listener == null)
         {
+            GamepadRumble.Notify(type, 1f);
             PlayInternal(type, 1f, 0f, IsMenuSound(type));
             return;
         }
@@ -308,8 +310,12 @@ public class Sfx : MonoBehaviour
         float pan = Mathf.Clamp(dx / (HearDistance * 0.5f), -1f, 1f) * MaxPan;
 
         // only the sounds near the camera (in the closer half of HearDistance) move the music
+        // and the gamepad (what vibrates is chosen on the GamepadRumble component)
         if (closeness > 0.5f)
+        {
             TellTheMusic(type);
+            GamepadRumble.Notify(type, closeness);
+        }
 
         PlayInternal(type, closeness * closeness, pan, IsMenuSound(type));
     }

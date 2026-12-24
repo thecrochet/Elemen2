@@ -27,6 +27,13 @@ public static class GameSettings
         set => PlayerPrefs.SetInt("Opt_Music", Mathf.Clamp(value, 0, MaxVolume));
     }
 
+    // the strength of the gamepad vibration, 0 = off (see GamepadRumble)
+    public static int Vibration
+    {
+        get => PlayerPrefs.GetInt("Opt_Vibration", MaxVolume);
+        set => PlayerPrefs.SetInt("Opt_Vibration", Mathf.Clamp(value, 0, MaxVolume));
+    }
+
     public static bool ShowTimer
     {
         get => PlayerPrefs.GetInt("Opt_Timer", 1) == 1;
