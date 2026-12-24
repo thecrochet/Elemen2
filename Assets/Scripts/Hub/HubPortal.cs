@@ -8,8 +8,24 @@ public class HubPortal : MonoBehaviour
 {
     public WorldData World;
 
+    [Tooltip("The look of this portal (a child). It ignites when the portal is switched on during play (its lock opens). Optional.")]
+    public HubPortalVisual Visual;
+
+    // switched on in the first moments of the scene = the world was already open: no ignite
+    private const float LoadGrace = 0.25f;
+
+    private void OnEnable()
+    {
+        // The ONE place that starts the ignite. HubLock switches this portal on when it opens.
+        if (Visual != null && Application.isPlaying && Time.timeSinceLevelLoad > LoadGrace)
+            Visual.Ignite();
+    }
+
     private void OnTriggerEnter(Collider other)
     {
+        // Unity still calls this on a disabled component (StarGate disables the portal while it is locked)
+        if (!enabled) return;
+
         if (!other.TryGetComponent(out CC_ELEMENTO player)) return;
 
         if (LevelSelectTerminal.Instance != null)

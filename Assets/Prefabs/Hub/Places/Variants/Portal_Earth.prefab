@@ -60,9 +60,17 @@ PrefabInstance:
       propertyPath: World
       value: 
       objectReference: {fileID: 11400000, guid: 6db9054195c830e42a8b945ae3ab70d8, type: 2}
+    - target: {fileID: 6037034586993193092, guid: b776684ac4471d44ea240f451a999dbc, type: 3}
+      propertyPath: Visual
+      value: 
+      objectReference: {fileID: 4904973245563277136}
     - target: {fileID: 6470554365065744735, guid: b776684ac4471d44ea240f451a999dbc, type: 3}
       propertyPath: m_Name
       value: Portal_Earth
+      objectReference: {fileID: 0}
+    - target: {fileID: 8659697895438225523, guid: b776684ac4471d44ea240f451a999dbc, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 9026946730960631663, guid: b776684ac4471d44ea240f451a999dbc, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -70,6 +78,87 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: d0768018287b0904db47ddee162be405, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 84592399437017840, guid: b776684ac4471d44ea240f451a999dbc, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5805657880245447879}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: b776684ac4471d44ea240f451a999dbc, type: 3}
+--- !u!4 &4230605060229552950 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 84592399437017840, guid: b776684ac4471d44ea240f451a999dbc, type: 3}
+  m_PrefabInstance: {fileID: 4294930694168635846}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &6257219353707993799
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 4230605060229552950}
+    m_Modifications:
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 2.08
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4495725113984267646, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+      propertyPath: m_Name
+      value: PortalVisual_Earth
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+--- !u!114 &4904973245563277136 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1353310746937578903, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+  m_PrefabInstance: {fileID: 6257219353707993799}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01e80d51fc8b5084d9f9da5ae40847b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HubPortalVisual
+--- !u!4 &5805657880245447879 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 452555466469078528, guid: 0e6cd875b98c7c547842331558566709, type: 3}
+  m_PrefabInstance: {fileID: 6257219353707993799}
+  m_PrefabAsset: {fileID: 0}
