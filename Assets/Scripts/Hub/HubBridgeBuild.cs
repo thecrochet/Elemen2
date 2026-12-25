@@ -22,7 +22,7 @@ public class HubBridgeBuild : MonoBehaviour
     public Renderer SlabRenderer;
     [Tooltip("Its collider: the ONLY collider of this bridge piece.")]
     public Collider SlabCollider;
-    [Tooltip("The segments, from the lobby side to the world side (same material as the slab, no collider).")]
+    [Tooltip("The segments, in the order they are built (same material as the slab, no collider).")]
     public Renderer[] Segments;
     [Tooltip("The wiring along the bridge, one per pad. Drawn by this script (Override Fill).")]
     public HubCable[] Wires;
@@ -52,6 +52,8 @@ public class HubBridgeBuild : MonoBehaviour
     [Header("Light")]
     [Tooltip("Light of a segment while it flies (0 to 1, the zone light of the NeonGrid shader).")]
     [Range(0f, 1.5f)] public float FlyLight = 0.35f;
+    [Tooltip("Light a locked segment keeps while its world is still dark. 0 = it goes back to the dark after its flash.")]
+    [Range(0f, 1f)] public float HoldLight = 0f;
     [Tooltip("Light of the flash at the lock.")]
     [Range(0f, 2f)] public float LockFlash = 1.2f;
     [Tooltip("Seconds for the flash to fade back to the world's light.")]
@@ -261,7 +263,7 @@ public class HubBridgeBuild : MonoBehaviour
 
                 float k = Mathf.Clamp01((_time - _lockedAt[i]) / FlashFade);
                 float flash = GameSettings.Flashes ? (1f - k) * (1f - k) : Mathf.Sin(k * Mathf.PI) * 0.5f;   // Flashes OFF: a soft swell
-                light = Mathf.Lerp(Mathf.Max(baseLight, FlyLight), baseLight, k) + LockFlash * flash;
+                light = Mathf.Lerp(Mathf.Max(baseLight, FlyLight), Mathf.Max(baseLight, HoldLight), k) + LockFlash * flash;
             }
 
             item.GetPropertyBlock(_block);
