@@ -4,6 +4,7 @@
 //   1  ARROW    a flat arrow on the floor, where the trail turns
 //   2  COLUMN   the tall soft light above the real atom
 //   3  COMET    the 30 lights that fly to the middle and form the real atom
+//   4  FLOOR    a sheet of light over the whole floor, for the arrival: rings that close on the start, then the wave that runs to the borders
 // A corner is only the MIDDLE of its ribbon: this shader gives it its width (flat on the ground, or facing the camera for a jump).
 // Pure light (additive): it never hides anything.
 Shader "Elemento/Hub/HubRaceTrail"
@@ -74,7 +75,9 @@ Shader "Elemento/Hub/HubRaceTrail"
             // Globals, set by HubRace
             float _HubRaceLight[32];   // the light of each part of the trail: 0 = out (its atom is taken), 1 = the next one
             float4 _HubRaceShot;       // x = how far the comets are (0 to 1), y = light of the column
-            float4 _HubRaceCentre;     // xyz = where the comets go
+            float4 _HubRaceCentre;     // xyz = where the comets go, and the middle of the wave
+            float4 _HubRaceWave;       // the arrival: x = how far the wave is, y = light of its front, z = light of the trail behind it, w = 1: on (the trail waits for the wave)
+            float4 _HubRacePull;       // the arrival: x = how far the closing rings are, y = their light, z = how wide
 
             struct Attributes
             {
@@ -113,6 +116,12 @@ Shader "Elemento/Hub/HubRaceTrail"
                 if (kind < 1.5)
                 {
                     light = _HubRaceLight[(int)(IN.data.y + 0.5)];
+                    if (_HubRaceWave.w > 0.5)
+                    {
+                        float behind = _HubRaceWave.x - distance(p.xz, _HubRaceCentre.xz);
+                        float reached = saturate(behind * 0.35);
+                        light = max(light, _HubRaceWave.z) * reached + reached * exp(-max(behind, 0.0) * 0.2) * _HubRaceWave.y;
+                    }
                     if (kind > 0.5)
                     {
                         width = _ArrowSize;
@@ -124,7 +133,7 @@ Shader "Elemento/Hub/HubRaceTrail"
                     width = _ColumnWidth;
                     light = _HubRaceShot.y * _ColumnLight;
                 }
-                else
+                else if (kind < 3.5)
                 {
                     // a late start for some of them, and the tail follows the head
                     float t = saturate((_HubRaceShot.x * 1.45 - IN.data.y * 0.25) - (1.0 - IN.uv.x) * 0.2);
@@ -139,7 +148,9 @@ Shader "Elemento/Hub/HubRaceTrail"
                 float3 toCamera = GetCameraPositionWS() - p;
                 float cameraDist = length(toCamera);
                 if (kind < 0.5 || kind > 1.5) width = max(width, cameraDist * _MinWidth);
-                if (kind > 2.5) width = min(width, cameraDist * _CometMax);   // never a big beam in front of the camera
+                if (kind > 2.5 && kind < 3.5) width = min(width, cameraDist * _CometMax);   // never a big beam in front of the camera
+
+                if (kind > 3.5) width = 0.0;   // a sheet: its corners stay where they are
 
                 float3 flatSide = cross(float3(0, 1, 0), along);
                 flatSide /= max(length(flatSide), 1e-4);
@@ -189,6 +200,18 @@ Shader "Elemento/Hub/HubRaceTrail"
                     float soft = (1.0 - away) * (1.0 - away);
                     float up = saturate(IN.uv.x * 20.0) * (1.0 - IN.uv.x) * (1.0 - IN.uv.x);
                     col = _Color.rgb * (soft * soft + soft * 0.25) * up;
+                }
+                else if (kind > 3.5)
+                {
+                    // uv = place on the ground from the middle, in world units
+                    float r = length(IN.uv);
+                    float behind = _HubRaceWave.x - r;
+                    float front = exp(-abs(behind) * 1.6) + step(0.0, behind) * exp(-behind * 0.22) * 0.16;
+                    col = _Color.rgb * front * _HubRaceWave.y * step(0.5, _HubRaceWave.w);
+
+                    float ring = frac(r / 2.6 + _HubRacePull.x);
+                    ring = smoothstep(0.72, 0.97, ring) * smoothstep(1.0, 0.97, ring);
+                    col += _Color.rgb * ring * saturate(1.0 - r / max(_HubRacePull.z, 0.1)) * _HubRacePull.y;
                 }
                 else
                 {

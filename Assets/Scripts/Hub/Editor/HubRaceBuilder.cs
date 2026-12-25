@@ -10,12 +10,13 @@ using UnityEngine.UI;
 
 // Menu: Elemento > Hub > Build Races (with HUB.unity open)
 // Builds HUB_RACES/Race_<World> from every HubRaceData of Assets/Data/Hub: blocks, walls, mini atoms, real atom, extras,
-// and the lights: the trail on the ground (it follows the floor and jumps over the gaps), the comets and the column of the real atom.
+// the lights: the trail on the ground (it follows the floor and jumps over the gaps), the comets and the column of the real atom,
+// and what the arrival needs: the hole in the sky and the sheet of light on the floor.
 // HUB_RACES stays at the scene root and active, each Race_... is inactive (HubRace switches it on).
 //
 // It lists what it creates or replaces and asks first. Only Race_... objects are replaced: never edit inside them by hand.
-// The vortex (in the folder World_<World>), the HUD, the materials and the prefabs are made once, then never touched again.
-// (One exception: those made by the first, plain version of this builder are given their final look, once.)
+// The hole (in the folder World_<World>), the HUD, the materials and the prefabs are made once, then never touched again.
+// (One exception: those made by an older version of this builder are given their final look, once.)
 // The meshes in Assets/ART/Meshes/Hub are made again at each build.
 public static class HubRaceBuilder
 {
@@ -25,12 +26,14 @@ public static class HubRaceBuilder
     private const string AtomPrefab = "Assets/Prefabs/LEVEL/Flow/Atom.prefab";
     private const string LayoutData = "Assets/Data/Hub/HubLayout.asset";
     private const string MeshFolder = "Assets/ART/Meshes/Hub";
-    private const string VortexMaterial = "Assets/ART/Materials/Legacy/M_Portal_Vortex.mat";
+    private const string FireJetPrefab = "Assets/Prefabs/LEVEL/Hazards/FireJet.prefab";
     private const string AtomShader = "Elemento/Hub/HubRaceAtom";
     private const string TrailShader = "Elemento/Hub/HubRaceTrail";
     private const string WallShader = "Elemento/Hub/HubRaceWall";
+    private const string HoleShader = "Elemento/Hub/HubRaceHole";
     private const string ShotCameraName = "RaceShotCamera";
-    private const float RaceBlockLight = 0.45f;   // the race blocks in the darker hub (its own blocks are at Race Dim, 0.25)
+    private const float RaceBlockLight = 1f;      // the light of the race blocks before Race Dim (HubLightDirector): the same as the blocks of the hub
+    private const float OldBlockLight = 0.45f;    // before R3 the race blocks were not dimmed
     private const string RootName = "HUB_RACES";
     private const string UndoName = "Build Hub Races";
 
@@ -82,7 +85,7 @@ public static class HubRaceBuilder
             if ((camera.CollideAgainst & (1 << WallLayer)) != 0)
                 return "The camera '" + camera.name + "' collides with the layer '" + LayerMask.LayerToName(WallLayer) + "': the see-through walls would pull it in.";
 
-        foreach (string shader in new[] { AtomShader, TrailShader, WallShader })
+        foreach (string shader in new[] { AtomShader, TrailShader, WallShader, HoleShader })
             if (Shader.Find(shader) == null) return "The shader " + shader + " is missing.";
 
         foreach (HubRaceData race in races)
@@ -109,13 +112,16 @@ public static class HubRaceBuilder
         {
             bool exists = root != null && root.transform.Find(race.name) != null;
             text += (exists ? "REPLACE: " : "CREATE: ") + RootName + "/" + race.name + " (" + race.Blocks.Length + " blocks, "
-                    + (race.Walls.Length + 4) + " walls, 1 ceiling, " + race.Atoms.Length + " mini atoms, 1 atom, " + race.Extras.Length + " extras, trail, comets, column)\n";
+                    + (race.Walls.Length + 4) + " walls, 1 ceiling, " + race.Atoms.Length + " mini atoms, 1 atom, " + race.Extras.Length + " extras, trail, comets, column, sky hole, wave)\n";
             if (FindPortal(race) == null) text += "CREATE: " + FolderName(race) + "/HubRacePortal\n";
         }
 
         var assets = new List<string>();
-        foreach (string prefab in new[] { "HubRaceMiniAtom", "HubRacePortal", "HubRaceHud" })
+        foreach (string prefab in new[] { "HubRaceMiniAtom", "HubRacePortal", "HubRaceHud", "HubRaceFireJet" })
             assets.Add(PrefabPath(prefab));
+        foreach (string heat in new[] { "Off", "Warn", "On" }) assets.Add(MaterialPath("JetCollar_" + heat));
+        assets.Add(MeshPath("JetCollar"));
+        assets.Add(MeshPath("Hole"));
         assets.Add(MaterialPath("MiniAtom"));
         assets.Add(MaterialPath("AtomGhost"));
         assets.Add(MaterialPath("Lights"));
@@ -127,16 +133,17 @@ public static class HubRaceBuilder
                 assets.Add(MaterialPath(kind + "_" + race.World.name));
             assets.Add(MeshPath("Trail_" + race.Id));
             assets.Add(MeshPath("Comets_" + race.Id));
+            assets.Add(MeshPath("Wave_" + race.Id));
         }
         assets.RemoveAll(path => AssetDatabase.LoadMainAssetAtPath(path) != null);
         if (assets.Count > 0) text += "\nNEW ASSETS:\n" + string.Join("\n", assets);
 
         List<string> plain = PlainAssets(races);
-        if (plain.Count > 0) text += "\n\nFINAL LOOK (made plain by the first version):\n" + string.Join("\n", plain);
+        if (plain.Count > 0) text += "\n\nFINAL LOOK (made by an older version):\n" + string.Join("\n", plain);
         return text;
     }
 
-    // what the first version of this builder made, and that still has its plain look
+    // what an older version of this builder made, and that still has its old look
     private static List<string> PlainAssets(List<HubRaceData> races)
     {
         var plain = new List<string>();
@@ -144,9 +151,9 @@ public static class HubRaceBuilder
         foreach (HubRaceData race in races)
         {
             AddIfPlain(plain, "Wall_" + race.World.name, WallShader);
-            AddIfPlain(plain, "Portal_" + race.World.name, VortexShader().name);
+            AddIfPlain(plain, "Portal_" + race.World.name, HoleShader);
             Material block = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath("Block_" + race.World.name));
-            if (block != null && block.GetFloat("_ZoneLight") >= 1f) plain.Add(MaterialPath("Block_" + race.World.name));
+            if (IsOldBlock(block)) plain.Add(MaterialPath("Block_" + race.World.name));
         }
         if (IsPlainAtom()) plain.Add(PrefabPath("HubRaceMiniAtom"));
         if (IsPlainPortal()) plain.Add(PrefabPath("HubRacePortal"));
@@ -169,8 +176,10 @@ public static class HubRaceBuilder
     private static bool IsPlainPortal()
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("HubRacePortal"));
-        return prefab != null && IsBuiltIn(prefab.GetComponent<HubRacePortal>().Visual.GetComponent<MeshFilter>(), "Cylinder");
+        return prefab != null && !IsBuiltIn(prefab.GetComponent<HubRacePortal>().Visual.GetComponent<MeshFilter>(), "HubRace_Hole");
     }
+
+    private static bool IsOldBlock(Material block) => block != null && Mathf.Approximately(block.GetFloat("_ZoneLight"), OldBlockLight);
 
     private static bool IsPlainHud()
     {
@@ -184,7 +193,6 @@ public static class HubRaceBuilder
     }
 
     private static string MeshPath(string name) => MeshFolder + "/HubRace_" + name + ".asset";
-    private static Shader VortexShader() => AssetDatabase.LoadAssetAtPath<Material>(VortexMaterial).shader;
 
     private static string FolderName(HubRaceData race) => "World_" + race.LockId;
     private static string PrefabPath(string name) => PrefabFolder + "/" + name + ".prefab";
@@ -214,6 +222,7 @@ public static class HubRaceBuilder
         if (!AssetDatabase.IsValidFolder(MeshFolder)) AssetDatabase.CreateFolder("Assets/ART/Meshes", "Hub");
         MiniAtomPrefab();   // made, or given their final look, before the scene uses them
         PortalPrefab();
+        FireJetVariant();
         HudPrefab();
         Undo.SetCurrentGroupName(UndoName);
 
@@ -315,6 +324,11 @@ public static class HubRaceBuilder
         track.Column = AddLight(root.transform, "Column", ColumnMesh(), lightMaterial);
         track.Column.transform.position = race.StartPoint;
         track.Column.SetActive(false);
+        track.Wave = AddLight(root.transform, "Wave", WaveMesh(race), trailMaterial);
+        track.Wave.SetActive(false);
+        track.SkyHole = AddLight(root.transform, "SkyHole", HoleMesh(), PortalMaterial(race));
+        track.SkyHole.transform.SetPositionAndRotation(race.StartPoint + Vector3.up * race.DropHeight, Quaternion.Euler(180f, 0f, 0f));   // it looks down
+        track.SkyHole.SetActive(false);
 
         var dangers = new List<GameObject>();
         Transform extras = NewObject("Extras", root.transform).transform;
@@ -430,7 +444,7 @@ public static class HubRaceBuilder
         Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (material != null)
         {
-            if (material.GetFloat("_ZoneLight") >= 1f)
+            if (IsOldBlock(material))
             {
                 material.SetFloat("_ZoneLight", RaceBlockLight);
                 SaveOnly(material);
@@ -467,21 +481,40 @@ public static class HubRaceBuilder
         return LookMaterial("MiniAtom", AtomShader, material => material.enableInstancing = true);
     }
 
-    // the old vortex portal, in the color of the world
+    // the hole in the floor, in the color of the world
     private static Material PortalMaterial(HubRaceData race)
     {
-        return LookMaterial("Portal_" + race.World.name, VortexShader().name, material =>
+        return LookMaterial("Portal_" + race.World.name, HoleShader, material =>
         {
-            material.CopyPropertiesFromMaterial(AssetDatabase.LoadAssetAtPath<Material>(VortexMaterial));
-            material.SetColor("_FlameColor", Hdr(race.Color, 0.9f));
-            material.SetColor("_CoreColor", Hdr(Color.Lerp(race.Color, Color.white, 0.1f), 1.8f));
-            material.SetColor("_HexColor", Hdr(race.Color, 1.6f));
-            material.SetColor("_InteriorColor", Hdr(race.Color, 0.12f));
-            material.SetFloat("_FlameSpeed", 0.6f);
+            // a deeper color than the lines of the world, or the bloom makes it white
+            Color.RGBToHSV(race.Color, out float hue, out _, out _);
+            material.SetColor("_Color", Hdr(Color.HSVToRGB(hue, 0.8f, 1f).linear, 1.6f));
+            material.SetColor("_Hot", Hdr(Color.HSVToRGB(hue, 0.55f, 1f).linear, 3f));
+            material.SetColor("_RimFill", Hdr(race.Color, 0.03f));
         });
     }
 
-    // Made once, then yours to tune. A material that still has the plain look of the first version changes shader.
+    // the raised fire jet of the races: dark metal, then its rim heats up. Always at full light: a danger is never dimmed.
+    private static Material CollarMaterial(string heat, Color edge, Color body, float pulse)
+    {
+        string path = MaterialPath("JetCollar_" + heat);
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material != null) return material;
+
+        material = NeonMaterial(Color.white);
+        material.SetColor("_EdgeColor", edge);
+        material.SetColor("_GridColor", Color.black);
+        material.SetColor("_FillColor", body);
+        material.SetFloat("_EdgeWidth", 0.035f);
+        material.SetFloat("_GlowWidth", 0.22f);
+        material.SetFloat("_PulseAmount", pulse);
+        material.SetFloat("_PulseSpeed", 22f);
+        HubLayoutBuilder.MakeSolid(material);
+        AssetDatabase.CreateAsset(material, path);
+        return material;
+    }
+
+    // Made once, then yours to tune. A material that still has the look of an older version changes shader.
     private static Material LookMaterial(string name, string shader, System.Action<Material> setUp)
     {
         string path = MaterialPath(name);
@@ -586,13 +619,57 @@ public static class HubRaceBuilder
         go.GetComponent<MeshRenderer>().sharedMaterial = material;
     }
 
-    // flat on the ground. The ring is as wide as the trigger, the flames reach about 5 units.
-    private static void LookLikeVortex(GameObject visual)
+    // flat on the ground: the shader draws the depth. The sizes are in HubRacePortal.
+    private static void LookLikeHole(HubRacePortal portal)
     {
-        visual.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
-        visual.transform.localPosition = new Vector3(0f, 0.06f, 0f);
-        visual.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        visual.transform.localScale = new Vector3(7f, 7f, 1f);
+        portal.Radius = 2.5f;
+        portal.NearDistance = 8f;
+        portal.Visual.GetComponent<MeshFilter>().sharedMesh = HoleMesh();
+        portal.Visual.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+        portal.Visual.transform.localRotation = Quaternion.identity;
+        portal.Visual.transform.localScale = Vector3.one;
+    }
+
+    private const float CollarHeight = 0.4f;   // under the step of the ball (0.5): it rolls over it, it is never stopped
+
+    // A variant of the fire jet of the levels, for the races only: the same jet, with a collar that stands on the floor.
+    // The ball sees it from far, and the flame starts at the top of it. (Race asset: Lift 0.4 on the mini atom above.)
+    private static void FireJetVariant()
+    {
+        string path = PrefabPath("HubRaceFireJet");
+        Mesh mesh = CollarMesh();
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) return;
+
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(FireJetPrefab));
+        go.name = "HubRaceFireJet";
+        FireJet jet = go.GetComponent<FireJet>();
+        go.transform.Find("Nozzle").gameObject.SetActive(false);
+        go.transform.Find("Vent").gameObject.SetActive(false);
+        jet.Flame.transform.localPosition += Vector3.up * CollarHeight;
+        jet.WarnEffect.transform.localPosition += Vector3.up * CollarHeight;
+        jet.FlameStart = CollarHeight;
+
+        jet.HeatOff = CollarMaterial("Off", new Color(0.55f, 0.2f, 0.1f), new Color(0.05f, 0.042f, 0.04f), 0f);
+        jet.HeatWarn = CollarMaterial("Warn", new Color(3.2f, 1.1f, 0.25f), new Color(0.2f, 0.06f, 0.025f), 0.45f);
+        jet.HeatOn = CollarMaterial("On", new Color(4.2f, 2.1f, 0.8f), new Color(0.55f, 0.16f, 0.04f), 0f);
+
+        var collar = new GameObject("Collar");
+        collar.transform.SetParent(go.transform, false);
+        collar.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer renderer = collar.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = jet.HeatOff;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        MeshCollider solid = collar.AddComponent<MeshCollider>();   // convex: the ball rolls over the opening
+        solid.sharedMesh = mesh;
+        solid.convex = true;
+        jet.HeatParts = new Renderer[] { renderer };
+
+        // the kill zone starts at the top of the collar (FireJet does the same when the game starts)
+        var box = (BoxCollider)jet.KillZone;
+        float length = jet.Height * jet.KillCoverage;
+        box.center = new Vector3(0f, CollarHeight + length * 0.5f - box.transform.localPosition.y, 0f);
+        SavePrefab(go, path);
     }
 
     // edits a prefab in place: the objects of the scene keep their links to it
@@ -616,14 +693,14 @@ public static class HubRaceBuilder
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if (prefab != null)
         {
-            if (IsPlainPortal()) Change(path, contents => LookLikeVortex(contents.GetComponent<HubRacePortal>().Visual));
+            if (IsPlainPortal()) Change(path, contents => LookLikeHole(contents.GetComponent<HubRacePortal>()));
             return prefab;
         }
 
         var go = new GameObject("HubRacePortal");
         HubRacePortal portal = go.AddComponent<HubRacePortal>();
         portal.Visual = NewShape(PrimitiveType.Quad, "Visual", go.transform, null);
-        LookLikeVortex(portal.Visual);
+        LookLikeHole(portal);
 
         var leave = new GameObject("LeavePoint");
         leave.transform.SetParent(go.transform, false);
@@ -838,6 +915,7 @@ public static class HubRaceBuilder
         public readonly List<Vector3> Normals = new List<Vector3>();
         public readonly List<Vector2> Uv = new List<Vector2>();
         public readonly List<Vector3> Data = new List<Vector3>();
+        public readonly List<Vector4> Shape = new List<Vector4>();   // only for NeonGrid.shader: how it draws the edges (see ShapeEdgeDistance there)
         public readonly List<int> Triangles = new List<int>();
 
         public int Add(Vector3 point, Vector3 normal, Vector2 uv, Vector3 data)
@@ -866,6 +944,7 @@ public static class HubRaceBuilder
             mesh.SetNormals(Normals);
             mesh.SetUVs(0, Uv);
             mesh.SetUVs(1, Data);
+            if (Shape.Count > 0) mesh.SetUVs(3, Shape);
             mesh.SetTriangles(Triangles, 0);
             mesh.bounds = bounds;   // the shader moves the corners
             if (isNew) AssetDatabase.CreateAsset(mesh, path);
@@ -962,6 +1041,154 @@ public static class HubRaceBuilder
         for (int i = 0; i <= steps; i++)
             AddRibbonPoint(data, Vector3.up * (height * i / steps), Vector3.up, i / (float)steps, new Vector3(2f, 0f, 1f), i > 0);
         return data.Save("Column", new Bounds(Vector3.up * height * 0.5f, new Vector3(12f, height, 12f)));
+    }
+
+    // The hole: a flat square (the shader draws the opening, the walls and the glow), the broken blocks of the rim, the embers.
+    private static Mesh HoleMesh()
+    {
+        const float half = 5.6f;   // the glow ends here (see HubRaceHole.shader)
+        const int blocks = 26, embers = 44;
+        var data = new MeshData();
+        var random = new System.Random(7);
+        float Next() => (float)random.NextDouble();
+
+        int a = data.Add(new Vector3(-half, 0f, -half), Vector3.up, Vector2.zero, Vector3.zero);
+        int b = data.Add(new Vector3(-half, 0f, half), Vector3.up, Vector2.up, Vector3.zero);
+        int c = data.Add(new Vector3(half, 0f, -half), Vector3.up, Vector2.right, Vector3.zero);
+        int d = data.Add(new Vector3(half, 0f, half), Vector3.up, Vector2.one, Vector3.zero);
+        data.Quad(a, b, c, d);
+
+        Vector3[] sides = { Vector3.up, Vector3.left, Vector3.right, Vector3.forward, Vector3.back };
+        for (int i = 0; i < blocks; i++)
+        {
+            var info = new Vector3(1f, (i + 0.7f * Next()) * Mathf.PI * 2f / blocks, Next());
+            var size = new Vector3(0.1f + 0.12f * Next(), 0.05f + 0.09f * Next(), 0.12f + 0.14f * Next());   // half sizes
+            Quaternion tilt = Quaternion.Euler(Next() * 24f - 12f, Next() * 40f - 20f, Next() * 30f - 5f);
+            foreach (Vector3 side in sides)
+            {
+                Vector3 u = Mathf.Abs(side.y) > 0.5f ? Vector3.right : Vector3.up, v = Vector3.Cross(side, u);
+                int first = data.Points.Count;
+                for (int k = 0; k < 4; k++)
+                {
+                    float x = k % 2, y = k / 2;
+                    Vector3 corner = side + u * (x * 2f - 1f) + v * (y * 2f - 1f);
+                    data.Add(tilt * Vector3.Scale(corner, size), tilt * side, new Vector2(x, y), info);
+                }
+                data.Quad(first, first + 1, first + 2, first + 3);
+            }
+        }
+
+        for (int i = 0; i < embers; i++)
+        {
+            var info = new Vector3(2f, (i + Next()) * Mathf.PI * 2f / embers, Next());
+            int first = data.Points.Count;
+            for (int k = 0; k < 4; k++) data.Add(Vector3.zero, Vector3.up, new Vector2(k % 2 * 2f - 1f, k / 2 * 2f - 1f), info);
+            data.Quad(first, first + 1, first + 2, first + 3);
+        }
+        return data.Save("Hole", new Bounds(Vector3.up, new Vector3(half * 2f, 3f, half * 2f)));
+    }
+
+    // The collar of a race fire jet: a ring with 12 sides, 1.4 wide. Light on its rims and on 4 of its plates.
+    private static Mesh CollarMesh()
+    {
+        const int sides = 12;
+        const float foot = 0.7f, top = 0.64f, mouth = 0.43f, throat = 0.36f, deep = 0.06f;
+        var data = new MeshData();
+
+        void Face(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 normal, bool plate, Vector4 mark)
+        {
+            int first = data.Points.Count;
+            Vector3[] corners = { p0, p1, p2, p3 };
+            for (int k = 0; k < 4; k++)
+            {
+                data.Add(corners[k], normal, new Vector2(k % 2, k / 2), Vector3.zero);
+                data.Shape.Add(mark.w < 7.5f ? mark : new Vector4(plate ? k % 2 : 0.5f, k / 2, 0f, 8f));
+            }
+            // the side that is seen is the one of the normal
+            bool turned = Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), normal) < 0f;
+            data.Triangles.AddRange(turned ? new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 }
+                                           : new[] { first, first + 1, first + 2, first + 2, first + 1, first + 3 });
+        }
+
+        var lines = new Vector4(0f, 0f, 0f, 8f);
+        var plain = new Vector4(1f, 1f, 1f, 7f);   // no line
+        for (int i = 0; i < sides; i++)
+        {
+            Vector3 On(int k, float radius, float y)
+            {
+                float angle = k * Mathf.PI * 2f / sides;
+                return new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius);
+            }
+            Vector3 outward = On(i, 1f, 0f) + On(i + 1, 1f, 0f);
+            outward.Normalize();
+            Face(On(i, foot, 0f), On(i + 1, foot, 0f), On(i, top, CollarHeight), On(i + 1, top, CollarHeight), outward, i % 3 == 0, lines);
+            Face(On(i, top, CollarHeight), On(i + 1, top, CollarHeight), On(i, mouth, CollarHeight), On(i + 1, mouth, CollarHeight), Vector3.up, false, lines);
+            Face(On(i, mouth, CollarHeight), On(i + 1, mouth, CollarHeight), On(i, throat, deep), On(i + 1, throat, deep), -outward, false, lines);
+            Face(On(i, throat, deep), On(i + 1, throat, deep), Vector3.up * deep, Vector3.up * deep, Vector3.up, false, plain);
+        }
+        return data.Save("JetCollar", new Bounds(Vector3.up * CollarHeight * 0.5f, new Vector3(foot * 2f, CollarHeight, foot * 2f)));
+    }
+
+    // The sheet of light of the arrival: all the floor of the race seen from above, just over it. Not the lava.
+    // Cells of 1 unit, and flat cells side by side become one rectangle.
+    private static Mesh WaveMesh(HubRaceData race)
+    {
+        const float lift = 0.05f, inset = 0.03f;
+        Vector3 min = race.Bounds.min;
+        int wide = Mathf.RoundToInt(race.Bounds.size.x), deep = Mathf.RoundToInt(race.Bounds.size.z);
+        var flat = new float[wide, deep];   // NaN = nothing to draw (or already drawn)
+        var data = new MeshData();
+
+        void Sheet(float x0, float z0, float x1, float z1, float y00, float y10, float y01, float y11)
+        {
+            int Corner(float x, float z, float y) => data.Add(new Vector3(x, y + lift, z), Vector3.forward,
+                new Vector2(x - race.StartPoint.x, z - race.StartPoint.z), new Vector3(4f, 0f, 0f));
+            int a = Corner(x0, z0, y00), b = Corner(x0, z1, y01), c = Corner(x1, z0, y10), d = Corner(x1, z1, y11);
+            data.Quad(a, b, c, d);
+        }
+
+        for (int x = 0; x < wide; x++)
+            for (int z = 0; z < deep; z++)
+            {
+                flat[x, z] = float.NaN;
+                float x0 = min.x + x, z0 = min.z + z, near = inset, far = 1f - inset;
+                if (!Top(x0 + near, z0 + near, out float a) || !Top(x0 + far, z0 + near, out float b)
+                    || !Top(x0 + near, z0 + far, out float c) || !Top(x0 + far, z0 + far, out float d)) continue;
+
+                float low = Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, d)), high = Mathf.Max(Mathf.Max(a, b), Mathf.Max(c, d));
+                if (high - low < 0.02f) flat[x, z] = high;
+                else if (high - low < 0.7f) Sheet(x0, z0, x0 + 1f, z0 + 1f, a, b, c, d);   // a slope
+            }
+
+        for (int x = 0; x < wide; x++)
+            for (int z = 0; z < deep; z++)
+            {
+                float y = flat[x, z];
+                if (float.IsNaN(y)) continue;
+                bool Same(int i, int k) => i < wide && k < deep && Mathf.Abs(flat[i, k] - y) < 0.02f;   // false for NaN
+
+                int endZ = z + 1, endX = x + 1;
+                while (Same(x, endZ)) endZ++;
+                while (true)
+                {
+                    bool all = true;
+                    for (int k = z; k < endZ && all; k++) all = Same(endX, k);
+                    if (!all) break;
+                    endX++;
+                }
+                for (int i = x; i < endX; i++)
+                    for (int k = z; k < endZ; k++) flat[i, k] = float.NaN;
+                Sheet(min.x + x, min.z + z, min.x + endX, min.z + endZ, y, y, y, y);
+            }
+        return data.Save("Wave_" + race.Id, race.Bounds);
+
+        bool Top(float x, float z, out float y)
+        {
+            int layers = ~((1 << WallLayer) | (1 << 3));
+            y = 0f;
+            if (!Physics.Raycast(new Vector3(x, CeilingY - 1f, z), Vector3.down, out RaycastHit hit, CeilingY + 20f, layers, QueryTriggerInteraction.Ignore)) return false;
+            return Floor(hit.point, out y);
+        }
     }
 
     // one ribbon per mini atom: every corner is AT the atom, the shader flies it to the middle

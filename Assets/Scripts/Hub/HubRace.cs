@@ -7,25 +7,28 @@ using UnityEngine.InputSystem;
 
 // HubRace: runs the races of the hub. ONE in the scene, on HUB_RACES (made by Elemento > Hub > Build Races).
 //
-//   Off -> (card, SEAL) -> Drop -> Ready -> Running -> Shot -> AtomReady -> Won
-//                                                  \-> Lost (0.00)
+//   Off -> (card, SEAL) -> Suck -> Arrive -> Ready -> Running -> Shot -> AtomReady -> Won
+//                                                            \-> Lost (0.00)
 //
+// SEAL: the hole sucks the ball in and closes, the dark, a hole opens in the sky of the race, the ball falls to the start.
+// In these pictures only the DRAWN ball moves (BallVisuals, as in HubVoidFade): the character stands still, so nothing fights its controller.
 // The clock waits for the first input after the landing. All the mini atoms are needed, in any order.
 // The last one wins the race: the clock stops for good, the best time is saved, the game freezes and the camera shows the real atom
 // being formed at the start (Shot). Then the player goes to touch it, with no time limit and no danger.
 // A death puts the ball back at the last atom taken and the clock keeps running.
 //
 // It also drives the look: the darker hub, the 8 lights of HubLightDirector (they follow the closest missing atoms),
-// the light of each mini atom and of each part of the trail (the next 3 are bright).
+// and the guide: it always goes on from the LAST atom taken (see AimPath).
 //
 // Everything it borrows (loadout, controls, time, camera, lights, pause menu, portals, checkpoints, return point) is given back by ONE method, Cleanup().
 // It is safe to call twice, and it runs whatever ends the race: LEAVE, an error, a scene change, Stop Play.
+[DefaultExecutionOrder(5)]   // after BallVisuals (0): it can draw the ball elsewhere. Before HubLightDirector (10): it asks for lights.
 [DisallowMultipleComponent]
 public class HubRace : MonoBehaviour
 {
     public static HubRace Instance { get; private set; }
 
-    public enum RaceState { Off, Drop, Ready, Running, Shot, AtomReady, Won, Lost }
+    public enum RaceState { Off, Suck, Arrive, Ready, Running, Shot, AtomReady, Won, Lost }
 
     [Serializable]
     public class Track
@@ -41,6 +44,10 @@ public class HubRace : MonoBehaviour
         public GameObject Comets;
         [Tooltip("The tall soft light above the real atom.")]
         public GameObject Column;
+        [Tooltip("The hole in the sky the ball comes out of.")]
+        public GameObject SkyHole;
+        [Tooltip("The sheet of light over the floor: the rings and the wave of the arrival.")]
+        public GameObject Wave;
         [Tooltip("Switched off once every mini atom is taken (Off When Won in the data).")]
         public GameObject[] Dangers = new GameObject[0];
     }
@@ -57,10 +64,63 @@ public class HubRace : MonoBehaviour
     [Min(0f)] public float ResultDelay = 0.6f;
     [Tooltip("The result card ignores the buttons this long, so the last jump does not choose RETRY.")]
     [Min(0f)] public float ResultInputDelay = 0.35f;
+    [Tooltip("Width of the real atom, in units (the ball is 1). What the ball touches and the look of an atom already owned follow it.")]
+    [Min(0.5f)] public float RealAtomSize = 1.4f;
+    [Tooltip("The atom is already owned (a ghost): color of its core. Darker than the first time, brighter than its rings.")]
+    [ColorUsage(false, true)] public Color GhostCore = new Color(1.05f, 1.12f, 1.2f);
+    [Tooltip("The ghost: light on the rim of its core.")]
+    [ColorUsage(false, true)] public Color GhostRim = new Color(1.5f, 1.6f, 1.7f);
+    [Tooltip("The ghost: strength of the glow around its core (0 = none).")]
+    [Range(0f, 0.3f)] public float GhostGlow = 0.12f;
     [Tooltip("Height of the middle of the real atom above the start point.")]
     public float RealAtomHeight = 1f;
     [Tooltip("The pitch of the sound goes up by this for each mini atom taken (0.02 = 60 % higher at the last one).")]
     [Range(0f, 0.05f)] public float MiniAtomPitch = 0.02f;
+
+    [Header("Sucked in, after SEAL (seconds)")]
+    [Tooltip("The edge stretches toward the ball and pulls it.")]
+    [Min(0.05f)] public float SuckPull = 0.3f;
+    [Tooltip("The ball goes around the hole, faster and faster, lower and lower.")]
+    [Min(0.05f)] public float SuckSpin = 0.65f;
+    [Tooltip("It drops in.")]
+    [Min(0.05f)] public float SuckDrop = 0.2f;
+    [Tooltip("The hole closes: circle, eye, line, gone. It ends this long after the drop starts...")]
+    [Min(0.05f)] public float SuckClose = 0.35f;
+    [Min(0f)] public float SuckTurns = 1.5f;
+    [Tooltip("How far the edge is stretched toward the ball (part of the radius).")]
+    [Range(0f, 1.5f)] public float SuckEdge = 0.9f;
+    [Tooltip("The picture leans in: distance on the ground from the camera to the middle of the hole, and height above it.")]
+    public Vector2 SuckCamera = new Vector2(3.4f, 7.5f);
+    [Tooltip("How bright the line is when the hole closes. Always 0 when Flashes is OFF in the Options.")]
+    [Range(0f, 6f)] public float CloseFlash = 1.6f;
+
+    [Header("The arrival (seconds, about 2.2 in all)")]
+    [Tooltip("The hole opens in the sky.")]
+    [Min(0.05f)] public float ArriveOpen = 0.45f;
+    [Tooltip("The ball falls to the start.")]
+    [Min(0.05f)] public float ArriveFall = 0.5f;
+    [Tooltip("The camera stays on the impact.")]
+    [Min(0f)] public float ArriveLook = 0.4f;
+    [Tooltip("The camera slides behind the ball. The controls come back at its end.")]
+    [Min(0.05f)] public float ArriveBack = 0.85f;
+    [Tooltip("After the first time in a play session, all of it lasts this much (0.5 = half as long).")]
+    [Range(0.1f, 1f)] public float ArriveAgain = 0.5f;
+    [Tooltip("Where the camera waits, from the start point: right, up, forward (forward = toward atom 1).")]
+    public Vector3 ArriveCamera = new Vector3(1.6f, 0.7f, -6f);
+    [Min(0.2f)] public float SkyHoleSize = 2.6f;
+    [Tooltip("Seconds for the wave to reach the borders.")]
+    [Min(0.05f)] public float WaveTime = 0.75f;
+    [Tooltip("Light of the front of the wave. A third of it when Flashes is OFF.")]
+    [Range(0f, 3f)] public float WaveLight = 1.3f;
+    [Tooltip("Light of the whole trail for a moment, once the wave has passed.")]
+    [Range(0f, 1f)] public float WaveTrail = 0.6f;
+    [Tooltip("Light of the borders when the wave reaches them.")]
+    [Range(0f, 2f)] public float WaveBorder = 0.45f;
+
+    [Header("LEAVE: the hole throws the ball out (seconds)")]
+    [Min(0.1f)] public float ThrowTime = 0.6f;
+    [Tooltip("How high the ball goes on its way.")]
+    [Min(0f)] public float ThrowHeight = 1.8f;
 
     [Header("The race is won: the camera shot (seconds)")]
     public CinemachineCamera ShotCamera;
@@ -82,13 +142,17 @@ public class HubRace : MonoBehaviour
     [Header("Lights on the ground (the 8 lights of HubLightDirector)")]
     [Min(1f)] public float AtomLightRadius = 9f;
     [Range(0f, 2f)] public float AtomLight = 0.9f;
+    [Tooltip("Light on the ground around the atoms that are close but are not one of the next 3 (part of Atom Light).")]
+    [Range(0f, 1f)] public float OtherAtomLight = 0.3f;
     [Tooltip("Seconds for a light to leave an atom, and to come up on the next one.")]
     [Min(0.02f)] public float LightFade = 0.3f;
     [Tooltip("The light of the real atom, once it is there.")]
     [Min(1f)] public float RealAtomLightRadius = 16f;
 
-    [Header("The path: light of the next 3 missing atoms (0 to 1), then all the others")]
+    [Header("The guide (0 to 1)")]
+    [Tooltip("The next 3 missing atoms after the last one taken.")]
     public Vector3 NextLight = new Vector3(1f, 0.7f, 0.5f);
+    [Tooltip("The other missing atoms, and the parts of the trail after the next atom that still lead to one.")]
     [Range(0f, 1f)] public float OtherLight = 0.05f;
     [Tooltip("Seconds to go from one light to the other.")]
     [Min(0.02f)] public float PathFade = 0.35f;
@@ -106,7 +170,8 @@ public class HubRace : MonoBehaviour
     private static readonly string[] ResultOptions = { "RETRY", "LEAVE" };
 
     private const float FloorGap = 0.05f;      // the ball stands this far above a floor position
-    private const float DropTimeout = 6f;      // safety: never stay without controls
+    private const float LandTimeout = 2f;      // safety: never stay without controls
+    private const float AtomPrefabSize = 1.11f;   // width of Atom.prefab at scale 1: the rings (1) and the electrons on them
 
     private Track _track;
     private HubRaceData _data;
@@ -131,7 +196,25 @@ public class HubRace : MonoBehaviour
     private Canvas _dipCanvas;
     private HubVoidFade _voidFade;
 
-    private float _dropTime;
+    // the suck-in, the arrival, the throw
+    private enum Picture { None, Suck, Arrive, Throw }
+    private Picture _picture;
+    private float _pictureTime;
+    private float _pictureSpeed = 1f;
+    private Vector3 _pictureFrom;        // where the drawn ball was
+    private bool _landed, _soft;         // soft = Flashes OFF
+    private float _landWait;
+    private bool _tookRestart;
+    private static readonly HashSet<string> s_arrived = new HashSet<string>();   // the races already seen in this play session
+    private BallVisuals _visuals;
+    private bool _ballTaken;             // we draw the ball
+    private Vector3 _ballScale, _ballPlace, _ballWay;
+    private Quaternion _ballTurn;
+    private float _ballSize, _ballStretch;
+    private float _ballFloor;            // the hole is in this floor: a ball lower than it is drawn through the hole
+    private HubRaceHole _sky;
+    private GameObject _skyObject;
+
     private bool _inWorld;        // the race has taken the hub over (see EnterWorld)
 
     // what we switched off, and must give back
@@ -169,8 +252,11 @@ public class HubRace : MonoBehaviour
     private const int FloorLights = 8;       // the lights of HubLightDirector
     private const int PathSize = 32;         // the size of the array in HubRaceTrail.shader: change both or none
     private const float LightRefresh = 0.2f;
-    private readonly float[] _pathLight = new float[PathSize];
+    private readonly float[] _pathLight = new float[PathSize];      // each part of the trail. Part i leads to atom i, the last part back to the start.
     private readonly float[] _pathTarget = new float[PathSize];
+    private readonly float[] _miniLight = new float[PathSize];      // each mini atom
+    private readonly float[] _miniTarget = new float[PathSize];
+    private readonly int[] _next = { -1, -1, -1 };                  // the next 3 missing atoms
     private readonly int[] _lightAtom = new int[FloorLights];       // the atom each light is on, -1 = none
     private readonly float[] _lightPower = new float[FloorLights];
     private readonly bool[] _lightKeep = new bool[FloorLights];
@@ -178,6 +264,7 @@ public class HubRace : MonoBehaviour
     private readonly float[] _closestDistance = new float[FloorLights];
     private Renderer[] _looks = new Renderer[0];
     private MaterialPropertyBlock _block;
+    private MaterialPropertyBlock _atomBlock;   // the paler core and glow of a ghost
     private HubSocketGlow[] _glows = new HubSocketGlow[0];
     private IResettable[] _extras = new IResettable[0];
     private float _nextLights;
@@ -189,6 +276,14 @@ public class HubRace : MonoBehaviour
     private static readonly int ShotId = Shader.PropertyToID("_HubRaceShot");
     private static readonly int CentreId = Shader.PropertyToID("_HubRaceCentre");
     private static readonly int BallId = Shader.PropertyToID("_HubRaceBall");
+    private static readonly int CoreColorId = Shader.PropertyToID("_CoreColor");
+    private static readonly int RimColorId = Shader.PropertyToID("_RimColor");
+    private static readonly int SwirlId = Shader.PropertyToID("_SwirlAmount");
+    private static readonly int HaloStrengthId = Shader.PropertyToID("_HaloStrength");
+    private static readonly int WaveStrengthId = Shader.PropertyToID("_WaveStrength");
+    private static readonly int WaveId = Shader.PropertyToID("_HubRaceWave");
+    private static readonly int RingsId = Shader.PropertyToID("_HubRacePull");
+    private static readonly int BorderId = Shader.PropertyToID("_HubRaceBorder");
     private static readonly int LightId = Shader.PropertyToID("_Light");
     private static readonly int LightOneId = Shader.PropertyToID("_LightOne");   // the same, for GPU instancing
 
@@ -200,6 +295,8 @@ public class HubRace : MonoBehaviour
     {
         Instance = null;
         s_quitting = false;
+        s_arrived.Clear();
+        PictureLightsOff();   // shader globals survive "Enter Play Mode without domain reload"
         Application.quitting -= OnQuitting;
         Application.quitting += OnQuitting;
     }
@@ -223,10 +320,12 @@ public class HubRace : MonoBehaviour
         }
 
         _motor = Player.GetComponent<KinematicCharacterMotor>();
+        _visuals = Player.GetComponent<BallVisuals>();
         _actions = new[] { Player.MoveAction, Player.JumpAction, Player.DashAction, Player.GroundPoundAction,
                            Player.RunAction, Player.GravityFlipAction, Player.GlideAction };
         _actionWasOn = new bool[_actions.Length];
         _block = new MaterialPropertyBlock();
+        _atomBlock = new MaterialPropertyBlock();
         if (Player.PlayerCamera != null) _axis = Player.PlayerCamera.GetComponent<CinemachineInputAxisController>();
         if (ShotCamera != null) ShotCamera.gameObject.SetActive(false);
 
@@ -270,17 +369,22 @@ public class HubRace : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (_ballTaken) DrawBall();
+        if (_sky != null) _sky.Draw();
         if (_lookOn) UpdateLook(Mathf.Min(Time.unscaledDeltaTime, 0.05f));
         if (!_closing) return;
         _closing = false;
         Unfreeze();
-        if (!_inWorld && _dip == Dip.None) GiveMenuBack();   // CANCEL
+        if (State == RaceState.Off && _dip == Dip.None) GiveMenuBack();   // CANCEL (not SEAL: the race keeps it until its end)
     }
 
     private void Tick(float dt)
     {
         if (Time.timeScale == 0f) return;
-        UpdateDip(dt);
+        float slow = Mathf.Min(dt, 0.05f);   // a slow frame (the world changes in the dark) never eats a part of a picture
+        if (_picture == Picture.Suck) TickSuck(slow);
+        UpdateDip(slow);
+        if (_picture == Picture.Throw) TickThrow(slow);
         if (!_inWorld || _dip != Dip.None) return;
 
         if (State != RaceState.Won && State != RaceState.Lost && PausePressed())
@@ -291,14 +395,8 @@ public class HubRace : MonoBehaviour
 
         switch (State)
         {
-            case RaceState.Drop:
-                _dropTime += dt;
-                if (_dropTime > 0.1f && Player.CurrentState != CharacterState.Dead && _motor.GroundingStatus.IsStableOnGround)
-                {
-                    ControlsOn();
-                    State = RaceState.Ready;
-                }
-                else if (_dropTime > DropTimeout) Retry();
+            case RaceState.Arrive:
+                TickArrive(slow);
                 break;
 
             case RaceState.Ready:
@@ -426,6 +524,7 @@ public class HubRace : MonoBehaviour
     // ENTER, RETRY, LEAVE
     // ------------------------------------------------------------------
     // Called by HubRacePortal when the ball rolls over it
+    // (its edge: the ball stops there)
     public void OpenOffer(HubRacePortal portal)
     {
         if (!CanOpen()) return;
@@ -441,6 +540,7 @@ public class HubRace : MonoBehaviour
         _portal = portal;
         _data = portal.Data;
         Hud.SetColor(_data.Color);
+        portal.Hole.Near = 1f;
         _motor.BaseVelocity = Vector3.zero;   // it does not keep rolling when the card closes
         TakeMenu();
 
@@ -450,7 +550,7 @@ public class HubRace : MonoBehaviour
 
     private bool CanOpen()
     {
-        if (!isActiveAndEnabled || State != RaceState.Off || _inWorld || _dip != Dip.None || _card != Card.None || _closing) return false;
+        if (!isActiveAndEnabled || State != RaceState.Off || _picture != Picture.None || _inWorld || _dip != Dip.None || _card != Card.None || _closing) return false;
         if (Time.timeScale == 0f || RespawnManager.Instance == null || Player.CurrentState != CharacterState.Default) return false;
         if (HubUnlockDirector.Instance != null && HubUnlockDirector.Instance.IsPlaying) return false;
         if (HubVoidFade.Instance != null && HubVoidFade.Instance.IsRunning) return false;
@@ -462,12 +562,10 @@ public class HubRace : MonoBehaviour
     private void EnterWorld()
     {
         _inWorld = true;
-        _respawn = RespawnManager.Instance;
 
         // what the player did in the hub so far is kept, like at a checkpoint: a death in the race must not undo it
         _respawn.CommitAll();
         _hubReturn = _respawn.GetReturnPoint();
-        _respawn.RestartOverride = OnRestart;
 
         // the void fade of the hub sleeps: a death is a normal, fast one (its dark image is still ours to use)
         _voidFadeWasOn = _voidFade != null && _voidFade.enabled;
@@ -486,13 +584,9 @@ public class HubRace : MonoBehaviour
         Quaternion facing = StartFacing();
         Vector3 start = _data.StartPoint + Vector3.up * FloorGap;
         _respawn.SetReturnPoint(start, facing);
-        _respawn.RespawnAt(start + Vector3.up * _data.DropHeight, facing, true);
+        _respawn.RespawnAt(start, facing, true);
         CutCamera();
-
-        Sfx.Play(SfxType.RaceEnter);
-        _dropTime = 0f;
-        State = RaceState.Drop;
-        Hud.ShowRun(true);
+        BeginArrive();
     }
 
     private void NewRun()
@@ -516,7 +610,7 @@ public class HubRace : MonoBehaviour
 
         _track.RealAtom.gameObject.SetActive(false);
         _track.RealAtom.transform.position = Middle;
-        _track.RealAtom.transform.localScale = Vector3.one;
+        _track.RealAtom.transform.localScale = Vector3.one * AtomScale;
         ShowShotLights(false);
         AimPath();
         Hud.SetTime(TimeLeft);
@@ -526,14 +620,15 @@ public class HubRace : MonoBehaviour
     // The Restart button. true = we took care of it.
     private bool OnRestart()
     {
-        bool racing = State != RaceState.Off && State != RaceState.Drop;
+        bool racing = State != RaceState.Off && State != RaceState.Suck && State != RaceState.Arrive;
         if (racing && _card == Card.None && _dip == Dip.None) Retry();
         return true;
     }
 
-    // Everything as new, at once, without the drop
+    // Everything as new, at once, without the arrival
     private void Retry()
     {
+        EndPicture();
         NewRun();
         Quaternion facing = StartFacing();
         Vector3 start = _data.StartPoint + Vector3.up * FloorGap;
@@ -542,6 +637,7 @@ public class HubRace : MonoBehaviour
         CutCamera();
         ControlsOn();
         State = RaceState.Ready;
+        Hud.ShowRun(true);
     }
 
     private void Leave()
@@ -557,7 +653,9 @@ public class HubRace : MonoBehaviour
         Quaternion facing = _portal.LeavePoint != null ? _portal.LeavePoint.rotation : Quaternion.identity;
         _respawn.RespawnAt(place + Vector3.up * FloorGap, facing, true);   // the extras are still on: they go back as new
         CutCamera();
+        HubRacePortal portal = _portal;
         Cleanup();
+        BeginThrow(portal);
     }
 
     // ------------------------------------------------------------------
@@ -566,6 +664,7 @@ public class HubRace : MonoBehaviour
     private void Cleanup()
     {
         // each step on its own: a broken one must never keep the controls, the time or the menu
+        Safely(EndPicture);
         Safely(ShotCameraOff);
         Safely(Unfreeze);
         Safely(ControlsOn);
@@ -591,10 +690,11 @@ public class HubRace : MonoBehaviour
 
     private void GiveWorldBack()
     {
+        if (_tookRestart && _respawn != null) _respawn.RestartOverride = null;
+        _tookRestart = false;
         if (!_inWorld) return;
         _inWorld = false;
 
-        if (_respawn != null) _respawn.RestartOverride = null;
         if (s_quitting || !gameObject.scene.isLoaded) return;
 
         // the dangers go back to their starting point: they begin the next race the same way
@@ -762,7 +862,7 @@ public class HubRace : MonoBehaviour
         if (option == "SEAL")
         {
             ControlsOff();
-            StartDip(Dip.Enter);
+            BeginSuck();
         }
         else if (option == "RETRY") Retry();
         else if (option == "LEAVE") Leave();
@@ -832,7 +932,7 @@ public class HubRace : MonoBehaviour
         if (_dipTime < 0f) return;
         _dipTime += dt;
 
-        float dipIn = _voidFade != null ? _voidFade.DipIn : 0f;
+        float dipIn = _voidFade != null ? DipIn : 0f;
         if (_dip != Dip.None && _dipTime >= dipIn)
         {
             if (_dip == Dip.Enter) EnterWorld();
@@ -847,9 +947,12 @@ public class HubRace : MonoBehaviour
 
         float back = _dipTime - dipIn - _voidFade.DipHold;
         float dark = back <= 0f ? Mathf.Clamp01(_dipTime / dipIn) : 1f - Mathf.Clamp01(back / _voidFade.DipOut);
-        ShowDip(_voidFade.DipDarkness * Mathf.SmoothStep(0f, 1f, dark));
+        ShowDip((State == RaceState.Off ? _voidFade.DipDarkness : 1f) * Mathf.SmoothStep(0f, 1f, dark));
         if (back >= _voidFade.DipOut) EndDip();
     }
+
+    // the dark of SEAL is the end of the flash. Flashes OFF: a slower, soft one.
+    private float DipIn => _picture == Picture.Suck && _soft ? SuckClose : _voidFade.DipIn;
 
     private void EndDip()
     {
@@ -901,6 +1004,7 @@ public class HubRace : MonoBehaviour
     // THE SHOT: every mini atom is taken. The game is frozen (the ball too, even in the air), so everything here runs on its own clock.
     // ------------------------------------------------------------------
     private Vector3 Middle => _data.StartPoint + Vector3.up * RealAtomHeight;
+    private float AtomScale => RealAtomSize / AtomPrefabSize;
 
     private void BeginShot()
     {
@@ -915,6 +1019,7 @@ public class HubRace : MonoBehaviour
         bool owned = NoteLibrary.IsRecovered(_data.NoteNumber);
         _track.RealAtom.gameObject.SetActive(true);
         _track.RealAtom.Arm(owned);
+        DressRealAtom(owned);
         _track.RealAtom.transform.localScale = Vector3.zero;
         ShowShotLights(true);
         Sfx.Play(SfxType.RaceWin);
@@ -924,21 +1029,50 @@ public class HubRace : MonoBehaviour
         ShotCameraOn();
     }
 
-    private void ShotCameraOn()
+    // Atom.Arm hides everything but the rings and the electrons of a ghost. A ghost keeps its core and a faint glow:
+    // the same parts, at the same size, with their own materials, only paler (property blocks: the materials are never changed).
+    private void DressRealAtom(bool ghost)
+    {
+        Transform atom = _track.RealAtom.transform;
+        Renderer core = Part(atom, "Nucleus"), glow = Part(atom, "Glow");
+        if (core != null)
+        {
+            core.enabled = true;
+            _atomBlock.Clear();
+            _atomBlock.SetColor(CoreColorId, GhostCore);
+            _atomBlock.SetColor(RimColorId, GhostRim);
+            _atomBlock.SetFloat(SwirlId, 0.1f);   // almost plain: a solid core, no dark patches
+            core.SetPropertyBlock(ghost ? _atomBlock : null);
+        }
+        if (glow != null)
+        {
+            glow.enabled = true;
+            _atomBlock.Clear();
+            _atomBlock.SetFloat(HaloStrengthId, GhostGlow);
+            _atomBlock.SetFloat(WaveStrengthId, 0f);
+            glow.SetPropertyBlock(ghost ? _atomBlock : null);
+        }
+
+        // the light column is drawn before the atom: never over its rings
+        if (_track.Column != null && _track.Column.TryGetComponent(out Renderer column)) column.sortingOrder = -1;
+    }
+
+    private static Renderer Part(Transform atom, string part)
+    {
+        Transform found = atom.Find(part);
+        return found != null ? found.GetComponent<Renderer>() : null;
+    }
+
+    // our camera takes over, at the exact view of the game. false = there is no camera
+    private bool TakeCamera()
     {
         CinemachineCamera cam = Player.PlayerCamera;
-        if (ShotCamera == null || cam == null) return;
+        if (ShotCamera == null || cam == null) return false;
+        if (_shotCameraOn) return true;
 
-        // it takes over at the exact view of the game
         CameraState state = cam.State;
         _shotFrom = state.GetFinalPosition();
         _shotFromTurn = state.GetFinalOrientation();
-
-        // in front of the real atom, on the side the camera comes from
-        Vector3 side = Vector3.ProjectOnPlane(_shotFrom - Middle, Vector3.up);
-        side = side.sqrMagnitude > 0.01f ? side.normalized : Vector3.back;
-        _shotAt = Middle + side * ShotDistance + Vector3.up * ShotHeight;
-        _shotAtTurn = Quaternion.LookRotation(Middle - _shotAt, Vector3.up);
 
         _axisWasOn = _axis != null && _axis.enabled;
         if (_axisWasOn) _axis.enabled = false;
@@ -951,15 +1085,33 @@ public class HubRace : MonoBehaviour
         CutBlends();
         ShotCamera.gameObject.SetActive(true);
         _shotCameraOn = true;
+        return true;
+    }
+
+    // the view of the game camera once it is behind the ball, looking this way
+    private void ReadBackView(Vector3 toward)
+    {
+        CutCamera(toward);
+        CameraState state = Player.PlayerCamera.State;
+        _shotBackPlace = state.GetFinalPosition();
+        _shotBackTurn = state.GetFinalOrientation();
+    }
+
+    private void ShotCameraOn()
+    {
+        if (!TakeCamera()) return;
+
+        // in front of the real atom, on the side the camera comes from
+        Vector3 side = Vector3.ProjectOnPlane(_shotFrom - Middle, Vector3.up);
+        side = side.sqrMagnitude > 0.01f ? side.normalized : Vector3.back;
+        _shotAt = Middle + side * ShotDistance + Vector3.up * ShotHeight;
+        _shotAtTurn = Quaternion.LookRotation(Middle - _shotAt, Vector3.up);
 
         // where the shot ends: behind the ball, turned toward the atom. We read this view now, and aim the game camera again
         // when the time runs (EndShot): with a stopped time its orbit adds the same turn at every update and drifts away.
         _shotToward = Vector3.ProjectOnPlane(Middle - Player.BallCenterPosition, Vector3.up);
         if (_shotToward.sqrMagnitude < 1f) _shotToward = _shotFromTurn * Vector3.forward;
-        CutCamera(_shotToward);
-        state = cam.State;
-        _shotBackPlace = state.GetFinalPosition();
-        _shotBackTurn = state.GetFinalOrientation();
+        ReadBackView(_shotToward);
     }
 
     private void ShotCameraOff()
@@ -1031,7 +1183,7 @@ public class HubRace : MonoBehaviour
         float formed = ShotMove + ShotHold * 0.35f;
         Transform atom = _track.RealAtom.transform;
         float grown = Mathf.Clamp01((_shotTime - formed * 0.85f) / 0.35f);
-        atom.localScale = Vector3.one * (grown * (1f + 0.35f * Mathf.Sin(grown * Mathf.PI)));
+        atom.localScale = Vector3.one * (AtomScale * grown * (1f + 0.35f * Mathf.Sin(grown * Mathf.PI)));
         Shader.SetGlobalVector(ShotId, new Vector4(Mathf.Clamp01(_shotTime / formed), grown, 0f, 0f));
 
         // its electrons run on the game clock, which is stopped
@@ -1053,7 +1205,7 @@ public class HubRace : MonoBehaviour
     {
         if (_shotCameraOn) CutCamera(_shotToward);
         ShotCameraOff();
-        _track.RealAtom.transform.localScale = Vector3.one;
+        _track.RealAtom.transform.localScale = Vector3.one * AtomScale;
         Shader.SetGlobalVector(ShotId, new Vector4(1f, 1f, 0f, 0f));
         if (_track.Comets != null) _track.Comets.SetActive(false);
         State = RaceState.AtomReady;
@@ -1069,14 +1221,352 @@ public class HubRace : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
+    // THE DRAWN BALL: in the 3 pictures below the character stands still, only its picture moves (the same way as HubVoidFade)
+    // ------------------------------------------------------------------
+    private void TakeBall()
+    {
+        if (_ballTaken || _visuals == null || _visuals.BallMesh == null) return;
+        _ballTaken = true;
+        _ballScale = _visuals.BallMesh.localScale;
+        _ballTurn = _visuals.BallMesh.rotation;
+        _ballPlace = _visuals.BallMesh.position;
+        _ballWay = Vector3.zero;
+        _ballSize = _ballStretch = 1f;
+        _visuals.BeginFade(true, 0f);
+        Vfx.StopLoops();   // the small sparks around the ball
+    }
+
+    // whole again, on its character
+    private void GiveBall()
+    {
+        if (!_ballTaken) return;
+        _ballTaken = false;
+        if (_visuals != null) _visuals.EndFade();
+        if (HubLightDirector.Instance != null) HubLightDirector.Instance.HaloScale = 1f;
+        if (Player != null) Vfx.SetPower(Player.CurrentPower);
+    }
+
+    // size = 1 is the real ball. stretch = how long it is along its way (it gets thinner).
+    private void MoveBall(Vector3 place, float size, float stretch)
+    {
+        Vector3 way = place - _ballPlace;
+        if (way.sqrMagnitude > 1e-6f) _ballWay = way.normalized;
+        _ballPlace = place;
+        _ballSize = size;
+        _ballStretch = Mathf.Max(stretch, 0.2f);
+    }
+
+    // after BallVisuals (see the execution order)
+    private void DrawBall()
+    {
+        Transform ball = _visuals.BallMesh;
+        float size = _ballSize;
+        if (size <= 0.12f)
+        {
+            _visuals.BallRenderer.enabled = false;   // BallVisuals switches it on again at each frame
+            return;
+        }
+
+        // Lower than the floor: the real floor would hide it. We draw it smaller and closer on the same line from the eye,
+        // just above the floor: the picture is exactly the same, and it is seen through the hole.
+        Vector3 place = _ballPlace;
+        float radius = _visuals.BallRadius * size, floor = _ballFloor + 0.08f;
+        if (place.y - radius < floor)
+        {
+            Vector3 eye = _shotCameraOn ? ShotCamera.transform.position : Player.PlayerCamera.State.GetFinalPosition();
+            float k = Mathf.Clamp01((eye.y - floor) / Mathf.Max(eye.y - place.y + radius, 0.01f));
+            place = eye + (place - eye) * k;
+            size *= k;
+        }
+
+        float thin = 1f / Mathf.Sqrt(_ballStretch);
+        ball.position = place;
+        ball.rotation = _ballWay.sqrMagnitude > 0.5f
+            ? Quaternion.Slerp(_ballTurn, Quaternion.LookRotation(_ballWay), Mathf.Clamp01(Mathf.Abs(_ballStretch - 1f) * 4f)) : _ballTurn;
+        ball.localScale = Vector3.Scale(_ballScale, new Vector3(thin, thin, _ballStretch)) * size;
+    }
+
+    // Ends the picture that runs, whatever it is, at any moment. Safe to call twice.
+    private void EndPicture()
+    {
+        Picture picture = _picture;
+        _picture = Picture.None;
+        GiveBall();
+        PictureLightsOff();
+        if (_portal != null) _portal.Scripted = false;
+        if (_skyObject != null) _skyObject.SetActive(false);
+        _sky = null;
+        if (_track != null && _track.Wave != null) _track.Wave.SetActive(false);
+        if (picture == Picture.Arrive)
+        {
+            ShowShotLights(false);
+            ShotCameraOff();
+        }
+    }
+
+    private static void PictureLightsOff()
+    {
+        Shader.SetGlobalVector(WaveId, Vector4.zero);
+        Shader.SetGlobalVector(RingsId, Vector4.zero);
+        Shader.SetGlobalFloat(BorderId, 0f);
+    }
+
+    private static float Smooth(float t) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
+
+    // ------------------------------------------------------------------
+    // SUCKED IN (after SEAL)
+    // ------------------------------------------------------------------
+    private void BeginSuck()
+    {
+        State = RaceState.Suck;
+        _picture = Picture.Suck;
+        _pictureTime = 0f;
+        _soft = !GameSettings.Flashes;
+        _respawn = RespawnManager.Instance;
+        _respawn.RestartOverride = OnRestart;   // the Restart button must not bring the ball back in the middle of it
+        _tookRestart = true;
+
+        TakeBall();
+        _pictureFrom = Player.BallCenterPosition;
+        _ballFloor = _portal.transform.position.y;
+        _portal.Scripted = true;
+        _portal.Hole.Flash = _soft ? 0f : CloseFlash;
+        Sfx.Play(SfxType.RaceSuck);
+
+        if (!TakeCamera()) return;
+        Vector3 middle = _portal.transform.position;
+        Vector3 side = Vector3.ProjectOnPlane(_shotFrom - middle, Vector3.up);
+        side = side.sqrMagnitude > 0.01f ? side.normalized : Vector3.back;
+        _shotAt = middle + side * SuckCamera.x + Vector3.up * SuckCamera.y;
+        _shotAtTurn = Quaternion.LookRotation(middle - _shotAt, Vector3.up);
+    }
+
+    private void TickSuck(float dt)
+    {
+        _pictureTime += dt;
+        float t = _pictureTime;
+        float drop = SuckPull + SuckSpin, end = drop + SuckClose;
+        HubRaceHole hole = _portal.Hole;
+        Vector3 middle = _portal.transform.position;
+
+        Vector3 out0 = Vector3.ProjectOnPlane(_pictureFrom - middle, Vector3.up);
+        float from = out0.magnitude, edge = _portal.NearSize;
+        out0 = from > 0.05f ? out0 / from : Vector3.back;
+
+        // the hole: its edge reaches for the ball, lets go, then it closes
+        float reach = Smooth(t / SuckPull) * (1f - Smooth((t - SuckPull) / (SuckSpin * 0.5f)));
+        hole.PullToward = out0;
+        hole.Pull = SuckEdge * reach;
+        hole.Near = 1f;
+        hole.Radius = Mathf.Lerp(hole.Radius, edge, 1f - Mathf.Exp(-12f * dt));
+        hole.Open = 1f - Mathf.Clamp01((t - drop) / SuckClose);
+        float fast = Mathf.Clamp01(t / drop);
+        hole.Turn(Mathf.Lerp(_portal.Spin.y, _portal.Spin.y * 5f, fast * fast) * dt, Mathf.Lerp(_portal.Flow.y, _portal.Flow.y * 3f, fast) * dt);
+
+        // the ball: to the edge, around and down, then in
+        float rest = Player.BallCenterPosition.y - middle.y;
+        float around = Mathf.Clamp01((t - SuckPull) / SuckSpin), fall = Mathf.Clamp01((t - drop) / SuckDrop);
+        float turned = SuckTurns * 360f * around * Mathf.Lerp(0.35f, 1f, around);
+        float radius = t < SuckPull ? Mathf.Lerp(from, edge, Smooth(t / SuckPull)) : Mathf.Lerp(edge, edge * 0.3f, around) * (1f - fall);
+        float height = Mathf.Lerp(rest, -1.4f, around * around) - 4f * fall * fall;
+        float size = Mathf.Lerp(1f, 0.55f, around) * (1f - fall);
+        float stretch = 1f + 0.25f * Smooth(t / SuckPull) + 0.9f * around + 0.8f * fall;
+        MoveBall(middle + Quaternion.AngleAxis(turned, Vector3.up) * out0 * radius + Vector3.up * height, size, stretch);
+        if (HubLightDirector.Instance != null) HubLightDirector.Instance.HaloScale = 1f - Smooth(around);
+
+        if (_shotCameraOn)
+        {
+            float k = Smooth(t / drop);
+            ShotCamera.transform.SetPositionAndRotation(Vector3.Lerp(_shotFrom, _shotAt, k), Quaternion.Slerp(_shotFromTurn, _shotAtTurn, k));
+        }
+
+        // the dark is complete just when the line is gone
+        if (_dip == Dip.None && _dipTime < 0f && t >= end - (_voidFade != null ? DipIn : 0f)) StartDip(Dip.Enter);
+    }
+
+    // ------------------------------------------------------------------
+    // THE ARRIVAL. The character already stands on the start, the ball is only drawn.
+    // ------------------------------------------------------------------
+    private void BeginArrive()
+    {
+        EndPicture();   // the one of the suck-in
+        State = RaceState.Arrive;
+        _picture = Picture.Arrive;
+        _pictureTime = 0f;
+        _pictureSpeed = s_arrived.Add(_data.Id) ? 1f : 1f / Mathf.Max(ArriveAgain, 0.1f);
+        _soft = !GameSettings.Flashes;
+        _landed = false;
+        _landWait = 0f;
+
+        TakeBall();
+        if (_ballTaken) _visuals.FadeComeBack(true);   // the skin it has in the race
+        _ballFloor = _data.StartPoint.y - 10f;
+        _ballPlace = SkyPlace;
+        MoveBall(SkyPlace, 0f, 1f);
+        if (HubLightDirector.Instance != null) HubLightDirector.Instance.HaloScale = 0f;
+
+        _skyObject = _track.SkyHole;
+        if (_skyObject != null)
+        {
+            _skyObject.transform.position = SkyPlace;
+            _skyObject.SetActive(true);
+            _sky = new HubRaceHole(_skyObject.GetComponent<Renderer>()) { Open = 0f, Radius = SkyHoleSize, Near = 1f };
+        }
+        if (_track.Wave != null) _track.Wave.SetActive(true);
+        ShowShotLights(false);
+        if (_track.Column != null) _track.Column.SetActive(true);
+        Shader.SetGlobalVector(WaveId, new Vector4(-10f, 0f, 0f, 1f));   // the trail waits for the wave
+
+        if (TakeCamera())
+        {
+            Quaternion ahead = StartFacing();
+            ReadBackView(ahead * Vector3.forward);
+            _shotAt = _data.StartPoint + ahead * ArriveCamera;
+            AimArrive(0f);
+        }
+        Sfx.Play(SfxType.RaceEnter);
+    }
+
+    private Vector3 SkyPlace => _data.StartPoint + Vector3.up * _data.DropHeight;
+
+    private void TickArrive(float dt)
+    {
+        _pictureTime += dt * _pictureSpeed;
+        float t = _pictureTime;
+        float land = ArriveOpen + ArriveFall, end = land + ArriveLook + ArriveBack;
+
+        // the sky opens, and closes behind the ball
+        float fall = Mathf.Clamp01((t - ArriveOpen) / ArriveFall);
+        if (_sky != null)
+        {
+            _sky.Open = t < land ? Smooth(t / ArriveOpen) : 1f - Mathf.Clamp01((t - land) / 0.35f);
+            _sky.Turn(160f * dt * _pictureSpeed, 2f * dt * _pictureSpeed);
+        }
+
+        // the ball: a streak that gets faster
+        Vector3 stand = Player.BallCenterPosition;
+        if (!_landed)
+        {
+            Vector3 place = Vector3.Lerp(SkyPlace, stand, fall * fall);
+            MoveBall(place, t < ArriveOpen * 0.9f ? 0f : Mathf.Lerp(0.8f, 1f, fall), 1f + 5f * Mathf.Sqrt(fall) * (1f - fall * fall * fall * fall));
+        }
+        else
+        {
+            // flat for a moment, then round
+            float squash = 1f - Mathf.Clamp01((t - land) / 0.22f);
+            _ballWay = Vector3.up;
+            _ballPlace = stand + Vector3.down * (0.16f * squash);
+            _ballStretch = 1f - 0.35f * squash;
+            _ballSize = 1f;
+        }
+
+        // the start calls it: rings that close, and a beam
+        float call = Smooth(t / land) * (_landed ? 1f - Mathf.Clamp01((t - land) / 0.15f) : 1f);
+        Shader.SetGlobalVector(RingsId, new Vector4(t * t * 1.6f, call * 0.9f, 13f, 0f));
+        Shader.SetGlobalVector(ShotId, new Vector4(0f, call * 0.7f, 0f, 0f));
+
+        if (!_landed && t >= land)
+        {
+            _landed = true;
+            Sfx.Play(SfxType.RaceLand);
+        }
+
+        // the wave, the trail behind it, then the borders
+        float wave = Mathf.Clamp01((t - land) / WaveTime), last = Smooth((end - t) / 0.4f);
+        float radius = 76f * wave * (1.6f - 0.6f * wave);
+        float front = _landed ? WaveLight * (1f - Smooth((wave - 0.75f) / 0.25f)) * (_soft ? 0.33f : 1f) : 0f;
+        Shader.SetGlobalVector(WaveId, new Vector4(_landed ? radius : -10f, front, WaveTrail * last, 1f));
+        float border = Mathf.Clamp01((t - land - WaveTime * 0.45f) / Mathf.Max(end - land - WaveTime * 0.45f, 0.1f));
+        Shader.SetGlobalFloat(BorderId, WaveBorder * Mathf.Sin(border * Mathf.PI));
+
+        HubLightDirector director = HubLightDirector.Instance;
+        if (director != null)
+        {
+            director.HaloScale = _landed ? Smooth((t - land) / 0.25f) : 0f;
+            for (int i = 1; i < FloorLights; i++) director.SetRaceLight(i, Middle, 1f, 0f);
+            director.SetRaceLight(0, Middle, 14f + radius, _landed ? 0.9f * (1f - wave) * (_soft ? 0.4f : 1f) : 0.35f * call);
+        }
+
+        AimArrive(t);
+        if (t < end) return;
+
+        // the end. The character has been standing here all the time.
+        if (Player.CurrentState != CharacterState.Dead && _motor.GroundingStatus.IsStableOnGround)
+        {
+            CutCamera(StartFacing() * Vector3.forward);
+            EndPicture();
+            State = RaceState.Ready;
+            Hud.ShowRun(true);
+            ControlsOn();
+        }
+        else if ((_landWait += dt) > LandTimeout) Retry();
+    }
+
+    // low on the ground, looking up at the hole, then down with the ball, then behind it
+    private void AimArrive(float t)
+    {
+        if (!_shotCameraOn) return;
+        float land = ArriveOpen + ArriveFall;
+        Vector3 flat = Vector3.ProjectOnPlane(_data.StartPoint - _shotAt, Vector3.up);
+        float away = Mathf.Max(flat.magnitude, 0.5f);
+
+        float High(float y) => Mathf.Atan2(y - _shotAt.y, away) * Mathf.Rad2Deg;
+        float top = High(SkyPlace.y), low = High(_data.StartPoint.y + 1f), ball = High(_ballPlace.y);
+
+        // it starts to come down a little before the ball and stops a little after it: never a hard turn, and the ball stays in the picture
+        float own = Mathf.Lerp(top, low, Smooth((t - ArriveOpen * 0.8f) / (ArriveFall + 0.25f)));
+        float pitch = t < ArriveOpen * 0.8f ? top : Mathf.Clamp(own, ball - 20f, ball + 20f);
+        Quaternion turn = Quaternion.LookRotation(flat) * Quaternion.Euler(-pitch, 0f, 0f);
+
+        float back = Smooth((t - land - ArriveLook) / ArriveBack);
+        ShotCamera.transform.SetPositionAndRotation(Vector3.Lerp(_shotAt, _shotBackPlace, back), Quaternion.Slerp(turn, _shotBackTurn, back));
+    }
+
+    // ------------------------------------------------------------------
+    // LEAVE: back in the hub, the hole opens again and throws the ball out beside it. The character already stands there.
+    // ------------------------------------------------------------------
+    private void BeginThrow(HubRacePortal portal)
+    {
+        if (portal == null || portal.Hole == null || _visuals == null) return;
+        ControlsOff();
+        TakeBall();
+        _picture = Picture.Throw;
+        _pictureTime = 0f;
+        _pictureFrom = portal.transform.position + Vector3.down * 0.6f;
+        _ballFloor = portal.transform.position.y;
+        portal.Scripted = true;
+        portal.Hole.Open = portal.Hole.Pull = portal.Hole.Flash = 0f;
+        MoveBall(_pictureFrom, 0f, 1f);
+    }
+
+    private void TickThrow(float dt)
+    {
+        _pictureTime += dt;
+        float t = Mathf.Clamp01(_pictureTime / ThrowTime);
+        HubRaceHole hole = _portal.Hole;
+        hole.Radius = _portal.NearSize;
+        hole.Near = 1f - t;
+        hole.Open = Smooth(t / 0.4f);
+        hole.Turn(_portal.Spin.y * dt, _portal.Flow.y * dt);
+
+        float k = Mathf.Clamp01((t - 0.15f) / 0.85f);
+        Vector3 place = Vector3.Lerp(_pictureFrom, Player.BallCenterPosition, k) + Vector3.up * (ThrowHeight * 4f * k * (1f - k));
+        MoveBall(place, Smooth(k / 0.3f), 1f + 0.35f * Mathf.Sin(k * Mathf.PI));
+        if (t < 1f) return;
+
+        EndPicture();
+        ControlsOn();
+    }
+
+    // ------------------------------------------------------------------
     // THE LOOK: a darker hub, the lights on the ground, the path
     // ------------------------------------------------------------------
     private void LookOn()
     {
         _lookOn = true;
-        _glows = Array.FindAll(FindObjectsByType<HubSocketGlow>(FindObjectsSortMode.None), glow => glow.Lock != null && glow.Lock.Id == _data.LockId);
+        if (HubLightDirector.Instance != null) HubLightDirector.Instance.SetRace(true, _track.Root.transform.Find("Blocks"));
+        _glows = FindObjectsByType<HubSocketGlow>(FindObjectsSortMode.None);   // every world
         foreach (HubSocketGlow glow in _glows) glow.InRace = true;
-        if (HubLightDirector.Instance != null) HubLightDirector.Instance.SetRace(true);
 
         _extras = _track.Root.GetComponentsInChildren<IResettable>(true);
         _looks = new Renderer[_track.Atoms.Length];
@@ -1086,7 +1576,7 @@ public class HubRace : MonoBehaviour
             _lightAtom[i] = -1;
             _lightPower[i] = 0f;
         }
-        for (int i = 0; i < PathSize; i++) _pathLight[i] = -1f;   // all of them are sent on the first frame
+        for (int i = 0; i < PathSize; i++) _pathLight[i] = _miniLight[i] = -1f;   // all of them are sent on the first frame
         _nextLights = 0f;
     }
 
@@ -1100,17 +1590,29 @@ public class HubRace : MonoBehaviour
         Shader.SetGlobalVector(ShotId, Vector4.zero);
     }
 
-    // which atoms (and which parts of the trail) are bright: the next 3 missing ones after the last one taken
+    // THE GUIDE. It follows the trail forward from the LAST atom taken, over the atoms already taken, and from the last atom of the trail to the first:
+    //   - to the next missing atom: the line and the arrows are bright
+    //   - from there to the last missing one: faint
+    //   - what is left leads to nothing: out
+    // The next 3 missing atoms are bright, the others are faint.
     private void AimPath()
     {
-        int count = _taken.Length;
-        for (int i = 0; i < PathSize; i++) _pathTarget[i] = i < count && !_taken[i] ? OtherLight : 0f;
+        for (int i = 0; i < PathSize; i++) _pathTarget[i] = _miniTarget[i] = 0f;
+        for (int i = 0; i < _next.Length; i++) _next[i] = -1;
 
-        int next = 0;
-        for (int step = 1; step <= count && next < 3; step++)
+        int count = _taken.Length, left = count - Taken, found = 0;
+        for (int step = 1; step <= count && left > 0; step++)
         {
             int i = (_lastTaken + step) % count;
-            if (!_taken[i]) _pathTarget[i] = NextLight[next++];
+            float light = found == 0 ? 1f : OtherLight;
+            if (i == 0 && _lastTaken >= 0) _pathTarget[count] = light;   // around the end: the part back to the start, then the first one
+            _pathTarget[i] = light;
+            if (_taken[i]) continue;
+
+            _miniTarget[i] = found < _next.Length ? NextLight[found] : OtherLight;
+            if (found < _next.Length) _next[found] = i;
+            found++;
+            left--;
         }
     }
 
@@ -1118,6 +1620,7 @@ public class HubRace : MonoBehaviour
     {
         Shader.SetGlobalVector(BallId, Player.BallCenterPosition);
         UpdatePath(dt);
+        UpdateMinis(dt);
         if (Time.timeScale > 0f || State == RaceState.Shot) UpdateFloorLights(dt);
     }
 
@@ -1130,20 +1633,30 @@ public class HubRace : MonoBehaviour
             if (_pathLight[i] == _pathTarget[i]) continue;
             changed = true;
             _pathLight[i] = _pathLight[i] < 0f ? _pathTarget[i] : Mathf.MoveTowards(_pathLight[i], _pathTarget[i], dt / PathFade);
-            if (i >= _looks.Length || _looks[i] == null) continue;
-
-            _block.SetFloat(LightId, _pathLight[i]);
-            _block.SetFloat(LightOneId, _pathLight[i]);
-            _looks[i].SetPropertyBlock(_block);
         }
         if (changed) Shader.SetGlobalFloatArray(PathId, _pathLight);
     }
 
-    // the 8 lights go to the closest missing atoms. A light never jumps: it fades out on one atom, then comes up on another.
+    private void UpdateMinis(float dt)
+    {
+        for (int i = 0; i < _looks.Length; i++)
+        {
+            if (_miniLight[i] == _miniTarget[i] || _looks[i] == null) continue;
+            _miniLight[i] = _miniLight[i] < 0f ? _miniTarget[i] : Mathf.MoveTowards(_miniLight[i], _miniTarget[i], dt / PathFade);
+
+            _block.SetFloat(LightId, _miniLight[i]);
+            _block.SetFloat(LightOneId, _miniLight[i]);
+            _looks[i].SetPropertyBlock(_block);
+        }
+    }
+
+    // the 8 lights go to the next 3 atoms and to the closest missing ones. A light never jumps: it fades out on one atom, then comes up on another.
     private void UpdateFloorLights(float dt)
     {
         HubLightDirector director = HubLightDirector.Instance;
         if (director == null) return;
+
+        if (State == RaceState.Arrive) return;   // dark: only the light of the wave (see TickArrive)
 
         bool atomThere = State == RaceState.Shot || State == RaceState.AtomReady;
         if (atomThere)
@@ -1161,7 +1674,7 @@ public class HubRace : MonoBehaviour
         {
             int atom = _lightAtom[i];
             bool keep = _lightKeep[i] && atom >= 0 && !_taken[atom];
-            _lightPower[i] = Mathf.MoveTowards(_lightPower[i], keep ? AtomLight : 0f, step);
+            _lightPower[i] = Mathf.MoveTowards(_lightPower[i], keep ? PowerOn(atom) : 0f, step);
 
             if (_lightPower[i] <= 0f && !keep && !atomThere)
             {
@@ -1174,11 +1687,21 @@ public class HubRace : MonoBehaviour
 
         // the real atom has the first light for itself, once the old ones are out
         if (!atomThere) return;
-        float grown = _track.RealAtom.transform.localScale.x;
+        float grown = _track.RealAtom.transform.localScale.x / AtomScale;
         if (grown > 0f) director.SetRaceLight(0, Middle, RealAtomLightRadius, AtomLight * Mathf.Min(grown, 1f));
     }
 
-    // fills _closest with the closest missing atoms, and says which lights are still on one of them
+    private float PowerOn(int atom) => NextRank(atom) >= 0 ? AtomLight : AtomLight * OtherAtomLight;
+
+    // 0, 1 or 2 for the next 3 atoms, -1 for the others
+    private int NextRank(int atom)
+    {
+        for (int i = 0; i < _next.Length; i++)
+            if (_next[i] == atom) return i;
+        return -1;
+    }
+
+    // fills _closest with the next 3 atoms, then the closest missing ones, and says which lights are still on one of them
     private void FindClosest()
     {
         for (int k = 0; k < FloorLights; k++)
@@ -1191,7 +1714,8 @@ public class HubRace : MonoBehaviour
         for (int i = 0; i < _taken.Length; i++)
         {
             if (_taken[i]) continue;
-            float distance = (_data.AtomPosition(i) - ball).sqrMagnitude;
+            int next = NextRank(i);
+            float distance = next >= 0 ? next - 3f : (_data.AtomPosition(i) - ball).sqrMagnitude;   // the next 3 always have theirs
             int k = FloorLights - 1;
             if (distance >= _closestDistance[k]) continue;
             for (; k > 0 && _closestDistance[k - 1] > distance; k--)

@@ -18,6 +18,8 @@ public class HubRaceData : ScriptableObject
         public Vector3 ReturnPoint;
         [Tooltip("Taken when the middle of the ball is closer than this. 0 = Pickup Radius. Smaller for an atom inside a flame, so it cannot be taken from the side.")]
         [Min(0f)] public float Reach;
+        [Tooltip("The mini atom is drawn this much higher than the others: above a raised fire jet (its collar is 0.4 high).")]
+        [Min(0f)] public float Lift;
         [Tooltip("Floor points the light on the ground goes through on the way to this atom (a step, a corner). Usually empty.")]
         public Vector3[] Via;
     }
@@ -74,7 +76,7 @@ public class HubRaceData : ScriptableObject
     [Header("Place")]
     [Tooltip("Floor position of the start, of the vortex and of the real atom.")]
     public Vector3 StartPoint;
-    [Tooltip("The ball drops from this height above the start (under the ceiling).")]
+    [Tooltip("The hole in the sky opens at this height above the start (under the ceiling). The ball comes out of it.")]
     [Min(0f)] public float DropHeight = 28f;
     [Tooltip("The closed zone. The 4 outer walls and the ceiling are made from it.")]
     public Bounds Bounds;
@@ -97,7 +99,7 @@ public class HubRaceData : ScriptableObject
 
     public Color Color => World != null ? World.Color : Color.white;
 
-    public Vector3 AtomPosition(int index) => Atoms[index].Position + Vector3.up * AtomHeight;
+    public Vector3 AtomPosition(int index) => Atoms[index].Position + Vector3.up * (AtomHeight + Atoms[index].Lift);
 
     public float ReachOf(int index) => Atoms[index].Reach > 0f ? Atoms[index].Reach : PickupRadius;
 

@@ -120,7 +120,9 @@ public enum SfxType
     MiniAtom,            // a mini atom is taken (HubRace raises the pitch a little each time)
     RaceTick,            // each of the last 10 seconds
     RaceWin,             // the last mini atom: the lights fly in and form the real atom
-    RaceLose             // time out
+    RaceLose,            // time out
+    RaceSuck,            // SEAL: the hole pulls the ball in (about 1.3 s)
+    RaceLand             // the ball hits the start of the race, the wave runs over the floor
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -427,6 +429,8 @@ public class Sfx : MonoBehaviour
             case SfxType.RaceTick: return SfxType.MenuMove;
             case SfxType.RaceWin: return SfxType.CircuitComplete;
             case SfxType.RaceLose: return SfxType.StarLost;
+            case SfxType.RaceSuck: return SfxType.GravityFlip;
+            case SfxType.RaceLand: return SfxType.GroundPoundImpact;
             default:
                 return type;
         }

@@ -48,6 +48,7 @@ Shader "Elemento/Hub/HubRaceWall"
             CBUFFER_END
 
             float4 _HubRaceBall;   // global, set by HubRace: xyz = the ball
+            float _HubRaceBorder;  // global, set by HubRace: the borders show for a moment at the arrival (0 = no)
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
             struct Varyings
@@ -86,6 +87,7 @@ Shader "Elemento/Hub/HubRaceWall"
                 float high = lerp(1.0, 0.33, saturate(IN.posWS.y / max(_Height, 1.0)));
 
                 float light = grid * _Faint * high + (grid + glow) * close * _Near + close * _Fill;
+                light += (grid + glow * 0.5) * _HubRaceBorder * high;
                 return half4(_Color.rgb * light, 1);
             }
             ENDHLSL

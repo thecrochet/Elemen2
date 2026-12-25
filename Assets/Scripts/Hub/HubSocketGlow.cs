@@ -38,9 +38,6 @@ public class HubSocketGlow : MonoBehaviour
     [Tooltip("Flash at the moment it opens, added to the light.")]
     [Range(0f, 1f)] public float OpenFlash = 0.8f;
 
-    [Tooltip("During a race in this world, its light is multiplied by this.")]
-    [Range(0f, 1f)] public float RaceDim = 0.25f;
-
     [Header("Spread (optional)")]
     [Tooltip("Where the light starts (the entrance of the world). Empty = every object together.")]
     public Transform SpreadFrom;
@@ -75,6 +72,7 @@ public class HubSocketGlow : MonoBehaviour
     private float _elapsed;   // seconds since the reveal
     private bool _done;       // every object is fully lit
     private bool _inRace;
+    private float _sentDim = 1f;   // the race dim of the last Apply
     private readonly List<float> _hiddenFar = new List<float>();   // spread: same as Target.Far, for each hidden object
 
     private const float LongAgo = 1e6f;
@@ -97,8 +95,12 @@ public class HubSocketGlow : MonoBehaviour
         Apply();
     }
 
+    // one value for the whole race: Race Dim on the HubLightDirector
+    private float RaceDim => _inRace && HubLightDirector.Instance != null ? HubLightDirector.Instance.RaceDim : 1f;
+
     private void Update()
     {
+        if (_sentDim != RaceDim) Apply();   // moved in the Inspector during a race
         if (_done || Lock == null || !Lock.IsRevealed) return;
 
         bool spreads = Spreads;
@@ -113,7 +115,7 @@ public class HubSocketGlow : MonoBehaviour
         Apply();
     }
 
-    // HubRace: a darker version of this world while its race runs
+    // HubRace: a darker version of this world while a race runs (every world, not only the one of the race)
     public bool InRace
     {
         get => _inRace;
@@ -242,6 +244,7 @@ public class HubSocketGlow : MonoBehaviour
 
     private void Apply()
     {
+        _sentDim = RaceDim;
         LightOf(_blend, out float brightness, out float zone);
         _zone = zone;
         bool spreads = Spreads;
@@ -276,6 +279,6 @@ public class HubSocketGlow : MonoBehaviour
             float left = 1f - blend;
             zone += OpenFlash * left * left * left * (GameSettings.Flashes ? 1f : 0f);
         }
-        if (_inRace) zone *= RaceDim;
+        zone *= RaceDim;
     }
 }

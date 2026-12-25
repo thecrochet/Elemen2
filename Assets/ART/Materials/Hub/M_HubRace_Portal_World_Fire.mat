@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: M_HubRace_Portal_World_Fire
-  m_Shader: {fileID: 4800000, guid: 5c15c0ee4790d564a93ed27ca3c8d61e, type: 3}
+  m_Shader: {fileID: 4800000, guid: 2d17a59e604679845b23af3c94fc7ac1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,25 +25,22 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Cull: 0
-    - _DepthBack: 0.27
-    - _DepthFront: 0.119
-    - _FlameHeight: 0.3
-    - _FlameSpeed: 0.6
-    - _FrontOnly: 0
-    - _HexScale: 5
-    - _InteriorAlpha: 0.25
-    - _Opacity: 1
-    - _Radius: 0.55
-    - _Slices: 4
-    - _TunnelDepth: 0.5
-    - _Turbulence: 0.25
+    - _Arms: 3
+    - _Dark: 0.45
+    - _EmberSize: 0.05
+    - _Glow: 0.16
+    - _Lip: 0.045
+    - _Narrow: 0.14
+    - _Ragged: 0.1
+    - _RimLine: 0.7
+    - _Twist: 1.1
     m_Colors:
-    - _CoreColor: {r: 1.8, g: 0.909, b: 0.585, a: 1}
-    - _FlameColor: {r: 0.9, g: 0.40499997, b: 0.225, a: 1}
-    - _HexColor: {r: 1.6, g: 0.71999997, b: 0.4, a: 1}
-    - _InteriorColor: {r: 0.12, g: 0.053999998, b: 0.03, a: 1}
-    - _SideColor: {r: 0, g: 0.8, b: 1.2, a: 1}
+    - _Color: {r: 1.6, g: 0.22784856, b: 0.05296762, a: 1}
+    - _Hot: {r: 3, g: 0.94401, b: 0.5119348, a: 1}
+    - _Motion: {r: 0, g: 0, b: 0, a: 1}
+    - _Pull: {r: 1, g: 0, b: 0, a: 1}
+    - _RimFill: {r: 0.03, g: 0.013499999, b: 0.0075, a: 1}
+    - _Shape: {r: 1.7, g: 1.7, b: 2, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &4422393418388135095

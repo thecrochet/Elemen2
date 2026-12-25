@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Elemento.Audio;
 using UnityEngine;
 
@@ -73,8 +74,13 @@ public class HubLightDirector : MonoBehaviour
     public Vector2 GlimmerDistance = new Vector2(10f, 24f);
 
     [Header("Hub race")]
-    [Tooltip("During a race the lobby and the sky are multiplied by this. (The world of the race has its own: Race Dim on its HubSocketGlow.)")]
-    [Range(0f, 1f)] public float RaceDim = 0.25f;
+    [Tooltip("HOW DARK A RACE IS. The only value to change, and you can move it while you play.\n" +
+             "During a race everything is multiplied by it: the platforms, the other worlds, the background props, the glow of the horizon, the sky.\n" +
+             "0 = black, 0.08 = thin faint outlines, 0.25 = the first version, 1 = the normal hub.\n" +
+             "Never dimmed: the ball and its halo, lava, fire jets, atoms, the trail, the borders.")]
+    [Range(0f, 1f)] public float RaceDim = 0.08f;
+    [Tooltip("The background props. Found by itself (HUB_BG_PROPS) if empty.")]
+    public Transform Background;
 
     [Header("Test")]
     [Range(-1, 5)] public int TestOpenedWorlds = -1;
@@ -97,6 +103,12 @@ public class HubLightDirector : MonoBehaviour
     private static readonly int FlashPosId = Shader.PropertyToID("_ElementoDarkFlashPos");
     private static readonly int FlashPowerId = Shader.PropertyToID("_ElementoDarkFlashPower");
     private static readonly int FlashTintId = Shader.PropertyToID("_ElementoDarkFlashTint");
+    private static readonly int ZoneId = Shader.PropertyToID("_ZoneLight");
+    private static readonly int[] ColorIds =
+    {
+        Shader.PropertyToID("_Color"), Shader.PropertyToID("_AccentColor"), Shader.PropertyToID("_EdgeColor"),
+        Shader.PropertyToID("_FillColor"), Shader.PropertyToID("_GlowColor")
+    };
     private static readonly int PropGlowId = Shader.PropertyToID("_ElementoDarkPropGlow");
 
     private struct Light
@@ -111,6 +123,17 @@ public class HubLightDirector : MonoBehaviour
     private readonly Vector4[] _flashPos = new Vector4[FlashCount];      // xyz = where, w = radius
     private readonly Vector4[] _flashPower = new Vector4[FlashCount];    // x = strength right now
     private readonly Light[] _lights = new Light[FlashCount];
+
+    // race: what has no light of its own to turn down wears a darker COPY of its material. The real materials are never changed.
+    private struct Darkened
+    {
+        public Renderer Renderer;
+        public Material Real;
+    }
+
+    private readonly List<Darkened> _darkened = new List<Darkened>();
+    private readonly Dictionary<Material, Material> _darkCopies = new Dictionary<Material, Material>();
+    private float _sentDim = -1f;
 
     private ElementoMusicEngine _engine;
     private float _nextEngineSearch;
@@ -161,6 +184,7 @@ public class HubLightDirector : MonoBehaviour
 
     private void OnDisable()
     {
+        Lighten();
         ListenTo(null);
         foreach (HubLock hubLock in Locks)
             if (hubLock != null) hubLock.Revealed -= OnRevealed;
@@ -203,11 +227,76 @@ public class HubLightDirector : MonoBehaviour
     // HUB RACE (HubRace only): the 8 lights belong to the race, everything else that asks for one is ignored.
     public bool InRace { get; private set; }
 
-    public void SetRace(bool on)
+    // raceBlocks = the platforms that exist only during the race
+    public void SetRace(bool on, Transform raceBlocks = null)
     {
         if (on == InRace) return;
         InRace = on;
         System.Array.Clear(_lights, 0, FlashCount);
+
+        Lighten();
+        if (!on) return;
+        if (Background == null)
+        {
+            GameObject props = GameObject.Find("HUB_BG_PROPS");
+            if (props != null) Background = props.transform;
+        }
+        Darken(Background);
+        Darken(raceBlocks);
+        SendDim();
+    }
+
+    private void Darken(Transform root)
+    {
+        if (root == null) return;
+
+        foreach (Renderer item in root.GetComponentsInChildren<Renderer>())
+        {
+            Material real = item.sharedMaterial;
+            if (real == null) continue;
+            if (!_darkCopies.TryGetValue(real, out Material copy))
+            {
+                copy = new Material(real) { hideFlags = HideFlags.DontSave };
+                _darkCopies.Add(real, copy);
+            }
+            item.sharedMaterial = copy;
+            _darkened.Add(new Darkened { Renderer = item, Real = real });
+        }
+    }
+
+    // safe to call twice
+    private void Lighten()
+    {
+        foreach (Darkened item in _darkened)
+            if (item.Renderer != null) item.Renderer.sharedMaterial = item.Real;
+        _darkened.Clear();
+
+        foreach (Material copy in _darkCopies.Values) Destroy(copy);
+        _darkCopies.Clear();
+        _sentDim = -1f;
+    }
+
+    private void SendDim()
+    {
+        _sentDim = RaceDim;
+        foreach (KeyValuePair<Material, Material> pair in _darkCopies)
+        {
+            Material real = pair.Key, copy = pair.Value;
+            if (real.HasProperty(ZoneId))   // the neon blocks: the light of their zone. The halo and the lights still show them.
+            {
+                float zone = real.GetFloat(ZoneId);
+                if (zone >= 0f) copy.SetFloat(ZoneId, zone * RaceDim);
+                continue;
+            }
+
+            foreach (int id in ColorIds)
+            {
+                if (!real.HasProperty(id)) continue;
+                Color color = real.GetColor(id) * RaceDim;
+                color.a = real.GetColor(id).a;
+                copy.SetColor(id, color);
+            }
+        }
     }
 
     // slot = 0 to 7. Only during a race.
@@ -293,6 +382,7 @@ public class HubLightDirector : MonoBehaviour
         Vector3 ball = Player != null ? Player.transform.position + Player.transform.up * BallCenterHeight : Vector3.zero;
 
         FindEngine();
+        if (InRace && _sentDim != RaceDim) SendDim();   // moved in the Inspector
 
         _opened = CountOpened();   // the burst comes from OnRevealed
 
