@@ -17,6 +17,9 @@ public class PowerCardRow : MonoBehaviour
     public Image BadgeFrame;
     public TMP_Text Badge;
 
+    [Tooltip("The smallest pill, in pixels (a short word like ON)")]
+    public float MinBadgeWidth = 92f;
+
     public void Set(string label, string badge, Color colour, TMP_FontAsset font, bool warning)
     {
         if (font != null)
@@ -40,5 +43,11 @@ public class PowerCardRow : MonoBehaviour
         Badge.text = badge;
         Badge.color = colour;
         BadgeFrame.color = new Color(colour.r, colour.g, colour.b, 0.7f);
+
+        // a long label shrinks its own text (Auto Size on the Label), it never squeezes the pill
+        LayoutElement size = BadgeFrame.GetComponent<LayoutElement>();
+        LayoutGroup box = BadgeFrame.GetComponent<LayoutGroup>();
+        if (size != null && box != null)
+            size.minWidth = Mathf.Max(MinBadgeWidth, Badge.GetPreferredValues(badge).x + box.padding.horizontal);
     }
 }

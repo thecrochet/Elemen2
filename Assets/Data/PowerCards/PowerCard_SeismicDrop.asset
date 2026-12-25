@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e6739d45a6f8cc4088b6b24f8bf7bff, type: 3}
+  m_Name: PowerCard_SeismicDrop
+  m_EditorClassIdentifier: Assembly-CSharp::PowerCardData
+  Element: 2
+  Title: SEISMIC DROP
+  Subtitle: // NEW POWER
+  LabCode: LAB // ARCADE_02
+  FileCode: 'FILE: PW-03 / UNSTABLE'
+  FigureLabel: "FIG.01 \u2014 POWER DIAGRAM"
+  TitleMaterial: {fileID: 2100000, guid: 1c032b8c0a105084f937a9887e37adc0, type: 2}
+  DiagramRig: {fileID: 2049020662588698230, guid: bbb3e72af8babe9438db5ee19bf3bc2a, type: 3}
+  StatusTitle: FLOOR // BREACH
+  ChargeLabel: GRAVIMETRIC CHARGE
+  UseFixedCharge: 0
+  FixedCharge: 50
+  StatusLines:
+  - Label: DENSITY COLLAPSE
+    Badge: UNSTABLE
+    Warning: 1
+  - Label: IMPACT SLAM
+    Badge: ARMED
+    Warning: 0
+  Note: Shatters weakened floors from above.
+  Hint:
+  - Key: 0
+    KeyboardText: 
+    GamepadText: 
+    Word: PRESS
+  - Key: 4
+    KeyboardText: 
+    GamepadText: 
+    Word: POUND TO BREAK
+  FooterLeft: "NEON ARCADE LAB \u2014 EXPERIMENTAL DIVISION"
+  FooterRight: "\xA9 LAB SYSTEM v2.4 // STABLE"
+  Accent: {r: 0.36078432, g: 1, b: 0.41568628, a: 1}
+  BarEndColour: {r: 0.78431374, g: 1, b: 0.47843137, a: 1}
+  WarningColour: {r: 1, g: 0.851, b: 0.4, a: 1}

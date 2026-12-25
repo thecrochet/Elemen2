@@ -90,9 +90,12 @@ public class PowerCardData : ScriptableObject
     public string FooterRight = "© LAB SYSTEM v2.4 // STABLE";
 
     [Header("Colour")]
-    [Tooltip("Charge %, charge bar and warning lines (#FFD966 for the base electricity)")]
+    [Tooltip("Charge %, charge bar, and the warning lines if they have no colour of their own (#FFD966 for the base electricity)")]
     public Color Accent = new Color(1f, 0.851f, 0.4f, 1f);
 
     [Tooltip("The right end of the charge bar (orange to yellow...). Alpha 0 = the whole bar takes the Accent")]
     public Color BarEndColour = new Color(1f, 0.851f, 0.4f, 0f);
+
+    [Tooltip("The icon and pill of the warning lines. Alpha 0 = they take the Accent")]
+    public Color WarningColour = new Color(1f, 0.851f, 0.4f, 0f);
 }

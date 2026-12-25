@@ -1748,6 +1748,7 @@ MonoBehaviour:
   WarningIcon: {fileID: 21300000, guid: 8c597b6e821c7304598f33c665a834a9, type: 3}
   BadgeFrame: {fileID: 1411263691013113796}
   Badge: {fileID: 8806773158779845160}
+  MinBadgeWidth: 92
 --- !u!1 &1003558821850882642
 GameObject:
   m_ObjectHideFlags: 0
@@ -9197,9 +9198,9 @@ MonoBehaviour:
   m_fontSize: 31
   m_fontSizeBase: 31
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 24
+  m_fontSizeMax: 31
   m_fontStyle: 0
   m_HorizontalAlignment: 1
   m_VerticalAlignment: 512
@@ -10224,12 +10225,18 @@ MonoBehaviour:
   Cards:
   - {fileID: 11400000, guid: d89cb30fc97093b44b48573618f438aa, type: 2}
   - {fileID: 11400000, guid: 57c15a07768c4df4e8c0cebc9deac834, type: 2}
+  - {fileID: 11400000, guid: 2aeac4419feae9c4e8eeadb138adfa54, type: 2}
+  - {fileID: 11400000, guid: 399314081afb1a24ba9799331146d478, type: 2}
+  - {fileID: 11400000, guid: 9caf0816509d28f4aa03edc930d54b4c, type: 2}
   AlwaysShow: 0
   MinCharge: 10
   ChargeFillTime: 1.2
   SkipAfter: 0.8
   FadeTime: 0.25
   BootTime: 0.9
+  ReviewSubtitle: // POWER FILE
+  ReviewCloseText: PRESS TO CLOSE
+  ReviewSkipAfter: 0.3
   CloseAction: {fileID: 0}
   MoveAction: {fileID: 0}
   DiagramTexture: {fileID: 8400000, guid: 9a674774c83fa2a4ba6b8b629da7bbd3, type: 2}

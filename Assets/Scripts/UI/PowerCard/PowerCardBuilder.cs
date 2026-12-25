@@ -21,6 +21,10 @@ using UnityEngine.UI;
 //   Makes the Fire card: its data, its diagram rig, its materials, and adds it to the card's list.
 //   Run it again to redraw the Fire rig. Data already there is never replaced.
 //
+// GameObject > Elemento > UI > Power Card (Earth, Air, Water)
+//   Makes the Seismic Drop, Vortex Lift and Osmotic Shift cards: data, diagram rigs, materials, and the card's list.
+//   Adds the second status row of Thermal Burst. Run it again to redraw the 3 rigs. Data already there is never replaced.
+//
 // All of them show a list of what they will do first and wait for OK.
 //
 //   Assets/Prefabs/UI/PowerCard/PowerCard.prefab        the card (Canvas + PowerCard script)
@@ -728,8 +732,11 @@ public static class PowerCardBuilder
     // the rings around the ball: each one turns at its own speed. "hot" = the two rings in the power's colour
     private static void MakeRings(Transform root, Art art, Material hot)
     {
-        Vector3 centre = new Vector3(BallAt.x, BallAt.y, 0.2f);
+        MakeRings(root, art, hot, new Vector3(BallAt.x, BallAt.y, 0.2f));
+    }
 
+    private static void MakeRings(Transform root, Art art, Material hot, Vector3 centre)
+    {
         DiagramLineArt core = LineArt(root, "Ring_Core", centre, hot, 0.35f, 0.4f);
         core.Rings = new[]
         {
@@ -764,18 +771,24 @@ public static class PowerCardBuilder
 
     private static Transform MakeBall(Transform root, string name, Material skin, PowerDiagramRig rig)
     {
+        MeshRenderer renderer = MakeBallAt(root, name, skin, BallAt, 1.3f);
+        rig.ClockRenderers = new Renderer[] { renderer };
+        return renderer.transform;
+    }
+
+    private static MeshRenderer MakeBallAt(Transform root, string name, Material skin, Vector2 at, float size)
+    {
         GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         ball.name = name;
         ball.transform.SetParent(root, false);
-        ball.transform.localPosition = BallAt;
+        ball.transform.localPosition = at;
         ball.transform.localRotation = Quaternion.Euler(20f, 30f, 0f);
-        ball.transform.localScale = Vector3.one * 1.3f;
+        ball.transform.localScale = Vector3.one * size;
         Object.DestroyImmediate(ball.GetComponent<Collider>());
 
         MeshRenderer renderer = ball.GetComponent<MeshRenderer>();
         Plain(renderer, skin);
-        rig.ClockRenderers = new Renderer[] { renderer };
-        return ball.transform;
+        return renderer;
     }
 
     // a wireframe block seen a little from the left: side face, front face, hatching, height scale
@@ -1189,6 +1202,787 @@ public static class PowerCardBuilder
         return ps;
     }
 
+    // ------------------------------------------------------------------
+    // EARTH, AIR, WATER: one menu for the three cards
+    // ------------------------------------------------------------------
+    private const string EarthRigPath = Root + "/Rig_SeismicDrop.prefab";
+    private const string AirRigPath = Root + "/Rig_VortexLift.prefab";
+    private const string WaterRigPath = Root + "/Rig_OsmoticShift.prefab";
+    private const string EarthDataPath = DataFolder + "/PowerCard_SeismicDrop.asset";
+    private const string AirDataPath = DataFolder + "/PowerCard_VortexLift.asset";
+    private const string WaterDataPath = DataFolder + "/PowerCard_OsmoticShift.asset";
+
+    private struct ElementArt
+    {
+        public Material BallEarth, BallAir, BallWater;
+        public Material TitleEarth, TitleAir, TitleWater;
+        public Material LineEarth, LineAir, LineWater;
+    }
+
+    [MenuItem("GameObject/Elemento/UI/Power Card (Earth, Air, Water)", false, 43)]
+    private static void BuildElements()
+    {
+        PowerCardData fire = AssetDatabase.LoadAssetAtPath<PowerCardData>(FireDataPath);
+        if (!File.Exists(CardPath) || fire == null)
+        {
+            EditorUtility.DisplayDialog("Power Card", "The Power Card and its Thermal Burst card must exist first (GameObject > Elemento > UI).", "OK");
+            return;
+        }
+
+        StringBuilder what = new StringBuilder();
+        what.AppendLine(RigLine(EarthRigPath));
+        what.AppendLine(RigLine(AirRigPath));
+        what.AppendLine(RigLine(WaterRigPath));
+        what.AppendLine(Line(File.Exists(EarthDataPath), "PowerCard_SeismicDrop data"));
+        what.AppendLine(Line(File.Exists(AirDataPath), "PowerCard_VortexLift data"));
+        what.AppendLine(Line(File.Exists(WaterDataPath), "PowerCard_OsmoticShift data"));
+        what.AppendLine(Line(HasExpansionRow(fire), "PowerCard_ThermalBurst data: row THERMAL EXPANSION / LOADED"));
+        what.AppendLine("  + if missing: M_PC_Ball, M_PC_Title, M_PC_Line for _Earth, _Air, _Water");
+        what.AppendLine("  CHANGED: PowerCard.prefab: the 3 cards added to Cards, long row labels shrink to fit");
+        what.AppendLine();
+        what.AppendLine("No file is deleted. No scene is touched.");
+
+        if (!EditorUtility.DisplayDialog("Build the Earth, Air and Water cards?", what.ToString(), "Build", "Cancel")) return;
+
+        Art art = MakeArt();
+        ElementArt skins = MakeElementArt(art);
+
+        PowerDiagramRig earthRig = SaveRig(EarthRigPath, root => FillEarthRig(root, art, skins));
+        PowerDiagramRig airRig = SaveRig(AirRigPath, root => FillAirRig(root, art, skins));
+        PowerDiagramRig waterRig = SaveRig(WaterRigPath, root => FillWaterRig(root, art, skins));
+
+        PowerCardData earth = MakeData(EarthDataPath, d => FillEarthData(d, skins, earthRig));
+        PowerCardData air = MakeData(AirDataPath, d => FillAirData(d, skins, airRig));
+        PowerCardData water = MakeData(WaterDataPath, d => FillWaterData(d, skins, waterRig));
+
+        if (!HasExpansionRow(fire))
+        {
+            List<PowerCardData.StatusLine> lines = new List<PowerCardData.StatusLine>(fire.StatusLines) { Status("THERMAL EXPANSION", "LOADED", false) };
+            fire.StatusLines = lines.ToArray();
+            EditorUtility.SetDirty(fire);
+        }
+
+        GameObject cardRoot = PrefabUtility.LoadPrefabContents(CardPath);
+        PowerCard card = cardRoot.GetComponent<PowerCard>();
+        List<PowerCardData> cards = new List<PowerCardData>(card.Cards);
+        foreach (PowerCardData data in new[] { earth, air, water })
+            if (!cards.Contains(data)) cards.Add(data);
+        card.Cards = cards.ToArray();
+        FitRowLabel(card.RowTemplate);
+        PrefabUtility.SaveAsPrefabAsset(cardRoot, CardPath);
+        PrefabUtility.UnloadPrefabContents(cardRoot);
+
+        AssetDatabase.SaveAssets();
+        Debug.Log("Power Card: Earth, Air and Water ready.");
+    }
+
+    private static string RigLine(string path)
+    {
+        string name = Path.GetFileName(path);
+        return File.Exists(path) ? "  CHANGED: " + name + " is redrawn (hand-made changes inside it are replaced)" : "  + " + name;
+    }
+
+    private static bool HasExpansionRow(PowerCardData fire)
+    {
+        return System.Array.Exists(fire.StatusLines, line => line.Label == "THERMAL EXPANSION");
+    }
+
+    // a long label shrinks a little instead of touching its pill
+    private static void FitRowLabel(PowerCardRow row)
+    {
+        if (row.Label.enableAutoSizing) return;   // already done: your own min and max are kept
+
+        row.Label.fontSizeMax = row.Label.fontSize;
+        row.Label.fontSizeMin = 24f;
+        row.Label.enableAutoSizing = true;
+    }
+
+    // the prefab stays the same file when it is redrawn, so the data keeps its link
+    private static PowerDiagramRig SaveRig(string path, System.Action<GameObject> fill)
+    {
+        bool exists = File.Exists(path);
+        GameObject rig = exists ? PrefabUtility.LoadPrefabContents(path) : new GameObject(Path.GetFileNameWithoutExtension(path));
+        if (exists) ClearChildren(rig.transform);
+        else rig.AddComponent<PowerDiagramRig>();
+
+        fill(rig);
+        PrefabUtility.SaveAsPrefabAsset(rig, path);
+
+        if (exists) PrefabUtility.UnloadPrefabContents(rig);
+        else Object.DestroyImmediate(rig);
+        return AssetDatabase.LoadAssetAtPath<PowerDiagramRig>(path);
+    }
+
+    private static PowerCardData MakeData(string path, System.Action<PowerCardData> fill)
+    {
+        PowerCardData data = AssetDatabase.LoadAssetAtPath<PowerCardData>(path);
+        if (data != null) return data;
+
+        data = ScriptableObject.CreateInstance<PowerCardData>();
+        fill(data);
+        AssetDatabase.CreateAsset(data, path);
+        return data;
+    }
+
+    private static ElementArt MakeElementArt(Art art)
+    {
+        ElementArt e = new ElementArt();
+
+        Shader line = Shader.Find("Sprites/Default");
+        e.LineEarth = MakeMaterial(ArtFolder, "M_PC_LineEarth", line, m => m.color = new Color(0.3f, 1.1f, 0.35f, 1f));
+        e.LineAir = MakeMaterial(ArtFolder, "M_PC_LineAir", line, m => m.color = new Color(0.95f, 1.1f, 1.2f, 1f));
+        e.LineWater = MakeMaterial(ArtFolder, "M_PC_LineWater", line, m => m.color = new Color(0.4f, 0.85f, 1.3f, 1f));
+
+        // the game's Earth ball is brown: on the card it is dark rock with green energy in its cracks (the reference)
+        e.BallEarth = MakeSkin("M_PC_Ball_Earth", "Elemento/Ball/Earth Diagram", "M_Ball_Earth", m =>
+        {
+            m.SetColor("_TintColor", new Color(0.05f, 0.3f, 0.08f, 1f));
+            m.SetColor("_RimColor", new Color(0.35f, 1.7f, 0.45f, 1f));
+            m.SetColor("_CrackGlow", new Color(0.45f, 2.2f, 0.55f, 1f));
+            m.SetColor("_RockLight", new Color(0.42f, 0.5f, 0.42f, 1f));
+            m.SetColor("_RockDark", new Color(0.07f, 0.12f, 0.08f, 1f));
+            m.SetFloat("_CoreRadius", 0.86f);
+        });
+        e.BallAir = MakeSkin("M_PC_Ball_Air", "Elemento/Ball/Air Diagram", "M_Ball_Air", null);
+        e.BallWater = MakeSkin("M_PC_Ball_Water", "Elemento/Ball/Water Diagram", "M_Ball_Water", null);
+
+        e.TitleEarth = Title("M_PC_Title_Earth", art, new Color(0.9f, 1f, 0.88f, 1f), new Color(0.25f, 1f, 0.3f, 0.75f));
+        e.TitleAir = Title("M_PC_Title_Air", art, Color.white, new Color(0.75f, 0.92f, 1f, 0.6f));
+        e.TitleWater = Title("M_PC_Title_Water", art, new Color(0.88f, 0.96f, 1f, 1f), new Color(0.18f, 0.55f, 1f, 0.8f));
+        return e;
+    }
+
+    // starts with the values of the real ball, then "change" adapts them to the diagram
+    private static Material MakeSkin(string name, string shader, string gameBall, System.Action<Material> change)
+    {
+        return MakeMaterial(ArtFolder, name, Shader.Find(shader), m =>
+        {
+            Material skin = AssetDatabase.LoadAssetAtPath<Material>(BallMaterials + "/" + gameBall + ".mat");
+            if (skin != null) CopyShared(skin, m);
+            if (change != null) change(m);
+        });
+    }
+
+    // CopyPropertiesFromMaterial also empties what only the new shader has (_CrackPower, _CoreGlow, _VaporColor...):
+    // this one only writes what both shaders know, the rest keeps the shader's default
+    private static void CopyShared(Material from, Material to)
+    {
+        Shader shader = from.shader;
+        for (int i = 0; i < shader.GetPropertyCount(); i++)
+        {
+            string name = shader.GetPropertyName(i);
+            if (!to.HasProperty(name)) continue;
+
+            switch (shader.GetPropertyType(i))
+            {
+                case UnityEngine.Rendering.ShaderPropertyType.Color: to.SetColor(name, from.GetColor(name)); break;
+                case UnityEngine.Rendering.ShaderPropertyType.Vector: to.SetVector(name, from.GetVector(name)); break;
+                case UnityEngine.Rendering.ShaderPropertyType.Float:
+                case UnityEngine.Rendering.ShaderPropertyType.Range: to.SetFloat(name, from.GetFloat(name)); break;
+            }
+        }
+    }
+
+    private static Material Title(string name, Art art, Color face, Color glow)
+    {
+        return GlowMaterial(name, art.TitleFont, m =>
+        {
+            m.CopyPropertiesFromMaterial(art.Title);   // same bevel as the base title
+            m.SetColor("_FaceColor", face);
+            m.SetColor("_GlowColor", glow);
+        });
+    }
+
+    // ---- texts (approved, Dec 24) ----
+    private static PowerCardData.StatusLine Status(string label, string badge, bool warning)
+    {
+        return new PowerCardData.StatusLine { Label = label, Badge = badge, Warning = warning };
+    }
+
+    private static PowerCardData.HintPart Hint(PowerCardData.HintKey key, string word)
+    {
+        return new PowerCardData.HintPart { Key = key, Word = word };   // the key's text is read from the Input Action
+    }
+
+    private static void FillEarthData(PowerCardData data, ElementArt skins, PowerDiagramRig rig)
+    {
+        data.Element = PowerUpType.Earth;
+        data.Title = "SEISMIC DROP";
+        data.FileCode = "FILE: PW-03 / UNSTABLE";
+        data.TitleMaterial = skins.TitleEarth;
+        data.DiagramRig = rig;
+        data.StatusTitle = "FLOOR // BREACH";
+        data.ChargeLabel = "GRAVIMETRIC CHARGE";
+        data.StatusLines = new[] { Status("DENSITY COLLAPSE", "UNSTABLE", true), Status("IMPACT SLAM", "ARMED", false) };
+        data.Note = "Shatters weakened floors from above.";
+        data.Hint = new[] { Hint(PowerCardData.HintKey.None, "PRESS"), Hint(PowerCardData.HintKey.GroundPound, "POUND TO BREAK") };
+        data.Accent = new Color32(0x5C, 0xFF, 0x6A, 255);
+        data.BarEndColour = new Color32(0xC8, 0xFF, 0x7A, 255);
+        data.WarningColour = Gold;
+    }
+
+    private static void FillAirData(PowerCardData data, ElementArt skins, PowerDiagramRig rig)
+    {
+        data.Element = PowerUpType.Air;
+        data.Title = "VORTEX LIFT";
+        data.FileCode = "FILE: PW-04 / UNSTABLE";
+        data.TitleMaterial = skins.TitleAir;
+        data.DiagramRig = rig;
+        data.StatusTitle = "DATA // STATUS";
+        data.ChargeLabel = "BUOYANCY CHARGE";
+        data.StatusLines = new[] { Status("LAMINAR FLOW", "UNSTABLE", true), Status("BERNOULLI EFFECT", "DEPLOYED", false) };
+        data.Note = "Holds lift in open air currents.";
+        data.Hint = new[]
+        {
+            Hint(PowerCardData.HintKey.Jump, "DOUBLE JUMP"), Hint(PowerCardData.HintKey.None, "+"), Hint(PowerCardData.HintKey.Glide, "HOLD TO GLIDE"),
+        };
+        data.Accent = new Color32(0xE6, 0xF6, 0xFF, 255);
+        data.BarEndColour = new Color32(0x9F, 0xE3, 0xFF, 255);
+        data.WarningColour = Gold;
+    }
+
+    private static void FillWaterData(PowerCardData data, ElementArt skins, PowerDiagramRig rig)
+    {
+        data.Element = PowerUpType.Water;
+        data.Title = "OSMOTIC SHIFT";
+        data.FileCode = "FILE: PW-05 / UNSTABLE";
+        data.TitleMaterial = skins.TitleWater;
+        data.DiagramRig = rig;
+        data.StatusTitle = "CEILING // VAPOR";
+        data.ChargeLabel = "HYDRO CHARGE";
+        data.StatusLines = new[] { Status("VAPOR CONDENSATION", "UNSTABLE", true), Status("PHASE INVERSION", "ACTIVATED", false) };
+        data.Note = "Turns the world upside down.";
+        data.Hint = new[] { Hint(PowerCardData.HintKey.None, "PRESS"), Hint(PowerCardData.HintKey.GravityFlip, "FLIP GRAVITY") };
+        data.Accent = new Color32(0x3F, 0xA9, 0xFF, 255);
+        data.BarEndColour = new Color32(0x8F, 0xE3, 0xFF, 255);
+        data.WarningColour = Gold;
+    }
+
+    // ---- parts shared by the three rigs ----
+    private static void MakeGuides(Transform root, Art art, Vector2 ball, float reach, DiagramLineArt.Segment[] more, DiagramLineArt.Cross[] marks)
+    {
+        DiagramLineArt plan = LineArt(root, "Blueprint_Construction", Vector3.forward * 2f, art.LineCyan, 0.1f, 0.6f);
+        List<DiagramLineArt.Segment> lines = new List<DiagramLineArt.Segment>
+        {
+            Seg(ball.x - reach, ball.y, ball.x + reach + 0.6f, ball.y, 0.014f, 0.1f, 0.35f),
+            Seg(ball.x, ball.y - reach, ball.x, ball.y + reach, 0.014f, 0.1f, 0.35f),
+        };
+        lines.AddRange(more);
+        plan.Segments = lines.ToArray();
+        plan.Crosses = marks;
+    }
+
+    private static DiagramArc MakePath(Transform root, string name, Vector2 from, Vector2 to, float height, float skew,
+        float delay, float drawTime, float loop, bool solid, Art art, Material hot)
+    {
+        Transform start = Empty("From_" + name, root, from).transform;
+        Transform end = Empty("To_" + name, root, to).transform;
+        DiagramArc arc = MakeArc(root, "Arc_" + name, start, end, height, delay, solid, art, hot);
+        arc.Skew = skew;
+        arc.DrawTime = drawTime;
+        arc.LoopTime = loop;
+        if (!solid) arc.GetComponent<LineRenderer>().textureScale = new Vector2(1.8f, 1f);   // short dashes on these long curves
+        return arc;
+    }
+
+    // the arrow head is replaced by something that travels with the tip
+    private static void Ride(DiagramArc arc, Transform rider)
+    {
+        if (arc.ArrowHead != null) Object.DestroyImmediate(arc.ArrowHead.gameObject);
+        arc.ArrowHead = null;
+        arc.Rider = rider;
+        rider.position = arc.To.position;
+    }
+
+    private static void TypeLabels(GameObject root, GameObject[] labels)
+    {
+        PowerCardBoot boot = root.GetComponent<PowerCardBoot>();
+        if (boot == null) boot = root.AddComponent<PowerCardBoot>();
+        boot.Steps = new PowerCardBoot.Step[labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+            boot.Steps[i] = Step(labels[i], 0.9f + i * 0.12f, 0.3f, PowerCardBoot.Style.Type);
+    }
+
+    // bright when born, transparent when it dies, always the colour of its material
+    private static void PlainFade(ParticleSystem ps)
+    {
+        Gradient gradient = new Gradient();
+        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0.7f, 0.5f), new GradientAlphaKey(0f, 1f) });
+        ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
+        fade.color = gradient;
+    }
+
+    private static void Push(ParticleSystem ps, Vector2 x, Vector2 y)
+    {
+        ParticleSystem.VelocityOverLifetimeModule push = ps.velocityOverLifetime;
+        push.enabled = true;
+        push.x = new ParticleSystem.MinMaxCurve(x.x, x.y);
+        push.y = new ParticleSystem.MinMaxCurve(y.x, y.y);
+        push.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+    }
+
+    // each particle drags a thin curling thread behind it
+    private static void Threads(ParticleSystem ps, float rate, float noiseStrength, float trailLife, Material material)
+    {
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = rate;
+
+        ParticleSystem.NoiseModule noise = ps.noise;
+        noise.enabled = true;
+        noise.strength = noiseStrength;
+        noise.frequency = 0.9f;
+        noise.scrollSpeed = 0.8f;
+        noise.quality = ParticleSystemNoiseQuality.Low;
+
+        ParticleSystem.TrailModule trails = ps.trails;
+        trails.enabled = true;
+        trails.ratio = 1f;
+        trails.lifetime = trailLife;
+        trails.minVertexDistance = 0.06f;
+        trails.widthOverTrail = new ParticleSystem.MinMaxCurve(0.7f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+        trails.inheritParticleColor = true;
+        ps.GetComponent<ParticleSystemRenderer>().trailMaterial = material;
+    }
+
+    // ------------------------------------------------------------------
+    // THE SEISMIC DROP BLUEPRINT: the earth ball rises, then slams through a floor slab
+    // ------------------------------------------------------------------
+    private static void FillEarthRig(GameObject root, Art art, ElementArt skins)
+    {
+        Transform t = root.transform;
+        PowerDiagramRig rig = root.GetComponent<PowerDiagramRig>();
+        rig.DiagramCamera = MakeCamera(t);
+
+        Vector2 ball = new Vector2(-2.05f, 0.75f);
+        Vector2 hit = new Vector2(2.35f, -1.85f);
+
+        MakeGuides(t, art, ball, 1.9f, new[]
+        {
+            Seg(hit.x, -3.75f, hit.x, 2.9f, 0.014f, 0.16f, 0.3f), Seg(-0.6f, 3.2f, 4.4f, 3.2f, 0.014f, 0.16f, 0.25f),
+            Seg(-1.7f, -3.55f, 0.7f, -3.55f, 0.014f, 0.16f, 0.3f),
+        }, new[]
+        {
+            Mark(0.1f, 3.2f, 0.24f, true, 0.5f), Mark(4.2f, 3.2f, 0.24f, true, 0.5f), Mark(-4.1f, -0.9f, 0.24f, true, 0.5f), Mark(-0.2f, -0.9f, 0.24f, true, 0.6f),
+            Mark(0.7f, -0.5f, 0.12f, false, 0.6f), Mark(3.9f, 1.9f, 0.12f, false, 0.5f), Mark(-0.4f, -3.0f, 0.1f, false, 0.5f),
+        });
+
+        MeshRenderer big = MakeBallAt(t, "Ball (earth skin)", skins.BallEarth, ball, 1.12f);
+        MakeRings(Rings(t, ball, 0.85f), art, skins.LineEarth, Vector3.zero);
+
+        const float loop = 3.4f;
+        MakePath(t, "1", new Vector2(-1.45f, 1.45f), new Vector2(1.95f, -1.75f), 2.25f, 0.62f, 0.7f, 0.6f, loop, false, art, skins.LineEarth);
+        MakePath(t, "2", new Vector2(-1.35f, 1.32f), new Vector2(2.12f, -1.75f), 2.1f, 0.68f, 0.85f, 0.6f, loop, false, art, skins.LineEarth);
+        DiagramArc main = MakePath(t, "Main", new Vector2(-1.22f, 1.15f), hit, 2f, 0.75f, 1.1f, 0.85f, loop, true, art, skins.LineEarth);
+        main.Accelerate = 0.8f;
+
+        MeshRenderer small = MakeBallAt(t, "Ball_Falling", skins.BallEarth, hit, 0.46f);
+        Ride(main, small.transform);
+        rig.ClockRenderers = new Renderer[] { big, small };
+
+        MakeFloor(t, art, skins, main, hit);
+
+        DiagramLineArt leaders = LineArt(t, "Leader_Lines", Vector3.zero, art.LineCyan, 0.9f, 0.4f);
+        leaders.Segments = new[]
+        {
+            Seg(-3.95f, 2.72f, -1.25f, 2.72f, 0.016f, 0f, 0.6f), Seg(-2.3f, 2.72f, -2.05f, 1.35f, 0.016f, 0f, 0.6f),
+            Seg(2.95f, 0.75f, 3.75f, 0.75f, 0.016f, 0f, 0.8f), Seg(2.95f, 0.75f, 2.35f, 0.25f, 0.016f, 0f, 0.8f),
+            Seg(2.95f, -0.75f, 4.6f, -0.75f, 0.016f, 0f, 0.8f), Seg(4.1f, -0.75f, 3.75f, -1.7f, 0.016f, 0f, 0.8f),
+        };
+        TypeLabels(root, new[]
+        {
+            Label(t, art, "Label_Ball", "BALL // BEDROCK CORE", new Vector2(-3.9f, 2.89f), 2.2f),
+            Label(t, art, "Label_POUND", "POUND", new Vector2(3f, 0.92f), 2.2f),
+            Label(t, art, "Label_Breach", "FLOOR // BREACH", new Vector2(2.98f, -0.6f), 1.8f),
+        });
+        MakeCrosshair(t, art, new[] { ball, new Vector2(0.4f, -0.4f), hit, new Vector2(1.0f, 2.6f) });
+    }
+
+    // two slabs side by side. The right one is made of two halves that swing open under the hit
+    private static void MakeFloor(Transform root, Art art, ElementArt skins, DiagramArc breaker, Vector2 hit)
+    {
+        const float top = -1.95f, bottom = -2.6f;
+        GameObject floor = Empty("Floor (blueprint slabs)", root, new Vector3(0f, 0f, 1f));
+
+        MakeSlab(floor.transform, "Slab_Left", art, new Vector2(-3.95f, top), 4f, bottom - top, 14, 0, 0.15f);
+        Transform left = MakeSlab(floor.transform, "Slab_Right_A", art, new Vector2(0.5f, top), hit.x - 0.5f, bottom - top, 6, 1, 0.25f);
+        Transform right = MakeSlab(floor.transform, "Slab_Right_B", art, new Vector2(4.2f, top), hit.x - 4.2f, bottom - top, 6, 1, 0.25f);
+
+        // the breach: cracks that run through the slab and under it, a torn dark opening, arcs that spread below
+        Random.State keep = Random.state;
+        Random.InitState(87);
+        List<DiagramLineArt.Segment> thin = new List<DiagramLineArt.Segment>();
+        List<DiagramLineArt.Segment> hot = new List<DiagramLineArt.Segment>();
+        List<DiagramLineArt.Segment> hole = new List<DiagramLineArt.Segment>();
+        const int branches = 15;
+        for (int i = 0; i < branches; i++)
+        {
+            float angle = Mathf.Lerp(188f, 352f, i / (branches - 1f)) + Random.Range(-4f, 4f);
+            float down = Mathf.Abs(Mathf.Sin(angle * Mathf.Deg2Rad));
+            float radius = 0.12f;
+            Vector2 at = Polar(radius, angle);
+            hole.Add(Seg(0f, 0.08f, at.x * 2.4f, -0.72f * down, 0.16f, 0f, 1f));
+
+            for (int k = 0; k < 4; k++)
+            {
+                radius += Random.Range(0.2f, 0.42f);
+                angle += Random.Range(-11f, 11f);
+                Vector2 next = Polar(radius, angle);
+                hot.Add(Seg(at.x, at.y, next.x, next.y, 0.038f - k * 0.008f, 0f, 1f - k * 0.2f));
+                if (k < 2) thin.Add(Seg(at.x, at.y, next.x, next.y, 0.014f, 0f, 0.45f));
+                if (k == 1 && i % 2 == 0)
+                {
+                    Vector2 fork = Polar(radius + 0.28f, angle + (Random.value < 0.5f ? -24f : 24f));
+                    hot.Add(Seg(next.x, next.y, fork.x, fork.y, 0.02f, 0f, 0.7f));
+                }
+                at = next;
+            }
+        }
+        Random.state = keep;
+
+        GameObject breach = Empty("Breach", root, new Vector3(hit.x, hit.y, 0f));
+        LineArt(breach.transform, "Cracks_Weak", new Vector3(0f, 0f, 0.9f), art.LineCyan, 0.8f, 0.3f).Segments = thin.ToArray();
+        DiagramLineArt opening = LineArt(breach.transform, "Hole", new Vector3(0f, 0f, 0.6f), art.Hole, 0f, 0f);
+        opening.Segments = hole.ToArray();
+        DiagramLineArt cracks = LineArt(breach.transform, "Cracks_Earth", new Vector3(0f, 0f, 0.5f), skins.LineEarth, 0f, 0f);
+        cracks.Segments = hot.ToArray();
+
+        float[] radii = { 0.65f, 0.95f, 1.25f, 1.55f };
+        Renderer[] waves = new Renderer[radii.Length];
+        for (int i = 0; i < radii.Length; i++)
+        {
+            DiagramLineArt wave = LineArt(breach.transform, "Shockwave_" + (i + 1), new Vector3(0f, -0.35f, 0.4f), skins.LineEarth, 0f, 0f);
+            wave.Rings = new[] { Arc(radii[i], 200f, 140f, 0.045f - i * 0.007f, 0f, 1f - i * 0.18f) };
+            waves[i] = wave.GetComponent<Renderer>();
+        }
+
+        // debris: square bits thrown up that fall back, and a short flash of sparks along the floor
+        ParticleSystem debris = Particles(breach.transform, "FX_FloorDebris", new Vector3(0f, 0.1f, -0.2f), skins.LineEarth, 90, 0.5f, 1.1f, 0.1f, 0.6f, 0.03f, 0.1f);
+        debris.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.Billboard;
+        PlainFade(debris);
+        Push(debris, new Vector2(-1.5f, 1.5f), new Vector2(1f, 3.4f));
+        ParticleSystem.ForceOverLifetimeModule fall = debris.forceOverLifetime;
+        fall.enabled = true;
+        fall.y = new ParticleSystem.MinMaxCurve(-5f);
+
+        ParticleSystem sparks = Particles(breach.transform, "FX_FloorSparks", new Vector3(0f, 0.05f, -0.2f), skins.LineEarth, 90, 0.2f, 0.5f, 0.3f, 1.2f, 0.02f, 0.045f);
+        PlainFade(sparks);
+        Push(sparks, new Vector2(-3.2f, 3.2f), new Vector2(0.1f, 1.6f));
+
+        DiagramBurst burst = breach.AddComponent<DiagramBurst>();
+        burst.Arc = breaker;
+        burst.HitAt = 0.97f;
+        burst.Cracks = cracks.GetComponent<Renderer>();
+        burst.Hole = opening.GetComponent<Renderer>();
+        burst.FlashColour = new Color(1.6f, 4f, 1.8f);
+        burst.GlowColour = new Color(0.3f, 1.1f, 0.35f);
+        burst.Waves = waves;
+        burst.WaveColour = new Color(0.3f, 1.1f, 0.35f);
+        burst.Pieces = new[]
+        {
+            new DiagramBurst.Piece { Part = left, Move = new Vector3(-0.08f, -0.02f, 0f), Turn = -6f },
+            new DiagramBurst.Piece { Part = right, Move = new Vector3(0.08f, -0.02f, 0f), Turn = 6f },
+        };
+        burst.Sprays = new[]
+        {
+            new DiagramBurst.Spray { Particles = debris, Count = 42 },
+            new DiagramBurst.Spray { Particles = sparks, Count = 40 },
+        };
+    }
+
+    // a wireframe slab seen a little from above (or from below: "side" = the depth goes down).
+    // The origin is one end of its top edge; a negative width draws it to the left (so it turns around its right end).
+    // jagged: 0 = clean ends, 1 = the far end is torn
+    private static Transform MakeSlab(Transform parent, string name, Art art, Vector2 origin, float width, float height, int columns, int jagged,
+        float delay, float depthX = 0.38f, float depthY = 0.24f)
+    {
+        GameObject slab = Empty(name, parent, origin);
+        bool flipped = width < 0f;
+        float a = 0f, b = width;
+
+        // the torn end: the same zigzag on both halves, so they fit together when closed
+        float[] tear = jagged > 0 ? new[] { 0f, 0.09f, -0.07f, 0.06f, -0.03f } : new[] { 0f, 0f, 0f, 0f, 0f };
+        float edge = 0f, back = depthY;   // the back edge is always the one that is hidden behind the front face
+
+        List<DiagramLineArt.Segment> edges = new List<DiagramLineArt.Segment>
+        {
+            Seg(a, edge, b, edge, 0.024f, 0f, 1f), Seg(a, height, b, height, 0.024f, 0f, 1f), Seg(a, edge, a, height, 0.024f, 0f, 1f),
+            Seg(a + depthX, back, b + depthX, back, 0.02f, 0f, 0.9f), Seg(a, edge, a + depthX, back, 0.02f, 0f, 0.9f), Seg(b, edge, b + depthX, back, 0.02f, 0f, 0.9f),
+        };
+        for (int i = 0; i < tear.Length - 1; i++)
+            edges.Add(Seg(b + tear[i], height * i / (tear.Length - 1f), b + tear[i + 1] * (i == tear.Length - 2 ? 0f : 1f), height * (i + 1f) / (tear.Length - 1f), 0.024f, 0f, 1f));
+
+        // the face on the right side is only seen on the end that has nothing beside it
+        float end = flipped ? a : b;
+        if (jagged == 0 || flipped)
+        {
+            edges.Add(Seg(end + depthX, back, end + depthX, height + back, 0.02f, 0f, 0.9f));
+            edges.Add(Seg(end, height, end + depthX, height + back, 0.02f, 0f, 0.9f));
+        }
+        LineArt(slab.transform, "Edges", Vector3.zero, art.LineCyan, delay, 0.4f).Segments = edges.ToArray();
+
+        List<DiagramLineArt.Segment> hatch = new List<DiagramLineArt.Segment> { Seg(a, height * 0.5f, b, height * 0.5f, 0.013f, 0f, 0.4f) };
+        for (int i = 1; i < columns; i++)
+        {
+            float x = Mathf.Lerp(a, b, (float)i / columns);
+            hatch.Add(Seg(x, edge, x, height, 0.013f, 0f, 0.35f));
+            hatch.Add(Seg(x, edge, x + depthX, back, 0.013f, 0f, 0.3f));
+        }
+        LineArt(slab.transform, "Hatching", Vector3.zero, art.LineCyan, delay + 0.25f, 0.6f).Segments = hatch.ToArray();
+        return slab.transform;
+    }
+
+    // ------------------------------------------------------------------
+    // THE VORTEX LIFT BLUEPRINT: jump, double jump, then a long glide under a wing
+    // ------------------------------------------------------------------
+    private static void FillAirRig(GameObject root, Art art, ElementArt skins)
+    {
+        Transform t = root.transform;
+        PowerDiagramRig rig = root.GetComponent<PowerDiagramRig>();
+        rig.DiagramCamera = MakeCamera(t);
+
+        Vector2 ball = new Vector2(-2.75f, -1.3f);
+        Vector2 ghost = new Vector2(-0.7f, 0.05f);
+        Vector2 peak = new Vector2(0.75f, 1.9f);
+        Vector2 landing = new Vector2(3.15f, -0.6f);
+
+        MakeGuides(t, art, ball, 1.65f, new[]
+        {
+            Seg(-1.9f, -3.3f, 4.5f, -3.3f, 0.016f, 0.16f, 0.6f), Seg(ghost.x, -3.3f, ghost.x, -0.35f, 0.014f, 0.16f, 0.3f),
+            Seg(landing.x, -3.3f, landing.x, -1f, 0.014f, 0.16f, 0.3f),
+        }, new[]
+        {
+            Mark(4.3f, 3.2f, 0.24f, true, 0.5f), Mark(ghost.x, -3.3f, 0.24f, true, 0.6f), Mark(landing.x, -3.3f, 0.24f, true, 0.6f),
+            Mark(-4.0f, 2.3f, 0.24f, true, 0.5f), Mark(0.9f, -2.2f, 0.12f, false, 0.6f), Mark(4.3f, -2.3f, 0.12f, false, 0.5f), Mark(-0.9f, -1.9f, 0.1f, false, 0.5f),
+        });
+
+        MeshRenderer big = MakeBallAt(t, "Ball (air skin)", skins.BallAir, ball, 1f);
+        MakeRings(Rings(t, ball, 0.75f), art, skins.LineAir, Vector3.zero);
+
+        // the three moves share one loop: jump, double jump, glide, a short hold, again
+        const float loop = 5.6f;
+        DiagramArc jump = MakePath(t, "Jump", new Vector2(-2.3f, -0.75f), ghost, 0.85f, 0.1f, 0.7f, 0.6f, loop, false, art, skins.LineAir);
+        MeshRenderer ghostBall = MakeBallAt(t, "Ball_Ghost", skins.BallAir, ghost, 0.42f);
+        Ride(jump, ghostBall.transform);
+
+        MakePath(t, "DoubleJump", ghost + new Vector2(0.02f, 0.24f), peak, 0.68f, -0.72f, 1.45f, 0.6f, loop, true, art, skins.LineAir);
+
+        DiagramArc glide = MakePath(t, "Glide", peak + new Vector2(0.12f, -0.04f), landing, 0.12f, 0.1f, 2.15f, 2f, loop, false, art, skins.LineAir);
+        glide.Wave = -0.3f;                                                              // dips, floats, then sinks to the end
+        glide.GetComponent<LineRenderer>().textureScale = new Vector2(4.5f, 1f);         // almost dots
+        for (int i = 0; i < 2; i++)
+        {
+            Vector2 aside = new Vector2(-0.05f, i == 0 ? 0.13f : -0.13f);
+            DiagramArc wind = MakePath(t, "Wind_" + (i + 1), glide.From.localPosition + (Vector3)aside, landing + aside * 0.7f, 0.12f, 0.1f, 2.3f + i * 0.12f, 2f, loop, true, art, skins.LineAir);
+            wind.Wave = i == 0 ? -0.24f : -0.36f;
+            wind.GetComponent<LineRenderer>().widthMultiplier = 0.012f;
+            Object.DestroyImmediate(wind.ArrowHead.gameObject);
+            wind.ArrowHead = null;
+        }
+
+        GameObject glider = Empty("Glider", t, landing);
+        MeshRenderer flying = MakeBallAt(glider.transform, "Ball_Gliding", skins.BallAir, Vector2.zero, 0.52f);
+        MakeWing(glider.transform, art);
+
+        ParticleSystem wisps = Particles(glider.transform, "FX_WindWisps", new Vector3(0f, 0.18f, 0.4f), skins.LineAir, 60, 0.7f, 1.2f, 0f, 0.15f, 0.015f, 0.035f);
+        ParticleSystem.MainModule wispMain = wisps.main;
+        wispMain.simulationSpace = ParticleSystemSimulationSpace.World;   // they stay behind, along the glide
+        PlainFade(wisps);
+        // born just above the ball and always rising: they never pass over the DOUBLE JUMP label below the glide
+        ParticleSystem.ShapeModule wispShape = wisps.shape;
+        wispShape.radius = 0.1f;
+        Push(wisps, new Vector2(-0.5f, -0.15f), new Vector2(0.15f, 0.4f));
+        Threads(wisps, 22f, 0.4f, 0.6f, skins.LineAir);
+        ParticleSystem.NoiseModule wispNoise = wisps.noise;
+        wispNoise.separateAxes = true;
+        wispNoise.strengthY = 0.12f;
+        wispNoise.strengthZ = 0f;
+        Ride(glide, glider.transform);
+
+        rig.ClockRenderers = new Renderer[] { big, ghostBall, flying };
+
+        DiagramLineArt leaders = LineArt(t, "Leader_Lines", Vector3.zero, art.LineCyan, 0.9f, 0.4f);
+        leaders.Segments = new[]
+        {
+            Seg(-4.4f, 0.62f, -1.85f, 0.62f, 0.016f, 0f, 0.6f), Seg(-3.1f, 0.62f, -2.8f, -0.75f, 0.016f, 0f, 0.6f),
+            Seg(-2.25f, 1.45f, -1.65f, 1.45f, 0.016f, 0f, 0.8f), Seg(-1.65f, 1.45f, -1.4f, 0.78f, 0.016f, 0f, 0.8f),
+            Seg(0.25f, 0.1f, 1.7f, 0.1f, 0.016f, 0f, 0.8f), Seg(0.25f, 0.1f, -0.4f, 0.95f, 0.016f, 0f, 0.8f),
+            Seg(2.75f, 2.62f, 4.55f, 2.62f, 0.016f, 0f, 0.8f), Seg(3.9f, 2.62f, 3.5f, 0.9f, 0.016f, 0f, 0.8f),
+        };
+        TypeLabels(root, new[]
+        {
+            Label(t, art, "Label_Ball", "BALL // VORTEX CORE", new Vector2(-4.35f, 0.79f), 2.2f),
+            Label(t, art, "Label_JUMP", "JUMP", new Vector2(-2.2f, 1.62f), 2.2f),
+            Label(t, art, "Label_DOUBLE_JUMP", "DOUBLE JUMP", new Vector2(0.3f, 0.27f), 2.1f),
+            Label(t, art, "Label_Canopy", "GLIDE // CANOPY", new Vector2(2.8f, 2.77f), 1.8f),
+        });
+        MakeCrosshair(t, art, new[] { ball, new Vector2(0.9f, -1.6f), landing, new Vector2(-1.2f, 2.5f) });
+    }
+
+    // a paraglider wing seen from the front: a crescent with ribs, and lines that hold the ball (origin = the ball)
+    private static void MakeWing(Transform glider, Art art)
+    {
+        const float half = 1.22f, tips = 0.72f;
+        const int ribs = 12;
+        List<DiagramLineArt.Segment> wing = new List<DiagramLineArt.Segment>();
+        List<DiagramLineArt.Segment> lines = new List<DiagramLineArt.Segment>();
+        Vector2 lastTop = Vector2.zero, lastLow = Vector2.zero, lastMiddle = Vector2.zero;
+
+        for (int i = 0; i <= ribs; i++)
+        {
+            float k = i * 2f / ribs - 1f;                     // -1 = left tip, 1 = right tip
+            float arch = Mathf.Sqrt(Mathf.Max(0f, 1f - k * k * 0.98f));
+            float x = Mathf.Sin(k * 1.45f) / Mathf.Sin(1.45f) * half;
+            Vector2 top = new Vector2(x, tips + 0.72f * arch);
+            Vector2 low = new Vector2(x * 0.96f, tips - 0.06f + 0.4f * arch);
+            Vector2 middle = (top + low) * 0.5f;
+
+            wing.Add(Seg(top.x, top.y, low.x, low.y, 0.014f, 0f, 0.65f));
+            if (i > 0)
+            {
+                wing.Add(Seg(lastTop.x, lastTop.y, top.x, top.y, 0.032f, 0f, 1f));
+                wing.Add(Seg(lastLow.x, lastLow.y, low.x, low.y, 0.024f, 0f, 1f));
+                wing.Add(Seg(lastMiddle.x, lastMiddle.y, middle.x, middle.y, 0.012f, 0f, 0.35f));
+            }
+            if (i % 2 == 0) lines.Add(Seg(low.x, low.y, x * 0.12f, 0.24f, 0.012f, 0f, 0.6f));
+
+            lastTop = top;
+            lastLow = low;
+            lastMiddle = middle;
+        }
+
+        LineArt(glider, "Wing", new Vector3(0f, 0f, 0.3f), art.LineCyan, 0f, 0f).Segments = wing.ToArray();
+        LineArt(glider, "Suspension_Lines", new Vector3(0f, 0f, 0.35f), art.LineCyan, 0f, 0f).Segments = lines.ToArray();
+    }
+
+    // ------------------------------------------------------------------
+    // THE OSMOTIC SHIFT BLUEPRINT: a ball of ice flies up to the ceiling and becomes vapour
+    // ------------------------------------------------------------------
+    private static void FillWaterRig(GameObject root, Art art, ElementArt skins)
+    {
+        Transform t = root.transform;
+        PowerDiagramRig rig = root.GetComponent<PowerDiagramRig>();
+        rig.DiagramCamera = MakeCamera(t);
+
+        Vector2 ball = new Vector2(-1.9f, -1.25f);
+        Vector2 top = new Vector2(2.95f, 2.3f);
+
+        MakeGuides(t, art, ball, 1.8f, new[]
+        {
+            Seg(-1.6f, -3.45f, 4.4f, -3.45f, 0.014f, 0.16f, 0.35f), Seg(top.x, -3.45f, top.x, -0.2f, 0.014f, 0.16f, 0.25f),
+            Seg(-4.4f, 1.55f, -2.4f, 1.55f, 0.014f, 0.16f, 0.2f),
+        }, new[]
+        {
+            Mark(top.x, -3.45f, 0.24f, true, 0.6f), Mark(-4.1f, 1.55f, 0.24f, true, 0.5f), Mark(1.2f, -2.3f, 0.24f, true, 0.6f),
+            Mark(4.1f, -1.6f, 0.12f, false, 0.6f), Mark(0.4f, -0.2f, 0.12f, false, 0.5f), Mark(-3.9f, -2.6f, 0.1f, false, 0.5f),
+        });
+
+        // the ceiling: a slab seen from below
+        GameObject ceiling = Empty("Ceiling (blueprint slab)", t, new Vector3(0f, 0f, 1f));
+        MakeSlab(ceiling.transform, "Slab", art, new Vector2(0f, 3.05f), 4.15f, 0.48f, 14, 0, 0.15f, 0.36f, -0.26f);
+
+        MeshRenderer big = MakeBallAt(t, "Ball (ice)", skins.BallWater, ball, 1.08f);
+        MakeRings(Rings(t, ball, 0.82f), art, skins.LineWater, Vector3.zero);
+
+        const float loop = 4.6f;
+        MakePath(t, "1", new Vector2(-1.7f, -0.55f), new Vector2(1.15f, 2.72f), 0.85f, -0.35f, 0.7f, 0.7f, loop, false, art, skins.LineWater);
+        MakePath(t, "2", new Vector2(-1.55f, -0.6f), new Vector2(1.85f, 2.72f), 0.65f, -0.25f, 0.9f, 0.7f, loop, false, art, skins.LineWater);
+        DiagramArc main = MakePath(t, "Main", new Vector2(-1.2f, -1.05f), top, -1.15f, 0.55f, 1.2f, 1.7f, loop, true, art, skins.LineWater);
+
+        MeshRenderer flying = MakeBallAt(t, "Ball_Ice_To_Vapor", skins.BallWater, top, 0.74f);
+        Ride(main, flying.transform);
+
+        // the cloud under the ceiling: three soft puffs, and curling threads that rise from the ball
+        Vector2[] puffAt = { new Vector2(2.95f, 2.3f), new Vector2(2.3f, 2.4f), new Vector2(3.65f, 2.35f) };
+        float[] puffSize = { 1.7f, 1.15f, 1.05f };
+        Renderer[] puffs = new Renderer[puffAt.Length];
+        for (int i = 0; i < puffs.Length; i++)
+        {
+            puffs[i] = MakeBallAt(t, "Vapor_Puff_" + (i + 1), skins.BallWater, puffAt[i], puffSize[i]);
+            puffs[i].transform.localPosition += Vector3.forward * (0.95f + i * 0.02f);
+            puffs[i].transform.localScale = new Vector3(puffSize[i] * 1.2f, puffSize[i] * 0.72f, 0.1f);
+            puffs[i].transform.localRotation = Quaternion.identity;
+        }
+
+        DiagramPhaseBlend blend = root.GetComponent<DiagramPhaseBlend>();
+        if (blend == null) blend = root.AddComponent<DiagramPhaseBlend>();
+        blend.Arc = main;
+        blend.Ball = flying;
+        blend.Puffs = puffs;
+        rig.ClockRenderers = new Renderer[] { big, flying, puffs[0], puffs[1], puffs[2] };
+
+        ParticleSystem steam = Particles(flying.transform, "FX_Vapor", Vector3.zero, skins.LineWater, 40, 0.8f, 1.5f, 0f, 0.2f, 0.015f, 0.03f);
+        ParticleSystem.MainModule steamMain = steam.main;
+        steamMain.simulationSpace = ParticleSystemSimulationSpace.World;
+        PlainFade(steam);
+        Push(steam, new Vector2(-0.35f, 0.1f), new Vector2(0.05f, 0.4f));
+        Threads(steam, 14f, 0.55f, 0.55f, skins.LineWater);
+
+        // droplets that fall from the ball in the rings
+        ParticleSystem drops = Particles(t, "FX_Droplets", new Vector3(ball.x, ball.y, 0.5f), skins.LineWater, 24, 0.6f, 1.2f, 0.1f, 0.4f, 0.02f, 0.045f);
+        PlainFade(drops);
+        ParticleSystem.EmissionModule dropRate = drops.emission;
+        dropRate.rateOverTime = 9f;
+        ParticleSystem.ShapeModule dropShape = drops.shape;
+        dropShape.radius = 0.62f;
+        ParticleSystem.ForceOverLifetimeModule fall = drops.forceOverLifetime;
+        fall.enabled = true;
+        fall.y = new ParticleSystem.MinMaxCurve(-1.2f);
+
+        MakeShards(t, skins.LineWater);
+
+        DiagramLineArt leaders = LineArt(t, "Leader_Lines", Vector3.zero, art.LineCyan, 0.9f, 0.4f);
+        leaders.Segments = new[]
+        {
+            Seg(-4.35f, 0.78f, -1.65f, 0.78f, 0.016f, 0f, 0.6f), Seg(-2.5f, 0.78f, -2.1f, -0.7f, 0.016f, 0f, 0.6f),
+            Seg(-0.05f, -2.5f, 0.4f, -2.5f, 0.016f, 0f, 0.8f), Seg(-0.05f, -2.5f, -1.4f, -1.6f, 0.016f, 0f, 0.8f),
+            Seg(3.85f, 1.45f, 4.55f, 1.45f, 0.016f, 0f, 0.8f), Seg(3.85f, 1.45f, 3.4f, 2.0f, 0.016f, 0f, 0.8f),
+            Seg(2.75f, 0.1f, 4.35f, 0.1f, 0.016f, 0f, 0.8f), Seg(2.75f, 0.1f, 2.05f, 0.45f, 0.016f, 0f, 0.8f),
+            Seg(-3.1f, 2.3f, -1.3f, 2.3f, 0.016f, 0f, 0.8f), Seg(-1.3f, 2.3f, 0.2f, 2.92f, 0.016f, 0f, 0.8f),
+        };
+        TypeLabels(root, new[]
+        {
+            Label(t, art, "Label_Ball", "BALL // OSMOTIC CORE", new Vector2(-4.3f, 0.95f), 2.2f),
+            Label(t, art, "Label_ICE", "ICE", new Vector2(0f, -2.33f), 2.2f),
+            Label(t, art, "Label_GRAVITY_FLIP", "GRAVITY FLIP", new Vector2(2.8f, 0.27f), 2.1f),
+            Label(t, art, "Label_VAPOR", "VAPOR", new Vector2(3.9f, 1.6f), 1.9f),
+            Label(t, art, "Label_Ceiling", "CEILING // VAPOR", new Vector2(-3.05f, 2.45f), 1.8f),
+        });
+        MakeCrosshair(t, art, new[] { ball, new Vector2(1.3f, -1.4f), top, new Vector2(-0.4f, 1.2f) });
+    }
+
+    // ice shards along the trajectory: small diamonds with one inner facet
+    private static void MakeShards(Transform root, Material material)
+    {
+        Vector3[] shards =   // x, y, size
+        {
+            new Vector3(1.25f, 1.55f, 0.17f), new Vector3(1.05f, 0.95f, 0.13f), new Vector3(1.75f, 1.25f, 0.1f),
+            new Vector3(1.5f, -0.75f, 0.14f), new Vector3(2.0f, -0.35f, 0.1f), new Vector3(3.3f, 1.35f, 0.08f),
+        };
+        List<DiagramLineArt.Segment> lines = new List<DiagramLineArt.Segment>();
+        foreach (Vector3 s in shards)
+        {
+            Vector2 up = new Vector2(s.x + s.z * 0.25f, s.y + s.z), low = new Vector2(s.x - s.z * 0.25f, s.y - s.z);
+            Vector2 left = new Vector2(s.x - s.z * 0.5f, s.y + s.z * 0.1f), right = new Vector2(s.x + s.z * 0.5f, s.y - s.z * 0.1f);
+            Vector2 inside = new Vector2(s.x + s.z * 0.1f, s.y - s.z * 0.1f);
+            lines.Add(Seg(up.x, up.y, right.x, right.y, 0.026f, 0f, 1f));
+            lines.Add(Seg(right.x, right.y, low.x, low.y, 0.026f, 0f, 0.8f));
+            lines.Add(Seg(low.x, low.y, left.x, left.y, 0.026f, 0f, 1f));
+            lines.Add(Seg(left.x, left.y, up.x, up.y, 0.026f, 0f, 0.8f));
+            lines.Add(Seg(up.x, up.y, inside.x, inside.y, 0.016f, 0f, 0.6f));
+            lines.Add(Seg(inside.x, inside.y, low.x, low.y, 0.016f, 0f, 0.6f));
+        }
+        LineArt(root, "Ice_Shards", new Vector3(0f, 0f, 0.3f), material, 1.3f, 0.8f).Segments = lines.ToArray();
+    }
+
+    // a holder that makes the rings smaller without changing their drawing
+    private static Transform Rings(Transform root, Vector2 at, float scale)
+    {
+        Transform holder = Empty("Rings", root, new Vector3(at.x, at.y, 0.2f)).transform;
+        holder.localScale = new Vector3(scale, scale, 1f);
+        return holder;
+    }
+
     // ---- small rig helpers ----
     private static DiagramLineArt.Segment Seg(float x1, float y1, float x2, float y2, float width, float dash, float light)
     {
@@ -1516,6 +2310,7 @@ public static class PowerCardBuilder
 
         script.Label = Text(row, "Label", "SURFACE ADHESION", 31f, BodyColour, TextAlignmentOptions.Left, 12f, null);
         script.Label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+        FitRowLabel(script);
 
         RectTransform badge = Ui("Badge", row);
         Image badgeFrame = badge.gameObject.AddComponent<Image>();

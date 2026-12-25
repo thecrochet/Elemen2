@@ -169,6 +169,12 @@ public class PowerCard : MonoBehaviour
     private bool _usingGamepad;
     private int _keyState = -1;
 
+    private RectTransform _controlHint;   // the small CONTROL HINT label, on the left of the hint box
+    private RectTransform _statusLine;    // the line under the status title
+    private Vector2 _controlHome;
+    private float _statusLineWidth;
+    private float _hintWidth;
+
     private bool _ready;              // the set up is done (Start, or the first review)
     private bool _review;             // opened from the menu, not by a gate
     private string _continueText = "";
@@ -226,9 +232,48 @@ public class PowerCard : MonoBehaviour
         if (KeyTemplate != null) KeyTemplate.SetActive(false);
         if (WordTemplate != null) WordTemplate.gameObject.SetActive(false);
 
+        FindLabels();
         ApplyFonts();
         CopyScreenMaterials();
         MakeRigs();
+    }
+
+    private void FindLabels()
+    {
+        if (HintRoot != null) _controlHint = HintRoot.parent.Find("ControlHint") as RectTransform;
+        if (_controlHint != null) _controlHome = _controlHint.anchoredPosition;
+
+        if (StatusTitleText != null) _statusLine = StatusTitleText.transform.parent.Find("StatusLine") as RectTransform;
+        if (_statusLine != null) _statusLineWidth = _statusLine.sizeDelta.x;
+    }
+
+    // a long status title gets a longer line, never a shorter one
+    private void FitStatusLine()
+    {
+        if (_statusLine == null) return;
+
+        float width = Mathf.Max(_statusLineWidth, StatusTitleText.GetPreferredValues(StatusTitleText.text).x);
+        _statusLine.sizeDelta = new Vector2(width, _statusLine.sizeDelta.y);
+    }
+
+    // a wide hint box (two keys) pushes the CONTROL HINT label to the left instead of covering it.
+    // Unity sizes the box at the end of a frame, so its width is compared each frame and used once it has changed
+    private void MakeRoomForHint()
+    {
+        if (_controlHint == null) return;
+
+        const float gap = 5f;
+        RectTransform box = (RectTransform)HintRoot;
+        if (Mathf.Approximately(box.rect.width, _hintWidth)) return;
+
+        _hintWidth = box.rect.width;
+        _controlHint.anchoredPosition = _controlHome;
+
+        Transform frame = box.parent;
+        float boxLeft = frame.InverseTransformPoint(box.TransformPoint(box.rect.min)).x;
+        float labelRight = frame.InverseTransformPoint(_controlHint.TransformPoint(_controlHint.rect.max)).x;
+        float over = labelRight + gap - boxLeft;
+        if (over > 0f) _controlHint.anchoredPosition = _controlHome + Vector2.left * over;
     }
 
     // own copies, so the project's materials are never changed by the game
@@ -264,23 +309,21 @@ public class PowerCard : MonoBehaviour
         }
     }
 
-    // rigs are made now (hidden) for the powers not seen yet, so nothing is created when the gate is crossed
+    // Rigs are made now (hidden) only for the gates of this level whose card was not seen yet, so nothing is
+    // created when such a gate is crossed. A level with no gate makes nothing.
     private void MakeRigs()
     {
-        int count = Cards != null ? Cards.Length : 0;
-        _rigs = new PowerDiagramRig[count];
+        _rigs = new PowerDiagramRig[Cards != null ? Cards.Length : 0];
 
-        for (int i = 0; i < count; i++)
+        ElementGate[] gates = FindObjectsByType<ElementGate>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < gates.Length; i++)
         {
-            PowerCardData data = Cards[i];
-            if (data == null) continue;
-            if (!AlwaysShow && PowerCardSave.Seen(data.Element)) continue;
-
-            MakeRig(i);
+            int index = IndexOf(gates[i].Element);
+            if (index >= 0 && !PowerCardSave.Seen(gates[i].Element)) MakeRig(index);
         }
     }
 
-    // the other rigs are made the first time their card is reviewed
+    // any other rig (Always Show on a seen card, the POWERS menu) is made the first time its card opens
     private void MakeRig(int i)
     {
         PowerCardData data = Cards[i];
@@ -403,6 +446,7 @@ public class PowerCard : MonoBehaviour
         FileCodeText.text = _current.FileCode;
         FigureText.text = _current.FigureLabel;
         if (StatusTitleText != null) StatusTitleText.text = _current.StatusTitle;
+        FitStatusLine();
         if (FooterLeftText != null) FooterLeftText.text = _current.FooterLeft;
         if (FooterRightText != null) FooterRightText.text = _current.FooterRight;
         ChargeLabelText.text = _current.ChargeLabel;
@@ -466,6 +510,7 @@ public class PowerCard : MonoBehaviour
     {
         if (RowTemplate == null || StatusRoot == null) return;
 
+        Color warning = _current.WarningColour.a > 0f ? _current.WarningColour : accent;
         PowerCardData.StatusLine[] lines = _current.StatusLines ?? new PowerCardData.StatusLine[0];
 
         if (_rows.Length < lines.Length)
@@ -482,7 +527,7 @@ public class PowerCard : MonoBehaviour
             _rows[i].gameObject.SetActive(used);
             if (!used) continue;
 
-            _rows[i].Set(lines[i].Label, lines[i].Badge, lines[i].Warning ? accent : Cyan, null, lines[i].Warning);
+            _rows[i].Set(lines[i].Label, lines[i].Badge, lines[i].Warning ? warning : Cyan, null, lines[i].Warning);
         }
     }
 
@@ -544,6 +589,7 @@ public class PowerCard : MonoBehaviour
             CardGroup.alpha = Mathf.Clamp01(_time / FadeTime);
             UpdateCharge();
             UpdateKeys();
+            MakeRoomForHint();
 
             if (ContinueText != null && _time >= skipAfter)
                 ContinueText.alpha = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin((_time - skipAfter) * 2.5f));

@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e6739d45a6f8cc4088b6b24f8bf7bff, type: 3}
+  m_Name: PowerCard_VortexLift
+  m_EditorClassIdentifier: Assembly-CSharp::PowerCardData
+  Element: 1
+  Title: VORTEX LIFT
+  Subtitle: // NEW POWER
+  LabCode: LAB // ARCADE_02
+  FileCode: 'FILE: PW-04 / UNSTABLE'
+  FigureLabel: "FIG.01 \u2014 POWER DIAGRAM"
+  TitleMaterial: {fileID: 2100000, guid: cfbef67b217721141b36e2adf7e38426, type: 2}
+  DiagramRig: {fileID: 8831117106143804040, guid: b9b4c1d460382544183f9b907f00d012, type: 3}
+  StatusTitle: DATA // STATUS
+  ChargeLabel: BUOYANCY CHARGE
+  UseFixedCharge: 0
+  FixedCharge: 50
+  StatusLines:
+  - Label: LAMINAR FLOW
+    Badge: UNSTABLE
+    Warning: 1
+  - Label: BERNOULLI EFFECT
+    Badge: DEPLOYED
+    Warning: 0
+  Note: Holds lift in open air currents.
+  Hint:
+  - Key: 2
+    KeyboardText: 
+    GamepadText: 
+    Word: DOUBLE JUMP
+  - Key: 0
+    KeyboardText: 
+    GamepadText: 
+    Word: +
+  - Key: 6
+    KeyboardText: 
+    GamepadText: 
+    Word: HOLD TO GLIDE
+  FooterLeft: "NEON ARCADE LAB \u2014 EXPERIMENTAL DIVISION"
+  FooterRight: "\xA9 LAB SYSTEM v2.4 // STABLE"
+  Accent: {r: 0.9019608, g: 0.9647059, b: 1, a: 1}
+  BarEndColour: {r: 0.62352943, g: 0.8901961, b: 1, a: 1}
+  WarningColour: {r: 1, g: 0.851, b: 0.4, a: 1}

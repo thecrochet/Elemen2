@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e6739d45a6f8cc4088b6b24f8bf7bff, type: 3}
+  m_Name: PowerCard_OsmoticShift
+  m_EditorClassIdentifier: Assembly-CSharp::PowerCardData
+  Element: 3
+  Title: OSMOTIC SHIFT
+  Subtitle: // NEW POWER
+  LabCode: LAB // ARCADE_02
+  FileCode: 'FILE: PW-05 / UNSTABLE'
+  FigureLabel: "FIG.01 \u2014 POWER DIAGRAM"
+  TitleMaterial: {fileID: 2100000, guid: 240a1b68f69e89b49ac5de58437111a4, type: 2}
+  DiagramRig: {fileID: 3995894372321011668, guid: 8acafddac897af44db2507cac5a53e2f, type: 3}
+  StatusTitle: CEILING // VAPOR
+  ChargeLabel: HYDRO CHARGE
+  UseFixedCharge: 0
+  FixedCharge: 50
+  StatusLines:
+  - Label: VAPOR CONDENSATION
+    Badge: UNSTABLE
+    Warning: 1
+  - Label: PHASE INVERSION
+    Badge: ACTIVATED
+    Warning: 0
+  Note: Turns the world upside down.
+  Hint:
+  - Key: 0
+    KeyboardText: 
+    GamepadText: 
+    Word: PRESS
+  - Key: 5
+    KeyboardText: 
+    GamepadText: 
+    Word: FLIP GRAVITY
+  FooterLeft: "NEON ARCADE LAB \u2014 EXPERIMENTAL DIVISION"
+  FooterRight: "\xA9 LAB SYSTEM v2.4 // STABLE"
+  Accent: {r: 0.24705882, g: 0.6627451, b: 1, a: 1}
+  BarEndColour: {r: 0.56078434, g: 0.8901961, b: 1, a: 1}
+  WarningColour: {r: 1, g: 0.851, b: 0.4, a: 1}
