@@ -1,8 +1,7 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
-// The screen of a hub race: the time left and the atom count, plus a plain card (offer, pause, result).
+// The screen of a hub race: the time left and the atom count. The card (offer, pause, result) is HubRaceCard.
 // It only draws: HubRace reads the buttons and decides.
 public class HubRaceHud : MonoBehaviour
 {
@@ -15,25 +14,18 @@ public class HubRaceHud : MonoBehaviour
     [Min(0f)] public float LateSeconds = 10f;
 
     [Header("Card")]
-    public GameObject CardPanel;
-    public Graphic Accent;
-    public TMP_Text TitleText;
-    public TMP_Text HeaderText;
-    public TMP_Text BodyText;
-    [Tooltip("One text per button (3).")]
-    public TMP_Text[] OptionTexts = new TMP_Text[0];
-    public Color DimColor = new Color(0.55f, 0.57f, 0.64f, 1f);
+    public HubRaceCard Card;
 
     private readonly char[] _time = new char[12];
     private int _shownCentis = -1;
     private bool _late;
     private Color _color = Color.white;
-    private string[] _options = new string[0];
 
     private void Awake()
     {
         ShowRun(false);
-        HideCard();
+        if (Card != null) Card.Hide();
+        else Debug.LogWarning("HubRaceHud: Card is empty. Run Elemento > Hub > Build Races.", this);
     }
 
     public void SetColor(Color color)
@@ -43,8 +35,7 @@ public class HubRaceHud : MonoBehaviour
         _late = false;
         if (TimeText != null) TimeText.color = color;
         if (CountText != null) CountText.color = color;
-        if (TitleText != null) TitleText.color = color;
-        if (Accent != null) Accent.color = color;
+        if (Card != null) Card.SetColor(color);
     }
 
     public void ShowRun(bool shown)
@@ -85,35 +76,5 @@ public class HubRaceHud : MonoBehaviour
         buffer[n++] = (char)('0' + centis / 10 % 10);
         buffer[n++] = (char)('0' + centis % 10);
         return n;
-    }
-
-    public void ShowCard(string title, string header, string body, string[] options, int selected)
-    {
-        if (CardPanel == null) return;
-
-        _options = options;
-        if (TitleText != null) TitleText.text = title;
-        if (HeaderText != null) HeaderText.text = header;
-        if (BodyText != null) BodyText.text = body;
-        for (int i = 0; i < OptionTexts.Length; i++)
-            if (OptionTexts[i] != null) OptionTexts[i].gameObject.SetActive(i < options.Length);
-
-        CardPanel.SetActive(true);
-        Select(selected);
-    }
-
-    public void Select(int selected)
-    {
-        for (int i = 0; i < OptionTexts.Length && i < _options.Length; i++)
-        {
-            if (OptionTexts[i] == null) continue;
-            OptionTexts[i].text = i == selected ? "> " + _options[i] + " <" : _options[i];
-            OptionTexts[i].color = i == selected ? _color : DimColor;
-        }
-    }
-
-    public void HideCard()
-    {
-        if (CardPanel != null) CardPanel.SetActive(false);
     }
 }

@@ -38,6 +38,9 @@ public class HubSocketGlow : MonoBehaviour
     [Tooltip("Flash at the moment it opens, added to the light.")]
     [Range(0f, 1f)] public float OpenFlash = 0.8f;
 
+    [Tooltip("During a race in this world, its light is multiplied by this.")]
+    [Range(0f, 1f)] public float RaceDim = 0.25f;
+
     [Header("Spread (optional)")]
     [Tooltip("Where the light starts (the entrance of the world). Empty = every object together.")]
     public Transform SpreadFrom;
@@ -71,6 +74,7 @@ public class HubSocketGlow : MonoBehaviour
     private float _zone;
     private float _elapsed;   // seconds since the reveal
     private bool _done;       // every object is fully lit
+    private bool _inRace;
     private readonly List<float> _hiddenFar = new List<float>();   // spread: same as Target.Far, for each hidden object
 
     private const float LongAgo = 1e6f;
@@ -107,6 +111,18 @@ public class HubSocketGlow : MonoBehaviour
         _done = _blend >= 1f && (!spreads || _elapsed >= SpreadSeconds + time);
         if (_done) _elapsed = LongAgo;
         Apply();
+    }
+
+    // HubRace: a darker version of this world while its race runs
+    public bool InRace
+    {
+        get => _inRace;
+        set
+        {
+            if (value == _inRace) return;
+            _inRace = value;
+            if (_block != null) Apply();   // null: Start has not run yet, it applies the light itself
+        }
     }
 
     // Test Shot: back to closed (false) or fully lit (true) at once
@@ -260,5 +276,6 @@ public class HubSocketGlow : MonoBehaviour
             float left = 1f - blend;
             zone += OpenFlash * left * left * left * (GameSettings.Flashes ? 1f : 0f);
         }
+        if (_inRace) zone *= RaceDim;
     }
 }

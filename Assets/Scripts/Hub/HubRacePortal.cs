@@ -19,10 +19,23 @@ public class HubRacePortal : MonoBehaviour
     [Tooltip("Found by itself (Data > Lock Id) if empty.")]
     public HubLock Lock;
 
+    [Header("The vortex turns")]
+    [Tooltip("Degrees per second when nobody is near.")]
+    public float RestSpin = 25f;
+    [Tooltip("Degrees per second when the ball is at the vortex.")]
+    public float NearSpin = 220f;
+    [Tooltip("It starts to turn faster when the ball is closer than this.")]
+    [Min(0.5f)] public float NearDistance = 14f;
+    [Tooltip("How fast it speeds up and calms down (bigger = faster).")]
+    [Min(0.1f)] public float SpinSmoothing = 3f;
+
     // HubRace hides it during a race
     public bool Hidden { get; set; }
 
     private bool _inside;
+    private float _angle;
+    private float _wake;   // 0 = calm, 1 = the ball is there
+    private Quaternion _rest;
 
     private void Start()
     {
@@ -39,6 +52,7 @@ public class HubRacePortal : MonoBehaviour
                 if (hubLock.Id == Data.LockId) Lock = hubLock;
         }
 
+        if (Visual != null) _rest = Visual.transform.localRotation;
         if (Lock == null) Debug.LogWarning("HubRacePortal: no HubLock with the Id '" + Data.LockId + "', the race stays closed.", this);
         Show();
     }
@@ -57,12 +71,22 @@ public class HubRacePortal : MonoBehaviour
         if (race == null || race.Player == null) return;
 
         Vector3 from = race.Player.BallCenterPosition - transform.position;
+        if (shown) Turn(from.magnitude, Time.deltaTime);
         bool inside = from.y > -0.5f && from.y < Height && from.x * from.x + from.z * from.z < Radius * Radius;
 
         // came in while it could not open (an unlock shot...): it waits for the next time, it never opens by itself
         bool entered = inside && !_inside;
         _inside = inside;
         if (entered && shown) race.OpenOffer(this);
+    }
+
+    private void Turn(float distance, float dt)
+    {
+        if (Visual == null) return;
+        float near = Mathf.SmoothStep(0f, 1f, 1f - Mathf.Clamp01(distance / NearDistance));
+        _wake = Mathf.Lerp(_wake, near, 1f - Mathf.Exp(-SpinSmoothing * dt));
+        _angle = Mathf.Repeat(_angle + Mathf.Lerp(RestSpin, NearSpin, _wake) * dt, 360f);
+        Visual.transform.localRotation = Quaternion.AngleAxis(_angle, Vector3.up) * _rest;
     }
 
     private void OnDrawGizmos()

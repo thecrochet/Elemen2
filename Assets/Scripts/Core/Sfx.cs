@@ -113,7 +113,14 @@ public enum SfxType
 
     // added with the electric cable (always add new events at the END of this list)
     CableEnter,          // the ball turns into a spark and goes into the cable
-    CableExit            // it leaves it (jump, or the end of the cable)
+    CableExit,           // it leaves it (jump, or the end of the cable)
+
+    // added with the hub races (always add new events at the END of this list)
+    RaceEnter,           // SEAL: the race begins
+    MiniAtom,            // a mini atom is taken (HubRace raises the pitch a little each time)
+    RaceTick,            // each of the last 10 seconds
+    RaceWin,             // the last mini atom: the lights fly in and form the real atom
+    RaceLose             // time out
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -152,6 +159,16 @@ public class Sfx : MonoBehaviour
             GamepadRumble.Notify(type, 1f);
             Instance.PlayInternal(type, 1f, 0f, IsMenuSound(type));
         }
+    }
+
+    // hub races: the same sound, higher or lower (1 = normal)
+    public static void Play(SfxType type, float pitch)
+    {
+        if (Instance == null) return;
+
+        Instance._pitch = pitch;
+        Play(type);
+        Instance._pitch = 1f;
     }
 
     public static void PlayAt(SfxType type, Vector3 position)
@@ -195,6 +212,7 @@ public class Sfx : MonoBehaviour
     private AudioSource[] _menuSources;   // these ignore AudioListener.pause
     private int _nextMenuSource;
     private Transform _listener;     // the camera (the AudioListener)
+    private float _pitch = 1f;       // only for the sound being started (see Play with a pitch)
 
     private void Awake()
     {
@@ -402,6 +420,13 @@ public class Sfx : MonoBehaviour
             // Electric cable
             case SfxType.CableEnter: return SfxType.DashBoost;
             case SfxType.CableExit: return SfxType.RechargeUse;
+
+            // Hub races
+            case SfxType.RaceEnter: return SfxType.GateCross;
+            case SfxType.MiniAtom: return SfxType.DiamondCollect;
+            case SfxType.RaceTick: return SfxType.MenuMove;
+            case SfxType.RaceWin: return SfxType.CircuitComplete;
+            case SfxType.RaceLose: return SfxType.StarLost;
             default:
                 return type;
         }
@@ -462,7 +487,7 @@ public class Sfx : MonoBehaviour
         source.clip = clip;
         source.volume = entry.Volume * MasterVolume * volumeScale
                         * GameSettings.SfxVolume / GameSettings.MaxVolume;
-        source.pitch = 1f + Random.Range(-entry.PitchVariation, entry.PitchVariation);
+        source.pitch = _pitch * (1f + Random.Range(-entry.PitchVariation, entry.PitchVariation));
         source.panStereo = pan;
         source.Play();
     }

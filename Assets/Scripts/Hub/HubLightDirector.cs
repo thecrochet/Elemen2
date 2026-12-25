@@ -72,6 +72,10 @@ public class HubLightDirector : MonoBehaviour
     [Tooltip("Distance from the middle of the lobby: between X and Y.")]
     public Vector2 GlimmerDistance = new Vector2(10f, 24f);
 
+    [Header("Hub race")]
+    [Tooltip("During a race the lobby and the sky are multiplied by this. (The world of the race has its own: Race Dim on its HubSocketGlow.)")]
+    [Range(0f, 1f)] public float RaceDim = 0.25f;
+
     [Header("Test")]
     [Range(-1, 5)] public int TestOpenedWorlds = -1;
 
@@ -172,6 +176,8 @@ public class HubLightDirector : MonoBehaviour
     // A light that fades out by itself. Only the places of "use" are taken: the one closest to its end is replaced.
     public void Flash(FlashUse use, Vector3 position, float radius, float strength, float seconds, bool soft = false)
     {
+        if (InRace) return;
+
         int first = FirstSlot[(int)use];
         int slot = first;
         for (int i = first + 1; i < first + SlotCount[(int)use]; i++)
@@ -187,7 +193,27 @@ public class HubLightDirector : MonoBehaviour
     // A light that another script drives every frame. index = 0 or 1. strength 0 = off.
     public void SetLight(FlashUse use, int index, Vector3 position, float radius, float strength)
     {
+        if (InRace) return;
+
         int slot = FirstSlot[(int)use] + Mathf.Clamp(index, 0, SlotCount[(int)use] - 1);
+        _flashPos[slot] = new Vector4(position.x, position.y, position.z, Mathf.Max(radius, 0.01f));
+        _lights[slot] = new Light { Strength = strength };
+    }
+
+    // HUB RACE (HubRace only): the 8 lights belong to the race, everything else that asks for one is ignored.
+    public bool InRace { get; private set; }
+
+    public void SetRace(bool on)
+    {
+        if (on == InRace) return;
+        InRace = on;
+        System.Array.Clear(_lights, 0, FlashCount);
+    }
+
+    // slot = 0 to 7. Only during a race.
+    public void SetRaceLight(int slot, Vector3 position, float radius, float strength)
+    {
+        if (!InRace) return;
         _flashPos[slot] = new Vector4(position.x, position.y, position.z, Mathf.Max(radius, 0.01f));
         _lights[slot] = new Light { Strength = strength };
     }
@@ -276,9 +302,11 @@ public class HubLightDirector : MonoBehaviour
         // the title screen holds a minimum light, which fades away when it hands the controls over
         float floorTarget = TitleScreen.Current != null ? TitleMinimumAlive : 0f;
         _titleFloor = Mathf.MoveTowards(_titleFloor, floorTarget, TitleMinimumAlive * dt / TitleFadeBack);
-        Alive = Mathf.Max(_realAlive, _titleFloor);
+        float alive = Mathf.Max(_realAlive, _titleFloor);
+        float dim = InRace ? RaceDim : 1f;
+        Alive = alive * dim;
 
-        float lobby = Mathf.Lerp(LobbyLight, LobbyLightAlive, Alive);
+        float lobby = Mathf.Lerp(LobbyLight, LobbyLightAlive, alive) * dim;
 
         Shader.SetGlobalFloat(OnId, 1f);
         Shader.SetGlobalVector(WorldId, new Vector4(lobby, FaintOutline, 0f, lobby));

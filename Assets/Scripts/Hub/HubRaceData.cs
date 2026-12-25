@@ -3,8 +3,9 @@ using UnityEngine;
 
 // One asset per hub race: everything that changes from one world to the other is here, not in code.
 // Create it with: right-click in the Project window > Create > Elemento > Hub Race.
-// After changing blocks, walls or extras, run Elemento > Hub > Build Races (with HUB.unity open).
-// Atom positions are read when the race starts: move them (handles in the Scene view while this asset is selected) and press Play.
+// After changing blocks, walls, extras or atoms, run Elemento > Hub > Build Races (with HUB.unity open).
+// Atom positions are read when the race starts: you can move them (handles in the Scene view while this asset is selected) and press Play
+// to try them, but the light on the ground only follows after a new build.
 [CreateAssetMenu(fileName = "Race_New", menuName = "Elemento/Hub Race")]
 public class HubRaceData : ScriptableObject
 {
@@ -15,6 +16,10 @@ public class HubRaceData : ScriptableObject
         public Vector3 Position;
         [Tooltip("Where the ball comes back after a death, once this atom is taken: a solid floor.")]
         public Vector3 ReturnPoint;
+        [Tooltip("Taken when the middle of the ball is closer than this. 0 = Pickup Radius. Smaller for an atom inside a flame, so it cannot be taken from the side.")]
+        [Min(0f)] public float Reach;
+        [Tooltip("Floor points the light on the ground goes through on the way to this atom (a step, a corner). Usually empty.")]
+        public Vector3[] Via;
     }
 
     [Serializable]
@@ -44,6 +49,10 @@ public class HubRaceData : ScriptableObject
         public Vector3 Rotation;
         [Tooltip("Boxes for a Neon Block, scale for the rest. 0 = as in the prefab.")]
         public Vector3 Size;
+        [Tooltip("Fire Jet only: shifts its rhythm (seconds).")]
+        public float TimeOffset;
+        [Tooltip("A danger: switched off once every mini atom is taken.")]
+        public bool OffWhenWon;
     }
 
     [Header("Race")]
@@ -55,7 +64,7 @@ public class HubRaceData : ScriptableObject
     public WorldData World;
     [Tooltip("The Id of the HubLock that must be revealed before the vortex shows (Fire, Earth, Air, Water).")]
     public string LockId = "Fire";
-    [Tooltip("Seconds to take every atom and touch the real one.")]
+    [Tooltip("Seconds to take every mini atom. The clock stops at the last one.")]
     [Min(1f)] public float TimeLimit = 60f;
     [Tooltip("Powers that work during the race, even if the player owns more. The wall jump is a base skill: it always works.")]
     public PowerMask AllowedPowers = PowerMask.None;
@@ -89,6 +98,8 @@ public class HubRaceData : ScriptableObject
     public Color Color => World != null ? World.Color : Color.white;
 
     public Vector3 AtomPosition(int index) => Atoms[index].Position + Vector3.up * AtomHeight;
+
+    public float ReachOf(int index) => Atoms[index].Reach > 0f ? Atoms[index].Reach : PickupRadius;
 
     // ------------------------------------------------------------------
     // SAVED DATA
