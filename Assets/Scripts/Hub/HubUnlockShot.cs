@@ -744,6 +744,9 @@ public class HubUnlockShot : MonoBehaviour
 
     private bool EditorPath(int route)
     {
+        // the path of a running shot is the same arrays: never rebuild them while a shot plays (this object is only selected)
+        if (HubUnlockDirector.Instance != null && HubUnlockDirector.Instance.IsPlaying) return false;
+
         _prepared = false;
         Prepare();
         Transform view = EditorStartView();
