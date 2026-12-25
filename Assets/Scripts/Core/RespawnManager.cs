@@ -128,6 +128,9 @@ public class RespawnManager : MonoBehaviour
         // manual respawn = instant, even while dead
         if (RestartAction != null && RestartAction.action.WasPressedThisFrame())
         {
+            // hub races only (HubRace): the button restarts the race
+            if (RestartOverride != null && RestartOverride()) return;
+
             // hub only: the ball comes back softly (levels have no HubVoidFade)
             if (HubVoidFade.Instance != null && HubVoidFade.Instance.TakeRestart()) return;
 
@@ -196,6 +199,53 @@ public class RespawnManager : MonoBehaviour
         return true;
     }
 
+    // ------------------------------------------------------------------
+    // HUB RACES (called by HubRace only): a return point that is not a Checkpoint
+    // ------------------------------------------------------------------
+    // Set during a race: asked first when Restart is pressed. true = the race took care of it.
+    public System.Func<bool> RestartOverride { get; set; }
+
+    // Where the player comes back, to put it back exactly as it was after a race
+    public struct ReturnPoint
+    {
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public PowerUpType Power;
+        public Checkpoint Checkpoint;
+    }
+
+    public ReturnPoint GetReturnPoint()
+    {
+        return new ReturnPoint { Position = _spawnPosition, Rotation = _spawnRotation, Power = _checkpointPower, Checkpoint = _activeCheckpoint };
+    }
+
+    public void SetReturnPoint(ReturnPoint point)
+    {
+        _spawnPosition = point.Position;
+        _spawnRotation = point.Rotation;
+        _checkpointPower = point.Power;
+        _activeCheckpoint = point.Checkpoint;
+    }
+
+    // The state of the objects is NOT saved here: a death puts them back as they were at the last CommitAll or Checkpoint
+    public void SetReturnPoint(Vector3 position, Quaternion rotation)
+    {
+        SetReturnPoint(new ReturnPoint { Position = position, Rotation = rotation, Power = Player.CurrentPower });
+    }
+
+    // SAVE every object as it is now
+    public void CommitAll()
+    {
+        for (int i = 0; i < _resettables.Count; i++)
+            _resettables[i].CommitState();
+    }
+
+    // Brings the player to this place now, alive (also while he is dead). The return point does not change.
+    public void RespawnAt(Vector3 position, Quaternion rotation, bool quiet)
+    {
+        RespawnTo(position, rotation, Player.CurrentPower, quiet);
+    }
+
     // Called by hazards (and by the fall check above)
     public void KillPlayer()
     {
@@ -219,11 +269,16 @@ public class RespawnManager : MonoBehaviour
 
     private void Respawn(bool quiet = false)
     {
+        RespawnTo(_spawnPosition, _spawnRotation, _checkpointPower, quiet);
+    }
+
+    private void RespawnTo(Vector3 position, Quaternion rotation, PowerUpType power, bool quiet)
+    {
         _isDead = false;
         _quietFall = false;
 
         // 1) the player goes back to the last checkpoint (or the start), with the power he had there
-        Player.Respawn(_spawnPosition, _spawnRotation, _checkpointPower, quiet);
+        Player.Respawn(position, rotation, power, quiet);
 
         // 2) LOAD: every object goes back to its last saved state (a plain for loop = no garbage)
         for (int i = 0; i < _resettables.Count; i++)

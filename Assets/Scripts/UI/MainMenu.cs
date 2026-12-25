@@ -691,6 +691,8 @@ public class MainMenu : MonoBehaviour
         for (int note = 1; note <= NoteLibrary.NoteCount; note++)
             NoteLibrary.Forget(note);
 
+        HubRaceData.EraseSaves();
+
         PowerSave.Clear();
         PowerCardSave.ResetAll();   // the NEW POWER cards show again, the menu hides the powers again
 

@@ -147,6 +147,16 @@ public class GravityShaft : MonoBehaviour
         _waterAllowed = false;
     }
 
+    // After a hub race changed the loadout: sends the hub's own loadout again, now.
+    // (Update only sends it when the ball enters or leaves a shaft.)
+    public static void Reapply(CC_ELEMENTO player)
+    {
+        _applied = true;
+        _returning = false;
+        _waterAllowed = Count > 0;
+        player.SetLoadout(_waterAllowed ? Inside : Outside, false, false);
+    }
+
     private void OnDrawGizmos()
     {
         Gizmos.matrix = transform.localToWorldMatrix;

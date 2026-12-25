@@ -1,0 +1,121 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a74a8fafb425fc428f906ca0e1052bf, type: 3}
+  m_Name: Race_Fire
+  m_EditorClassIdentifier: Assembly-CSharp::HubRaceData
+  Id: FIRE
+  RaceName: COMBUSTION EXHAUST
+  World: {fileID: 11400000, guid: 22d602f3ca1476f489e1be839dadd7af, type: 2}
+  LockId: Fire
+  TimeLimit: 60
+  AllowedPowers: 0
+  NoteNumber: 12
+  StartPoint: {x: -120, y: 4.5, z: 130}
+  DropHeight: 28
+  Bounds:
+    m_Center: {x: -120, y: 20, z: 120}
+    m_Extent: {x: 50, y: 20, z: 50}
+  Atoms:
+  - Position: {x: -113, y: 4.5, z: 137}
+    ReturnPoint: {x: -113, y: 4.5, z: 137}
+  - Position: {x: -105, y: 0, z: 145}
+    ReturnPoint: {x: -105, y: 0, z: 145}
+  - Position: {x: -92, y: 2, z: 148}
+    ReturnPoint: {x: -92, y: 2, z: 148}
+  - Position: {x: -84, y: 4, z: 156}
+    ReturnPoint: {x: -84, y: 4, z: 156}
+  - Position: {x: -94, y: 3, z: 163}
+    ReturnPoint: {x: -94, y: 3, z: 163}
+  - Position: {x: -105, y: 0, z: 162}
+    ReturnPoint: {x: -105, y: 0, z: 162}
+  - Position: {x: -120, y: 1, z: 161}
+    ReturnPoint: {x: -120, y: 1, z: 161}
+  - Position: {x: -134, y: 0, z: 160}
+    ReturnPoint: {x: -134, y: 0, z: 160}
+  - Position: {x: -152, y: 3, z: 150}
+    ReturnPoint: {x: -152, y: 3, z: 150}
+  - Position: {x: -145, y: 6, z: 143}
+    ReturnPoint: {x: -145, y: 6, z: 143}
+  - Position: {x: -156, y: 7.5, z: 134}
+    ReturnPoint: {x: -156, y: 7.5, z: 134}
+  - Position: {x: -156, y: 12, z: 129}
+    ReturnPoint: {x: -156, y: 7.5, z: 134}
+  - Position: {x: -159.5, y: 12, z: 130}
+    ReturnPoint: {x: -159.5, y: 12, z: 130}
+  - Position: {x: -160, y: 1, z: 118}
+    ReturnPoint: {x: -160, y: 1, z: 118}
+  - Position: {x: -160, y: 0, z: 109.5}
+    ReturnPoint: {x: -160, y: 0, z: 109.5}
+  - Position: {x: -147, y: 1.5, z: 95}
+    ReturnPoint: {x: -147, y: 1.5, z: 95}
+  - Position: {x: -153, y: 3.1, z: 88}
+    ReturnPoint: {x: -153, y: 3.1, z: 88}
+  - Position: {x: -157, y: 6.3, z: 96}
+    ReturnPoint: {x: -157, y: 6.3, z: 96}
+  - Position: {x: -157, y: 9.5, z: 107}
+    ReturnPoint: {x: -157, y: 9.5, z: 107}
+  - Position: {x: -147, y: 1.5, z: 107.5}
+    ReturnPoint: {x: -147, y: 1.5, z: 107.5}
+  - Position: {x: -135.5, y: 1.5, z: 95}
+    ReturnPoint: {x: -135.5, y: 1.5, z: 95}
+  - Position: {x: -129.5, y: 1.5, z: 95}
+    ReturnPoint: {x: -129.5, y: 1.5, z: 95}
+  - Position: {x: -120, y: 1.5, z: 93}
+    ReturnPoint: {x: -120, y: 1.5, z: 93}
+  - Position: {x: -102, y: 2, z: 80}
+    ReturnPoint: {x: -102, y: 2, z: 80}
+  - Position: {x: -94, y: 3, z: 78}
+    ReturnPoint: {x: -94, y: 3, z: 78}
+  - Position: {x: -87, y: 2, z: 84}
+    ReturnPoint: {x: -87, y: 2, z: 84}
+  - Position: {x: -80, y: 0, z: 93}
+    ReturnPoint: {x: -80, y: 0, z: 93}
+  - Position: {x: -82, y: 0, z: 106}
+    ReturnPoint: {x: -82, y: 0, z: 106}
+  - Position: {x: -94, y: 1.5, z: 114}
+    ReturnPoint: {x: -94, y: 1.5, z: 114}
+  - Position: {x: -112, y: 4.5, z: 125}
+    ReturnPoint: {x: -112, y: 4.5, z: 125}
+  AtomHeight: 1
+  PickupRadius: 1.2
+  Blocks:
+  - Name: Race_Stack_1
+    Centre: {x: -92, y: 1, z: 148}
+    Size: {x: 5, y: 2, z: 5}
+  - Name: Race_Stack_2
+    Centre: {x: -84, y: 2, z: 156}
+    Size: {x: 5, y: 4, z: 5}
+  - Name: Race_Stack_3
+    Centre: {x: -94, y: 1.5, z: 163}
+    Size: {x: 5, y: 3, z: 5}
+  - Name: Race_RiverN_Stone
+    Centre: {x: -120, y: 0.5, z: 161}
+    Size: {x: 3, y: 1, z: 3}
+  - Name: Race_RiverW_Stone
+    Centre: {x: -160, y: 0.5, z: 118}
+    Size: {x: 4, y: 1, z: 4}
+  - Name: Race_ClimbWall
+    Centre: {x: -153.5, y: 11.5, z: 129}
+    Size: {x: 1, y: 8, z: 6}
+  - Name: Race_Vent_1
+    Centre: {x: -102, y: 1, z: 80}
+    Size: {x: 4, y: 2, z: 4}
+  - Name: Race_Vent_2
+    Centre: {x: -94, y: 1.5, z: 78}
+    Size: {x: 4, y: 3, z: 4}
+  - Name: Race_Vent_3
+    Centre: {x: -87, y: 1, z: 84}
+    Size: {x: 4, y: 2, z: 4}
+  Walls:
+  - Centre: {x: -130, y: 7, z: 135}
+    Size: {x: 1, y: 6, z: 10}
+  Extras: []

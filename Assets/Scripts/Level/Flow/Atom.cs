@@ -33,6 +33,10 @@ public class Atom : MonoBehaviour, IResettable
     // true = an atom whose note is already saved is not shown again
     public bool HideWhenRecovered = false;
 
+    [Header("Hub race only")]
+    [Tooltip("The look when its note is already in the archive: only the rings and the electrons, with this material.")]
+    public Material GhostMaterial;
+
     [Header("Look (all optional)")]
     // A ParticleSystem (Play On Awake OFF, Looping OFF): a small burst when taken
     public ParticleSystem CollectEffect;
@@ -63,6 +67,59 @@ public class Atom : MonoBehaviour, IResettable
     private bool _held;
     private bool _committedHeld;
     private bool _saved;
+
+    // hub race only (see Arm)
+    private bool _armed;
+    private bool _ghost;
+    private Renderer[] _lookRenderers;
+    private Material[] _lookMaterials;
+
+    // the player touched it
+    public event System.Action Taken;
+
+    // Called by HubRace each time the real atom appears: it can be taken again. HubRace shows and hides the object itself.
+    // ghost = its note is already in the archive: a faint look, no message, no second reward.
+    public void Arm(bool ghost)
+    {
+        _armed = true;
+        _ghost = ghost;
+        _held = false;
+        _saved = ghost;
+        SetVisible(true);
+        ApplyGhost();
+    }
+
+    private void ApplyGhost()
+    {
+        if (GhostMaterial == null) return;
+
+        if (_lookRenderers == null)
+        {
+            _lookRenderers = GetComponentsInChildren<Renderer>(true);
+            _lookMaterials = new Material[_lookRenderers.Length];
+            for (int i = 0; i < _lookRenderers.Length; i++)
+                _lookMaterials[i] = _lookRenderers[i].sharedMaterial;
+        }
+
+        for (int i = 0; i < _lookRenderers.Length; i++)
+        {
+            Renderer look = _lookRenderers[i];
+            if (look is ParticleSystemRenderer) continue;
+
+            bool line = look is LineRenderer || IsElectron(look.transform);
+            look.sharedMaterial = _ghost && line ? GhostMaterial : _lookMaterials[i];
+            if (_ghost && !line) look.enabled = false;
+        }
+    }
+
+    private bool IsElectron(Transform look)
+    {
+        if (ElectronPivots == null) return false;
+
+        foreach (Transform pivot in ElectronPivots)
+            if (pivot != null && look.IsChildOf(pivot)) return true;
+        return false;
+    }
 
     private void Start()
     {
@@ -118,6 +175,9 @@ public class Atom : MonoBehaviour, IResettable
         }
 
         SetVisible(false);
+        Taken?.Invoke();
+
+        if (_ghost) return;   // already owned: the race card says it all
 
         if (NoteLibrary.IsRecovered(NoteNumber))
         {
@@ -175,6 +235,8 @@ public class Atom : MonoBehaviour, IResettable
     // LOAD (at each respawn)
     public void ResetObject()
     {
+        if (_armed) return;   // a death during a race never hides or shows it
+
         // a note already written to the archive (hub) never comes back as "not taken"
         _held = _committedHeld || (_saved && (SavesOnPickup || HideWhenRecovered));
         SetVisible(!_held);
