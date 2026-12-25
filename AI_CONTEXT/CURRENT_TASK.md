@@ -1,89 +1,80 @@
-# CURRENT_TASK: Power Cards for Earth, Air and Water (+ one extra row on Thermal Burst)
+# CURRENT_TASK: Tidy the hub hierarchy (Claude Code)
 
 Mode: claude-code-build
+One short session. NOTHING may look, play or save differently: this only sorts objects into folders.
+Checked on Dec 24 2026 by reading files, never in Unity: `main` at 2bc1315 (57 root objects) and `earth---opening--scene` at d04408e (61).
+The hub is still changing: if the scene disagrees with this file, trust the scene and say so.
 
-For Claude Code. One session = Phase 1 only (AGENTS.md: one phase per session). Phase 2 is a new session. Never leave the Editor in Play mode.
-Checklist file: `AI_CONTEXT/POWERCARD_ELEMENTS_CHECKLIST.md` (create it at the start, tick items as they finish).
-The Ion Surge and Thermal Burst cards are approved: same system, same look, same rules. Do not restyle them.
+Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`.
 
-Docs to read: AI_CONTEXT/CODING_RULES.md, and only the "UI cards" section of AI_CONTEXT/ARCHITECTURE.md.
+## Before starting (stop if one is missing, ask the user)
+- No other agent or session is working in `HUB.unity`. The scene is saved, and `git status` shows it committed.
+- The unlock cameras of all worlds are in this branch: `HubUnlock_Earth`, `_Air`, `_Water`, `_Core` exist. If not, the branches are not merged yet: do not start.
 
-Permission: a Claude Code build task. The user allows changes ONLY to the files listed below (confirmed in the chat message that starts the task).
-All other AGENTS.md limits stay: no Git writes, no packages, no Project/Quality/Build Settings, never delete or rename existing assets, never leave Play mode on.
-Prefabs, data assets, materials and the scene are changed through the Unity Editor (`unity-pipeline`, its `eval` included), never as text.
-If you add a builder menu and it opens a dialog, ask the user to click it.
+## Files you may touch
+- `Assets/Scenes/Hub/HUB.unity`, through the Unity Editor (`unity-pipeline` skill, `eval` allowed), never as text.
+- `Assets/Scripts/Hub/Editor/HubBackgroundDresser.cs`: only `CollectPlayableBounds` (step 5).
+- `AI_CONTEXT/ARCHITECTURE.md`: only the section "Hub exceptions" (step 6).
+All other AGENTS.md limits stay. No new script, no new menu. `HUB 1`, `HUB_XX`, `OLD_HUB` and all prefabs: do not touch.
 
-## Approved targets (the user approved these images and texts)
-- Look: `AI_CONTEXT/refs/powercard_earth_ref.webp`, `powercard_air_ref.webp`, `powercard_water_ref.webp` (style only, their texts are NOT used).
-- Composition + texts: `AI_CONTEXT/refs/PowerCard_3_SeismicDrop.png`, `PowerCard_4_VortexLift.png`, `PowerCard_5_OsmoticShift.png`, `PowerCard_2_ThermalBurst.png`.
-  These are static mockups: match their layout, texts and diagram idea, in the approved Ion/Fire style, animated.
+## Rules
+1. A folder = an empty object, Transform only, at the scene root: position 0, rotation 0, scale 1, always active.
+2. Move objects with their world position kept, with Undo. Never unpack a prefab, never change a value, never rename an object
+   (builders and scripts look for some names, like `Player`, `FirePortal`, `Bridge_Fire_Gap`, `Conductor_A`).
+3. `HUB_LAYOUT` and `HUB_BG_PROPS` STAY at the scene root (so does `HUB_RACES`, if it exists). Their builders only look there:
+   if `HUB_LAYOUT` is moved, the next Build Layout makes a second hub on top of the first. Do not touch anything inside them.
+4. Never put a new object inside `Fire_Interior`, `Earth_Interior`, `Air_Interior` or `Water_Interior`. `HubSocketGlow` dims everything in them. Move them whole.
+5. An object that is not in the table: do not guess, put it in the plan as a question.
 
-## Files you may touch (nothing else)
-- Edit: `Assets/Scripts/UI/PowerCard/PowerCardBuilder.cs`, `PowerCard.cs`, `PowerCardData.cs`, `PowerCardRow.cs`, `PowerDiagramRig.cs`, `DiagramArc.cs`,
-  `DiagramBurst.cs`, `DiagramLineArt.cs` (all in `Assets/Scripts/UI/PowerCard/`), only if a step needs it
-- New script (if needed): `Assets/Scripts/UI/PowerCard/DiagramPhaseBlend.cs` (Water ice → vapour)
-- New shaders: `Assets/ART/Shaders/Ball/Ball_Earth_Diagram.shader`, `Ball_Air_Diagram.shader`, `Ball_Water_Diagram.shader`
-- New materials in `Assets/Prefabs/UI/PowerCard/Art/`: `M_PC_Ball_Earth`, `M_PC_Ball_Air`, `M_PC_Ball_Water`, `M_PC_Title_Earth`, `M_PC_Title_Air`,
-  `M_PC_Title_Water`, `M_PC_LineEarth`, `M_PC_LineAir`, `M_PC_LineWater`
-- New prefabs: `Assets/Prefabs/UI/PowerCard/Rig_SeismicDrop.prefab`, `Rig_VortexLift.prefab`, `Rig_OsmoticShift.prefab`
-- Edit prefab: `Assets/Prefabs/UI/PowerCard/PowerCard.prefab` (only its Cards list, and the row label auto-size if 1.1 needs it)
-- New data: `Assets/Data/PowerCards/PowerCard_SeismicDrop.asset`, `PowerCard_VortexLift.asset`, `PowerCard_OsmoticShift.asset`
-- Edit data: `Assets/Data/PowerCards/PowerCard_ThermalBurst.asset` (the new row only)
-- Scene: `Assets/Scenes/Levels/World1_Fire/test.unity` (temporary gates for the tests, instance values)
-- New: `AI_CONTEXT/POWERCARD_ELEMENTS_CHECKLIST.md`
-Read only: `Ball_Earth/Air/Water.shader` and their `M_Ball_*` materials (copy them, never edit), `CC_ELEMENTO.cs`, `ElementGate.cs`, `LevelManager.cs`, `InputSystem_Player.inputactions`.
-If you need any other file, stop and ask.
+## The folders (in this order at the scene root)
 
----------------------------------------------------------------------------------------------------
-## PHASE 1: data + rigs
+| Folder | What goes in |
+|---|---|
+| `HubSystems` | Player, HubSpawn, CameraRig, RespawnManager, HubArrival, HubUnlockShots, Sfx, Vfx, Music, EventSystem |
+| `HubUI` | TerminalCanvas, CoreCounter, HubFadeIn_White, TitleScreen, ElementoMenu |
+| `HubLighting` | Global Volume, HubDark, HubGlow, HubVoidFade |
+| `Lobby` | CPU_Faces, SkinShop, Shaft_Grav_Main, Shaft_Grav_SecretE, Atom (1) |
+| `World_Fire` | FirePortal, Fire_Portal_Asleep, Fire_Return, Lock_Fire, Fire_Interior, HubUnlock_Fire, SecretPortal, Atom |
+| `World_Earth` | EarthPortal, Earth_Portal_Asleep, Earth_Return, Lock_Earth, Earth_Interior, HubUnlock_Earth, Hint_Landslide, Slide_Platter, Shaft_Grav_SecretB_Entry, Shaft_Grav_SecretB_Tunnel |
+| `World_Air` | AirPortal, Air_Portal_Asleep, Air_Return, Lock_Air, Air_Interior, HubUnlock_Air |
+| `World_Water` | WaterPortal, Water_Portal_Asleep, Water_Return, Lock_Water, Contact_Water, Water_Interior, HubUnlock_Water, Shaft_Grav_Water_1, Shaft_Grav_Water_2, Shaft_Grav_SecretD_Entry, Shaft_Grav_SecretD_Dome |
+| `World_Aether` | CorePortal, Core_Portal_Asleep, Core_Return, Lock_Core, Contact_Core, HubUnlock_Core, Shaft_Grav_Core |
+| `HUB_LAYOUT` | unchanged |
+| `HUB_BG_PROPS` | unchanged |
 
-### 1.0 Inventory (report it, then continue)
-Is the PowerCard inside the LevelCore prefab, and is there exactly one in `test.unity`? Are `CC_ELEMENTO > GravityFlipAction` and `GlideAction` linked?
-(If GlideAction is empty, the Air hint can't read the Glide key: type it in the data instead, keyboard `TAB` / gamepad `LT`.)
+- `GravityShafts` is empty after this: delete it (only if it has no child and no component left).
+- The atoms may already be gone (race task) and hub diamonds may be new: a diamond goes in the folder of its world, or `Lobby`.
+- Inside each folder use the order of the table. Sort numbered children too (`Segment_00`, `Segment_01`... are shuffled today).
+  Order only: do not sort inside a prefab instance, a Canvas, `HUB_LAYOUT` or `HUB_BG_PROPS`.
 
-### 1.1 Data (texts are final, copy them exactly)
-| Field | Seismic Drop | Vortex Lift | Osmotic Shift |
-|---|---|---|---|
-| Element | Earth | Air | Water |
-| Title / Subtitle | `SEISMIC DROP` / `// NEW POWER` | `VORTEX LIFT` / `// NEW POWER` | `OSMOTIC SHIFT` / `// NEW POWER` |
-| FileCode | `FILE: PW-03 / UNSTABLE` | `FILE: PW-04 / UNSTABLE` | `FILE: PW-05 / UNSTABLE` |
-| StatusTitle | `FLOOR // BREACH` | `DATA // STATUS` | `CEILING // VAPOR` |
-| ChargeLabel | `GRAVIMETRIC CHARGE` | `BUOYANCY CHARGE` | `HYDRO CHARGE` |
-| UseFixedCharge | OFF | OFF | OFF |
-| Row 1 (warning) | `DENSITY COLLAPSE` / `UNSTABLE` | `LAMINAR FLOW` / `UNSTABLE` | `VAPOR CONDENSATION` / `UNSTABLE` |
-| Row 2 | `IMPACT SLAM` / `ARMED` | `BERNOULLI EFFECT` / `DEPLOYED` | `PHASE INVERSION` / `ACTIVATED` |
-| Note | `Shatters weakened floors from above.` | `Holds lift in open air currents.` | `Turns the world upside down.` |
-| Hint parts | (None `PRESS`) (GroundPound `POUND TO BREAK`) | (Jump `DOUBLE JUMP`) (None `+`) (Glide `HOLD TO GLIDE`) | (None `PRESS`) (GravityFlip `FLIP GRAVITY`) |
-| Accent (bar gradient) | `#5CFF6A` → `#C8FF7A` | `#E6F6FF` → `#9FE3FF` | `#3FA9FF` → `#8FE3FF` |
-| TitleMaterial | `M_PC_Title_Earth` (pale green face, green glow) | `M_PC_Title_Air` (white face, ice-white glow) | `M_PC_Title_Water` (pale blue face, blue glow) |
-Key texts come from the real bindings (KNOWN_ISSUES, checked Dec 24: GroudPound = B / Enter, Jump = A / Space, Glide = LT / Tab, Flip = Y / Backspace). If a binding lists another key first (like J for Dash), type the expected key in the data, as for Thermal Burst.
+## Dead objects (delete ONLY if the user says yes to each group in step 2)
+- `Geometry`: switched off, 13 objects, the first small hub. `HUB_LAYOUT` replaced it.
+- `Post_L`, `Post_R`, `Top` under Earth, Air, Water and Core portals: switched off, 12 objects, the old portal arches.
+On `main` nothing in the scene points to them. Check again before proposing it.
 
-**Thermal Burst:** add row 2 `THERMAL EXPANSION` / `LOADED` (not warning). Nothing else changes on it.
-
-**Long row labels** (`VAPOR CONDENSATION`): the label must never touch its pill. If it would, shrink that label's font a little (Inspector minimum, e.g. auto-size between 24 and 32), never the pill.
-
-### 1.2 Rigs (start from the approved Ion / Thermal rigs: same camera, line art, crosshair, boot order)
-Common: blueprint cyan line art, ball + main trajectory in the element colour, ball label on a leader line, scale ruler, scanning crosshair (placed where it covers no label), everything on unscaled time.
-Ball looks: diagram copies of the element ball shaders (`Ball_Earth_Diagram`, `Ball_Air_Diagram`, `Ball_Water_Diagram`) driven by the rig's unscaled clock, same method as `Ball_BaseSpark_Diagram`.
-- **Rig_SeismicDrop (Earth):** label `BALL // BEDROCK CORE`. The ball arcs up then slams DOWN onto a blueprint floor slab (two slab pieces). On impact: the slab cracks open, a shockwave of green arcs spreads under the floor, debris flies up (reuse `DiagramBurst`, pointed down). Labels `POUND` and `FLOOR // BREACH`. Loop: arc draws, impact burst, short hold, again.
-- **Rig_VortexLift (Air):** label `BALL // VORTEX CORE`. Shows the DOUBLE JUMP clearly: dashed first jump to a small ghost ball (`JUMP`), then a solid second jump (`DOUBLE JUMP`), then a long soft glide trail descending right, ending with the ball under a **blueprint glider wing** (crescent wing with ribs and suspension lines, `GLIDE // CANOPY`). Vapour/wind wisps along the glide. Loop in that order.
-- **Rig_OsmoticShift (Water):** label `BALL // OSMOTIC CORE`. A blueprint ceiling slab at the top. The ball starts as **ICE** (frosted, faceted, label `ICE`), flies up the solid arc to the ceiling and turns into **VAPOR** on the way (label `VAPOR` at the ceiling): the diagram ball's look blends ice → vapour along the arc (one material property, e.g. `_Phase` 0..1, driven by the arc's progress; a small new script is fine). Dashed construction arcs beside it, a few droplets / ice shards, vapour cloud at the top, label `GRAVITY FLIP`.
-
-### 1.3 Make the assets
-Like the Thermal Burst card, a builder menu is the cleanest way (`GameObject > Elemento > UI > Power Card (Earth, Air, Water)`, dialog listing the 3 rigs,
-3 data assets, the Thermal row, the new materials and the Cards list; nothing deleted; safe to run again). If it opens a dialog, ask the user to click it.
-Compile first: 0 new errors / warnings.
-
-### 1.4 Test and STOP
-In `test.unity` place one Earth, one Air and one Water ElementGate on the path (scene objects, after the Fire gate), keep `Use Saved Powers` OFF on the ball there, LevelManager Level Number In World = 1.
-Play with PowerCard > Always Show ON. For each gate: the card opens with its texts, 10 %, the diagram animates while frozen, Jump closes it without a jump. Also check Thermal Burst shows its 2 rows.
-Screenshot each card settled, next to its approved mockup. Exit Play mode, Always Show OFF, restore the "card seen" save values.
-Report, write "Phase 1 done - waiting for user approval" in the checklist, and wait for the user.
-
-## PHASE 2 (new session, after approval): fine-tune only what the user lists. Then remove the 3 test gates from test.unity (or keep them if the user says so) and save.
+## Steps
+1. **Snapshot** (Edit mode, changes nothing). For every object of the scene, keyed by `GlobalObjectId`: world matrix, activeSelf, activeInHierarchy, layer, component count.
+   Also every object reference held by a component of the scene (component + property + target). Also the number of playable
+   bounds the dresser finds today. Keep it all outside `Assets`.
+2. **Plan, then STOP.** Show: folders to create, what moves where, objects not in the table, dead objects. Wait for the user's yes. Nothing is changed before that.
+3. **Move** everything as one Undo group.
+4. **Compare** with the snapshot, BEFORE saving. Allowed differences: parents, order, the new folders, approved deletions. World matrices equal within 0.001.
+   Any other difference: Undo, do not save, report. If all is equal, save the scene.
+5. **Dresser fix.** `CollectPlayableBounds` looks for names at the scene root only (`Fire_Interior`, `FirePortal`, `SkinShop`, `CPU_Faces`, `GravityShafts`...).
+   After the move it would miss them and could place background props inside the play area. Make it find the same names at any depth, and replace `GravityShafts`
+   by every `GravityShaft` component of the scene. Same bounds as before, nothing else changed. Do not run the dresser build.
+6. **ARCHITECTURE.md**, "Hub exceptions": add the folder list in a few lines, plus rules 3 and 4, so the next agents put new hub objects in the right folder.
 
 ## Done when
-3 new cards + Thermal's new row match the approved mockups, all 5 cards open on their gate, 0 new errors / warnings, Editor not in Play mode.
+1. The comparison of step 4 is clean: give the numbers (objects, references, differences).
+2. Dresser bounds: same count before and after (minus the old arches, if the user had them deleted).
+3. Play mode, without erasing any save. The title, then the hub: the ball rolls, the camera follows, the music plays. Start opens and closes the menu.
+   Skin shop opens and closes. Falling in the void brings the ball back.
+4. One `Play Test Shot` for each world: same as before.
+5. Enter a level from the Fire portal, come back to the hub: the ball is at the Fire portal.
+6. The menus are drawn in the same order as before (Title, menu and shop canvases share sort order 50).
+7. Console: 0 new errors or warnings. Play mode off.
+8. `git status`: only the 3 files above. If a play test wrote a save key, put it back and say so.
 
-## Report (AGENTS.md format)
-1. Files changed (`git status` first). 2. How to verify. 3. Slots the user must wire. 4. Assumptions (bindings found, glide key, anything surprising).
+## Report
+AGENTS.md format, plus the number of root objects before and after. Say what was tested in Play mode and what was not.

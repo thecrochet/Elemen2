@@ -52,6 +52,12 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
   `GravityShaft` (Water power only inside; sets the hub loadout with `CC_ELEMENTO.SetLoadout`), `HubPortal` (trigger that opens the level list of its
   `WorldData`), `LevelSelectTerminal` (the level list), `HubArrival` (where the ball lands after a level: its `Returns` list), `HubLightDirector` (dark / lit hub),
   `StarGate` (secret doors, in Chips). Prefabs in `Assets/Prefabs/Hub/`, world assets in `Assets/Data/Worlds/` (`World_Earrth` is spelled that way).
+- Scene folders (empty objects at the root, position 0, scale 1, always active). Put a new hub object in the right one, never loose at the root:
+  `HubSystems` (player, camera, respawn, sound, effects), `HubUI` (screens and menus), `HubLighting` (volume, dark / lit, void fade), `Lobby` (centre, skin shop, main shaft),
+  `World_Fire` / `World_Earth` / `World_Air` / `World_Water` / `World_Aether` (portal, return point, lock, contact, interior, unlock shot and shafts of that world).
+- `HUB_LAYOUT`, `HUB_BG_PROPS` (and `HUB_RACES`, if it exists) STAY at the scene root: their builders only look there. If `HUB_LAYOUT` is moved,
+  the next Build Layout makes a second hub on top of the first. Do not edit inside them by hand.
+- Never put a new object inside `Fire_Interior`, `Earth_Interior`, `Air_Interior` or `Water_Interior`: `HubSocketGlow` dims everything in them.
 
 ## Core Systems & Managers
 - `Core/LevelManager` (`IResettable`): level clock, best time (`BestTime_<sceneName>`), level finish, scene loading (`NextSceneName` or next build index).

@@ -673,24 +673,28 @@ public static class HubBackgroundDresser
     private static List<Bounds> CollectPlayableBounds(Scene scene)
     {
         var boundsList = new List<Bounds>();
-        string[] playableRoots =
+        string[] playableNames =
         {
             "HUB_LAYOUT", "Fire_Interior", "Earth_Interior", "Air_Interior", "Water_Interior",
-            "GravityShafts", "FirePortal", "EarthPortal", "AirPortal", "WaterPortal", "CorePortal",
+            "FirePortal", "EarthPortal", "AirPortal", "WaterPortal", "CorePortal",
             "SecretPortal", "SkinShop", "CPU_Faces"
         };
 
-        var rootLookup = new HashSet<string>(playableRoots);
+        // found at any depth: the hub objects are sorted into folders (World_Fire, Lobby...). Every gravity shaft counts too.
+        var nameLookup = new HashSet<string>(playableNames);
+        var counted = new HashSet<Renderer>();   // never the same renderer twice
         foreach (GameObject rootGo in scene.GetRootGameObjects())
         {
-            if (!rootLookup.Contains(rootGo.name))
-                continue;
-
-            Renderer[] rends = rootGo.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < rends.Length; i++)
+            foreach (Transform t in rootGo.GetComponentsInChildren<Transform>(true))
             {
-                if (rends[i] != null)
-                    boundsList.Add(rends[i].bounds);
+                if (!nameLookup.Contains(t.name) && t.GetComponent<GravityShaft>() == null)
+                    continue;
+
+                foreach (Renderer rend in t.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (counted.Add(rend))
+                        boundsList.Add(rend.bounds);
+                }
             }
         }
         return boundsList;
