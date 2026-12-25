@@ -122,7 +122,10 @@ public enum SfxType
     RaceWin,             // the last mini atom: the lights fly in and form the real atom
     RaceLose,            // time out
     RaceSuck,            // SEAL: the hole pulls the ball in (about 1.3 s)
-    RaceLand             // the ball hits the start of the race, the wave runs over the floor
+    RaceLand,            // the ball hits the start of the race, the wave runs over the floor
+    RaceHatchShut,       // the blades of a sealed race slam shut
+    RaceHatchOpen,       // the ball comes near: they open to about half (often: keep it quiet)
+    RaceBreach           // BREACH: they are torn open
 }
 
 // The settings of ONE sound event (it shows as one line in the Inspector list)
@@ -431,6 +434,9 @@ public class Sfx : MonoBehaviour
             case SfxType.RaceLose: return SfxType.StarLost;
             case SfxType.RaceSuck: return SfxType.GravityFlip;
             case SfxType.RaceLand: return SfxType.GroundPoundImpact;
+            case SfxType.RaceHatchShut: return SfxType.StompImpact;
+            case SfxType.RaceHatchOpen: return SfxType.MenuBack;
+            case SfxType.RaceBreach: return SfxType.BlockBreak;
             default:
                 return type;
         }

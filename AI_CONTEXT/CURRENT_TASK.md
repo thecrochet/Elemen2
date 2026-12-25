@@ -1,85 +1,62 @@
-# CURRENT_TASK: Hub race polish R3, after the user's playtest (Claude Code)
+# CURRENT_TASK: Hub race R4, the sealed hatch (Claude Code)
 
 Mode: claude-code-build
-One session. Start only when R1 and R2 are committed. Everything here goes into the shared race system: Earth, Air and Water will use it too.
-Written on Dec 25 2026 without seeing the R1 / R2 code (not on GitHub yet). If the project disagrees with this file, trust the project and say so.
+One short session. Start only when R3 and the ghost core fix are committed. This goes into the shared race system: Earth, Air and Water will use it with their colour.
+Written on Dec 25 2026 without seeing the race code (not on GitHub yet). If the project disagrees with this file, trust the project and say so.
 
-Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, the section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
+Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`. Picture: `AI_CONTEXT/hub_refs/race_hatch_sealed.png` (left: at rest, right: ball near). It shows the idea, not the final quality.
 
 Permission: the user allows changes ONLY to the files listed below (confirmed in the chat message that starts the task). All other AGENTS.md limits stay:
 no Git writes, no packages, no Project/Quality/Build Settings, never delete or rename assets, never leave Play mode on.
 Scenes, prefabs, materials and data are changed through the Unity Editor (`unity-pipeline` skill), never as text. `HUB.unity` is the only scene to edit.
-Save only the assets you changed, one by one: never "save all assets" (it changed `FX_HazardHit.prefab` in R2). A menu that opens a dialog blocks the CLI: ask the user.
-NEVER run the GPU profiler and NEVER draw the play camera into a render texture. Screenshots = Game view, 1920x1080.
+Save only the assets you changed, one by one. A menu that opens a dialog blocks the CLI: ask the user.
+NEVER run the GPU profiler and NEVER draw the play camera into a render texture. Every test loop waits a frame and stops after 90 s (a bot froze Unity in R3).
 
 ## Files you may touch
-- Everything R1 and R2 created: `HubRace*.cs`, `HubRaceBuilder.cs`, the `HubRace*` shaders, `M_HubRace_*`, the meshes in `Assets/ART/Meshes/Hub/`, `Assets/Prefabs/Hub/Race/`, `Race_Fire.asset`.
-- New: one shader `Assets/ART/Shaders/Hub/HubRaceHole.shader`, its material and mesh, one fire jet variant in `Assets/Prefabs/Hub/Race/`.
-- Edit, small: `HubLightDirector.cs`, `HubSocketGlow.cs` (only the race dim), `SfxType` (append at the END), `HUB.unity`.
-- Do NOT edit: `CC_ELEMENTO`, `FireJet.cs`, `FireJet.prefab`, `Atom.prefab`, the input actions, any existing shader or shared material. Levels do not change.
+- Everything the race already created: `HubRace*.cs`, `HubRaceBuilder.cs`, the `HubRace*` shaders, `M_HubRace_*`, `Assets/ART/Meshes/Hub/HubRace_*`, `Assets/Prefabs/Hub/Race/`, `Race_Fire.asset`.
+- New: one shader `Assets/ART/Shaders/Hub/HubRaceHatch.shader`, its materials `M_HubRace_Hatch*` and meshes.
+- Edit, small: `SfxType` (append at the END) and the stand-ins in `Sfx.cs`, `HUB.unity`.
+- Do NOT edit `CC_ELEMENTO`, `Atom.prefab`, any existing shader or shared material.
 
-## 1. The real atom is bigger
-A bit bigger than the ball: about 1.4 u across (the ball is 1 u). Its trigger and its ghost follow. One size field in the Inspector. The mini atoms stay as they are.
+## Decisions (user, 2026-12-25)
+- Once the atom of a race is owned, its portal in the normal hub looks SEALED, but the race stays replayable.
+- Look = the hatch: a metal iris shut over the hole, with the atom as its lock. It opens when the ball comes near.
+- The card's button is `SEAL` the first time and `BREACH` once the atom is owned. `CANCEL` does not change.
 
-## 2. Fire jets that you can see
-Today the nozzle is flush with the block. In the race it sticks out: a raised collar about 0.4 u high and 1.4 u wide around the nozzle, solid, hot metal look with a bright rim
-that heats up during the warning. The flame starts at the top of the collar (`FlameStart`).
-- Race only: a variant used by `Race_Fire`. The level jets keep the embedded look the user approved.
-- The mini atom above it moves up by the same height. The ball can roll or hop around it, is never blocked on the block, and never gets thrown.
+## 1. The hatch
+- 8 curved metal blades that close like a camera iris, just above the floor and under the top of the rim. Dark metal, thin seams in the world colour, dim. A few rivets are enough detail.
+- The broken blocks of the rim are now lined up in a clean, even ring: it looks repaired.
+- In the middle a round lock plate with the atom on it: 3 orbits, 3 electrons and the nucleus, white, softly lit, still. It must read as an engraved sign, not as an atom to collect.
+- No embers, no fire light on the floor. From far away: a dark closed disc with a small white sign.
+- Visual only: no collider changes, the ball can roll over it.
+- Colour comes from the world of the race. All sizes, colours and times in the Inspector.
 
-## 3. The guide follows the player's order
-Any order is allowed, so the guide must never point at something already taken or send the player back to the lowest number.
-- It continues from the LAST atom taken: the next missing atom forward on the trail, skipping the taken ones, and wrapping from 30 to 1.
-- The next 3 missing atoms in that direction are the bright ones. The line and the arrows are bright from the last atom to the next missing one, even across taken atoms.
-- Other parts that still lead to missing atoms stay faint. Parts with nothing left to take go out.
-- At the start, before any atom: it points at atom 1. After the 30th: everything goes out, only the light column of the real atom stays.
-Report how it worked before.
+## 2. The ball comes near (the same distance as the hole wakes up today)
+- The lock lifts: the engraved atom rises about 1.7 u and turns slowly as a thin hologram. The blades turn and open to about half: the fire hole shows behind them, the seams light up.
+- The ball goes away: everything goes back, the blades shut, the lock comes down. About 0.5 s each way. Coming and going many times in a row must never look broken.
+- The card opens at the same distance as today, with `BREACH`, `ATOM` found and the best time.
 
-## 4. Darker
-The user still finds the race not dark enough. Target: the platforms are thin faint outlines, and only what is close to the ball or to a lit atom shows its surface.
-- Lower the race dim (start at 0.08 instead of 0.25) and dim the background props, the other worlds and the fog glow with it.
-- Must stay easy to read: lava, fire jets, atoms, the guide, the borders, and the edge of the platform you are about to land on.
-- One dim value in the Inspector with a clear tooltip, so the user can tune it. Give before / after screenshots from the same places.
+## 3. BREACH
+The blades are torn open in about 0.25 s, the hologram goes out, then the suck-in plays as today.
 
-## 5. The portal is a hole
-Today it is a flat disc. It must look hollow: a real well in the floor.
-- `HubRaceHole.shader`: a tunnel seen through the floor with parallax, so it goes DOWN when the camera moves around it. Fire spirals turn on its walls and flow into the dark, embers near the rim.
-  No hole is cut in the floor and no collider changes. A thin raised rim of broken blocks around it, visual only.
-- Idle: breathes slowly. The ball comes near (about 8 u): it opens wider, turns faster, and pulls the embers in.
+## 4. The sealing (the reward moment)
+- The first LEAVE after winning the atom: the hole throws the ball out as today, then the ball stops being locked and the hatch shuts behind it: the rim blocks jump into line one after the
+  other, the blades slam shut, the atom sign lights up from the nucleus outward, one ring of light in the world colour runs over the floor. About 1.2 s.
+  The camera turns softly toward it if the player does nothing, and never fights the player's stick.
+- Winning, then RETRY, then LEAVE: it still plays at that LEAVE.
+- Every later LEAVE: throw, then a simple shut in 0.5 s.
+- Hub loaded with the atom already owned: shut from the start, no animation.
+- Atom not owned (also after LEAVE with a best time but no atom): the open hole of today, unchanged.
+- A new game: the hole is open again.
+- `GameSettings.Flashes` OFF: soft light, no flash.
 
-## 6. Sucked in (after SEAL)
-Controls locked, no cut, about 1.3 s:
-1. The rim stretches toward the ball and the picture leans in. The ball is pulled to the edge.
-2. It goes around the hole one and a half turns, faster and faster, lower and lower, stretched along its path and shrinking.
-3. It drops in. The hole closes behind it like an iris: circle, thin eye shape, bright line, gone. The closing flash IS the dip to dark.
-The ball is moved by the script and must not fight the controller (see how `LevelExitSequence` and `HubVoidFade` do it).
-
-## 7. The arrival
-The camera is already on the ground of the dark hub, low, a few units from the start spot, looking up.
-1. A small hole opens in the sky above. The ball comes out as a bright streak.
-2. The start spot pulls it down: rings of light on the floor close toward the centre, and the ball is sucked straight to it, right past the camera, which follows it down.
-3. Impact: a flat shockwave runs over the floor to the borders. As it passes, the trail lights up, then the borders show for a moment. The player sees the whole race.
-4. The camera slides behind the ball, facing atom 1. Controls come back. The clock still waits for the first input.
-About 2.2 s in total. No strong shake.
-
-- Full length the first time in each play session, about half as long after that. RETRY skips all of it, as today.
-- LEAVE: the hole opens again and throws the ball out softly beside it, about 0.6 s.
-- `GameSettings.Flashes` OFF: soft fades instead of the closing flash and the shockwave flash.
-- All times in the Inspector. Any interruption (scene change, Stop Play, disabled object) gives back controls, camera, ball size and time scale: use the existing `Cleanup()`.
-- Sounds: `RaceSuck` and `RaceLand` at the end of `SfxType`, existing sounds as stand-ins.
-
-## 8. The run button after a death (check, the user is fixing the setting)
-The user holds Run, dies, comes back, and the ball no longer runs until Run is pressed again. Cause found by reading: `Sprint` has no Initial State Check, so when a script switches the
-actions off and on (`HubVoidFade`, `HubUnlockDirector`, probably `HubRace`), a button that stayed held reads as not pressed. The user ticks Initial State Check on `Sprint`.
-- Check that it is ticked in `InputSystem_Player.inputactions`. If not, stop and ask the user: do not edit it.
-- List every moment where `HubRace` switches actions off. A lava death must not do it at all.
-- Test with Run held the whole time: lava death, RETRY, pause and RESUME, the atom shot, a fall in the void of the normal hub. The ball runs at 16 u/s each time without pressing again.
-- A Jump held through any of these must still NOT make the ball jump.
+## 5. Sounds
+`RaceHatchShut`, `RaceHatchOpen`, `RaceBreach` at the end of `SfxType`, existing sounds as stand-ins. The half-open is quiet: it happens often.
 
 ## Done when
-1. Screenshots: the bigger atom beside the ball, a jet off / warning / on, the darker race from 4 places, the hole from 3 angles, 4 moments of the suck-in, 4 of the arrival.
-2. Guide test: take 15 first, then 3, then 16. Say what was bright each time.
-3. The run tests of section 8, with the speeds.
-4. Enter, leave, enter, RETRY 3 times, Stop Play in the middle of the suck-in and of the arrival: nothing stuck.
-5. Flashes OFF run. Frame time within +1 ms of the normal hub. No new garbage per frame. Console 0 new errors or warnings.
-6. `git status`: only the files allowed here.
+1. Screenshots: shut from near and from far, half open with the ball near, 4 moments of the sealing, the card with `BREACH`, and the open hole with an atom not owned.
+2. Test with a save that does not own the atom: first win, LEAVE, sealing, away, back, BREACH, LEAVE. Then reload the hub.
+3. Win, touch the atom, RETRY, LEAVE: the sealing plays. LEAVE without the atom: the hole stays open.
+4. BREACH and the sealing cut by Stop Play or a scene change: nothing stuck.
+5. The user's save is exactly as before the tests: take a snapshot of ALL race, note, atom, power and `HubOpen_*` keys first, compare at the end, and show the comparison.
+6. Frame time within +1 ms, no new garbage per frame, Console 0 new errors or warnings. `git status`: only the files allowed here.

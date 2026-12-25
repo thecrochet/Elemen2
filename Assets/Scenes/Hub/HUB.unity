@@ -24971,6 +24971,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 410359843}
     m_Modifications:
+    - target: {fileID: 2684449019789456227, guid: 721dfe8fa16ea8f438aaa8ab327dcdfd, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 807eec7e903375d47b954c89d83aec0b, type: 2}
     - target: {fileID: 4924232083345879820, guid: 721dfe8fa16ea8f438aaa8ab327dcdfd, type: 3}
       propertyPath: Data
       value: 
@@ -132655,6 +132659,7 @@ MonoBehaviour:
   WaveBorder: 0.45
   ThrowTime: 0.6
   ThrowHeight: 1.8
+  SealTurn: 3
   ShotCamera: {fileID: 1273202323}
   ShotMove: 0.9
   ShotHold: 1.2

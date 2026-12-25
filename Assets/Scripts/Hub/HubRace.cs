@@ -12,6 +12,7 @@ using UnityEngine.InputSystem;
 //
 // SEAL: the hole sucks the ball in and closes, the dark, a hole opens in the sky of the race, the ball falls to the start.
 // In these pictures only the DRAWN ball moves (BallVisuals, as in HubVoidFade): the character stands still, so nothing fights its controller.
+// Once the atom is owned the hole is shut by a hatch (HubRacePortal), SEAL is called BREACH, and LEAVE shuts it again behind the ball.
 // The clock waits for the first input after the landing. All the mini atoms are needed, in any order.
 // The last one wins the race: the clock stops for good, the best time is saved, the game freezes and the camera shows the real atom
 // being formed at the start (Shot). Then the player goes to touch it, with no time limit and no danger.
@@ -121,6 +122,8 @@ public class HubRace : MonoBehaviour
     [Min(0.1f)] public float ThrowTime = 0.6f;
     [Tooltip("How high the ball goes on its way.")]
     [Min(0f)] public float ThrowHeight = 1.8f;
+    [Tooltip("The first LEAVE with the atom: the camera turns to the hatch while it is sealed, if the player touches nothing (bigger = faster, 0 = never).")]
+    [Min(0f)] public float SealTurn = 3f;
 
     [Header("The race is won: the camera shot (seconds)")]
     public CinemachineCamera ShotCamera;
@@ -166,6 +169,7 @@ public class HubRace : MonoBehaviour
     private enum Dip { None, Enter, Leave }
 
     private static readonly string[] OfferOptions = { "SEAL", "CANCEL" };
+    private static readonly string[] BreachOptions = { "BREACH", "CANCEL" };
     private static readonly string[] PauseOptions = { "RESUME", "RETRY", "LEAVE" };
     private static readonly string[] ResultOptions = { "RETRY", "LEAVE" };
 
@@ -201,6 +205,9 @@ public class HubRace : MonoBehaviour
     private Picture _picture;
     private float _pictureTime;
     private float _pictureSpeed = 1f;
+    private bool _breach;                // the suck-in waits until the hatch is torn open
+    private float _turnLeft;             // seconds the camera may still turn to the hatch
+    private InputAction _look;
     private Vector3 _pictureFrom;        // where the drawn ball was
     private bool _landed, _soft;         // soft = Flashes OFF
     private float _landWait;
@@ -327,6 +334,9 @@ public class HubRace : MonoBehaviour
         _block = new MaterialPropertyBlock();
         _atomBlock = new MaterialPropertyBlock();
         if (Player.PlayerCamera != null) _axis = Player.PlayerCamera.GetComponent<CinemachineInputAxisController>();
+        if (_axis != null)
+            foreach (var controller in _axis.Controllers)
+                if (_look == null && controller.Input != null && controller.Input.InputAction != null) _look = controller.Input.InputAction.action;
         if (ShotCamera != null) ShotCamera.gameObject.SetActive(false);
 
         foreach (Track track in Tracks)
@@ -385,6 +395,7 @@ public class HubRace : MonoBehaviour
         if (_picture == Picture.Suck) TickSuck(slow);
         UpdateDip(slow);
         if (_picture == Picture.Throw) TickThrow(slow);
+        if (_turnLeft > 0f) TurnToHatch(slow);
         if (!_inWorld || _dip != Dip.None) return;
 
         if (State != RaceState.Won && State != RaceState.Lost && PausePressed())
@@ -540,12 +551,13 @@ public class HubRace : MonoBehaviour
         _portal = portal;
         _data = portal.Data;
         Hud.SetColor(_data.Color);
-        portal.Hole.Near = 1f;
+        if (!portal.Sealed) portal.Hole.Near = 1f;
         _motor.BaseVelocity = Vector3.zero;   // it does not keep rolling when the card closes
         TakeMenu();
 
         OpenCard(Card.Offer, "", new[] { "TIME LIMIT", "ATOM", "BEST TIME" },
-            new[] { LevelProgress.FormatTime(_data.TimeLimit), AtomWord(), BestWord() }, OfferOptions, "ENTER / A = SEAL      ESC / B = CANCEL");
+            new[] { LevelProgress.FormatTime(_data.TimeLimit), AtomWord(), BestWord() }, portal.Sealed ? BreachOptions : OfferOptions,
+            portal.Sealed ? "ENTER / A = BREACH      ESC / B = CANCEL" : "ENTER / A = SEAL      ESC / B = CANCEL");
     }
 
     private bool CanOpen()
@@ -859,7 +871,7 @@ public class HubRace : MonoBehaviour
         bool back = option == "CANCEL" || option == "RESUME";
         CloseCard(back ? SfxType.MenuClose : SfxType.MenuConfirm);
 
-        if (option == "SEAL")
+        if (option == "SEAL" || option == "BREACH")
         {
             ControlsOff();
             BeginSuck();
@@ -1293,7 +1305,12 @@ public class HubRace : MonoBehaviour
         _picture = Picture.None;
         GiveBall();
         PictureLightsOff();
-        if (_portal != null) _portal.Scripted = false;
+        if (_portal != null)
+        {
+            _portal.Scripted = false;
+            // the ball is out (or the throw was cut): the hatch shuts by itself, the player is free
+            if (picture == Picture.Throw && _portal.Shut()) _turnLeft = _portal.SealTime;
+        }
         if (_skyObject != null) _skyObject.SetActive(false);
         _sky = null;
         if (_track != null && _track.Wave != null) _track.Wave.SetActive(false);
@@ -1313,14 +1330,35 @@ public class HubRace : MonoBehaviour
 
     private static float Smooth(float t) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
 
+    // The camera of the game turns softly to the hatch. The first touch of the player ends it.
+    // (Its horizontal axis is a turn to add, it goes back to 0 at each frame: Lazy Follow.)
+    private void TurnToHatch(float dt)
+    {
+        _turnLeft -= dt;
+        bool touched = Player.MoveAction.action.ReadValue<Vector2>().sqrMagnitude > 0.01f
+            || Player.JumpAction.action.IsPressed() || (_look != null && _look.ReadValue<Vector2>().sqrMagnitude > 0.01f);
+        if (touched || _portal == null || _picture != Picture.None || State != RaceState.Off
+            || !Player.PlayerCamera.TryGetComponent(out CinemachineOrbitalFollow orbit))
+        {
+            _turnLeft = 0f;
+            return;
+        }
+
+        CameraState view = Player.PlayerCamera.State;
+        Vector3 ahead = Vector3.ProjectOnPlane(view.GetFinalOrientation() * Vector3.forward, Vector3.up);
+        Vector3 hatch = Vector3.ProjectOnPlane(_portal.transform.position - view.GetFinalPosition(), Vector3.up);
+        orbit.HorizontalAxis.Value += Vector3.SignedAngle(ahead, hatch, Vector3.up) * (1f - Mathf.Exp(-SealTurn * dt));
+    }
+
     // ------------------------------------------------------------------
-    // SUCKED IN (after SEAL)
+    // SUCKED IN (after SEAL or BREACH)
     // ------------------------------------------------------------------
     private void BeginSuck()
     {
         State = RaceState.Suck;
         _picture = Picture.Suck;
-        _pictureTime = 0f;
+        _breach = _portal.Sealed;
+        _pictureTime = _breach ? -_portal.BreachTime : 0f;   // below 0: the hatch is torn open, the rest waits
         _soft = !GameSettings.Flashes;
         _respawn = RespawnManager.Instance;
         _respawn.RestartOverride = OnRestart;   // the Restart button must not bring the ball back in the middle of it
@@ -1331,7 +1369,7 @@ public class HubRace : MonoBehaviour
         _ballFloor = _portal.transform.position.y;
         _portal.Scripted = true;
         _portal.Hole.Flash = _soft ? 0f : CloseFlash;
-        Sfx.Play(SfxType.RaceSuck);
+        Sfx.Play(_breach ? SfxType.RaceBreach : SfxType.RaceSuck);
 
         if (!TakeCamera()) return;
         Vector3 middle = _portal.transform.position;
@@ -1346,6 +1384,15 @@ public class HubRace : MonoBehaviour
         _pictureTime += dt;
         float t = _pictureTime;
         float drop = SuckPull + SuckSpin, end = drop + SuckClose;
+        if (_breach)
+        {
+            _portal.Tear(1f + t / _portal.BreachTime);
+            if (t >= 0f)
+            {
+                _breach = false;
+                Sfx.Play(SfxType.RaceSuck);
+            }
+        }
         HubRaceHole hole = _portal.Hole;
         Vector3 middle = _portal.transform.position;
 
@@ -1536,6 +1583,7 @@ public class HubRace : MonoBehaviour
         _ballFloor = portal.transform.position.y;
         portal.Scripted = true;
         portal.Hole.Open = portal.Hole.Pull = portal.Hole.Flash = 0f;
+        portal.Tear(1f);
         MoveBall(_pictureFrom, 0f, 1f);
     }
 

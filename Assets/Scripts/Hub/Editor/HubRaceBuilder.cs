@@ -31,6 +31,7 @@ public static class HubRaceBuilder
     private const string TrailShader = "Elemento/Hub/HubRaceTrail";
     private const string WallShader = "Elemento/Hub/HubRaceWall";
     private const string HoleShader = "Elemento/Hub/HubRaceHole";
+    private const string HatchShader = "Elemento/Hub/HubRaceHatch";
     private const string ShotCameraName = "RaceShotCamera";
     private const float RaceBlockLight = 1f;      // the light of the race blocks before Race Dim (HubLightDirector): the same as the blocks of the hub
     private const float OldBlockLight = 0.45f;    // before R3 the race blocks were not dimmed
@@ -85,7 +86,7 @@ public static class HubRaceBuilder
             if ((camera.CollideAgainst & (1 << WallLayer)) != 0)
                 return "The camera '" + camera.name + "' collides with the layer '" + LayerMask.LayerToName(WallLayer) + "': the see-through walls would pull it in.";
 
-        foreach (string shader in new[] { AtomShader, TrailShader, WallShader, HoleShader })
+        foreach (string shader in new[] { AtomShader, TrailShader, WallShader, HoleShader, HatchShader })
             if (Shader.Find(shader) == null) return "The shader " + shader + " is missing.";
 
         foreach (HubRaceData race in races)
@@ -122,6 +123,9 @@ public static class HubRaceBuilder
         foreach (string heat in new[] { "Off", "Warn", "On" }) assets.Add(MaterialPath("JetCollar_" + heat));
         assets.Add(MeshPath("JetCollar"));
         assets.Add(MeshPath("Hole"));
+        assets.Add(MeshPath("Hatch"));
+        assets.Add(MeshPath("HatchSign"));
+        assets.Add(MaterialPath("HatchSign"));
         assets.Add(MaterialPath("MiniAtom"));
         assets.Add(MaterialPath("AtomGhost"));
         assets.Add(MaterialPath("Lights"));
@@ -129,7 +133,7 @@ public static class HubRaceBuilder
         assets.Add(MeshPath("Column"));
         foreach (HubRaceData race in races)
         {
-            foreach (string kind in new[] { "Block", "Wall", "Portal", "Trail" })
+            foreach (string kind in new[] { "Block", "Wall", "Portal", "Hatch", "Trail" })
                 assets.Add(MaterialPath(kind + "_" + race.World.name));
             assets.Add(MeshPath("Trail_" + race.Id));
             assets.Add(MeshPath("Comets_" + race.Id));
@@ -156,7 +160,7 @@ public static class HubRaceBuilder
             if (IsOldBlock(block)) plain.Add(MaterialPath("Block_" + race.World.name));
         }
         if (IsPlainAtom()) plain.Add(PrefabPath("HubRaceMiniAtom"));
-        if (IsPlainPortal()) plain.Add(PrefabPath("HubRacePortal"));
+        if (IsPlainPortal() || HasNoHatch()) plain.Add(PrefabPath("HubRacePortal"));
         if (IsPlainHud()) plain.Add(PrefabPath("HubRaceHud"));
         return plain;
     }
@@ -177,6 +181,12 @@ public static class HubRaceBuilder
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("HubRacePortal"));
         return prefab != null && !IsBuiltIn(prefab.GetComponent<HubRacePortal>().Visual.GetComponent<MeshFilter>(), "HubRace_Hole");
+    }
+
+    private static bool HasNoHatch()
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("HubRacePortal"));
+        return prefab != null && prefab.GetComponent<HubRacePortal>().Iris == null;
     }
 
     private static bool IsOldBlock(Material block) => block != null && Mathf.Approximately(block.GetFloat("_ZoneLight"), OldBlockLight);
@@ -256,6 +266,7 @@ public static class HubRaceBuilder
             if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
             tracks.Add(BuildTrack(race, root.transform));
             if (FindPortal(race) == null) BuildPortal(race);
+            DressPortal(FindPortal(race), race);
         }
 
         runner.Tracks = tracks.ToArray();
@@ -371,8 +382,22 @@ public static class HubRaceBuilder
         portal.Data = race;
         foreach (HubLock hubLock in Object.FindObjectsByType<HubLock>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (hubLock.Id == race.LockId) portal.Lock = hubLock;
+    }
 
-        portal.Visual.GetComponent<MeshRenderer>().sharedMaterial = PortalMaterial(race);
+    // the colors of the world. A material chosen by hand stays.
+    private static void DressPortal(HubRacePortal portal, HubRaceData race)
+    {
+        Material hatch = HatchMaterial(race);
+        Dress(portal.Visual.GetComponent<MeshRenderer>(), PortalMaterial(race));
+        Dress(portal.Iris, hatch);
+    }
+
+    private static void Dress(Renderer renderer, Material material)
+    {
+        if (renderer == null || renderer.sharedMaterial != null) return;
+        Undo.RecordObject(renderer, UndoName);
+        renderer.sharedMaterial = material;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
     }
 
     private static GameObject AddLight(Transform parent, string name, Mesh mesh, Material material)
@@ -491,6 +516,23 @@ public static class HubRaceBuilder
             material.SetColor("_Color", Hdr(Color.HSVToRGB(hue, 0.8f, 1f).linear, 1.6f));
             material.SetColor("_Hot", Hdr(Color.HSVToRGB(hue, 0.55f, 1f).linear, 3f));
             material.SetColor("_RimFill", Hdr(race.Color, 0.03f));
+        });
+    }
+
+    // the hatch: dark metal, its seams in the color of the hole
+    private static Material HatchMaterial(HubRaceData race)
+    {
+        return LookMaterial("Hatch_" + race.World.name, HatchShader, material =>
+            material.SetColor("_Seam", PortalMaterial(race).GetColor("_Color")));
+    }
+
+    // the atom of the lock: white in every world. It is only light: it hides nothing, and it is drawn after the ball.
+    private static Material SignMaterial()
+    {
+        return LookMaterial("HatchSign", HatchShader, material =>
+        {
+            material.SetFloat("_ZWrite", 0f);
+            material.renderQueue = (int)RenderQueue.Transparent + 30;
         });
     }
 
@@ -630,6 +672,21 @@ public static class HubRaceBuilder
         portal.Visual.transform.localScale = Vector3.one;
     }
 
+    // the iris and the atom of its lock. The iris has no material here: it takes the one of its world in the scene.
+    private static void AddHatch(HubRacePortal portal, Mesh iris, Mesh sign, Material signMaterial)
+    {
+        GameObject metal = NewShape(PrimitiveType.Quad, "Hatch", portal.Visual.transform, null);
+        metal.transform.localPosition = new Vector3(0f, 0.02f, 0f);   // just above the hole, under the top of the rim
+        metal.GetComponent<MeshFilter>().sharedMesh = iris;
+        portal.Iris = metal.GetComponent<MeshRenderer>();
+
+        GameObject atom = NewShape(PrimitiveType.Quad, "HatchSign", portal.Visual.transform, signMaterial);
+        atom.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+        atom.GetComponent<MeshFilter>().sharedMesh = sign;
+        portal.Sign = atom.GetComponent<MeshRenderer>();
+        portal.Iris.enabled = portal.Sign.enabled = false;   // HubRacePortal shows them when the atom is owned
+    }
+
     private const float CollarHeight = 0.4f;   // under the step of the ball (0.5): it rolls over it, it is never stopped
 
     // A variant of the fire jet of the levels, for the races only: the same jet, with a collar that stands on the floor.
@@ -691,8 +748,11 @@ public static class HubRaceBuilder
     {
         string path = PrefabPath("HubRacePortal");
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        Mesh iris = HatchMesh(), sign = AtomMesh("HatchSign", 48, 4);
+        Material signMaterial = SignMaterial();
         if (prefab != null)
         {
+            if (HasNoHatch()) Change(path, contents => AddHatch(contents.GetComponent<HubRacePortal>(), iris, sign, signMaterial));
             if (IsPlainPortal()) Change(path, contents => LookLikeHole(contents.GetComponent<HubRacePortal>()));
             return prefab;
         }
@@ -701,6 +761,7 @@ public static class HubRaceBuilder
         HubRacePortal portal = go.AddComponent<HubRacePortal>();
         portal.Visual = NewShape(PrimitiveType.Quad, "Visual", go.transform, null);
         LookLikeHole(portal);
+        AddHatch(portal, iris, sign, signMaterial);
 
         var leave = new GameObject("LeavePoint");
         leave.transform.SetParent(go.transform, false);
@@ -954,10 +1015,11 @@ public static class HubRaceBuilder
     }
 
     // A nucleus (80 triangles), 3 orbits (144 each) and 3 electrons (8 each): 536 triangles
-    private static Mesh MiniAtomMesh()
+    private static Mesh MiniAtomMesh() => AtomMesh("MiniAtom", 24, 3);
+
+    private static Mesh AtomMesh(string name, int steps, int sides)
     {
         const float orbit = 0.45f, tube = 0.013f, nucleus = 0.13f, electron = 0.05f;
-        const int steps = 24, sides = 3;
         var data = new MeshData();
 
         AddBall(data, nucleus);
@@ -987,7 +1049,7 @@ public static class HubRaceBuilder
 
             AddElectron(data, turn * Quaternion.Euler(0f, 0f, 120f * i) * Vector3.right * orbit, electron, axis);
         }
-        return data.Save("MiniAtom", new Bounds(Vector3.zero, Vector3.one * 1.6f));
+        return data.Save(name, new Bounds(Vector3.zero, Vector3.one * (name == "MiniAtom" ? 1.6f : 5f)));   // the sign goes up
     }
 
     private static void AddElectron(MeshData data, Vector3 middle, float radius, Vector3 axis)
@@ -1043,6 +1105,20 @@ public static class HubRaceBuilder
         return data.Save("Column", new Bounds(Vector3.up * height * 0.5f, new Vector3(12f, height, 12f)));
     }
 
+    // The iris and the ring of light: 2 flat squares, the shader gives them their size and draws everything
+    private static Mesh HatchMesh()
+    {
+        var data = new MeshData();
+        for (int part = 3; part <= 4; part++)
+        {
+            int first = data.Points.Count;
+            for (int k = 0; k < 4; k++)
+                data.Add(new Vector3(k / 2 * 2f - 1f, part == 3 ? 0f : 0.01f, k % 2 * 2f - 1f), Vector3.up, new Vector2(part, 0f), Vector3.zero);
+            data.Quad(first, first + 1, first + 2, first + 3);
+        }
+        return data.Save("Hatch", new Bounds(Vector3.zero, new Vector3(24f, 1f, 24f)));
+    }
+
     // The hole: a flat square (the shader draws the opening, the walls and the glow), the broken blocks of the rim, the embers.
     private static Mesh HoleMesh()
     {
@@ -1063,6 +1139,7 @@ public static class HubRaceBuilder
         {
             var info = new Vector3(1f, (i + 0.7f * Next()) * Mathf.PI * 2f / blocks, Next());
             var size = new Vector3(0.1f + 0.12f * Next(), 0.05f + 0.09f * Next(), 0.12f + 0.14f * Next());   // half sizes
+            var even = new Vector3(0.2f, 0.09f, 0.265f);   // the same block when the ring is repaired: all alike, side by side
             Quaternion tilt = Quaternion.Euler(Next() * 24f - 12f, Next() * 40f - 20f, Next() * 30f - 5f);
             foreach (Vector3 side in sides)
             {
@@ -1072,7 +1149,10 @@ public static class HubRaceBuilder
                 {
                     float x = k % 2, y = k / 2;
                     Vector3 corner = side + u * (x * 2f - 1f) + v * (y * 2f - 1f);
-                    data.Add(tilt * Vector3.Scale(corner, size), tilt * side, new Vector2(x, y), info);
+                    int at = data.Add(tilt * Vector3.Scale(corner, size), tilt * side, new Vector2(x, y), info);
+                    while (data.Shape.Count < at) data.Shape.Add(Vector4.zero);
+                    Vector3 straight = Vector3.Scale(corner, even);
+                    data.Shape.Add(new Vector4(straight.x, straight.y, straight.z, (i + 0.5f) / blocks));
                 }
                 data.Quad(first, first + 1, first + 2, first + 3);
             }
@@ -1085,6 +1165,7 @@ public static class HubRaceBuilder
             for (int k = 0; k < 4; k++) data.Add(Vector3.zero, Vector3.up, new Vector2(k % 2 * 2f - 1f, k / 2 * 2f - 1f), info);
             data.Quad(first, first + 1, first + 2, first + 3);
         }
+        while (data.Shape.Count < data.Points.Count) data.Shape.Add(Vector4.zero);
         return data.Save("Hole", new Bounds(Vector3.up, new Vector3(half * 2f, 3f, half * 2f)));
     }
 

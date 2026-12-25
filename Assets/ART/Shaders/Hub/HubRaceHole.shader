@@ -33,6 +33,7 @@ Shader "Elemento/Hub/HubRaceHole"
         _Shape ("Half width, half height, roundness (2 = circle, 1 = eye), flash", Vector) = (1.7, 1.7, 2, 0)
         _Motion ("Spin, flow, ball is near (0 to 1), light", Vector) = (0, 0, 0, 1)
         _Pull ("Edge pulled toward: x, z (direction), how much, rim blocks (0 to 1)", Vector) = (1, 0, 0, 1)
+        _Sealed ("The hatch: rim blocks in line (0 to 1), fire hidden (0 to 1)", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -60,6 +61,7 @@ Shader "Elemento/Hub/HubRaceHole"
                 float4 _Shape;
                 float4 _Motion;
                 float4 _Pull;
+                float4 _Sealed;
                 float _Dark;
                 float _Narrow;
                 float _Arms;
@@ -77,6 +79,7 @@ Shader "Elemento/Hub/HubRaceHole"
                 float3 normalOS   : NORMAL;
                 float2 uv         : TEXCOORD0;   // rim: place on the face (0 to 1). ember: corner (-1 to 1)
                 float3 data       : TEXCOORD1;   // x = what it draws, y = angle around the hole, z = a random number
+                float4 straight   : TEXCOORD3;   // rim: the same corner when the ring is repaired, w = its place in the ring (0 to 1)
             };
 
             struct Varyings
@@ -102,8 +105,14 @@ Shader "Elemento/Hub/HubRaceHole"
                 float3 p = IN.positionOS.xyz;
                 float3 posWS;
 
+                // the hatch is sealed: the broken blocks jump into line, one after the other
+                float inLine = 0.0;
+                if (IN.data.x > 0.5 && IN.data.x < 1.5) inLine = saturate((_Sealed.x * 1.35 - IN.straight.w) / 0.35);
+                float jump = sin(inLine * PI) * 0.4;
+                inLine = smoothstep(0.0, 1.0, inLine);
+
                 float2 dir;
-                sincos(IN.data.y, dir.y, dir.x);
+                sincos(lerp(IN.data.y, IN.straight.w * TWO_PI, inLine), dir.y, dir.x);
                 float edge = _Shape.x * Bulge(dir);
 
                 if (IN.data.x < 0.5)
@@ -114,10 +123,12 @@ Shader "Elemento/Hub/HubRaceHole"
                 {
                     float size = _Pull.w;
                     float lift = sin(_Time.y * (0.6 + IN.data.z) + IN.data.z * 40.0) * 0.03 + _Motion.z * 0.08 * IN.data.z;
-                    float2 flat = dir * (edge + 0.12 + 0.15 * IN.data.z + p.x * size) + float2(-dir.y, dir.x) * p.z * size;
+                    lift = lift * (1.0 - inLine) + jump;
+                    p = lerp(p, IN.straight.xyz, inLine);
+                    float2 flat = dir * (edge + lerp(0.12 + 0.15 * IN.data.z, 0.24, inLine) + p.x * size) + float2(-dir.y, dir.x) * p.z * size;
                     p = float3(flat.x, (p.y + 0.04 + lift) * size, flat.y);
                     posWS = TransformObjectToWorld(p);
-                    OUT.look.y = saturate(-IN.normalOS.x) + 0.35 * saturate(IN.normalOS.y);   // the faces that see the fire
+                    OUT.look.y = (saturate(-IN.normalOS.x) + 0.35 * saturate(IN.normalOS.y)) * (1.0 - _Sealed.y);   // the faces that see the fire
                 }
                 else
                 {
@@ -133,7 +144,7 @@ Shader "Elemento/Hub/HubRaceHole"
 
                     float size = _EmberSize * (0.6 + 0.8 * frac(IN.data.z * 5.3)) * _Pull.w;
                     posWS += (UNITY_MATRIX_V[0].xyz * IN.uv.x + UNITY_MATRIX_V[1].xyz * IN.uv.y) * size;
-                    OUT.look.y = sin(t * PI);   // comes up, goes out
+                    OUT.look.y = sin(t * PI) * (1.0 - _Sealed.y);   // comes up, goes out
                 }
 
                 OUT.place = p;
@@ -199,7 +210,7 @@ Shader "Elemento/Hub/HubRaceHole"
                 if (IN.look.x > 1.5)
                 {
                     float away = dot(IN.uv, IN.uv);
-                    clip(1.0 - away);
+                    clip(min(1.0 - away, IN.look.y - 0.001));
                     return half4(_Hot.rgb * exp(-away * 3.0) * (1.0 - away) * IN.look.y * light, 0);
                 }
 
@@ -233,7 +244,7 @@ Shader "Elemento/Hub/HubRaceHole"
                 float d = value / max(length(slope), 0.001);   // about the distance to the edge, in world units (negative = inside)
 
                 float ragged = Noise(float3(dir * 3.0, _Motion.y * 0.8)) - 0.5;
-                d += ragged * 2.0 * min(_Ragged, h * 0.5);
+                d += ragged * 2.0 * min(_Ragged, h * 0.5) * (1.0 - _Sealed.x);
 
                 float aa = max(fwidth(d), 0.002);
                 aa = min(aa, 0.25);
@@ -241,6 +252,9 @@ Shader "Elemento/Hub/HubRaceHole"
                 float lineLight = 1.0 - smoothstep(_Lip, _Lip + aa * 1.5, abs(d));
                 float glow = exp(-max(d, 0.0) * 1.7) * _Glow * (1.0 + _Motion.z * 0.6) * saturate(h * 3.0);
                 glow *= saturate((5.6 - length(p)) * 0.6);   // never cut by the end of the quad
+                float shown = 1.0 - _Sealed.y;
+                glow *= shown;
+                lineLight *= shown;
 
                 float3 inner = Tunnel(q, ray, max(w, h));
                 float flash = _Shape.w;
