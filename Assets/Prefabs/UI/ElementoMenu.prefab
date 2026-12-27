@@ -6637,6 +6637,7 @@ GameObject:
   - component: {fileID: 7032221048407838060}
   - component: {fileID: 1926494059304017077}
   - component: {fileID: 631717900776560844}
+  - component: {fileID: 7710185910995554693}
   m_Layer: 0
   m_Name: ElementoMenu
   m_TagString: Untagged
@@ -6711,7 +6712,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 1
-  m_PresetInfoIsWorld: 0
+  m_PresetInfoIsWorld: 1
 --- !u!114 &1926494059304017077
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6880,6 +6881,30 @@ MonoBehaviour:
   BackButton: {fileID: 5171555956032044087}
   YesButton: {fileID: 7004394640745706491}
   NoButton: {fileID: 5024513508619598310}
+--- !u!114 &7710185910995554693
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1045762336301446403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51b685b575a5ae04ab2d0abf8dcbb8bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AutoPause
+  PauseOnFocusLoss: 1
+  PauseOnGamepadDisconnect: 1
+  FocusLossInEditor: 0
+  DisconnectedMessage: CONTROLLER DISCONNECTED
+  MessageSize: 65
+  CountFrom: 3
+  SecondsPerNumber: 0.5
+  CountSound: 46
+  CountdownText: {fileID: 0}
+  FontSize: 220
+  Position: {x: 0, y: 260}
+  PopScale: 1.3
 --- !u!1 &1047032981542131968
 GameObject:
   m_ObjectHideFlags: 0

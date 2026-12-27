@@ -542,13 +542,22 @@ public class IntroSequence : MonoBehaviour
         _backgroundChanged = false;
     }
 
-    // A global volume above every other one, with only "Bloom intensity = 0". Its weight goes from 1 to 0 during the move.
+    // A global volume above every other one, with every screen effect at 0. Its weight goes from 1 to 0 during the move,
+    // while the glass of the cabinet (CabinetGlass) fades in.
     private void MakeNoBloomVolume()
     {
         _noBloomProfile = ScriptableObject.CreateInstance<VolumeProfile>();
         _noBloomProfile.hideFlags = HideFlags.DontSave;
         Bloom bloom = _noBloomProfile.Add<Bloom>(true);
         bloom.intensity.Override(0f);
+
+        // the video has no vignette, grain or colour correction either: the cube must have exactly its colours
+        _noBloomProfile.Add<Vignette>().intensity.Override(0f);
+        _noBloomProfile.Add<FilmGrain>().intensity.Override(0f);
+        ColorAdjustments colors = _noBloomProfile.Add<ColorAdjustments>();
+        colors.contrast.Override(0f);
+        colors.saturation.Override(0f);
+        CabinetGlass.Visibility = 0f;
 
         var holder = new GameObject("Intro_NoBloom (temporary)") { hideFlags = HideFlags.DontSave };
         holder.transform.SetParent(transform, false);
@@ -565,6 +574,7 @@ public class IntroSequence : MonoBehaviour
         if (_noBloomProfile != null) Destroy(_noBloomProfile);
         _noBloom = null;
         _noBloomProfile = null;
+        CabinetGlass.Visibility = 1f;
     }
 
     private void Finish()
@@ -683,7 +693,11 @@ public class IntroSequence : MonoBehaviour
         // the black of the splash goes back to the colour of the level while the world opens
         if (_backgroundChanged && _camera != null)
             _camera.backgroundColor = Color.LerpUnclamped(Color.black, _cameraBackground, k);
-        if (_noBloom != null) _noBloom.weight = 1f - k;
+        if (_noBloom != null)
+        {
+            _noBloom.weight = 1f - k;
+            CabinetGlass.Visibility = k;
+        }
     }
 
     // World units seen from the top to the bottom of the screen at the start, so the cube is as tall as the splash cube.
