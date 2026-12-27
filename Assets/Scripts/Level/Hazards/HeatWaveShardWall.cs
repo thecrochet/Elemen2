@@ -1,4 +1,7 @@
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 // LOOK B of OVERHEAT.SYS: a wall of red voxel slabs with a jagged, stepping front edge and flying cubes.
 //
@@ -17,8 +20,17 @@ using UnityEngine;
 // CALM / FRENZY
 //   Reads HeatWave.Intensity: in a frenzy zone the edge grinds faster and deeper.
 //
+// MAKE THE WALL BIGGER (never use the Transform Scale: the kill would not match the picture any more)
+//   Taller : Row Height (40 rows x Row Height = total height) and Bottom Y (where it starts).
+//   Wider  : Wall Width. It only grows BACKWARD, the front edge and the kill line do not move.
+//   The size is applied when the game starts. To see it in the Scene view: right-click the component title
+//   > "Preview size in Scene view".
+//
 // SETUP: GameObject > Elemento > Hazards > Heat Wave: Build Look B. It builds and wires everything.
 // Show it with the HeatWaveLook component (Active = B_ShardWall).
+//
+// Runs early (-50): the wall has its final size before BossDefeatFinale measures the boss in its own Awake.
+[DefaultExecutionOrder(-50)]
 public class HeatWaveShardWall : MonoBehaviour
 {
     [Header("Parts (wired by the builder)")]
@@ -80,6 +92,12 @@ public class HeatWaveShardWall : MonoBehaviour
         for (int i = 0; i < _shardCycle.Length; i++)
             _shardCycle[i] = int.MinValue;
 
+        LayoutRows();
+    }
+
+    // gives every row its size and its height, from the values of the Inspector
+    private void LayoutRows()
+    {
         for (int i = 0; i < Rows.Length; i++)
         {
             if (Rows[i] == null) continue;
@@ -183,4 +201,18 @@ public class HeatWaveShardWall : MonoBehaviour
     {
         return Mathf.Repeat(Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f, 1f);
     }
+
+#if UNITY_EDITOR
+    [ContextMenu("Preview size in Scene view")]
+    private void PreviewSize()
+    {
+        for (int i = 0; i < Rows.Length; i++)
+        {
+            if (Rows[i] != null)
+                Undo.RecordObject(Rows[i], "Preview heat wall size");
+        }
+
+        LayoutRows();
+    }
+#endif
 }

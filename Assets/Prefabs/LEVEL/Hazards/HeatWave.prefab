@@ -2986,7 +2986,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &3472674575090924468
 Transform:
   m_ObjectHideFlags: 0
@@ -4626,7 +4626,7 @@ Transform:
   m_GameObject: {fileID: 5270012306981009321}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.5, z: -1.5}
+  m_LocalPosition: {x: 0, y: 35, z: -1.5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5203,7 +5203,7 @@ ParticleSystem:
         m_RotationOrder: 4
     randomizeRotationDirection: 0
     gravitySource: 0
-    maxNumParticles: 300
+    maxNumParticles: 900
     customEmitterVelocity: {x: 0, y: 0, z: 0}
     size3D: 0
     rotation3D: 0
@@ -5271,7 +5271,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 0, z: 0}
     m_Rotation: {x: 0, y: 90, z: 0}
-    m_Scale: {x: 3, y: 28, z: 0.6}
+    m_Scale: {x: 3, y: 120, z: 0.6}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -10532,7 +10532,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1319373749941603631
 Transform:
   m_ObjectHideFlags: 0
@@ -11471,7 +11471,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &8105569950990206705
 Transform:
   m_ObjectHideFlags: 0
@@ -11629,20 +11629,20 @@ MonoBehaviour:
   - {fileID: 8864425657180460645}
   - {fileID: 311517433019025132}
   - {fileID: 3144922442847569119}
-  RowHeight: 1
-  BottomY: -12
-  WallWidth: 10
+  RowHeight: 3
+  BottomY: -25
+  WallWidth: 40
   MinThickness: 1.6
   MaxThickness: 3.2
   JagDepth: 4
   Step: 1
   JagSpeed: 0.9
   JagScale: 0.8
-  ShardReach: 2.5
+  ShardReach: 12
   ShardSpeed: 0.7
-  ShardMinSize: 0.25
-  ShardMaxSize: 0.6
-  ShardSpread: 14
+  ShardMinSize: 0.5
+  ShardMaxSize: 1.5
+  ShardSpread: 34
   ShardSpin: 180
   FrenzyJagDepthBonus: 0.75
   FrenzyJagSpeedBonus: 1.5
@@ -12509,46 +12509,49 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HeatWave
   Player: {fileID: 0}
-  StartDelay: 1
-  DefaultSpeed: 9.5
+  StartDelay: 0
+  DefaultSpeed: 15
   SpeedZones:
-  - FromX: 50
-    Speed: 10.5
+  - FromX: 245
+    Speed: 5
     Intensity: 0
-  - FromX: 230
+  - FromX: 250
     Speed: 10
+    Intensity: 1
+  - FromX: 295
+    Speed: 18
     Intensity: 0
-  - FromX: 420
-    Speed: 9.5
+  - FromX: 371
+    Speed: 15
+    Intensity: 0.45
+  - FromX: 408
+    Speed: 2
+    Intensity: 1
+  - FromX: 423
+    Speed: 7
+    Intensity: 0.65
+  - FromX: 446
+    Speed: 8
     Intensity: 0
-  - FromX: 575
-    Speed: 9
-    Intensity: 0
-  - FromX: 610
-    Speed: 10
-    Intensity: 0
-  - FromX: 800
-    Speed: 8.5
-    Intensity: 0
-  - FromX: 890
-    Speed: 11.5
+  - FromX: 466
+    Speed: 4
     Intensity: 0
   EndX: 1110
-  CatchUpGap: 22
-  CatchUpSpeed: 13.5
+  CatchUpGap: 35
+  CatchUpSpeed: 150
   SurgeRiseTime: 0.25
   SurgeFallTime: 0.8
   SurgeRoar: {fileID: 0}
   DefaultIntensity: 0
   IntensityBlendTime: 1.5
   Embers: {fileID: 2129760496383370884}
-  CalmEmberRate: 70
-  FrenzyEmberRate: 220
+  CalmEmberRate: 200
+  FrenzyEmberRate: 500
   HumIntensityPitch: 0.25
   RestartGap: 16
   BallRadius: 0.5
   Profile: {fileID: 3891396491890158989}
-  MeltFrontOffset: 0
+  MeltFrontOffset: 12
   EdgeGlow: {fileID: 0}
   Hum: {fileID: 6026207448271849307}
   HumMaxVolume: 0.8
@@ -12556,9 +12559,9 @@ MonoBehaviour:
   HumMaxPitch: 1.6
   HumSurgePitch: 0.25
   FarGap: 30
-  NearGap: 4
+  NearGap: 8
   CoolTime: 2.5
-  CoolSink: 80
+  CoolSink: 140
   RebuildWave: {fileID: 0}
   RebuildLag: 2
 --- !u!82 &6026207448271849307
@@ -12670,14 +12673,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d7ff48a9044751a4cad0e3b84a4f21c0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HeatWaveLook
-  Active: 0
+  Active: 1
   LookA:
   - {fileID: 6562531376249843645}
   - {fileID: 3474520861207931095}
   LookB:
   - {fileID: 7935556386867542995}
   MeltOffsetA: 0
-  MeltOffsetB: -1.5
+  MeltOffsetB: 12
   Wave: {fileID: 735456914783443420}
 --- !u!1 &8817442619593632560
 GameObject:

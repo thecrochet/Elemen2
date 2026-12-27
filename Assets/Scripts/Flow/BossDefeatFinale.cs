@@ -3,9 +3,16 @@ using Unity.Cinemachine;
 using UnityEngine;
 
 /// <summary>
-/// Modular boss defeat sequence: boils up during the arena light wave, lunges up from below
-/// straight at the camera, plays the chosen defeat payoff at the lens, and explodes into
-/// the wide lit arena view. Zero-GC during playback.
+/// Modular boss defeat sequence, played on the wide shot of the arena:
+///   1) RUMBLE : the boss is nowhere to be seen, the camera trembles more and more
+///   2) RISE   : he climbs from under the screen, huge, close to the camera
+///   3) LOOM   : he towers over the arena, shaking with rage
+///   4) LUNGE  : he throws himself at the lens and fills the screen
+///   5) DYING  : the chosen style (Implode, Shatter...), a short freeze, BOOM, back to the arena
+/// Zero-GC during playback.
+///
+/// SIZE: you choose how much of the SCREEN he fills, never a scale. The script measures the boss and the camera,
+/// so it looks the same with any boss size, any level length and any reveal distance.
 /// </summary>
 public class BossDefeatFinale : MonoBehaviour
 {
@@ -27,7 +34,12 @@ public class BossDefeatFinale : MonoBehaviour
     [Tooltip("How the boss dies once it reaches the lens.")]
     public DefeatStyle Style = DefeatStyle.Implode;
 
-    [Header("Boil Up (during light wave)")]
+    [Header("During the light wave and the reveal")]
+    [Tooltip("On (recommended): the boss is invisible until his entrance, so he is not seen waiting, tiny, in a corner of the wide shot. " +
+             "Off = he boils where he sank (the settings below).")]
+    public bool HideDuringReveal = true;
+
+    [Header("Boil Up (only when Hide During Reveal is off)")]
     [Tooltip("If enabled, the boss vibrates, rises slightly, and pulses while the light wave sweeps the arena.")]
     public bool BoilDuringWave = true;
 
@@ -42,23 +54,47 @@ public class BossDefeatFinale : MonoBehaviour
     [Tooltip("Color pulse speed while boiling (radians per second).")]
     public float BoilPulseSpeed = 12f;
 
-    [Header("Ambush Lunge")]
+    [Header("1 - Rumble (before he shows up)")]
+    [Min(0f)]
+    [Tooltip("Seconds of growing camera tremor on the empty arena. 0 = none.")]
+    public float RumbleTime = 0.7f;
+
+    [Min(0f)]
+    [Tooltip("Strength of the tremor at its peak (degrees of camera rotation, so it shows even from very far).")]
+    public float RumbleDegrees = 0.35f;
+
+    [Header("2 - Rise (from under the screen)")]
     [Min(0.05f)]
-    [Tooltip("Seconds for the boss to surge from below to the camera lens.")]
+    [Tooltip("Seconds to climb into view.")]
+    public float RiseTime = 0.9f;
+
+    [Min(2f)]
+    [Tooltip("How far from the camera he rises (world units). Keep it below the Fade Start of his material.")]
+    public float RiseDistance = 45f;
+
+    [Range(0.1f, 3f)]
+    [Tooltip("How much of the screen WIDTH he fills once he is up. 1 = the whole width.")]
+    public float RiseScreenFill = 0.7f;
+
+    [Header("3 - Loom (he towers over the arena)")]
+    [Min(0f)]
+    [Tooltip("Seconds he stays there, shaking, before he attacks.")]
+    public float LoomTime = 0.55f;
+
+    [Header("4 - Lunge (at the lens)")]
+    [Min(0.05f)]
+    [Tooltip("Seconds from the loom to the lens. Short = violent.")]
     public float LungeDuration = 0.65f;
 
     [Min(1f)]
-    [Tooltip("Distance in front of the camera where the boss stops for its dying payoff.")]
+    [Tooltip("Distance in front of the camera where the boss stops for his dying payoff.")]
     public float StopDistanceFromCamera = 9f;
 
-    [Tooltip("Vertical curve offset applied mid-lunge so the boss sweeps up from below.")]
-    public float LungeArcOffsetY = -12f;
+    [Range(0.1f, 4f)]
+    [Tooltip("How much of the screen WIDTH he fills at the lens. Above 1 = he swallows the screen.")]
+    public float LungeScreenFill = 1.6f;
 
-    [Min(0.05f)]
-    [Tooltip("Scale multiplier applied by the end of the lunge so large bosses fit cleanly in front of the lens.")]
-    public float LungeScaleAtCamera = 0.45f;
-
-    [Header("Dying Payoff (at lens)")]
+    [Header("5 - Dying Payoff (at lens)")]
     [Min(0.05f)]
     [Tooltip("Seconds spent playing the dying style at the lens before hit-stop.")]
     public float DyingDuration = 0.75f;
@@ -89,6 +125,10 @@ public class BossDefeatFinale : MonoBehaviour
     public float ShakeStrength = 1.6f;
 
     [Min(0f)]
+    [Tooltip("The same shake in degrees of rotation. This is the part you feel on the wide shot (the arena is hundreds of units away).")]
+    public float ShakeDegrees = 1.4f;
+
+    [Min(0f)]
     [Tooltip("Duration of decaying camera shake after explosion.")]
     public float ShakeDuration = 0.55f;
 
@@ -113,7 +153,7 @@ public class BossDefeatFinale : MonoBehaviour
 
     /// <summary>Upper-bound duration of Play() so LevelManager can hold scene loading safely.</summary>
     public float EstimatedTotalDuration =>
-        LungeDuration + DyingDuration + HitStopDuration + Mathf.Max(ShakeDuration, ImpactFlashFadeTime) + PostExplodeHold;
+        RumbleTime + RiseTime + LoomTime + LungeDuration + DyingDuration + HitStopDuration + Mathf.Max(ShakeDuration, ImpactFlashFadeTime) + PostExplodeHold;
 
     private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -140,6 +180,13 @@ public class BossDefeatFinale : MonoBehaviour
     private Vector3 _initialPos;
     private Quaternion _initialRot = Quaternion.identity;
     private Vector3 _localVisualCenter;
+    private Vector3 _localVisualSize = Vector3.one;
+
+    // the lens, measured when the finale starts
+    private Vector3 _viewPos;
+    private Quaternion _viewRot = Quaternion.identity;
+    private float _halfWidthPerUnit;    // half of the screen width, 1 unit in front of the camera
+    private float _halfHeightPerUnit;
 
     private bool _boiling;
     private float _boilElapsed;
@@ -158,6 +205,35 @@ public class BossDefeatFinale : MonoBehaviour
         CacheBoss();
     }
 
+    // Start, not Awake: every Awake is done, so a boss that builds or resizes himself in Awake has his final size
+    private void Start()
+    {
+        if (BossRoot != null) MeasureBoss();
+    }
+
+    // the middle and the size of what we see of him, in the space of BossRoot
+    private void MeasureBoss()
+    {
+        Bounds visualBounds = new Bounds();
+        bool hasVisualBounds = false;
+        for (int i = 0; i < _renderers.Length; i++)
+        {
+            Renderer vr = _renderers[i];
+            if (vr == null || !vr.gameObject.activeInHierarchy || vr is ParticleSystemRenderer) continue;
+            if (!hasVisualBounds) { visualBounds = vr.bounds; hasVisualBounds = true; }
+            else visualBounds.Encapsulate(vr.bounds);
+        }
+
+        if (!hasVisualBounds) return;
+
+        Vector3 scale = BossRoot.lossyScale;
+        _localVisualCenter = BossRoot.InverseTransformPoint(visualBounds.center);
+        _localVisualSize = new Vector3(
+            visualBounds.size.x / Mathf.Max(Mathf.Abs(scale.x), 0.0001f),
+            visualBounds.size.y / Mathf.Max(Mathf.Abs(scale.y), 0.0001f),
+            visualBounds.size.z / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
+    }
+
     private void CacheBoss()
     {
         if (_cached || BossRoot == null) return;
@@ -170,17 +246,6 @@ public class BossDefeatFinale : MonoBehaviour
         _renderers = BossRoot.GetComponentsInChildren<Renderer>(true);
         _particles = BossRoot.GetComponentsInChildren<ParticleSystem>(true);
         _mpb = new MaterialPropertyBlock();
-
-        Bounds visualBounds = new Bounds();
-        bool hasVisualBounds = false;
-        for (int i = 0; i < _renderers.Length; i++)
-        {
-            Renderer vr = _renderers[i];
-            if (vr == null || !vr.gameObject.activeInHierarchy || vr is ParticleSystemRenderer) continue;
-            if (!hasVisualBounds) { visualBounds = vr.bounds; hasVisualBounds = true; }
-            else visualBounds.Encapsulate(vr.bounds);
-        }
-        _localVisualCenter = hasVisualBounds ? BossRoot.InverseTransformPoint(visualBounds.center) : Vector3.zero;
 
         int count = _renderers.Length;
         _hasEdge = new bool[count];
@@ -231,12 +296,20 @@ public class BossDefeatFinale : MonoBehaviour
     }
 
     /// <summary>
-    /// Starts subtle boiling animation on BossRoot during the arena light-wave reveal.
+    /// Called when the arena light wave starts: hides the boss until his entrance (or boils him, if Hide During Reveal is off).
     /// </summary>
     public void BeginBoil()
     {
-        if (!BoilDuringWave || BossRoot == null || _playing) return;
+        if (BossRoot == null || _playing) return;
         if (!_cached) CacheBoss();
+
+        if (HideDuringReveal)
+        {
+            SetRenderersVisible(false);
+            return;
+        }
+
+        if (!BoilDuringWave) return;
 
         _boiling = true;
         _boilElapsed = 0f;
@@ -274,7 +347,7 @@ public class BossDefeatFinale : MonoBehaviour
     }
 
     /// <summary>
-    /// Executes the ambush lunge, dying payoff at the lens, and explosion into the wide lit arena.
+    /// Rumble, rise, loom, lunge, dying payoff at the lens, and explosion into the wide lit arena.
     /// </summary>
     public IEnumerator Play(CinemachineCamera cam, Vector3 camBasePos, Quaternion camRot, CanvasGroup flashGroup)
     {
@@ -289,38 +362,73 @@ public class BossDefeatFinale : MonoBehaviour
         if (OptionalHeatWave != null)
             OptionalHeatWave.enabled = false;
 
-        Sfx.Play(SfxType.BossLunge);
-
-        Vector3 startPos = BossRoot.position;
-        Vector3 startScale = _initialScale;
-        Vector3 lungeEndScale = _initialScale * LungeScaleAtCamera;
-
         CinemachineBrain brain = cam != null ? CinemachineCore.FindPotentialTargetBrain(cam) : null;
-        Camera outputCam = brain != null ? brain.OutputCamera : null;
-        Vector3 viewPos = outputCam != null ? outputCam.transform.position : camBasePos;
-        Quaternion viewRot = outputCam != null ? outputCam.transform.rotation : camRot;
-        Vector3 lensPoint = viewPos + viewRot * Vector3.forward * StopDistanceFromCamera;
+        MeasureLens(brain != null ? brain.OutputCamera : Camera.main, camBasePos, camRot);
 
-        // 1) Ambush lunge up from below toward the camera lens
+        float calm = GameSettings.Flashes ? 1f : FlashesOffShakeScale;
+        SetRenderersVisible(false);
+
+        // 1) RUMBLE: nothing on screen, only the tremor that grows
+        for (float t = 0f; t < RumbleTime; t += Time.deltaTime)
+        {
+            float k = t / RumbleTime;
+            ShakeCamera(cam, camBasePos, camRot, t, 0f, RumbleDegrees * k * calm);
+            yield return null;
+        }
+
+        // 2) RISE: from just under the screen to the middle, fast then slower, like something very heavy
+        float riseScale = ScaleToFill(RiseScreenFill, RiseDistance);
+        float bossHalfHeight = _localVisualSize.y * _initialScale.y * riseScale * 0.5f;
+        float below = -(_halfHeightPerUnit * RiseDistance + bossHalfHeight);
+
+        PlaceBoss(riseScale, RiseDistance, below, Vector3.zero);
+        SetRenderersVisible(true);
+
+        float riseDur = Mathf.Max(RiseTime, 0.05f);
+        for (float t = 0f; t < riseDur; t += Time.deltaTime)
+        {
+            float k = Mathf.Clamp01(t / riseDur);
+            float eased = 1f - (1f - k) * (1f - k) * (1f - k);
+
+            PlaceBoss(riseScale, RiseDistance, below * (1f - eased), Vector3.zero);
+            ShakeCamera(cam, camBasePos, camRot, RumbleTime + t, 0f, RumbleDegrees * (1f - 0.6f * k) * calm);
+            yield return null;
+        }
+
+        // 3) LOOM: he shakes harder and burns brighter
+        for (float t = 0f; t < LoomTime; t += Time.deltaTime)
+        {
+            float k = t / LoomTime;
+            Vector3 rage = new Vector3(Mathf.Sin(t * 71f), Mathf.Cos(t * 83f), 0f) * (RiseDistance * 0.012f * k);
+
+            PlaceBoss(riseScale, RiseDistance, 0f, rage);
+            ApplyEmberBoost(1f + 0.8f * k);
+            ShakeCamera(cam, camBasePos, camRot, RumbleTime + riseDur + t, 0f, RumbleDegrees * 0.4f * calm);
+            yield return null;
+        }
+
+        // 4) LUNGE: the part of the screen he fills grows faster and faster
+        Sfx.Play(SfxType.BossLunge);
+        ResetCamera(cam, camBasePos, camRot);
+
         float lungeDur = Mathf.Max(LungeDuration, 0.05f);
         for (float t = 0f; t < lungeDur; t += Time.deltaTime)
         {
             float k = Mathf.Clamp01(t / lungeDur);
-            float moveK = k * k; // aggressive acceleration straight at lens
-            float arc = Mathf.Sin(k * Mathf.PI) * LungeArcOffsetY;
+            float moveK = k * k;
+            float distance = Mathf.Lerp(RiseDistance, StopDistanceFromCamera, moveK);
+            float fill = Mathf.Lerp(RiseScreenFill, LungeScreenFill, moveK);
 
-            BossRoot.localScale = Vector3.Lerp(startScale, lungeEndScale, Smooth(k));
-            Vector3 targetPos = lensPoint - BossRoot.TransformVector(_localVisualCenter);
-            Vector3 pos = Vector3.Lerp(startPos, targetPos, moveK);
-            pos.y += arc;
-            BossRoot.position = pos;
+            PlaceBoss(ScaleToFill(fill, distance), distance, 0f, Vector3.zero);
             yield return null;
         }
 
+        Vector3 lensPoint = _viewPos + _viewRot * Vector3.forward * StopDistanceFromCamera;
+        Vector3 lungeEndScale = _initialScale * ScaleToFill(LungeScreenFill, StopDistanceFromCamera);
         BossRoot.localScale = lungeEndScale;
         BossRoot.position = lensPoint - BossRoot.TransformVector(_localVisualCenter);
 
-        // 2) Dying payoff right in front of the lens
+        // 5) Dying payoff right in front of the lens
         float dyingDur = Mathf.Max(DyingDuration, 0.05f);
         for (float t = 0f; t < dyingDur; t += Time.deltaTime)
         {
@@ -378,7 +486,7 @@ public class BossDefeatFinale : MonoBehaviour
         for (float t = 0f; t < HitStopDuration; t += Time.deltaTime)
             yield return null;
 
-        // 3) BOOM
+        // 6) BOOM
         StopBossParticles();
         BossRoot.gameObject.SetActive(false);
 
@@ -401,15 +509,11 @@ public class BossDefeatFinale : MonoBehaviour
                 flashGroup.alpha = Mathf.Lerp(ImpactFlashAlpha, 0f, flashK);
             }
 
-            if (cam != null && ShakeDuration > 0f)
+            if (ShakeDuration > 0f)
             {
                 float shakeK = 1f - Mathf.Clamp01(t / ShakeDuration);
-                float amp = effectiveShake * shakeK * shakeK;
-                Vector3 shakeOffset = camRot * new Vector3(
-                    (Mathf.PerlinNoise(t * 32f, 0f) - 0.5f) * 2f,
-                    (Mathf.PerlinNoise(0f, t * 32f) - 0.5f) * 2f,
-                    0f) * amp;
-                cam.transform.SetPositionAndRotation(camBasePos + shakeOffset, camRot);
+                float falloff = shakeK * shakeK;
+                ShakeCamera(cam, camBasePos, camRot, t, effectiveShake * falloff, ShakeDegrees * calm * falloff);
             }
 
             yield return null;
@@ -418,14 +522,69 @@ public class BossDefeatFinale : MonoBehaviour
         if (flashes && flashGroup != null)
             flashGroup.alpha = 0f;
 
-        if (cam != null)
-            cam.transform.SetPositionAndRotation(camBasePos, camRot);
+        ResetCamera(cam, camBasePos, camRot);
 
-        // 4) Settle on the wide lit arena
+        // 7) Settle on the wide lit arena
         for (float t = 0f; t < PostExplodeHold; t += Time.deltaTime)
             yield return null;
 
         _playing = false;
+    }
+
+    // ---------- the lens ----------
+
+    // how much the camera REALLY shows (its shape, its lens and its gate are all counted)
+    private void MeasureLens(Camera view, Vector3 fallbackPos, Quaternion fallbackRot)
+    {
+        if (view == null)
+        {
+            _viewPos = fallbackPos;
+            _viewRot = fallbackRot;
+            _halfHeightPerUnit = 0.33f;
+            _halfWidthPerUnit = 0.58f;
+            return;
+        }
+
+        _viewPos = view.transform.position;
+        _viewRot = view.transform.rotation;
+
+        const float probe = 10f;
+        Vector3 center = view.ViewportToWorldPoint(new Vector3(0.5f, 0.5f, probe));
+        _halfWidthPerUnit = Vector3.Distance(center, view.ViewportToWorldPoint(new Vector3(1f, 0.5f, probe))) / probe;
+        _halfHeightPerUnit = Vector3.Distance(center, view.ViewportToWorldPoint(new Vector3(0.5f, 1f, probe))) / probe;
+    }
+
+    // the scale multiplier that makes the boss fill this part of the screen width at this distance
+    private float ScaleToFill(float fill, float distance)
+    {
+        float width = Mathf.Max(_localVisualSize.x * Mathf.Abs(_initialScale.x), 0.01f);
+        return fill * 2f * _halfWidthPerUnit * distance / width;
+    }
+
+    // puts the MIDDLE of the boss in front of the lens, "up" units above the middle of the screen
+    private void PlaceBoss(float scale, float distance, float up, Vector3 offset)
+    {
+        BossRoot.localScale = _initialScale * scale;
+        Vector3 point = _viewPos + _viewRot * (new Vector3(0f, up, distance) + offset);
+        BossRoot.position = point - BossRoot.TransformVector(_localVisualCenter);
+    }
+
+    private static void ShakeCamera(CinemachineCamera cam, Vector3 basePos, Quaternion baseRot, float time, float units, float degrees)
+    {
+        if (cam == null) return;
+
+        float x = (Mathf.PerlinNoise(time * 32f, 0f) - 0.5f) * 2f;
+        float y = (Mathf.PerlinNoise(0f, time * 32f) - 0.5f) * 2f;
+
+        cam.transform.SetPositionAndRotation(
+            basePos + baseRot * new Vector3(x * units, y * units, 0f),
+            baseRot * Quaternion.Euler(y * degrees, x * degrees, 0f));
+    }
+
+    private static void ResetCamera(CinemachineCamera cam, Vector3 basePos, Quaternion baseRot)
+    {
+        if (cam != null)
+            cam.transform.SetPositionAndRotation(basePos, baseRot);
     }
 
     private float FinalPreBoomScale()

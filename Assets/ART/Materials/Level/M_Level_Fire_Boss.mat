@@ -27,6 +27,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _BackDim: 0.14
+    - _BallGlow: 1
     - _CoreWhite: 0.85
     - _Cull: 2
     - _DstBlend: 0
@@ -39,16 +40,17 @@ Material:
     - _GridAmount: 0
     - _GridSize: 1
     - _GridWidth: 0.015
-    - _HeatBurnBand: 2
-    - _HeatMeltDepth: 8
+    - _HeatBurnBand: 3
+    - _HeatMeltDepth: 24
     - _HeatVoxelSize: 0.5
-    - _HeatWarmDistance: 14
+    - _HeatWarmDistance: 25
     - _LightGroup: 0
     - _PulseAmount: 0
     - _PulseSpeed: 6
     - _SrcBlend: 1
     - _TopBoost: 1.1
     - _UVMode: 0
+    - _ZWrite: 0
     m_Colors:
     - _EdgeColor: {r: 2.2, g: 0.85, b: 0.06, a: 1}
     - _FillColor: {r: 0.005, g: 0.005, b: 0.008, a: 1}

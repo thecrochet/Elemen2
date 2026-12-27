@@ -62,10 +62,11 @@ using Elemento.Audio;
 //   wave, the melter...) is NEVER cleared, never searched for leftovers, even if a table uses it as a Parent.
 //
 // TABLE COLUMNS (names are not case sensitive; extra columns are ignored)
-//   Step      a label, e.g. 1.4         (used in the object name)
+//   Step      a label, e.g. 1.4         (used in the object name only when the row has no Name)
 //   Prefab    exact prefab name, e.g. Ground_20x1. Type Interactables/DashWall to pick one of two same-named prefabs.
 //             Write @existing to move an object that is ALREADY in the scene (StartPortal, End_Portal, LevelCore...).
-//   Name      optional, e.g. Start Deck
+//   Name      e.g. Ground_20x1_37. This is the object's name in the scene, and how a rebuild finds the object again.
+//             Older builds wrote the step in front ("1.37 Ground_20x1_37"): those objects are recognised and replaced.
 //   Parent    container, e.g. Environment (created if missing). Empty = Environment. Use A/B for a sub-group.
 //   Pos       (x, y, z) pivot position. z may be left out.  Several positions "(1,2,0) (5,2,0)" = several copies.
 //             (Or separate X, Y, Z columns.)
@@ -106,19 +107,29 @@ using Elemento.Audio;
 //   LevelCore, StartPortal, End_Portal, LevelFrame are never deleted. It asks first and does not save.
 //
 // KEEP PROPS ("Keep PROPS untouched" checkbox, ON by default)
-//   Once a scene has something under its PROPS root, Unity owns the background, not the table:
-//   - prop rows of the table that would go in PROPS are IGNORED (so nothing is replaced and nothing is doubled)
+//   Unity owns the background, not the table:
+//   - every prop row of the table is IGNORED, in a new scene too. Props left in, moved in or deleted from the sketch
+//     change nothing in Unity
 //   - Update mode never lists or removes anything in PROPS, nor prop prefabs placed by hand in other containers
 //   - Clear level keeps PROPS
 //   - "Overwrite from template" (Single and Batch) moves the old scene's PROPS into the fresh copy
-//   A scene with no props yet still gets the prop rows of the table (first build).
 //   Untick it for a build when the sketch must drive the props again: Build then replaces and removes them.
 //
 // PROPS (prefabs in Assets/Prefabs/Props/): decoration only. They are the one exception to "Z = 0":
 //   give them the Z of their depth band (FG -4..-10, Frame +3..+6, Mid +6..+20, Far +20..+48, Floor below KillY).
 //   An empty Parent puts them in "PROPS" (not Environment). A prop left at Z = 0 gets a warning.
 //
-// GAMEPLAY Z OFFSETS (everything that is NOT a prop)
+// THE PREFAB DECIDES Z ("Prefab decides Z" checkbox, ON by default)
+//   Every row that is not a prop is placed at the Z saved in its own prefab (0 for most, 0.05 for CheckPoint, Cache_Block...),
+//   and an @existing object keeps the Z it has in the scene. The Z written in the table is ignored.
+//   To change the depth of an object everywhere: change Position Z on the root of its prefab.
+//
+// CHILDREN OF A PREFAB (Set column)
+//   Child/Field=value sets a value on one child of the prefab, found by its name:
+//   Portal_B/Pos=(10,4)   Portal_B/Rot=90   Portal_B/ComesOut=AlongArrow   Portal_B/Exit=none
+//   Pos and Rot are relative to the root of the prefab (Pos without Z keeps the child's Z). "none" empties an object field.
+//
+// GAMEPLAY Z OFFSETS (only when "Prefab decides Z" is OFF; everything that is NOT a prop)
 //   Gameplay objects live at Z = 0. The Sketcher can push a block slightly back (+0.05, +0.10...) so two
 //   overlapping solid blocks stop z-fighting (flickering edges). The builder accepts that small offset.
 //   The limit is "Max gameplay Z" in the window (default 0.5, both directions).
@@ -145,6 +156,7 @@ public class ElementoLevelTableBuilder : EditorWindow
     private const string LeftoversKey = "Elemento.LevelTable.RemoveLeftovers";
     private const string KeepPropsKey = "Elemento.LevelTable.KeepProps";
     private const string CarryScenePath = "Assets/__PropsCarry_TEMP.unity";   // exists only while PROPS is moved over
+    private const string PrefabZKey = "Elemento.LevelTable.PrefabZ";
     private const string MaxZKey = "Elemento.LevelTable.MaxGameplayZ";
     private const string MapKey = "Elemento.LevelTable.FolderMap";
     private const string DefaultInbox = "Assets/LevelTables";
@@ -251,7 +263,8 @@ public class ElementoLevelTableBuilder : EditorWindow
     private bool _autoSketcherBoxes = true;
     private bool _addToBuildSettings;
     private bool _removeLeftovers = true;   // Update mode
-    private bool _keepProps = true;         // PROPS belongs to Unity: the builder never touches it once it has content
+    private bool _keepProps = true;         // PROPS belongs to Unity: the builder never touches it
+    private bool _prefabZ = true;           // non-prop rows use the Z of their prefab, not the Z of the table
     private float _maxGameplayZ = 0.5f;     // how far a non-prop may sit from Z = 0 (Sketcher z-fight offsets)
     private string _inbox = DefaultInbox;
 
@@ -307,6 +320,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _addToBuildSettings = EditorPrefs.GetBool(BuildSettingsKey, false);
         _removeLeftovers = EditorPrefs.GetBool(LeftoversKey, true);
         _keepProps = EditorPrefs.GetBool(KeepPropsKey, true);
+        _prefabZ = EditorPrefs.GetBool(PrefabZKey, true);
         _maxGameplayZ = EditorPrefs.GetFloat(MaxZKey, 0.5f);
         _inbox = EditorPrefs.GetString(InboxKey, DefaultInbox);
         LoadMap();
@@ -383,9 +397,11 @@ public class ElementoLevelTableBuilder : EditorWindow
         }
 
         DrawKeepPropsToggle();
+        DrawPrefabZToggle();
 
         EditorGUI.BeginChangeCheck();
-        _maxGameplayZ = EditorGUILayout.Slider(new GUIContent("Max gameplay Z (±)",
+        using (new EditorGUI.DisabledScope(_prefabZ))
+            _maxGameplayZ = EditorGUILayout.Slider(new GUIContent("Max gameplay Z (±)",
             "How far a NON-prop row may sit from Z = 0. The Sketcher uses small offsets (+0.05...) to stop overlapping blocks " +
             "from flickering. Rows past this are placed at the limit, with a warning. Props are not affected."), _maxGameplayZ, 0f, 1f);
         if (EditorGUI.EndChangeCheck())
@@ -415,14 +431,26 @@ public class ElementoLevelTableBuilder : EditorWindow
         DrawReport();
     }
 
+    private void DrawPrefabZToggle()
+    {
+        EditorGUI.BeginChangeCheck();
+        _prefabZ = EditorGUILayout.ToggleLeft(new GUIContent(
+            "Prefab decides Z (the Z written in the table is ignored; props are not concerned)",
+            "ON: each object is placed at the Position Z saved on the root of its prefab. StartPortal, End_Portal... keep the Z they have in the scene.\n" +
+            "OFF: the Z of the table is used, up to Max gameplay Z."), _prefabZ);
+        if (!EditorGUI.EndChangeCheck()) return;
+        EditorPrefs.SetBool(PrefabZKey, _prefabZ);
+        _checkOk = false;   // the table must be checked again
+    }
+
     // Same checkbox in the Single and Batch tabs.
     private void DrawKeepPropsToggle()
     {
         EditorGUI.BeginChangeCheck();
         _keepProps = EditorGUILayout.ToggleLeft(new GUIContent(
-            "Keep PROPS untouched (props are decorated in Unity; prop rows are only used if the scene has no props yet)",
-            "ON: once the scene has something under PROPS, Build, Update mode, Clear level and Overwrite from template leave it alone, " +
-            "and the table's prop rows are ignored.\nOFF: the table drives the props again. Hand-placed props are removed by Update mode."), _keepProps);
+            "Keep PROPS untouched (props are decorated in Unity; the table's prop rows are ignored)",
+            "ON: Build, Update mode, Clear level and Overwrite from template leave PROPS alone, " +
+            "and every prop row of the table is ignored.\nOFF: the table drives the props again. Hand-placed props are removed by Update mode."), _keepProps);
         if (!EditorGUI.EndChangeCheck()) return;
         EditorPrefs.SetBool(KeepPropsKey, _keepProps);
         _checkOk = false;   // the table must be checked again
@@ -879,124 +907,70 @@ public class ElementoLevelTableBuilder : EditorWindow
         EnsureIndex();
         StringBuilder sb = new StringBuilder();
         sb.AppendLine("PREFAB LIST (from the project, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + ")");
-        sb.AppendLine("Format: Prefab | folder | Component: field=default value [enum options]. Any of these may go in the Set column; keep values sensible (stay near the defaults unless the design needs it).");
+        sb.AppendLine("Format: Prefab | folder | Z of the prefab | Component: field=default value [enum options]. These fields may go in the Set column.");
+        sb.AppendLine("Child/Field = a field on a child of the prefab. Props, managers and pure look or sound fields are left out: they are set in Unity.");
         sb.AppendLine();
 
         List<string> paths = _index.Values.SelectMany(v => v).Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(p => p.IndexOf("/Level/", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        p.IndexOf("/Managers/", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        p.IndexOf("/UI/ControlPrompt", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        IsPropPath(p))
-            .Where(p => p.IndexOf("/VFX/", StringComparison.OrdinalIgnoreCase) < 0)
+                        p.EndsWith("/LevelCameraBounds.prefab", StringComparison.OrdinalIgnoreCase) ||
+                        p.EndsWith("/DebugRespawn.prefab", StringComparison.OrdinalIgnoreCase))
+            .Where(p => p.IndexOf("/VFX/", StringComparison.OrdinalIgnoreCase) < 0 && !IsPropPath(p))
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
-
-        List<string> props = paths.Where(IsPropPath).ToList();
-        paths = paths.Where(p => !IsPropPath(p)).ToList();
 
         foreach (string p in paths)
         {
             GameObject go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
             if (go == null) continue;
-            string name = Path.GetFileNameWithoutExtension(p);
             string folder = Path.GetDirectoryName(p).Replace('\\', '/').Replace("Assets/", "");
-            StringBuilder fields = new StringBuilder();
-            foreach (Component c in go.GetComponentsInChildren<Component>(true))
-            {
-                if (c == null) continue;
-                Type t = c.GetType();
-                if (t.Namespace != null && t.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal)) continue;
-                List<string> names = new List<string>();
-                SerializedObject so = new SerializedObject(c);
-                SerializedProperty it = so.GetIterator();
-                bool enter = true;
-                while (it.NextVisible(enter))
-                {
-                    enter = false;
-                    if (it.name == "m_Script" || it.propertyType == SerializedPropertyType.ObjectReference) continue;
-                    names.Add(it.name + ValueText(it));
-                }
-                if (names.Count > 0) fields.Append(" " + t.Name + ": " + string.Join(", ", names) + ".");
-            }
-            sb.AppendLine(name + " | " + folder + " |" + fields);
-        }
-
-        if (props.Count > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("PROPS (decoration only: no collider, no gameplay). Parent PROPS. They are the only prefabs NOT at Z = 0.");
-            sb.AppendLine("Z by band: FG -4..-10 (big dark shapes, never in front of a precision jump), Frame +3..+6 (just behind platforms),");
-            sb.AppendLine("Mid +6..+20, Far +20..+48, Floor below KillY. Names starting FG_ are foreground; the band of each BG_ prop is in PREFAB_PATHS.");
-            sb.AppendLine("Props in a world folder (Tutorial, Fire, Earth, Air, Water, Aether) are only for that world. FX_GlowPool only under hazards, portals, landmarks.");
-            sb.AppendLine("Format: Prefab | world | band (default Z) | resize | size W x H x D (world units, scale 1), pivot offset to the centre | fields");
-            sb.AppendLine("Leave Material empty for props (their world material is already on the prefab). Leave Parent empty (= PROPS).");
-            foreach (string p in props)
-            {
-                GameObject go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
-                if (go == null) continue;
-                string name = Path.GetFileNameWithoutExtension(p);
-                sb.AppendLine(name + " | " + PropWorld(p) + " | " + PropBand(go, name) + " | " +
-                              (go.GetComponentInChildren<NeonBlock>(true) != null ? "NeonBlock Size" : "Scale only (keep it uniform)") +
-                              " | " + MeshSizeText(go) + " |" + FieldsText(go));
-            }
+            sb.AppendLine(Path.GetFileNameWithoutExtension(p) + " | " + folder + " | " +
+                          go.transform.localPosition.z.ToString("0.###", CultureInfo.InvariantCulture) + " |" + DesignerFieldsText(go));
         }
 
         GUIUtility.systemCopyBuffer = sb.ToString();
-        EditorUtility.DisplayDialog("Copied", paths.Count + " level prefabs and " + props.Count + " props copied to the clipboard. Paste them into Gemini.", "OK");
+        EditorUtility.DisplayDialog("Copied", paths.Count + " level prefabs copied to the clipboard (" + sb.Length / 1024 + " KB). Paste them into Gemini.\n\nProps and managers are left out on purpose.", "OK");
     }
 
+    private static readonly string[] ListSkipTypes = { "TextMeshPro", "MusicLayerCue", "PhysicsMover", "ElectricCableNode", "NeonPortalTunnel", "LevelExitSequence", "HeatWaveMouth", "HeatWaveShardWall" };
 
-    // Component fields of a prefab, same format as the level prefab list (used for props)
-    private static string FieldsText(GameObject go)
+    // What a level designer can use: each component once, no look, sound or link fields.
+    // Children only count when they carry a gameplay script the root does not have (the two portals of TeleportPortals).
+    private static string DesignerFieldsText(GameObject go)
     {
-        StringBuilder fields = new StringBuilder();
-        foreach (Component c in go.GetComponentsInChildren<Component>(true))
+        StringBuilder text = new StringBuilder();
+        HashSet<string> onRoot = new HashSet<string>(go.GetComponents<MonoBehaviour>().Where(c => c != null).Select(c => c.GetType().Name));
+        HashSet<string> done = new HashSet<string>();
+        foreach (MonoBehaviour c in go.GetComponentsInChildren<MonoBehaviour>(true))
         {
             if (c == null) continue;
-            Type t = c.GetType();
-            if (t.Namespace != null && t.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal)) continue;
+            string type = c.GetType().Name;
+            bool child = c.gameObject != go;
+            if (ListSkipTypes.Contains(type) || (child && onRoot.Contains(type))) continue;
+            // one shape is enough: it is the one Set writes to
+            string prefix = child && type != "NeonShapeMesh" && type != "NeonBlock" ? c.gameObject.name + "/" : "";
+            if (!done.Add(prefix + type)) continue;
+
             List<string> names = new List<string>();
-            SerializedObject so = new SerializedObject(c);
-            SerializedProperty it = so.GetIterator();
+            SerializedProperty it = new SerializedObject(c).GetIterator();
             bool enter = true;
             while (it.NextVisible(enter))
             {
                 enter = false;
-                if (it.name == "m_Script" || it.propertyType == SerializedPropertyType.ObjectReference) continue;
-                names.Add(it.name + ValueText(it));
+                if (it.name.StartsWith("m_", StringComparison.Ordinal) || it.propertyType == SerializedPropertyType.ObjectReference) continue;
+                if (it.propertyType == SerializedPropertyType.Enum && it.enumNames.Length > 10) continue;   // sound and effect lists
+                if (it.propertyType == SerializedPropertyType.Vector3Int)
+                    names.Add(it.name + "=(" + it.vector3IntValue.x + "," + it.vector3IntValue.y + "," + it.vector3IntValue.z + ")");
+                else if (it.isArray && it.propertyType != SerializedPropertyType.String)
+                    names.Add(it.name + "[" + it.arraySize + "]");
+                else
+                {
+                    string v = ValueText(it);
+                    if (v.Length > 0) names.Add(it.name + v);
+                }
             }
-            if (names.Count > 0) fields.Append(" " + t.Name + ": " + string.Join(", ", names) + ".");
+            if (names.Count > 0) text.Append(" " + prefix + type + ": " + string.Join(", ", names) + ".");
         }
-        return fields.Length > 0 ? fields.ToString() : " -";
-    }
-
-    // World of a prop = its subfolder under Props/ (no subfolder = Universal)
-    private static string PropWorld(string path)
-    {
-        string dir = Path.GetDirectoryName(path).Replace('\\', '/');
-        string last = dir.Substring(dir.LastIndexOf('/') + 1);
-        return string.Equals(last, "Props", StringComparison.OrdinalIgnoreCase) ? "Universal" : last;
-    }
-
-    // Depth band of a prop, read from its name and the material on it. Default Z = the middle of the band.
-    private static string PropBand(GameObject go, string name)
-    {
-        string n = name.ToLowerInvariant();
-        if (n.StartsWith("fg_", StringComparison.Ordinal)) return "FG (Z -6, range -4..-10)";
-        if (n.StartsWith("fx_", StringComparison.Ordinal)) return "FX (same Z as the object it sits under)";
-        if (n.Contains("floor")) return "Floor (below KillY, Z +24, range +10..+50)";
-        if (n.Contains("trusspillar") || n.Contains("supportbeam")) return "Frame (Z +4, range +3..+6)";
-        if (n.Contains("horizonglow")) return "Far (Z +45, one per level, far back)";
-
-        foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-        {
-            Material m = r.sharedMaterial;
-            if (m == null) continue;
-            string mn = m.name;
-            if (mn.StartsWith("M_BG_Deep", StringComparison.OrdinalIgnoreCase)) return "Far (Z +24, range +20..+48)";
-            if (mn.StartsWith("M_FG_", StringComparison.OrdinalIgnoreCase)) return "FG (Z -6, range -4..-10)";
-            if (mn.StartsWith("M_BG_Wireframe", StringComparison.OrdinalIgnoreCase)) return "Mid (Z +8, range +6..+20)";
-        }
-        return "Mid (Z +8, range +6..+20)";
+        return text.Length > 0 ? text.ToString() : " -";
     }
 
     // " = default" text for the prefab list, so Gemini sees sensible starting values and the enum options
@@ -1007,7 +981,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             case SerializedPropertyType.Integer: return "=" + p.intValue;
             case SerializedPropertyType.Float: return "=" + p.floatValue.ToString("0.###", CultureInfo.InvariantCulture);
             case SerializedPropertyType.Boolean: return "=" + (p.boolValue ? "true" : "false");
-            case SerializedPropertyType.String: return "=\"" + p.stringValue + "\"";
+            case SerializedPropertyType.String: return "=\"" + p.stringValue.Replace("\n", " ") + "\"";
             case SerializedPropertyType.Enum:
                 return p.enumValueIndex >= 0 && p.enumValueIndex < p.enumNames.Length
                     ? "=" + p.enumNames[p.enumValueIndex] + " [" + string.Join("/", p.enumNames) + "]" : "";
@@ -1025,33 +999,6 @@ public class ElementoLevelTableBuilder : EditorWindow
     private static bool IsPropPath(string path)
     {
         return (path ?? "").Replace('\\', '/').IndexOf("/Props/", StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
-    // Size of a prefab from its meshes, in the prefab's own space (scale 1). Lines and particles are not counted.
-    private static string MeshSizeText(GameObject go)
-    {
-        Matrix4x4 toRoot = go.transform.worldToLocalMatrix;
-        bool any = false;
-        Bounds b = new Bounds();
-        foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>(true))
-        {
-            if (mf.sharedMesh == null) continue;
-            Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
-            Bounds mb = mf.sharedMesh.bounds;
-            Vector3 c = mb.center, e = mb.extents;
-            for (int i = 0; i < 8; i++)
-            {
-                Vector3 corner = c + Vector3.Scale(e, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                Vector3 p = m.MultiplyPoint3x4(corner);
-                if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
-                else b.Encapsulate(p);
-            }
-        }
-        if (!any) return "size ?";
-        Vector3 s = b.size;
-        return "size " + s.x.ToString("0.#", CultureInfo.InvariantCulture) + " x " + s.y.ToString("0.#", CultureInfo.InvariantCulture) +
-               " x " + s.z.ToString("0.#", CultureInfo.InvariantCulture) + ", pivot to centre (" +
-               b.center.x.ToString("0.#", CultureInfo.InvariantCulture) + "," + b.center.y.ToString("0.#", CultureInfo.InvariantCulture) + ")";
     }
 
     // ---------- prefab index ----------
@@ -1323,7 +1270,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 {
                     serial++;
                     string finalName = existing ? baseName
-                        : ((stepName.Length > 0 ? stepName + " " : "") + baseName + (total > 1 ? " #" + serial : ""));
+                        : ((stepName.Length > 0 && label.Length == 0 ? stepName + " " : "") + baseName + (total > 1 ? " #" + serial : ""));
                     items.Add(new Item
                     {
                         Line = lineNo,
@@ -1555,9 +1502,45 @@ public class ElementoLevelTableBuilder : EditorWindow
             case SerializedPropertyType.Vector3Int:
                 if (n.Count != 3) { err = "needs 3 whole numbers"; return false; }
                 p.vector3IntValue = new Vector3Int(Mathf.RoundToInt(n[0]), Mathf.RoundToInt(n[1]), Mathf.RoundToInt(n[2])); return true;
+            case SerializedPropertyType.ObjectReference:
+                if (!string.Equals(v, "none", StringComparison.OrdinalIgnoreCase)) { err = "can only be \"none\" (a table cannot link objects)"; return false; }
+                p.objectReferenceValue = null; return true;
             default:
                 err = "type " + p.propertyType + " cannot be set from a table"; return false;
         }
+    }
+
+    // "Portal_B/Pos=(10,4)": one value on one child of the prefab, found by its name.
+    private static void SetOnChild(GameObject target, string childName, string key, string val, bool apply, string who, List<Msg> report)
+    {
+        Transform child = null;
+        foreach (Transform t in target.GetComponentsInChildren<Transform>(true))
+            if (t != target.transform && string.Equals(t.name, childName, StringComparison.OrdinalIgnoreCase)) { child = t; break; }
+        if (child == null)
+        {
+            report.Add(new Msg { Level = 1, Text = who + ": " + childName + "/" + key + " was NOT set. This prefab has no child called \"" + childName + "\"." });
+            return;
+        }
+
+        bool pos = string.Equals(key, "Pos", StringComparison.OrdinalIgnoreCase);
+        bool rot = string.Equals(key, "Rot", StringComparison.OrdinalIgnoreCase);
+        if (!pos && !rot)
+        {
+            ApplySet(child.gameObject, key + "=" + val, apply, who + " " + childName, report);
+            return;
+        }
+
+        List<float> n = Numbers(val);
+        if (pos ? n.Count != 2 && n.Count != 3 : n.Count != 1)
+        {
+            report.Add(new Msg { Level = 1, Text = who + ": " + childName + "/" + key + "=" + val + " was NOT set. It needs " + (pos ? "2 numbers like (10,4)." : "1 number (degrees).") });
+            return;
+        }
+        if (!apply) return;
+        Undo.RecordObject(child, "Child " + key);
+        if (pos) child.localPosition = new Vector3(n[0], n[1], n.Count == 3 ? n[2] : child.localPosition.z);
+        else child.localRotation = Quaternion.Euler(0f, 0f, n[0]);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(child);
     }
 
     // apply = false: only test that every field exists and every value can be read (nothing is written).
@@ -1575,6 +1558,13 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (eq <= 0) { report.Add(new Msg { Level = 1, Text = who + ": \"" + pair + "\" is not Field=value." }); continue; }
             string key = pair.Substring(0, eq).Trim();
             string val = pair.Substring(eq + 1).Trim();
+
+            int slash = key.IndexOf('/');
+            if (slash > 0)
+            {
+                SetOnChild(target, key.Substring(0, slash).Trim(), key.Substring(slash + 1).Trim(), val, apply, who, report);
+                continue;
+            }
 
             if (string.Equals(key, "Scale", StringComparison.OrdinalIgnoreCase))
             {
@@ -1719,6 +1709,9 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (string.Equals(Path.GetFileNameWithoutExtension(p), name, StringComparison.OrdinalIgnoreCase))
                 return AssetDatabase.LoadAssetAtPath<Material>(p);
         }
+        // The Sketcher calls the Earth materials M_Level_Earth_Green...; in the project they are M_Level_Earth...
+        if (name.EndsWith("_Earth_Green", StringComparison.OrdinalIgnoreCase))
+            return FindMaterial(name.Substring(0, name.Length - "_Green".Length));
         return null;
     }
 
@@ -1767,6 +1760,12 @@ public class ElementoLevelTableBuilder : EditorWindow
         _checkedHash = _text.GetHashCode();
         _checkOk = r.Ok;
         Repaint();
+    }
+
+    private static void UsePrefabZ(Item it, float z, ref int changed)
+    {
+        if (Mathf.Abs(it.Pos.z - z) > 0.0005f) changed++;
+        it.Pos = new Vector3(it.Pos.x, it.Pos.y, z);
     }
 
     // Reads the table and tests every row against "scene". Writes nothing.
@@ -1820,15 +1819,13 @@ public class ElementoLevelTableBuilder : EditorWindow
         int diamonds = 0;
         Dictionary<string, int> perParent = new Dictionary<string, int>();
         StringBuilder detail = new StringBuilder();
-        bool propsLocked = _keepProps && SceneHasProps(scene);   // Unity owns PROPS: its rows are left out
+        bool propsLocked = _keepProps;   // Unity owns PROPS: prop rows are left out
+        int zIgnored = 0;
         HashSet<string> sizeMessages = new HashSet<string>();   // the same size problem is only reported once per row
 
         foreach (Item it in r.Items)
         {
             string who = "Line " + it.Line + " " + it.Label;
-
-            if (it.Existing)
-                CheckGameplayZ(it, who, report);
 
             if (it.Existing)
             {
@@ -1841,6 +1838,8 @@ public class ElementoLevelTableBuilder : EditorWindow
                     continue;
                 }
                 it.Asset = null;
+                if (_prefabZ) UsePrefabZ(it, found.transform.position.z, ref zIgnored);
+                else CheckGameplayZ(it, who, report);
                 ApplySet(found, it.Set, false, who, report);
                 r.ToMove++;
                 detail.AppendLine("MOVE   " + objName + " -> " + Fmt(it.Pos));
@@ -1870,7 +1869,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             if (isProp)
             {
                 if (!it.ParentGiven) it.Parent = PropsParent;
-                if (propsLocked && it.Parent.Split('/')[0] == PropsParent)
+                if (propsLocked)
                 {
                     it.Skip = true;
                     r.PropsIgnored++;
@@ -1879,6 +1878,8 @@ public class ElementoLevelTableBuilder : EditorWindow
                 if (Mathf.Abs(it.Pos.z) < 0.001f)
                     report.Add(new Msg { Level = 1, Text = who + ": " + it.Prefab + " is a prop at Z = 0 (the play plane). Give it the Z of its band (FG -4..-10, Mid +6..+20, Far +20..+48)." });
             }
+            else if (_prefabZ)
+                UsePrefabZ(it, asset.transform.localPosition.z, ref zIgnored);
             else
                 CheckGameplayZ(it, who, report);
 
@@ -1895,7 +1896,7 @@ public class ElementoLevelTableBuilder : EditorWindow
 
             Transform existingParent = FindContainer(scene, it.Parent);
             if (existingParent == null) newContainers.Add(it.Parent.Split('/')[0]);
-            if (existingParent != null && existingParent.Find(it.Label) != null) r.ToReplace++;
+            if (existingParent != null && FindBuilt(existingParent, it.Label) != null) r.ToReplace++;
             r.ToCreate++;
             perParent[it.Parent] = perParent.TryGetValue(it.Parent, out int cnt) ? cnt + 1 : 1;
 
@@ -1971,6 +1972,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                    (skipped + fixedRows > 0 ? "\nRows skipped: " + skipped + "   Rows fixed automatically: " + fixedRows + "   (yellow messages below)" : "") +
                    "\nSize column read as: " + (inUnits ? "WORLD UNITS" : "BOXES (whole numbers)") + "." +
                    (propsLocked ? "\nPROPS kept as it is in Unity (\"Keep PROPS untouched\" is on). Prop rows ignored: " + r.PropsIgnored + "." : "") +
+                   (zIgnored > 0 ? "\nZ taken from the prefab instead of the table on " + zIgnored + " rows (\"Prefab decides Z\" is on)." : "") +
                    "\nPer parent: " + string.Join(", ", perParent.Select(kv => kv.Key + " " + kv.Value)) +
                    (forWindow ? "\nNothing has been changed yet. Cross-level checks (Atom numbers used in other levels) run in the Batch tab." : "")
         });
@@ -2063,8 +2065,8 @@ public class ElementoLevelTableBuilder : EditorWindow
                 }
 
                 Transform parent = GetOrCreateContainer(scene, it.Parent);
-                Transform old = parent.Find(it.Label);
-                if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+                Transform old;
+                while ((old = FindBuilt(parent, it.Label)) != null) Undo.DestroyObjectImmediate(old.gameObject);
 
                 GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(it.Asset, scene);
                 Undo.RegisterCreatedObjectUndo(go, "Place " + it.Label);
@@ -2183,6 +2185,25 @@ public class ElementoLevelTableBuilder : EditorWindow
         return roots;
     }
 
+    // "1.37 Ground_20x1_37" (name written by older builds) -> "Ground_20x1_37"
+    private static string WithoutStep(string name)
+    {
+        return Regex.Replace(name ?? "", @"^\d+(?:\.\w+)*\s+(?=\S)", "");
+    }
+
+    // The object of a table row in this container: exact name first, then the old name with the step in front.
+    private static Transform FindBuilt(Transform parent, string label)
+    {
+        Transform old = null;
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            Transform c = parent.GetChild(i);
+            if (c.name == label) return c;
+            if (old == null && WithoutStep(c.name) == label) old = c;
+        }
+        return old;
+    }
+
     // Objects inside the builder's containers that the table does not mention anymore.
     // Plain empty groups (A/B sub-groups) are walked into, never removed themselves.
     // Rows that were SKIPPED still protect their old object, and @existing names are always kept.
@@ -2214,7 +2235,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         {
             Transform c = parent.GetChild(i);
             string p = path + "/" + c.name;
-            if (expected.Contains(p) || keepNames.Contains(c.name)) continue;
+            if (expected.Contains(p) || expected.Contains(path + "/" + WithoutStep(c.name)) || keepNames.Contains(c.name)) continue;
             if (IsPlainContainer(c.gameObject)) { CollectLeftovers(c, p, expected, keepNames, result); continue; }
             result.Add(c.gameObject);
         }
@@ -2486,6 +2507,7 @@ public class ElementoLevelTableBuilder : EditorWindow
         _movePlayer = EditorGUILayout.ToggleLeft("Move Player to StartPortal/SpawnPoint", _movePlayer);
         if (EditorGUI.EndChangeCheck()) EditorPrefs.SetBool(BuildSettingsKey, _addToBuildSettings);
         DrawKeepPropsToggle();
+        DrawPrefabZToggle();
 
         using (new EditorGUI.DisabledScope(_queueState != 0))
         {

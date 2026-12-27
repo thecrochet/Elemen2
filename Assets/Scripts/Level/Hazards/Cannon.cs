@@ -15,7 +15,11 @@ using UnityEngine;
 // FAIRNESS: every shot is calculated from the LEVEL CLOCK, not from its own timer:
 //   - it only flies while the level clock runs
 //   - after a death every shot is exactly where it was at your last checkpoint
-// So every retry shows exactly the same pattern. Do not put the cannon on a moving platform.
+// So every retry shows exactly the same pattern.
+//
+// WALLS: a shot disappears on the first SOLID collider in its way (triggers, the ball and this cannon are ignored).
+// When a breakable block is gone, the next shots fly through the hole. Range is only the MAXIMUM distance.
+// Do not put the cannon on a moving platform.
 [DisallowMultipleComponent]
 public class Cannon : MonoBehaviour, IResettable
 {
@@ -41,12 +45,31 @@ public class Cannon : MonoBehaviour, IResettable
     // How far a shot flies before it disappears (world units)
     public float Range = 14f;
 
+    [Header("Walls")]
+    // ON = solid blocks stop the shots. OFF = the shots fly through everything until the end of Range.
+    public bool StopAtWalls = true;
+
+    // Which layers stop the shots: Default, Destructible, Hazard, Interactable (not Props: decor never changes gameplay)
+    public LayerMask WallLayers = (1 << 0) | (1 << 6) | (1 << 7) | (1 << 8);
+
+    // Thickness of the wall check. Smaller than the shot, so a shot can fly just above a floor without touching it.
+    [Range(0.05f, 0.28f)] public float WallCheckRadius = 0.2f;
+
     [Header("Look (optional)")]
     public ParticleSystem ShootEffect;
 
     private Transform[] _slots;
     private Rigidbody[] _bodies;
     private bool[] _live;
+
+    // the wall check, for each projectile
+    private int[] _shotOf;          // the number of the shot it is flying now (-1 = none)
+    private int[] _stoppedShot;     // the number of the last shot that hit a wall (-1 = none)
+    private float[] _travelled;     // how far that shot is already checked
+    private bool _syncWalls;        // after a respawn: blocks may have moved back, tell the physics first
+
+    // shared by all the cannons, so nothing is created while playing
+    private static readonly RaycastHit[] WallHits = new RaycastHit[32];
 
     // optional: a DestructibleObject on the same object makes the cannon breakable (see the context menu at the bottom).
     // A broken cannon is hidden and stops shooting. It comes back when the player respawns, unless a checkpoint was reached after.
@@ -75,6 +98,9 @@ public class Cannon : MonoBehaviour, IResettable
         _slots = new Transform[count];
         _bodies = new Rigidbody[count];
         _live = new bool[count];
+        _shotOf = new int[count];
+        _stoppedShot = new int[count];
+        _travelled = new float[count];
 
         for (int i = 0; i < count; i++)
         {
@@ -104,8 +130,7 @@ public class Cannon : MonoBehaviour, IResettable
         if (RespawnManager.Instance != null)
             RespawnManager.Instance.Register(this);
 
-        _lastShot = ShotNumber();
-        UpdateProjectiles(true);
+        RestartShots();
     }
 
     private void OnDestroy()
@@ -131,8 +156,7 @@ public class Cannon : MonoBehaviour, IResettable
         if (_wasBroken)
         {
             _wasBroken = false;
-            _lastShot = ShotNumber();
-            UpdateProjectiles(true);
+            RestartShots();
         }
 
         // only runs while the level clock runs (or after the finish)
@@ -153,7 +177,24 @@ public class Cannon : MonoBehaviour, IResettable
                 ShootEffect.Play(true);
         }
 
-        UpdateProjectiles(false);
+        UpdateProjectiles();
+    }
+
+    // Start, respawn, cannon repaired: forget the shots in flight. The next physics step (0.02 s later) puts each one
+    // back where the clock says, and checks its whole path again (the broken blocks are back by then).
+    private void RestartShots()
+    {
+        _lastShot = ShotNumber();
+        _syncWalls = true;
+
+        HideAll();
+
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            _shotOf[i] = -1;
+            _stoppedShot[i] = -1;
+            _travelled[i] = 0f;
+        }
     }
 
     private void HideAll()
@@ -174,8 +215,14 @@ public class Cannon : MonoBehaviour, IResettable
     }
 
     // Puts every projectile where it must be at this moment. The position only depends on the clock.
-    private void UpdateProjectiles(bool teleport)
+    private void UpdateProjectiles()
     {
+        if (_syncWalls)
+        {
+            _syncWalls = false;
+            Physics.SyncTransforms();
+        }
+
         float interval = Mathf.Max(Interval, 0.1f);
         float speed = Mathf.Max(Speed, 0.01f);
         float lifetime = Range / speed;
@@ -189,7 +236,7 @@ public class Cannon : MonoBehaviour, IResettable
         for (int j = 0; j < count; j++)
         {
             bool live = false;
-            float age = 0f;
+            float travel = 0f;
 
             if (k >= 0)
             {
@@ -198,8 +245,9 @@ public class Cannon : MonoBehaviour, IResettable
 
                 if (mine >= 0)
                 {
-                    age = _time - (Delay + mine * interval);
-                    live = age >= 0f && age <= lifetime;
+                    float age = _time - (Delay + mine * interval);
+                    travel = speed * age;
+                    live = age >= 0f && age <= lifetime && !HitsWall(j, mine, origin, direction, travel);
                 }
             }
 
@@ -207,7 +255,7 @@ public class Cannon : MonoBehaviour, IResettable
 
             if (live)
             {
-                Vector3 position = origin + direction * speed * age;
+                Vector3 position = origin + direction * travel;
 
                 if (!_live[j])
                 {
@@ -217,10 +265,7 @@ public class Cannon : MonoBehaviour, IResettable
                     _live[j] = true;
                 }
 
-                if (teleport)
-                    _slots[j].position = position;
-                else
-                    _bodies[j].MovePosition(position);
+                _bodies[j].MovePosition(position);
             }
             else if (_live[j])
             {
@@ -228,6 +273,46 @@ public class Cannon : MonoBehaviour, IResettable
                 _live[j] = false;
             }
         }
+    }
+
+    // Did this shot meet a wall? Only the part it flew since the last check is tested, so it cannot jump over a thin block.
+    // A stopped shot stays stopped, even if the block breaks just after.
+    private bool HitsWall(int slot, int shot, Vector3 origin, Vector3 direction, float travel)
+    {
+        if (!StopAtWalls) return false;
+        if (_stoppedShot[slot] == shot) return true;
+
+        // a new shot is checked from the muzzle
+        float from = _shotOf[slot] == shot ? _travelled[slot] : 0f;
+
+        _shotOf[slot] = shot;
+        _travelled[slot] = travel;
+
+        if (FirstWall(origin + direction * from, direction, travel - from) < 0f) return false;
+
+        _stoppedShot[slot] = shot;
+        return true;
+    }
+
+    // The distance to the first wall on this path (-1 = the path is free)
+    private float FirstWall(Vector3 start, Vector3 direction, float length)
+    {
+        int hits = Physics.SphereCastNonAlloc(start, WallCheckRadius, direction, WallHits, Mathf.Max(length, 0.001f),
+                                              WallLayers, QueryTriggerInteraction.Ignore);
+        float nearest = -1f;
+
+        for (int i = 0; i < hits; i++)
+        {
+            Collider wall = WallHits[i].collider;
+
+            if (wall.transform.IsChildOf(transform)) continue;                  // the cannon itself
+            if (wall.TryGetComponent(out CC_ELEMENTO _)) continue;              // the ball: the Hazard script kills it
+
+            if (nearest < 0f || WallHits[i].distance < nearest)
+                nearest = WallHits[i].distance;
+        }
+
+        return nearest;
     }
 
     // SAVE (start of the level and at each checkpoint)
@@ -240,10 +325,9 @@ public class Cannon : MonoBehaviour, IResettable
     public void ResetObject()
     {
         _time = _committedTime;
-        _lastShot = ShotNumber();
 
         if (_slots != null)
-            UpdateProjectiles(true);
+            RestartShots();
     }
 
 #if UNITY_EDITOR
@@ -297,15 +381,19 @@ public class Cannon : MonoBehaviour, IResettable
         UnityEditor.EditorUtility.SetDirty(gameObject);
     }
 
-    // draws the path of the shots in the Scene view
+    // draws the path of the shots in the Scene view (the line ends at the first wall)
     private void OnDrawGizmosSelected()
     {
         Vector3 origin = (Muzzle != null ? Muzzle : transform).position;
         Vector3 direction = transform.TransformDirection(LocalDirection).normalized;
 
         Gizmos.color = new Color(1f, 0.3f, 0.5f, 0.8f);
-        Gizmos.DrawLine(origin, origin + direction * Range);
-        Gizmos.DrawWireSphere(origin + direction * Range, 0.2f);
+
+        float wall = StopAtWalls ? FirstWall(origin, direction, Range) : -1f;
+        float distance = wall >= 0f ? wall : Range;
+
+        Gizmos.DrawLine(origin, origin + direction * distance);
+        Gizmos.DrawWireSphere(origin + direction * distance, 0.2f);
     }
 #endif
 }

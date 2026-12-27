@@ -10,7 +10,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// EDITOR ONLY (v25-BETA). Menu: Elemento > Export Scene to Sketch JSON
+// EDITOR ONLY (v28). Menu: Elemento > Export Scene to Sketch JSON
 // Reverse-engineers the currently open Unity level scene back into an ElementoLevelSketcher-v25-BETA.html
 // compatible `_sketch.json` file (no compile-time dependency on gameplay MonoBehaviours).
 // Flagged for Claude review before committing to the Designing-Levels branch.
@@ -39,6 +39,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
     {
         public string Id, Label, Prefab, Parent, Shape, GridAnchor, UnityPivot, ZoneTag, Color, MatOverride, SetStr, Notes;
         public float X, Y, W, H, Rot, Z;
+        public int Num;                // number at the end of the object name (Ground_20x1_37): keeps names stable
         public float? RangeVal;
         public int BeamCount;
         public float VecX, VecY;
@@ -46,6 +47,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
         public bool Chained = true;
         public bool WorldColor, IsLedge, IsOneWay, IsOverlay, IsProp, ExportNoRot, Neon;
         public float Cell = 1f;
+        public List<Vector2> Points;   // ElectricCable: the path, relative to its start node
         public Dictionary<string, object> Params = new Dictionary<string, object>();
     }
 
@@ -58,7 +60,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
         "Canvas", "HUD", "UI", "Player", "Ball", "PlayerBall", "CC_ELEMENTO", "Background", "VFX"
     };
 
-    private bool _includeProps = true;
+    private bool _includeProps = false;   // props are decorated in Unity, the Sketcher does not need them
     private bool _skipAutoCamBounds = true;
     private string _worldOverride = "Auto";
     private string _lastReport = "";
@@ -140,7 +142,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
     {
         public string World;
         public string Scene;
-        public float ThreeStar, TwoStar, OneStar, KillY;
+        public float ThreeStar, TwoStar, OneStar, KillY, KillTopY;
         public bool AutoCamBounds;
         public float CamBufX, CamBufY;
     }
@@ -154,8 +156,14 @@ public class ElementoSceneToSketchExporter : EditorWindow
         {
             Scene = scName,
             World = _worldOverride != "Auto" ? _worldOverride : InferWorld(scName),
-            ThreeStar = 18f, TwoStar = 28f, OneStar = 56f, KillY = -8f,
-            AutoCamBounds = true, CamBufX = 0f, CamBufY = 2f
+            ThreeStar = 18f,
+            TwoStar = 28f,
+            OneStar = 56f,
+            KillY = -8f,
+            KillTopY = 200f,
+            AutoCamBounds = true,
+            CamBufX = 0f,
+            CamBufY = 2f
         };
 
         var roots = sc.GetRootGameObjects();
@@ -172,6 +180,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
                     if (TryReadFloat(tr.gameObject, "TwoStarTime", out float t2)) meta.TwoStar = t2;
                     if (TryReadFloat(tr.gameObject, "OneStarTime", out float t1)) meta.OneStar = t1;
                     if (TryReadFloat(tr.gameObject, "KillY", out float ky)) meta.KillY = ky;
+                    if (TryReadFloat(tr.gameObject, "KillTopY", out float kt)) meta.KillTopY = kt;
                 }
             }
         }
@@ -203,7 +212,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
                 go.name.Equals("DebugOverlay", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            if (_skipAutoCamBounds && go.name.Equals("LevelCameraBounds_Auto", StringComparison.OrdinalIgnoreCase))
+            if (_skipAutoCamBounds && StripInstanceSuffix(go.name).Equals("LevelCameraBounds_Auto", StringComparison.OrdinalIgnoreCase))
             {
                 meta.AutoCamBounds = true;
                 continue;
@@ -218,8 +227,21 @@ public class ElementoSceneToSketchExporter : EditorWindow
             if (spec.IsProp && !_includeProps) continue;
 
             var item = ReverseEngineerObject(go, spec, container, meta.World, ++idx);
-            if (item != null) items.Add(item);
+            if (item != null)
+            {
+                Match nm = Regex.Match(go.name, @"_(\d{1,6})$");
+                if (nm.Success)
+                {
+                    int num = int.Parse(nm.Groups[1].Value);
+                    if (!items.Any(x => x.Num == num)) item.Num = num;
+                }
+                items.Add(item);
+            }
         }
+
+        // every item gets its own number, so the Sketcher never has to renumber one that already has a name in the scene
+        int next = items.Select(i => i.Num).DefaultIfEmpty(0).Max() + 1;
+        foreach (var it in items) if (it.Num == 0) it.Num = next++;
 
         if (items.Any(i => i.Shape == "cameraBounds"))
             meta.AutoCamBounds = false;
@@ -295,6 +317,14 @@ public class ElementoSceneToSketchExporter : EditorWindow
             var m = _specs.FirstOrDefault(s => s.Prefab.Equals(assetName, StringComparison.OrdinalIgnoreCase) ||
                                                s.Label.Equals(assetName, StringComparison.OrdinalIgnoreCase));
             if (m != null) return m;
+        }
+
+        // A variant the Sketcher does not have: use its base prefab
+        string baseName = BasePrefabName(go);
+        if (!string.IsNullOrEmpty(baseName) && !baseName.Equals(assetName, StringComparison.OrdinalIgnoreCase))
+        {
+            var b = _specs.FirstOrDefault(s => s.Prefab.Equals(baseName, StringComparison.OrdinalIgnoreCase));
+            if (b != null) return b;
         }
 
         // Fallback: stripped GameObject name match
@@ -431,10 +461,10 @@ public class ElementoSceneToSketchExporter : EditorWindow
             lx = -spec.PivOffX * sc;
             ly = -spec.PivOffY * sc;
         }
-        else if (spec.UnityPivot == "TopLeft")      { lx = -it.W * 0.5f; ly =  it.H * 0.5f; }
-        else if (spec.UnityPivot == "TopCenter")    { lx =  0f;          ly =  it.H * 0.5f; }
-        else if (spec.UnityPivot == "BottomCenter") { lx =  0f;          ly = -it.H * 0.5f; }
-        else if (spec.UnityPivot == "LeftCenter")   { lx = -it.W * 0.5f; ly =  0f; }
+        else if (spec.UnityPivot == "TopLeft") { lx = -it.W * 0.5f; ly = it.H * 0.5f; }
+        else if (spec.UnityPivot == "TopCenter") { lx = 0f; ly = it.H * 0.5f; }
+        else if (spec.UnityPivot == "BottomCenter") { lx = 0f; ly = -it.H * 0.5f; }
+        else if (spec.UnityPivot == "LeftCenter") { lx = -it.W * 0.5f; ly = 0f; }
 
         Vector2 off = Mathf.Abs(rotForPivot) > 0.01f ? RotVec(lx, ly, rotForPivot) : new Vector2(lx, ly);
         float cx = go.transform.position.x - off.x;
@@ -494,7 +524,41 @@ public class ElementoSceneToSketchExporter : EditorWindow
                 ReadNum("GroundPoundLaunchStrength"); ReadBool("LaunchAlongPadUp"); ReadNum("SideSpeedKeepTime"); ReadNum("ReturnDelay");
                 break;
             case "cacheBlock":
-                ReadNum("Delay");
+                ReadNum("LeaveDelay"); ReadBool("FuseDetonates"); ReadNum("FuseTime"); ReadNum("BlastRadius");
+                ReadBool("ExplodeOnTouch"); ReadBool("ExplodeOnDash"); ReadBool("ExplodeOnSlam");
+                ReadBool("WholeClusterIsOnePlatform"); ReadNum("ChainDelay"); ReadBool("LockItemsInside");
+                break;
+            case "orb":
+                ReadNum("ReturnDelay");
+                break;
+            case "cable":
+                var pts = FindPropOnAnyComponent(go, "Points");
+                if (pts != null && pts.isArray)
+                {
+                    it.Points = new List<Vector2>();
+                    for (int i = 0; i < pts.arraySize; i++)
+                    {
+                        Vector3 pt = pts.GetArrayElementAtIndex(i).vector3Value;
+                        it.Points.Add(new Vector2(Clean(pt.x), Clean(pt.y)));
+                    }
+                }
+                ReadNum("Speed"); ReadNum("CornerRadius"); ReadNum("JumpKeepSpeed"); ReadBool("RefillsAirMoves"); ReadNum("EndSpeed"); ReadNum("EndHop");
+                break;
+            case "teleportPair":
+                Transform pa = go.transform.Find("Portal_A"), pb = go.transform.Find("Portal_B");
+                if (pa == null || pb == null) break;
+                // the sketch item sits on portal A; the vector goes from A to B
+                it.X = Clean(pa.position.x - it.W * 0.5f);
+                it.Y = Clean(pa.position.y - it.H * 0.5f);
+                it.VecX = Clean(pb.position.x - pa.position.x);
+                it.VecY = Clean(pb.position.y - pa.position.y);
+                it.Rot = 0f;
+                it.Params["RotA"] = NormAngle(pa.eulerAngles.z);
+                it.Params["RotB"] = NormAngle(pb.eulerAngles.z);
+                if (TryReadEnumName(pa.gameObject, "ComesOut", out string outA)) it.Params["ComesOutA"] = outA;
+                if (TryReadEnumName(pb.gameObject, "ComesOut", out string outB)) it.Params["ComesOutB"] = outB;
+                var back = FindPropOnAnyComponent(pb.gameObject, "Exit");
+                it.Params["TwoWay"] = back != null && back.objectReferenceValue != null;
                 break;
             case "saw":
                 if (TryReadVector3(go, "Travel", out Vector3 st)) { it.VecX = Clean(st.x); it.VecY = Clean(st.y); }
@@ -513,7 +577,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
                 break;
             case "stomp":
                 if (TryReadFloat(go, "Drop", out float dr)) it.RangeVal = Clean(dr);
-                ReadNum("SlamSpeed"); ReadNum("Delay");
+                ReadNum("SlamSpeed"); ReadNum("WaitTime"); ReadNum("RestTime"); ReadNum("Delay");
                 break;
             case "firejet":
                 if (TryReadFloat(go, "Height", out float fh)) { it.RangeVal = Clean(fh); it.Params["Height"] = Clean(fh); }
@@ -532,7 +596,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
                 ReadNum("PlatformWidth"); ReadNum("Speed"); ReadNum("Interval"); ReadNum("Delay");
                 break;
             case "laser":
-                ReadNum("OnTime"); ReadNum("OffTime"); ReadNum("TimeOffset");
+                ReadBool("AlwaysOn"); ReadNum("OnTime"); ReadNum("OffTime"); ReadNum("TimeOffset");
                 break;
             case "laserMove":
                 ReadBool("AlwaysOn"); ReadNum("OnTime"); ReadNum("OffTime"); ReadNum("TimeOffset");
@@ -542,7 +606,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
                 break;
             case "icicle":
                 if (TryReadFloat(go, "TriggerRange", out float ir)) it.RangeVal = Clean(ir);
-                ReadNum("MaxSpeed"); ReadNum("Acceleration");
+                ReadNum("WarnTime"); ReadNum("MaxSpeed"); ReadNum("ReturnDelay"); ReadNum("Acceleration");
                 break;
             case "leak":
             case "leakSmall":
@@ -550,7 +614,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
                 ReadNum("CalmTime"); ReadNum("ElectricTime"); ReadNum("DriftPeriod"); ReadNum("TimeOffset"); ReadNum("KillRadius");
                 break;
             case "shardZone":
-                ReadNum("FallSpeed"); ReadInt("DriftCount"); ReadNum("OnTime"); ReadNum("OffTime"); ReadNum("TimeOffset");
+                ReadNum("FallSpeed"); ReadInt("DriftCount"); ReadNum("SwayAmount"); ReadInt("StrandCount"); ReadNum("OnTime"); ReadNum("OffTime"); ReadNum("TimeOffset");
                 break;
             case "dashBoost":
                 ReadNum("BoostSpeed"); ReadNum("BoostTime"); ReadNum("ExitSpeed");
@@ -615,12 +679,16 @@ public class ElementoSceneToSketchExporter : EditorWindow
     {
         var sb = new StringBuilder(16384);
         sb.AppendLine("{");
+        // 28 = the values below are the real Unity values: the Sketcher must not "migrate" them like an old sketch
+        sb.AppendLine("  \"sketchVersion\": 28,");
+        sb.AppendLine($"  \"nextNum\": {items.Select(i => i.Num).DefaultIfEmpty(0).Max() + 1},");
         sb.AppendLine($"  \"world\": {JStr(meta.World)},");
         sb.AppendLine($"  \"scene\": {JStr(meta.Scene)},");
         sb.AppendLine($"  \"threeStar\": {JNum(meta.ThreeStar)},");
         sb.AppendLine($"  \"twoStar\": {JNum(meta.TwoStar)},");
         sb.AppendLine($"  \"oneStar\": {JNum(meta.OneStar)},");
         sb.AppendLine($"  \"killY\": {JNum(meta.KillY)},");
+        sb.AppendLine($"  \"killTopY\": {JNum(meta.KillTopY)},");
         sb.AppendLine($"  \"autoCamBounds\": {(meta.AutoCamBounds ? "true" : "false")},");
         sb.AppendLine($"  \"camBufX\": {JNum(meta.CamBufX)},");
         sb.AppendLine($"  \"camBufY\": {JNum(meta.CamBufY)},");
@@ -631,6 +699,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
             var it = items[i];
             sb.Append("    {");
             sb.Append($"\"id\":{JStr(it.Id)},");
+            if (it.Num > 0) sb.Append($"\"num\":{it.Num},");
             sb.Append($"\"label\":{JStr(it.Label)},");
             sb.Append($"\"prefab\":{JStr(it.Prefab)},");
             sb.Append($"\"parent\":{JStr(it.Parent)},");
@@ -644,6 +713,8 @@ public class ElementoSceneToSketchExporter : EditorWindow
             sb.Append($"\"isOverlay\":{(it.IsOverlay ? "true" : "false")},\"isProp\":{(it.IsProp ? "true" : "false")},\"z\":{JNum(it.Z)},");
             sb.Append($"\"zoneTag\":{JStr(it.ZoneTag)},\"exportNoRot\":{(it.ExportNoRot ? "true" : "false")},\"color\":{JStr(it.Color)},");
             sb.Append($"\"matOverride\":{JStr(it.MatOverride)},");
+            if (it.Points != null && it.Points.Count > 0)
+                sb.Append("\"points\":[" + string.Join(",", it.Points.Select(v => "[" + JNum(v.x) + "," + JNum(v.y) + "]")) + "],");
             sb.Append("\"params\":{");
             int pk = 0;
             foreach (var kv in it.Params)
@@ -765,16 +836,24 @@ public class ElementoSceneToSketchExporter : EditorWindow
 
     private static string GetPrefabAssetName(GameObject go)
     {
-        var orig = PrefabUtility.GetCorrespondingObjectFromOriginalSource(go);
-        if (orig != null) return orig.name;
+        // The prefab that was really placed. (The "original source" of a variant is its BASE prefab: with it,
+        // every coloured gate came back as Gate_Base and TimeOrb_Big as TimeOrb.)
         string path = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(go);
         if (!string.IsNullOrEmpty(path)) return Path.GetFileNameWithoutExtension(path);
-        return "";
+        return BasePrefabName(go);
+    }
+
+    // For a variant the Sketcher does not have (Saw_Fast...): its base prefab (Saw).
+    private static string BasePrefabName(GameObject go)
+    {
+        var orig = PrefabUtility.GetCorrespondingObjectFromOriginalSource(go);
+        return orig != null ? orig.name : "";
     }
 
     private static string StripInstanceSuffix(string name)
     {
-        string s = Regex.Replace(name, @"\s*\(\d+\)\s*$", "");
+        string s = Regex.Replace(name, @"^\d+(?:\.\w+)*\s+(?=\S)", "");   // step written in front by older builds
+        s = Regex.Replace(s, @"\s*\(\d+\)\s*$", "");
         s = Regex.Replace(s, @"_\d+$", "");
         return s.Trim();
     }
@@ -794,7 +873,7 @@ public class ElementoSceneToSketchExporter : EditorWindow
 
     private static string ExpectedWorldMaterial(string world, Spec spec)
     {
-        string suf = world == "Earth" ? "Earth_Green" : world;
+        string suf = world;
         if (spec.IsLedge) return $"M_Ledge_{suf}";
         if (spec.IsOneWay) return $"M_OneWay_{suf}";
         return $"M_Level_{suf}";
@@ -822,7 +901,9 @@ public class ElementoSceneToSketchExporter : EditorWindow
             new Spec("Crumbling", "CrumblingBlock", "Environment", 2f, 1f, 2f, 1f, 0f, 0f, "BottomLeft", "Center", "cracked", true, 1f, false, false, false, false, false, false, "", "#ffd60a", 0f),
             new Spec("BouncePad", "BouncePad", "Interactables", 3f, 0.5f, 3f, 0.5f, 0f, 0f, "BottomLeft", "BottomCenter", "pad", false, 1f, false, false, false, false, false, false, "", "#ffd60a", 0f),
             new Spec("Cache_Block", "Cache_Block", "Interactables", 1f, 1f, 1f, 1f, 0f, 0f, "BottomLeft", "Center", "cacheBlock", false, 1f, false, false, false, false, false, false, "", "#f2f8d0", 0f),
-            new Spec("Slope_45_Climb", "Slope_45_Climb", "Environment", 1f, 1f, 1f, 1f, 0f, 0f, "BottomLeft", "BottomCenter", "slopeClimb", false, 1f, false, false, false, false, false, false, "", "#ffd60a", 0f),
+            new Spec("Slope_45_Climb", "Slope_45 Climb", "Environment", 1f, 1f, 1f, 1f, 0f, 0f, "BottomLeft", "BottomCenter", "slopeClimb", false, 1f, false, false, false, false, false, false, "", "#ffd60a", 0f),
+            new Spec("ElectricCable", "ElectricCable", "Interactables", 2f, 2f, 2f, 2f, 0f, 0f, "BottomLeft", "Center", "cable", false, 1f, false, false, false, false, false, true, "", "#ffd60a", 0f),
+            new Spec("TeleportPortals", "TeleportPortals", "Interactables", 2.5f, 2.5f, 2.5f, 2.5f, 0f, 0f, "BottomLeft", "Center", "teleportPair", false, 1f, false, false, false, false, false, true, "", "#a78bfa", 0f),
             new Spec("Spike_1x1", "Spike", "Hazards", 1f, 1f, 1f, 1f, 0f, 0f, "BottomLeft", "BottomCenter", "spike", false, 1f, false, false, false, false, false, false, "", "#ff2a85", 0f),
             new Spec("Spike_2x2", "Spike", "Hazards", 2f, 2f, 2f, 2f, 0f, 0f, "BottomLeft", "BottomCenter", "spike", false, 1f, false, false, false, false, false, false, "", "#ff2a85", 0f),
             new Spec("Saw", "Saw", "Hazards", 2f, 2f, 2f, 2f, 0f, 0f, "BottomLeft", "Center", "saw", false, 1f, false, false, false, false, false, false, "", "#ff2a6d", 0f),
