@@ -8,7 +8,12 @@ using UnityEditor;
 //
 //   OFF  ->  WARN (the beam flickers, still harmless)  ->  ON (deadly)  ->  OFF ...
 //
-// NEW (optional, off by default so every placed laser stays the same):
+// ELECTRODE WARNING (same idea as the Fire Jet): the two electrodes are dark while OFF, heat up and spit sparks
+// during WARN, and glow at full power while ON. They swap 3 materials: ElectrodeOff / ElectrodeWarn / ElectrodeOn.
+// Right-click the LaserBeam component > "Set Up Electrode Warning" makes and links them (it asks first).
+// How long the warning lasts = "Warn Time". Empty materials = the electrodes never change.
+//
+// OPTIONS (optional, off by default so every placed laser stays the same):
 //   - MOVE ALONG THE WALLS: the whole laser slides back and forth, sideways to the beam
 //     (a horizontal beam goes up and down, a vertical beam goes left and right).
 //   - WALL SPARKS: two particle systems where the electrodes scrape the walls. They emit only WHILE the laser
@@ -53,6 +58,19 @@ public class LaserBeam : MonoBehaviour, IResettable
 
     [Tooltip("ON = the beam never switches off (always deadly). Useful for a moving laser you must dodge.")]
     public bool AlwaysOn = false;
+
+    [Header("Electrode warning (optional)")]
+    [Tooltip("Electrodes while the beam is OFF: dark. Empty = no change. Right-click the component > Set Up Electrode Warning fills the three.")]
+    public Material ElectrodeOff;
+
+    [Tooltip("Electrodes during the warning (Warn Time): they heat up and pulse, still harmless.")]
+    public Material ElectrodeWarn;
+
+    [Tooltip("Electrodes while the beam is ON (deadly).")]
+    public Material ElectrodeOn;
+
+    [Tooltip("Sparks per second at EACH electrode during the warning. They use Sparks A and Sparks B below. 0 = no warning sparks.")]
+    [Range(0, 60)] public int WarnSparks = 24;
 
     [Header("Move along the walls (optional)")]
     [Tooltip("ON = the whole laser slides back and forth, sideways to the beam (horizontal beam: up and down).")]
@@ -103,6 +121,9 @@ public class LaserBeam : MonoBehaviour, IResettable
     private float _warn;
     private Renderer _beamRenderer;
     private bool _beamVisible = true;
+    private Renderer _electrodeRendererA;
+    private Renderer _electrodeRendererB;
+    private float _sparksOwed;            // adds up until it is worth one whole spark
 
     private Vector3 _baseLocalPosition;   // where it was placed (the start of the travel)
     private bool _sparksEmitting = true;
@@ -114,6 +135,12 @@ public class LaserBeam : MonoBehaviour, IResettable
 
         if (BeamShape != null)
             _beamRenderer = BeamShape.GetComponent<Renderer>();
+
+        if (ElectrodeA != null)
+            _electrodeRendererA = ElectrodeA.GetComponent<Renderer>();
+
+        if (ElectrodeB != null)
+            _electrodeRendererB = ElectrodeB.GetComponent<Renderer>();
 
         _warn = Mathf.Clamp(WarnTime, 0f, OffTime);
         _period = Mathf.Max(OnTime + OffTime, 0.1f);
@@ -143,11 +170,28 @@ public class LaserBeam : MonoBehaviour, IResettable
     // Colliders change in the physics step: here the position is the EXACT one for this time
     private void FixedUpdate()
     {
-        if (ClockRuns())
+        bool running = ClockRuns();
+
+        if (running)
             _time += Time.fixedDeltaTime;
 
         ApplyTravel(_time);
         Refresh(false);
+
+        if (running && _phase == Phase.Warn)
+            EmitWarnSparks();
+    }
+
+    // A few sparks at both electrodes, only during the warning (nothing is emitted the rest of the time)
+    private void EmitWarnSparks()
+    {
+        _sparksOwed += WarnSparks * Time.fixedDeltaTime;
+        int count = (int)_sparksOwed;
+        if (count == 0) return;
+
+        _sparksOwed -= count;
+        if (SparksA != null) SparksA.Emit(count);
+        if (SparksB != null) SparksB.Emit(count);
     }
 
     // Between two physics steps the picture moves on smoothly (no stutter on fast screens).
@@ -223,6 +267,8 @@ public class LaserBeam : MonoBehaviour, IResettable
 
             if (KillZone != null)
                 KillZone.enabled = phase == Phase.On;
+
+            SetElectrodes(phase == Phase.On ? ElectrodeOn : phase == Phase.Warn ? ElectrodeWarn : ElectrodeOff);
         }
 
         // the picture: hidden when OFF, steady when ON, blinking when WARN
@@ -249,6 +295,14 @@ public class LaserBeam : MonoBehaviour, IResettable
             SetSparks(SparksA, emit);
             SetSparks(SparksB, emit);
         }
+    }
+
+    // Swapping a shared material costs nothing per frame (same method as the Fire Jet)
+    private void SetElectrodes(Material material)
+    {
+        if (material == null) return;
+        if (_electrodeRendererA != null) _electrodeRendererA.sharedMaterial = material;
+        if (_electrodeRendererB != null) _electrodeRendererB.sharedMaterial = material;
     }
 
     private static void SetSparks(ParticleSystem sparks, bool on)
@@ -362,6 +416,117 @@ public class LaserBeam : MonoBehaviour, IResettable
         Gizmos.DrawLine(startWorld + travel, startWorld + beam + travel);
         Handles.Label(startWorld + travel + transform.up * 0.5f,
             "travel " + TravelDistance.ToString("0.0") + " u in " + TravelTime.ToString("0.0") + " s, pause " + PauseTime.ToString("0.0") + " s");
+    }
+
+    // ------------------------------------------------------------------
+    // ELECTRODE WARNING BUILDER (right-click the component title)
+    // ------------------------------------------------------------------
+    [ContextMenu("Set Up Electrode Warning")]
+    private void SetUpElectrodeWarning()
+    {
+        if (Application.isPlaying)
+        {
+            EditorUtility.DisplayDialog("Electrode Warning", "Stop Play mode first.", "OK");
+            return;
+        }
+
+        // a laser placed in a level (or a variant) comes from the main prefab: that one is changed, so every laser gets it
+        LaserBeam source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(this);
+        string path = AssetDatabase.GetAssetPath(source != null ? source : this);
+        bool isPrefab = !string.IsNullOrEmpty(path);
+
+        bool ok = EditorUtility.DisplayDialog("Set Up Electrode Warning?",
+            "This will create, if missing, in " + ElementoMaterials.Folder + ":\n\n" +
+            "- M_Laser_ElectrodeOff: dark violet (beam off)\n" +
+            "- M_Laser_ElectrodeWarn: pulsing amber (about to fire)\n" +
+            "- M_Laser_ElectrodeOn: full magenta (deadly)\n\n" +
+            "Then it links them, and puts the dark one on both electrodes, in:\n" +
+            (isPrefab ? path + "\n(all your placed lasers and variants follow)" : "this laser only (" + name + ")") + "\n\n" +
+            "Materials that already exist are kept as they are. Rhythm, size and colliders are not touched." +
+            (isPrefab ? "\nA prefab file cannot be undone with Ctrl+Z: commit in Git first." : ""),
+            "Do it", "Cancel");
+
+        if (!ok) return;
+
+        Material off = MakeElectrodeMaterial("M_Laser_ElectrodeOff", new Color(0.45f, 0.1f, 0.6f), new Color(0.02f, 0.005f, 0.03f), 0f, 0f);
+        Material warn = MakeElectrodeMaterial("M_Laser_ElectrodeWarn", new Color(3f, 1.5f, 0.15f), new Color(1.3f, 0.5f, 0.03f), 0.5f, 16f);
+        Material on = MakeElectrodeMaterial("M_Laser_ElectrodeOn", new Color(3.4f, 0.2f, 2.7f), new Color(1.7f, 0.1f, 1.3f), 0.1f, 18f);
+
+        if (off == null || warn == null || on == null)
+        {
+            EditorUtility.DisplayDialog("Electrode Warning", "A material could not be made (see the Console). No laser was changed.", "OK");
+            return;
+        }
+
+        if (isPrefab)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+
+            try
+            {
+                LinkElectrodes(root.GetComponent<LaserBeam>(), off, warn, on);
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+        else
+        {
+            Undo.RecordObject(this, "Set Up Electrode Warning");
+            LinkElectrodes(this, off, warn, on);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+        }
+
+        AssetDatabase.SaveAssets();
+        EditorUtility.DisplayDialog("Electrode Warning", "Done: " + (isPrefab ? path : name) + "\n\nPress Play to see it.", "OK");
+    }
+
+    private static void LinkElectrodes(LaserBeam laser, Material off, Material warn, Material on)
+    {
+        laser.ElectrodeOff = off;
+        laser.ElectrodeWarn = warn;
+        laser.ElectrodeOn = on;
+        PaintElectrode(laser.ElectrodeA, off);
+        PaintElectrode(laser.ElectrodeB, off);
+        EditorUtility.SetDirty(laser);
+    }
+
+    private static void PaintElectrode(Transform electrode, Material material)
+    {
+        if (electrode == null || !electrode.TryGetComponent(out Renderer renderer)) return;
+        Undo.RecordObject(renderer, "Set Up Electrode Warning");
+        renderer.sharedMaterial = material;
+        EditorUtility.SetDirty(renderer);
+    }
+
+    private static Material MakeElectrodeMaterial(string name, Color edge, Color fill, float pulseAmount, float pulseSpeed)
+    {
+        Material existing = FindMaterial(name);
+        if (existing != null) return existing;
+
+        Shader shader = Shader.Find("Elemento/NeonShape");
+
+        if (shader == null || !AssetDatabase.IsValidFolder(ElementoMaterials.Folder))
+        {
+            Debug.LogWarning("Electrode Warning: could not make " + name + " (check the shader Elemento/NeonShape and the folder " + ElementoMaterials.Folder + ").");
+            return null;
+        }
+
+        Material m = new Material(shader);
+        m.SetColor("_EdgeColor", edge);
+        m.SetColor("_FillColor", fill);
+        m.SetFloat("_FillAlpha", 0.6f);
+        m.SetFloat("_EdgeWidth", 0.025f);
+        m.SetFloat("_CoreWhite", 0.3f);
+        m.SetFloat("_GlowWidth", 0.16f);
+        m.SetFloat("_GlowStrength", 0.68f);
+        m.SetFloat("_BackDim", 0.18f);
+        m.SetFloat("_PulseAmount", pulseAmount);
+        m.SetFloat("_PulseSpeed", pulseSpeed);
+        AssetDatabase.CreateAsset(m, ElementoMaterials.Folder + "/" + name + ".mat");
+        return m;
     }
 
     // ------------------------------------------------------------------

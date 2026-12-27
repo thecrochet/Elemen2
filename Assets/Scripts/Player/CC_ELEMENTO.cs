@@ -3672,6 +3672,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 // BLOCK MOMENTUM: every block we fall through makes the slam faster
                 _slamSpeed = Mathf.Min(GroundPoundMaxSpeed, _slamSpeed + GroundPoundBreakSpeedBonus);
 
+                CameraShake.Play(ShakeMoment.PoundThroughBlock);
                 _lastSlamGround = groundCollider;
                 _kinematicMotor.ForceUnground();
                 return;
@@ -3699,8 +3700,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
                 _padLaunchKeepTime = 0f;
                 _recentSlamTimer = 0f;                // a pad must not launch us a second time
                 Sfx.Play(SfxType.PadLaunch);
+                CameraShake.Play(ShakeMoment.EarthChargeLaunch);
                 return;
             }
+
+            CameraShake.Play(ShakeMoment.PoundLanding);
 
             // and the bounce starts in the next UpdateVelocity
             _bounceRequested = true;

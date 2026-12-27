@@ -220,6 +220,12 @@ public class BouncePad : MonoBehaviour, IResettable
 
         Sfx.PlayAt(SfxType.PadLaunch, transform.position);
 
+        // Orb_Earth has its own shake, the other pads shake only for a big launch (see CameraShake)
+        if (slam && GivesAftershock)
+            CameraShake.Play(ShakeMoment.EarthOrbSlam);
+        else
+            CameraShake.PadLaunched(slam || Mode == PadMode.SlamOnly ? GroundPoundLaunchStrength : LaunchStrength);
+
         // the big effect for a ground pound launch, the normal one otherwise
         ParticleSystem effect = LaunchEffect;
         if (slam && GroundPoundLaunchEffect != null)

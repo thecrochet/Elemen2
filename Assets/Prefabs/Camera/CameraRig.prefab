@@ -305,6 +305,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6886982628216096728}
+  - component: {fileID: 9100656440410176814}
   m_Layer: 0
   m_Name: CameraRig
   m_TagString: Untagged
@@ -329,3 +330,107 @@ Transform:
   - {fileID: 1911120865218976969}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &9100656440410176814
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8631670190074929946}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa8cc94f7a2fbc740ba9938c778b7e1d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraShake
+  GlobalStrength: 1
+  Frequency: 16
+  BigPadSpeed: 35
+  Shakes:
+  - Name: 'Pound: landing'
+    Enabled: 1
+    Moment: 1
+    Sound: 4
+    Strength: 2
+    Duration: 0.28
+    Direction: {x: 0.25, y: 1}
+    MaxDistance: 0
+  - Name: 'Pound: through a block'
+    Enabled: 1
+    Moment: 2
+    Sound: 4
+    Strength: 0.8
+    Duration: 0.14
+    Direction: {x: 0.25, y: 1}
+    MaxDistance: 0
+  - Name: 'Pound: Earth orb destroyed'
+    Enabled: 1
+    Moment: 3
+    Sound: 4
+    Strength: 2.6
+    Duration: 0.32
+    Direction: {x: 0.25, y: 1}
+    MaxDistance: 0
+  - Name: 'Pound: Earth charge launch'
+    Enabled: 1
+    Moment: 4
+    Sound: 4
+    Strength: 0.6
+    Duration: 0.16
+    Direction: {x: 0.2, y: 1}
+    MaxDistance: 0
+  - Name: Dash
+    Enabled: 1
+    Moment: 0
+    Sound: 4
+    Strength: 0.3
+    Duration: 0.1
+    Direction: {x: 1, y: 0.3}
+    MaxDistance: 0
+  - Name: Dash breaks a block
+    Enabled: 1
+    Moment: 5
+    Sound: 4
+    Strength: 1
+    Duration: 0.16
+    Direction: {x: 1, y: 0.4}
+    MaxDistance: 0
+  - Name: 'Explosion: harmless'
+    Enabled: 1
+    Moment: 6
+    Sound: 4
+    Strength: 0.5
+    Duration: 0.18
+    Direction: {x: 1, y: 1}
+    MaxDistance: 14
+  - Name: 'Explosion: deadly'
+    Enabled: 1
+    Moment: 7
+    Sound: 4
+    Strength: 1.6
+    Duration: 0.32
+    Direction: {x: 1, y: 1}
+    MaxDistance: 18
+  - Name: Stomp block
+    Enabled: 1
+    Moment: 0
+    Sound: 19
+    Strength: 0.6
+    Duration: 0.18
+    Direction: {x: 0.2, y: 1}
+    MaxDistance: 12
+  - Name: Overheat wave speeds up
+    Enabled: 1
+    Moment: 8
+    Sound: 4
+    Strength: 0.8
+    Duration: 0.45
+    Direction: {x: 1, y: 0.5}
+    MaxDistance: 0
+  - Name: Big bounce pad launch
+    Enabled: 1
+    Moment: 9
+    Sound: 4
+    Strength: 1.2
+    Duration: 0.2
+    Direction: {x: 0.2, y: 1}
+    MaxDistance: 0

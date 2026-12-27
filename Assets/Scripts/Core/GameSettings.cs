@@ -46,6 +46,15 @@ public static class GameSettings
         set => PlayerPrefs.SetInt("Opt_Flashes", value ? 1 : 0);
     }
 
+    // The gameplay camera shake: 0 = off, 10 = full (see CameraShake)
+    public const int MaxCameraShake = 10;
+
+    public static int CameraShake
+    {
+        get => PlayerPrefs.GetInt("Opt_CameraShake", MaxCameraShake);
+        set => PlayerPrefs.SetInt("Opt_CameraShake", Mathf.Clamp(value, 0, MaxCameraShake));
+    }
+
     // ------------------------------------------------------------------
     // FULLSCREEN (used by the title menu and the pause menu)
     // ------------------------------------------------------------------

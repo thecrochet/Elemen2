@@ -59,7 +59,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6125a7179dd542341a56e3cee728e6bc, type: 2}
+  - {fileID: 2100000, guid: c90f1bf0b8e5b1d4db34396b13ad09e7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -10024,6 +10024,10 @@ MonoBehaviour:
   WarnTime: 0.5
   TimeOffset: 0
   AlwaysOn: 0
+  ElectrodeOff: {fileID: 2100000, guid: c90f1bf0b8e5b1d4db34396b13ad09e7, type: 2}
+  ElectrodeWarn: {fileID: 2100000, guid: 0b29dbe36d6d76c4ab7ff2635f763691, type: 2}
+  ElectrodeOn: {fileID: 2100000, guid: d307f907e91cc7e41979530d174026a0, type: 2}
+  WarnSparks: 24
   MoveAlongWalls: 0
   TravelDistance: 4
   TravelTime: 2
@@ -10096,7 +10100,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 6125a7179dd542341a56e3cee728e6bc, type: 2}
+  - {fileID: 2100000, guid: c90f1bf0b8e5b1d4db34396b13ad09e7, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

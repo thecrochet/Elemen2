@@ -25,6 +25,8 @@
 // v3 - THE END OF THE BOSS: the celebration's light wave (PowerOnWave) runs over these blocks too, like on NeonGrid
 //   (a bright front, and what it lit stays visible from far). HeatWave moves its melt line back behind that light,
 //   so the melted squares grow back and the hot red cools down as the light passes.
+//
+// v4 - BALL GLOW: the ball lights the blocks near it in the color of its skin (see BallGlow.hlsl), exactly like NeonGrid.
 Shader "Elemento/NeonGridHeatMelt"
 {
     Properties
@@ -52,6 +54,10 @@ Shader "Elemento/NeonGridHeatMelt"
         [Header(Pulse for danger)]
         _PulseAmount ("Pulse Amount", Range(0, 1)) = 0
         _PulseSpeed ("Pulse Speed", Float) = 6
+
+        [Header(Ball glow)]
+        // The light of the ball on this material (BallGlow script on the Player). 0 on hazards, so danger always looks the same.
+        _BallGlow ("Ball Glow (0 = ignores the ball)", Range(0, 2)) = 1
 
         [Header(Fade into the void)]
         _FadeStart ("Fade Start Distance", Float) = 60
@@ -99,6 +105,7 @@ Shader "Elemento/NeonGridHeatMelt"
             #pragma shader_feature_local _UV_MODE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "BallGlow.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _EdgeColor;
@@ -129,6 +136,7 @@ Shader "Elemento/NeonGridHeatMelt"
                 float _Cull;
                 float _ZWrite;
                 float _UVMode;
+                float _BallGlow;
             CBUFFER_END
 
             // Global, set by GridReveal. 1 = grid hidden, 0 = normal.
@@ -358,6 +366,10 @@ Shader "Elemento/NeonGridHeatMelt"
                 // the burning squares glow on top (white-hot border, orange body)
                 col += _HeatBurnColor.rgb * burn * (0.25 + rim * 1.5);
 
+                // the light of the ball: soft on the faces, stronger on the lines (0 on props and on materials with Ball Glow = 0)
+                float3 ballGlow = BallGlow(IN.posWS, core + halo, _BallGlow) * depthDim;
+                col += ballGlow;
+
                 float fade = saturate((_FadeEnd - IN.camDist) / max(_FadeEnd - _FadeStart, 0.001));
                 fade *= fade;
 
@@ -370,7 +382,7 @@ Shader "Elemento/NeonGridHeatMelt"
                 }
                 col *= fade;
 
-                float alpha = saturate(_FillAlpha + core + halo * 0.5 + burn * 0.5) * fade;
+                float alpha = saturate(_FillAlpha + core + halo * 0.5 + burn * 0.5 + max(ballGlow.r, max(ballGlow.g, ballGlow.b))) * fade;
 
                 float reveal = 1.0 - _ElementoGridHide;
                 col *= reveal;

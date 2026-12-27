@@ -1,4 +1,4 @@
-// NeonGrid v4: Tron look. See-through glass inside, a bright white-hot core line, a soft glow around it,
+// NeonGrid v5: Tron look. See-through glass inside, a bright white-hot core line, a soft glow around it,
 // and a faint grid (one cell = one box). Change the look in the MATERIAL, never in the code.
 // MUSIC: raise "Music React" in a material and its lines pulse with the music (see the Music header).
 //
@@ -10,6 +10,10 @@
 //
 // USE IT ON: Unity's default Cube, scaled with the Transform (the NeonBlock script does it for you).
 // For other meshes, turn on "Use mesh UVs" (see the property at the bottom).
+//
+// v5 - BALL GLOW
+//   The ball lights the blocks near it, in the color of its skin. The BallGlow script (on the Player) sends the numbers,
+//   BallGlow.hlsl (same folder) does the math. Set "Ball Glow" to 0 on a material that must ignore the ball (hazards).
 //
 // v4 - SHAPES USE THE SAME MATERIAL AS THE BLOCKS (slopes, hexagon pads, pyramids...)
 //   A mesh built by the NeonShapeMesh script carries a hidden "I am a shape" mark (in its 4th UV channel).
@@ -60,6 +64,10 @@ Shader "Elemento/NeonGrid"
         [Enum(Beat, 0, Bass, 1, Mid, 2, High, 3)] _MusicBand ("Listens To (Beat = kick, Mid = chords, High = hats)", Float) = 0
         _MusicFaces ("Music Lights The Faces Too", Range(0, 1)) = 0
 
+        [Header(Ball glow)]
+        // The light of the ball on this material (BallGlow script on the Player). 0 on hazards, so danger always looks the same.
+        _BallGlow ("Ball Glow (0 = ignores the ball)", Range(0, 2)) = 1
+
         [Header(Fade into the void)]
         _FadeStart ("Fade Start Distance", Float) = 60
         _FadeEnd ("Fade End Distance", Float) = 140
@@ -106,6 +114,7 @@ Shader "Elemento/NeonGrid"
             #pragma shader_feature_local _UV_MODE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "BallGlow.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _EdgeColor;
@@ -135,6 +144,7 @@ Shader "Elemento/NeonGrid"
                 float _MusicBand;
                 float _MusicFaces;
                 float _ZoneLight;
+                float _BallGlow;
             CBUFFER_END
 
             // Globals, set by ElementoMusicEngine every frame. Never set (no music in the scene) = 0 = nothing moves.
@@ -416,6 +426,10 @@ Shader "Elemento/NeonGrid"
                 col *= 1.0 + music;
                 col += _EdgeColor.rgb * (music * _MusicFaces * 0.15 * depthDim);
 
+                // 10c) the light of the ball: soft on the faces, stronger on the lines (0 on props and on materials with Ball Glow = 0)
+                float3 ballGlow = BallGlow(IN.posWS, core + halo, _BallGlow * (1.0 - _LightGroup)) * depthDim;
+                col += ballGlow;
+
                 // 11) Far objects melt into the black void
                 float fade = saturate((_FadeEnd - IN.camDist) / max(_FadeEnd - _FadeStart, 0.001));
                 fade *= fade;
@@ -430,7 +444,7 @@ Shader "Elemento/NeonGrid"
                 col *= fade;
 
                 // alpha is only used by the Glass blend (SrcAlpha / OneMinusSrcAlpha)
-                float alpha = saturate(_FillAlpha + core + halo * 0.5) * fade;
+                float alpha = saturate(_FillAlpha + core + halo * 0.5 + max(ballGlow.r, max(ballGlow.g, ballGlow.b))) * fade;
 
                 // tutorial grid reveal: fade the whole grid in and out with one global value
                 float reveal = 1.0 - _ElementoGridHide;

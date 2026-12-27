@@ -16,7 +16,11 @@ using UnityEngine;
 //   If an effect has several layers (a ring + sparks), make the extra layers CHILDREN of the named
 //   Particle System: they play, stop and move together with it.
 //
-// No garbage while playing: everything is found once in Awake.
+// SHOP SKINS: with no power, the tinted effects (run trail, wall slide, wall jump, idle sparks, death, respawn, zone dash)
+// take 2 colors of the bought skin. The element moves keep the color of their element, and Jump and Land stay white.
+// The stock ball keeps Spark Color. BallGlow uses the same colors (see ReadSkinColors).
+//
+// No garbage while playing: everything is found once in Awake (a small one only when the skin changes).
 public enum VfxType
 {
     // one-shot effects: played at a position
@@ -117,6 +121,25 @@ public class Vfx : MonoBehaviour
     public Color EarthColor = new Color(0.8f, 0.5f, 0.25f, 1f);
     public Color AetherColor = new Color(0.6f, 0.2f, 1f, 1f);
 
+    [Header("Shop skins")]
+    [Tooltip("On = with no power, the effects take the colors of the bought skin. Off = always Spark Color.")]
+    public bool ColorsFromSkin = true;
+
+    [Tooltip("How many particles take the skin's second color (0 = none, 0.35 = about 1 in 3).")]
+    [Range(0f, 1f)] public float SecondColorShare = 0.35f;
+
+    [System.Serializable]
+    public class SkinColors
+    {
+        [Tooltip("The skin's material (the one in the SkinCatalog)")]
+        public Material Skin;
+        public Color Main = Color.white;
+        public Color Second = Color.white;
+    }
+
+    [Tooltip("Only for a skin whose automatic colors you don't like. Empty = every skin is automatic.")]
+    public SkinColors[] CustomSkinColors = new SkinColors[0];
+
     // ------------------------------------------------------------------
     // PRIVATE VARIABLES
     // ------------------------------------------------------------------
@@ -127,6 +150,13 @@ public class Vfx : MonoBehaviour
     private ParticleSystem[][] _groups;     // the root + its children (all of them get the color)
     private Quaternion[] _baseRotation;     // the rotation we gave each system in the scene
     private bool[] _loopOn;
+
+    private BallVisuals _ball;
+    private Material _seenMaterial;                      // what the ball wore last frame
+    private Material _equippedSkin;                      // the shop skin the colors below come from (null = stock ball)
+    private bool _skinRead;
+    private bool _hasSkin;                               // true = a shop skin is equipped and its colors were found
+    private ParticleSystem.MinMaxGradient _skinColors;   // its 2 colors, picked at random per particle
 
     private void Awake()
     {
@@ -170,6 +200,8 @@ public class Vfx : MonoBehaviour
 
     private void Start()
     {
+        FindBall();
+
         // at the start of the level: the spark of the "no power" ball
         // (unless the player already told us its power, for example a Starting Power set for testing)
         if (!_powerApplied)
@@ -185,6 +217,10 @@ public class Vfx : MonoBehaviour
     // The looping effects follow the ball (position only: their own rotation stays)
     private void LateUpdate()
     {
+        // the ball changed its look (the shop, a gate, a move): maybe another skin was equipped
+        if (_ball != null && _ball.BallRenderer != null && _ball.WornMaterial != _seenMaterial)
+            ReadEquippedSkin();
+
         if (Follow == null) return;
 
         for (int i = FirstLoop; i < _roots.Length; i++)
@@ -207,7 +243,7 @@ public class Vfx : MonoBehaviour
         root.transform.SetPositionAndRotation(position, rotation * _baseRotation[index]);
 
         if (tinted)
-            SetColor(index, GetColor(element));
+            Paint(index, element);
 
         // stop emitting first, so Play() restarts even if the last play is not over yet.
         // (the particles already flying are not cleared)
@@ -232,8 +268,11 @@ public class Vfx : MonoBehaviour
         if (on)
         {
             // the movement loops take the color of the current element, the ambient ones keep their own
+            // (except the sparks of the "no power" ball: they follow the skin)
             if (index <= LastTintedLoop)
-                SetColor(index, GetColor(useElement ? element : _currentPower));
+                Paint(index, useElement ? element : _currentPower);
+            else if (type == VfxType.AmbientSpark)
+                Paint(index, PowerUpType.None);
 
             if (Follow != null)
                 root.transform.position = Follow.position;
@@ -278,7 +317,24 @@ public class Vfx : MonoBehaviour
     // ------------------------------------------------------------------
     // COLORS
     // ------------------------------------------------------------------
-    private void SetColor(int index, Color color)
+    private void Paint(int index, PowerUpType element)
+    {
+        // no power + a shop skin = the colors of the skin. Everything else = one color, as before
+        if (element == PowerUpType.None && ColorsFromSkin)
+        {
+            if (!_skinRead) ReadEquippedSkin();
+
+            if (_hasSkin)
+            {
+                SetColor(index, _skinColors);
+                return;
+            }
+        }
+
+        SetColor(index, GetColor(element));
+    }
+
+    private void SetColor(int index, ParticleSystem.MinMaxGradient color)
     {
         ParticleSystem[] group = _groups[index];
         if (group == null) return;
@@ -301,5 +357,123 @@ public class Vfx : MonoBehaviour
             case PowerUpType.Aether: return AetherColor;
             default: return SparkColor;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // SHOP SKINS
+    // ------------------------------------------------------------------
+    private void FindBall()
+    {
+        if (_ball != null) return;
+
+        if (Follow != null) _ball = Follow.GetComponentInParent<BallVisuals>(true);
+        if (_ball == null) _ball = FindFirstObjectByType<BallVisuals>();
+    }
+
+    private void ReadEquippedSkin()
+    {
+        FindBall();
+        if (_ball == null) return;
+
+        bool firstTime = !_skinRead;
+        _skinRead = true;
+        _seenMaterial = _ball.BallRenderer != null ? _ball.WornMaterial : null;
+
+        // null = the stock ball, which keeps Spark Color
+        Material skin = _ball.Skins != null ? _ball.Skins.EquippedMaterial : null;
+
+        // the ball only changed for a move or a gate: same skin, nothing to do.
+        // (In the Editor it is read again every time, so you can tune the colors during Play.)
+        if (!firstTime && skin == _equippedSkin && !Application.isEditor) return;
+        _equippedSkin = skin;
+
+        _hasSkin = ReadSkinColors(skin, out Color main, out Color second);
+
+        if (_hasSkin)
+        {
+            // particle colors are normal (gamma) colors, Unity converts them by itself
+            main = Brightest(main).gamma;
+            second = Brightest(second).gamma;
+
+            // two flat colors, no blend: a particle gets one or the other
+            Gradient two = new Gradient { mode = GradientMode.Fixed };
+            float share = Mathf.Clamp(1f - SecondColorShare, 0.001f, 1f);
+            two.SetKeys(
+                new[] { new GradientColorKey(main, share), new GradientColorKey(share < 1f ? second : main, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+
+            _skinColors = new ParticleSystem.MinMaxGradient(two) { mode = ParticleSystemGradientMode.RandomColor };
+        }
+
+        // the loops that are already running change right away
+        if (_loopOn[(int)VfxType.AmbientSpark]) Paint((int)VfxType.AmbientSpark, PowerUpType.None);
+        if (_loopOn[(int)VfxType.RunTrail]) Paint((int)VfxType.RunTrail, _currentPower);
+    }
+
+    // some skins are much brighter than others: keep the hue, with the brightest channel at 1
+    private static Color Brightest(Color color)
+    {
+        float max = Mathf.Max(color.maxColorComponent, 0.05f);
+        return new Color(color.r / max, color.g / max, color.b / max, 1f);
+    }
+
+    private static readonly int RimId = Shader.PropertyToID("_RimColor");
+    private static readonly int RimGlowId = Shader.PropertyToID("_RimGlowColor");
+    private static readonly int ColorAId = Shader.PropertyToID("_ColorA");
+    private static readonly int ColorBId = Shader.PropertyToID("_ColorB");
+    private static readonly int StarId = Shader.PropertyToID("_StarColor");
+    private static readonly int TreeId = Shader.PropertyToID("_TreeColor");
+    private static readonly int SnowmanId = Shader.PropertyToID("_SnowmanColor");
+    private static readonly int ScarfId = Shader.PropertyToID("_ScarfColor");
+
+    // The 2 colors of any ball material (linear values, can be brighter than 1). Also used by BallGlow.
+    // Order: Custom Skin Colors, then the pattern colors of the skin, then its rim. False = no color found.
+    public static bool ReadSkinColors(Material skin, out Color main, out Color second)
+    {
+        main = Color.white;
+        second = Color.white;
+        if (skin == null) return false;
+
+        SkinColors[] custom = Instance != null ? Instance.CustomSkinColors : null;
+        for (int i = 0; custom != null && i < custom.Length; i++)
+        {
+            if (custom[i] == null || custom[i].Skin != skin) continue;
+            main = custom[i].Main.linear;
+            second = custom[i].Second.linear;
+            return true;
+        }
+
+        if (skin.HasProperty(ColorAId) && skin.HasProperty(ColorBId))           // Wireframe, Synthwave, Circuit, Glitch, Galaxy
+        {
+            main = skin.GetColor(ColorBId);
+            second = skin.GetColor(ColorAId);
+        }
+        else if (skin.HasProperty(StarId) && skin.HasProperty(TreeId))          // Christmas tree: gold star, green tree
+        {
+            main = skin.GetColor(StarId);
+            second = skin.GetColor(TreeId).linear;      // not an HDR color: it has to be converted
+        }
+        else if (skin.HasProperty(SnowmanId) && skin.HasProperty(ScarfId))      // Snowman: white snow, red scarf
+        {
+            main = skin.GetColor(SnowmanId).linear;
+            second = skin.GetColor(ScarfId).linear;
+        }
+        else if (skin.HasProperty(RimId))
+        {
+            main = second = skin.GetColor(RimId);
+        }
+        else if (skin.HasProperty(RimGlowId))
+        {
+            main = second = skin.GetColor(RimGlowId);
+        }
+        else
+        {
+            return false;
+        }
+
+        // an almost black pattern color would give invisible particles: use the other one
+        if (second.maxColorComponent < 0.05f) second = main;
+        if (main.maxColorComponent < 0.05f) main = second;
+        return main.maxColorComponent >= 0.05f;
     }
 }

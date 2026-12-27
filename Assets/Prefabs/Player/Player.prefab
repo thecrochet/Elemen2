@@ -842,6 +842,7 @@ GameObject:
   - component: {fileID: 7243370438296910944}
   - component: {fileID: 5028488976799860656}
   - component: {fileID: 506680394731573437}
+  - component: {fileID: 3761301549100586997}
   m_Layer: 6
   m_Name: Player
   m_TagString: Player
@@ -1136,6 +1137,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StickSensitivity
   FullSpeedPushAt1: 0.9
   FullSpeedPushAt10: 0.2
+--- !u!114 &3761301549100586997
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4479738623647304986}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ebee118424cf16478e0cbf8373aa2ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BallGlow
+  Strength: 1
+  Radius: 2.75
+  FaceLight: 0.11
+  LineLight: 0.9
+  DarkSceneStrength: 2
+  TrailTime: 0.08
+  TrailMaxLength: 3
+  ColorFromBallSkin: 1
+  FallbackColor: {r: 1, g: 0.9, b: 0.3, a: 1}
+  ColorBlendSpeed: 16
+  FadeOutTime: 0.15
 --- !u!1 &5091565846869425274
 GameObject:
   m_ObjectHideFlags: 0

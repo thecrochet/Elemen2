@@ -1592,6 +1592,8 @@ GameObject:
   m_Component:
   - component: {fileID: 3031174554006527120}
   - component: {fileID: 1888551750504388220}
+  - component: {fileID: 1956129268393579352}
+  - component: {fileID: 5300483841346501661}
   m_Layer: 0
   m_Name: OptionsPage
   m_TagString: Untagged
@@ -1643,6 +1645,36 @@ MonoBehaviour:
   BackButton: {fileID: 0}
   Label: STICK SENSITIVITY
   NoPadText: NO GAMEPAD
+--- !u!114 &1956129268393579352
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147400971476286657}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da069ee3a019fd741aff349df68c0c62, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VibrationRow
+  LineToCopy: {fileID: 0}
+  BackButton: {fileID: 0}
+  Label: VIBRATION
+--- !u!114 &5300483841346501661
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147400971476286657}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a117c91e9a55295418f2dce502eba4df, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraShakeRow
+  LineToCopy: {fileID: 0}
+  BackButton: {fileID: 0}
+  Label: CAMERA SHAKE
 --- !u!1 &2294400621772559940
 GameObject:
   m_ObjectHideFlags: 0

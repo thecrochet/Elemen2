@@ -158,6 +158,8 @@ public class Sfx : MonoBehaviour
 
     public static void Play(SfxType type)
     {
+        CameraShake.OnSound(type);   // some sounds also shake the camera (the list is on CameraRig)
+
         if (Instance != null)
         {
             TellTheMusic(type);
@@ -178,6 +180,8 @@ public class Sfx : MonoBehaviour
 
     public static void PlayAt(SfxType type, Vector3 position)
     {
+        CameraShake.OnSound(type, position);   // some sounds also shake the camera (the list is on CameraRig)
+
         if (Instance != null)
             Instance.PlayAtInternal(type, position);
     }

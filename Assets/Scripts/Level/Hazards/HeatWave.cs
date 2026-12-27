@@ -416,6 +416,8 @@ public class HeatWave : MonoBehaviour, IResettable
         {
             if (SurgeRoar != null && SurgeRoar.clip != null) SurgeRoar.Play();
             else Sfx.Play(SfxType.HeatWaveSurge);
+
+            CameraShake.Play(ShakeMoment.HeatWaveSurge);
         }
 
         _wasSurging = _surgeTarget;

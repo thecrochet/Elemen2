@@ -433,6 +433,7 @@ public class CacheBlock : MonoBehaviour, IResettable
             BlastEffect.Play();
 
         Sfx.PlayAt(BreakSound, transform.position);
+        CameraShake.PlayAt(lethal ? ShakeMoment.ExplosionDeadly : ShakeMoment.ExplosionHarmless, transform.position);
     }
 
     // Kills the ball if it is within Blast Radius of this block's surface
