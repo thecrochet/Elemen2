@@ -62,7 +62,7 @@ The first two blocks climb on purpose: a higher landing shortens the jump, so a 
 1. If a value can be tuned in the Inspector, tune it there, not in code. BUT the builder owns `ShopKiosk/Look`, `ShopCanvas/Panel` and `ShopPreview/Thumbs`:
    running it again rebuilds them. So a change to a shape, a size or a position inside them goes in `SkinShopBuilder.cs`. Materials are made only if missing: tune those on the asset.
 2. The builder menu `GameObject > Elemento > Hub > Skin Shop` opens 2 dialogs, which block the CLI. NEVER call it yourself: ask the user to click it, and wait.
-3. Protect the save. Before any Play test, copy all `Shop_*` keys (owned and spent keys are built in `ShopSave.cs`). Put them back at the end and show the comparison.
+3. Protect the save. Before any Play test, copy the `SaveFile.Folder` folder. Put it back at the end and show the comparison.
    Test money and reset: right-click on ShopTerminal > `Testing`. Never erase any other save key.
 4. Never run the GPU profiler. Never draw the play camera into a render texture. Every test loop waits a frame and stops after 90 s. Never leave Play mode on.
 5. Save only the assets you changed.

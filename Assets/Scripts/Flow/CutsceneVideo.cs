@@ -76,7 +76,7 @@ public class CutsceneVideo : MonoBehaviour
         _startTime = Time.unscaledTime;
         Time.timeScale = 1f;
 
-        if (PlayOnlyFirstTime && PlayerPrefs.GetInt(SeenKey, 0) == 1)
+        if (PlayOnlyFirstTime && SaveFile.GetInt(SeenKey, 0) == 1)
         {
             Leave();
             return;
@@ -239,7 +239,8 @@ public class CutsceneVideo : MonoBehaviour
         if (_video != null) _video.Stop();
         if (_filmPlayer != null) _filmPlayer.Stop();
 
-        PlayerPrefs.SetInt(SeenKey, 1);
+        SaveFile.SetInt(SeenKey, 1);
+        SaveFile.Save();
 
         // the HUB places the ball at the world portal of this level, not at the normal spawn
         if (!string.IsNullOrEmpty(ArriveInHubAs))

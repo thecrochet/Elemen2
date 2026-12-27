@@ -975,8 +975,8 @@ public class PowerUnlockCeremony : MonoBehaviour
 
         if (!string.IsNullOrEmpty(HubLockToOpen))
         {
-            PlayerPrefs.SetInt("HubOpen_" + HubLockToOpen, 1);   // the same key HubLock reads
-            PlayerPrefs.Save();
+            SaveFile.SetInt("HubOpen_" + HubLockToOpen, 1);   // the same key HubLock reads
+            SaveFile.Save();
         }
     }
 

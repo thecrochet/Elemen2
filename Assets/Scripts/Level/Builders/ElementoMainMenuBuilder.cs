@@ -34,21 +34,13 @@ public static class ElementoMainMenuBuilder
             if (world != null) worlds.Add(world);
         }
 
-        SkinCatalog catalog = null;
-
-        foreach (string guid in AssetDatabase.FindAssets("t:SkinCatalog"))
-        {
-            catalog = AssetDatabase.LoadAssetAtPath<SkinCatalog>(AssetDatabase.GUIDToAssetPath(guid));
-            if (catalog != null) break;
-        }
-
         string message =
             "This will create in the open scene:\n\n" +
             "- MainMenu: a Canvas (Sort Order 50) with the MainMenu script\n" +
             "- a dark screen, and 4 pages: Press Start, Main menu (NEW GAME, CONTINUE, OPTIONS, QUIT), Options, Confirm\n" +
             "- a black fade layer (last child, alpha 0 while you work)\n\n" +
-            "It also fills the Worlds list with the " + worlds.Count + " WorldData asset(s) found" +
-            (catalog != null ? " and the Shop Catalog '" + catalog.name + "'" : ", and finds no Skin Catalog") + ".\n";
+            "It also fills the Worlds list with the " + worlds.Count + " WorldData asset(s) found.\n" +
+            "For the 3 save files, use Elemento > UI > Add File Slots To Title Menu.\n";
 
         if (Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include) == null)
             message += "- an EventSystem (none found)\n";
@@ -78,7 +70,6 @@ public static class ElementoMainMenuBuilder
 
         MainMenu menu = root.AddComponent<MainMenu>();
         menu.Worlds = worlds.ToArray();
-        menu.ShopCatalog = catalog;
 
         // ---- the dark screen ----
         GameObject screen = Full("Screen", root.transform);

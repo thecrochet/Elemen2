@@ -67,7 +67,7 @@ public class HubLock : MonoBehaviour
 
     private void Awake()
     {
-        IsOpen = PlayerPrefs.GetInt(Prefix + Id, 0) == 1;
+        IsOpen = SaveFile.GetInt(Prefix + Id, 0) == 1;
         IsRevealed = IsOpen;
 
         SetActive(ShowWhenOpen, IsOpen);
@@ -156,8 +156,8 @@ public class HubLock : MonoBehaviour
 
         if (!IsTesting)
         {
-            PlayerPrefs.SetInt(Prefix + Id, 1);
-            PlayerPrefs.Save();
+            SaveFile.SetInt(Prefix + Id, 1);
+            SaveFile.Save();
             HoldContacts();
         }
 
@@ -340,9 +340,9 @@ public class HubLock : MonoBehaviour
             return;
 
         foreach (HubLock hubLock in locks)
-            PlayerPrefs.DeleteKey(Prefix + hubLock.Id);
+            SaveFile.DeleteKey(Prefix + hubLock.Id);
 
-        PlayerPrefs.Save();
+        SaveFile.Save();
     }
 #endif
 }

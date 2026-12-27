@@ -64,7 +64,7 @@ public class Diamond : MonoBehaviour, IResettable
     // Was diamond "id" (0, 1 or 2) of this level ever found and carried to the finish?
     public static bool IsCollected(string sceneName, int id)
     {
-        return PlayerPrefs.GetInt(Key(sceneName, id), 0) == 1;
+        return SaveFile.GetInt(Key(sceneName, id), 0) == 1;
     }
 
     // How many diamonds of this level are saved: 0 to 3
@@ -91,7 +91,7 @@ public class Diamond : MonoBehaviour, IResettable
     // ------------------------------------------------------------------
     private bool _held;             // taken during this run
     private bool _committedHeld;    // the "save" of the last checkpoint
-    private bool _saved;            // already written to PlayerPrefs
+    private bool _saved;            // already written in the save file
     private Material _ghostMaterial; // a dimmed copy of the normal material, made only for a ghost
 
     private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
@@ -195,8 +195,8 @@ public class Diamond : MonoBehaviour, IResettable
             // an Id outside 0..2 would never be counted by the hub (the validator reports it)
             if (Id >= 0 && Id < PerLevel)
             {
-                PlayerPrefs.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
-                PlayerPrefs.Save();
+                SaveFile.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
+                SaveFile.Save();
             }
         }
     }

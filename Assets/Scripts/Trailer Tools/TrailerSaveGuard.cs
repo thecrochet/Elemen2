@@ -11,7 +11,7 @@ namespace Elemento.TrailerTools
     // and boss powers in your save.
     //   Begin()   = photo of the save
     //   Restore() = everything back exactly as it was
-    // The photo is stored in PlayerPrefs, so it survives entering Play Mode and even an Editor crash
+    // The photo is stored in the save file (SaveFile), so it survives entering Play Mode and even an Editor crash
     // (the batch window puts the save back the next time it can).
     public static class TrailerSaveGuard
     {
@@ -41,7 +41,7 @@ namespace Elemento.TrailerTools
             PowerUpType.Fire, PowerUpType.Air, PowerUpType.Earth, PowerUpType.Water, PowerUpType.Aether
         };
 
-        public static bool IsActive => PlayerPrefs.HasKey(PhotoKey);
+        public static bool IsActive => SaveFile.HasKey(PhotoKey);
 
         // skipPowerCards = the "NEW POWER" cards count as already seen during the replay.
         // (A card waits for a real button press, so it would block a full run forever.)
@@ -110,11 +110,11 @@ namespace Elemento.TrailerTools
                 foreach (Entry entry in photo.entries)
                 {
                     if (!entry.existed)
-                        PlayerPrefs.DeleteKey(entry.key);
+                        SaveFile.DeleteKey(entry.key);
                     else if (entry.isFloat)
-                        PlayerPrefs.SetFloat(entry.key, entry.floatValue);
+                        SaveFile.SetFloat(entry.key, entry.floatValue);
                     else
-                        PlayerPrefs.SetInt(entry.key, entry.intValue);
+                        SaveFile.SetInt(entry.key, entry.intValue);
                 }
 
                 // through PowerSave, because it also keeps a copy of the mask in memory
@@ -124,8 +124,8 @@ namespace Elemento.TrailerTools
                 ElectricitySave.Set(photo.electricity);
             }
 
-            PlayerPrefs.DeleteKey(PhotoKey);
-            PlayerPrefs.Save();
+            SaveFile.DeleteKey(PhotoKey);
+            SaveFile.SaveNow();
         }
 
         // Best time, chips, diamonds and atoms of one level
@@ -149,27 +149,27 @@ namespace Elemento.TrailerTools
                 if (photo.entries[i].key == key) return;
             }
 
-            bool existed = PlayerPrefs.HasKey(key);
+            bool existed = SaveFile.HasKey(key);
 
             photo.entries.Add(new Entry
             {
                 key = key,
                 isFloat = isFloat,
                 existed = existed,
-                intValue = existed && !isFloat ? PlayerPrefs.GetInt(key, 0) : 0,
-                floatValue = existed && isFloat ? PlayerPrefs.GetFloat(key, 0f) : 0f
+                intValue = existed && !isFloat ? SaveFile.GetInt(key, 0) : 0,
+                floatValue = existed && isFloat ? SaveFile.GetFloat(key, 0f) : 0f
             });
         }
 
         private static Photo Read()
         {
-            return JsonUtility.FromJson<Photo>(PlayerPrefs.GetString(PhotoKey, string.Empty));
+            return JsonUtility.FromJson<Photo>(SaveFile.GetString(PhotoKey, string.Empty));
         }
 
         private static void Write(Photo photo)
         {
-            PlayerPrefs.SetString(PhotoKey, JsonUtility.ToJson(photo));
-            PlayerPrefs.Save();
+            SaveFile.SetString(PhotoKey, JsonUtility.ToJson(photo));
+            SaveFile.SaveNow();
         }
     }
 }

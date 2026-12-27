@@ -26,7 +26,7 @@ public static class PowerMaskUtil
 
 // The BASE ELECTRICITY = the base skill WALL JUMP. It is not an element, so it has no bit in PowerMask.
 // The Gold Halo ceremony at the end of the tutorial saves it (PowerUnlockCeremony, Power = None).
-// Saved on this computer under "Unlocked_Electricity". "Clear Saved Powers" (new game) clears it too.
+// Saved in the save file under "Unlocked_Electricity". "Clear Saved Powers" (new game) clears it too.
 //
 //   ElectricitySave.Unlock();   // the tutorial ceremony does this
 //   ElectricitySave.Has();
@@ -36,7 +36,7 @@ public static class ElectricitySave
 
     public static bool Has()
     {
-        return PlayerPrefs.GetInt(Key, 0) == 1;
+        return SaveFile.GetInt(Key, 0) == 1;
     }
 
     public static void Unlock()
@@ -49,11 +49,11 @@ public static class ElectricitySave
         if (Has() == owned) return;
 
         if (owned)
-            PlayerPrefs.SetInt(Key, 1);
+            SaveFile.SetInt(Key, 1);
         else
-            PlayerPrefs.DeleteKey(Key);
+            SaveFile.DeleteKey(Key);
 
-        PlayerPrefs.Save();
+        SaveFile.Save();
     }
 
     public static void Clear()
@@ -62,7 +62,7 @@ public static class ElectricitySave
     }
 }
 
-// Reads and writes the owned powers on this computer (PlayerPrefs, key "Unlocked_Powers").
+// Reads and writes the owned powers in the save file (SaveFile, key "Unlocked_Powers").
 //
 //   PowerSave.Unlock(PowerUpType.Fire);     // call this when a boss is beaten
 //   PowerSave.Has(PowerUpType.Fire);
@@ -71,21 +71,8 @@ public static class PowerSave
 {
     private const string Key = "Unlocked_Powers";
 
-    private static int _mask;
-    private static bool _loaded;
-
-    public static int Mask
-    {
-        get
-        {
-            if (!_loaded)
-            {
-                _mask = PlayerPrefs.GetInt(Key, 0);
-                _loaded = true;
-            }
-            return _mask;
-        }
-    }
+    // always read from the file being played (it is in memory: cheap), so changing file changes the powers
+    public static int Mask => SaveFile.GetInt(Key, 0);
 
     public static bool Has(PowerUpType power)
     {
@@ -97,9 +84,8 @@ public static class PowerSave
         int bit = PowerMaskUtil.Bit(power);
         if (bit == 0 || (Mask & bit) != 0) return;
 
-        _mask = Mask | bit;
-        PlayerPrefs.SetInt(Key, _mask);
-        PlayerPrefs.Save();
+        SaveFile.SetInt(Key, Mask | bit);
+        SaveFile.Save();
     }
 
     // Takes one power away again (for testing: tick and untick a power in the Inspector)
@@ -108,9 +94,8 @@ public static class PowerSave
         int bit = PowerMaskUtil.Bit(power);
         if (bit == 0 || (Mask & bit) == 0) return;
 
-        _mask = Mask & ~bit;
-        PlayerPrefs.SetInt(Key, _mask);
-        PlayerPrefs.Save();
+        SaveFile.SetInt(Key, Mask & ~bit);
+        SaveFile.Save();
     }
 
     // Owned or not, in one call
@@ -125,28 +110,18 @@ public static class PowerSave
     // All four elements at once (the same as having beaten every boss)
     public static void UnlockAll()
     {
-        _mask = PowerMaskUtil.Bit(PowerUpType.Fire) | PowerMaskUtil.Bit(PowerUpType.Air)
+        int all = PowerMaskUtil.Bit(PowerUpType.Fire) | PowerMaskUtil.Bit(PowerUpType.Air)
               | PowerMaskUtil.Bit(PowerUpType.Earth) | PowerMaskUtil.Bit(PowerUpType.Water);
-        _loaded = true;
-        PlayerPrefs.SetInt(Key, _mask);
-        PlayerPrefs.Save();
+        SaveFile.SetInt(Key, all);
+        SaveFile.Save();
     }
 
     public static void Clear()
     {
-        _mask = 0;
-        _loaded = true;
-        PlayerPrefs.DeleteKey(Key);
-        PlayerPrefs.Save();
+        SaveFile.DeleteKey(Key);
+        SaveFile.Save();
 
         ElectricitySave.Clear();   // a new game starts without the wall jump too
-    }
-
-    // Unity can keep static values between Play sessions when "Enter Play Mode Options" is on: start fresh
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics()
-    {
-        _loaded = false;
     }
 
 #if UNITY_EDITOR

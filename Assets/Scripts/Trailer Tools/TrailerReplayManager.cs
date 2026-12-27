@@ -2113,13 +2113,13 @@ namespace Elemento.TrailerTools
 
             foreach (string key in TrailerSaveGuard.LevelRecordKeys(sceneName))
             {
-                if (!PlayerPrefs.HasKey(key)) continue;
+                if (!SaveFile.HasKey(key)) continue;
 
-                PlayerPrefs.DeleteKey(key);
+                SaveFile.DeleteKey(key);
                 deletedCount++;
             }
 
-            PlayerPrefs.Save();
+            SaveFile.Save();
             return deletedCount;
         }
 

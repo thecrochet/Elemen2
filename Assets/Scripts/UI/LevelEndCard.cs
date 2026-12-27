@@ -255,6 +255,8 @@ public class LevelEndCard : MonoBehaviour
             Buttons[i].onClick.AddListener(() => Choose(choice));
         }
 
+        if (count > 4) WebBuild.HideQuit(Buttons[4]);   // SAVE & RETURN TO MENU stays
+
         PlaceMarks();
     }
 
@@ -932,7 +934,7 @@ public class LevelEndCard : MonoBehaviour
             case 2: _level.LoadScene(HubSceneName); break;
             case 3:
                 // progress is already saved at the finish; the HUB opens on its title frame (as from Boot)
-                PlayerPrefs.Save();
+                SaveFile.SaveNow();
                 TitleScreen.RequestTitle(false);
                 _level.LoadScene(HubSceneName);
                 break;
@@ -942,7 +944,7 @@ public class LevelEndCard : MonoBehaviour
 
     private static void Quit()
     {
-        PlayerPrefs.Save();
+        SaveFile.SaveNow();
         Time.timeScale = 1f;
 
 #if UNITY_EDITOR

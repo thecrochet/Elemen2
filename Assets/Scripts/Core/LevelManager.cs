@@ -164,7 +164,7 @@ public class LevelManager : MonoBehaviour, IResettable
     // best saved star count of any level (0 if never finished). For the hub's level portals.
     public static int GetSavedStars(string sceneName)
     {
-        return PlayerPrefs.GetInt(StarsKey(sceneName), 0);
+        return SaveFile.GetInt(StarsKey(sceneName), 0);
     }
 
     // all saved stars added up over the scenes in the Build Settings (for the hub star counter and world gates)
@@ -200,7 +200,7 @@ public class LevelManager : MonoBehaviour, IResettable
 
     private void Start()
     {
-        BestTime = PlayerPrefs.GetFloat(BestTimeKey, -1f);
+        BestTime = SaveFile.GetFloat(BestTimeKey, -1f);
         SavedStars = GetSavedStars(SceneManager.GetActiveScene().name);
 
         // Register also saves the starting state (time 0) right away
@@ -265,15 +265,15 @@ public class LevelManager : MonoBehaviour, IResettable
         // (Free mode, set by the LevelLoadout: nothing is ranked, so no best time and no stars are saved)
         bool ranked = LevelLoadout.Instance == null || !LevelLoadout.Instance.IsFreeMode;
 
-        float previousBest = PlayerPrefs.GetFloat(BestTimeKey, -1f);
+        float previousBest = SaveFile.GetFloat(BestTimeKey, -1f);
         PreviousBestTime = previousBest;
-        PreviousSavedStars = PlayerPrefs.GetInt(StarsKey(SceneManager.GetActiveScene().name), 0);
+        PreviousSavedStars = SaveFile.GetInt(StarsKey(SceneManager.GetActiveScene().name), 0);
         IsNewBest = ranked && (previousBest < 0f || LevelTime < previousBest);
 
         if (IsNewBest)
         {
-            PlayerPrefs.SetFloat(BestTimeKey, LevelTime);
-            PlayerPrefs.Save();
+            SaveFile.SetFloat(BestTimeKey, LevelTime);
+            SaveFile.Save();
             BestTime = LevelTime;
         }
         else
@@ -286,13 +286,13 @@ public class LevelManager : MonoBehaviour, IResettable
         {
             Stars = GetStarsForTime(LevelTime);
             string starsKey = StarsKey(SceneManager.GetActiveScene().name);
-            int savedStars = PlayerPrefs.GetInt(starsKey, 0);
+            int savedStars = SaveFile.GetInt(starsKey, 0);
             IsNewStarRecord = Stars > savedStars;
 
             if (IsNewStarRecord)
             {
-                PlayerPrefs.SetInt(starsKey, Stars);
-                PlayerPrefs.Save();
+                SaveFile.SetInt(starsKey, Stars);
+                SaveFile.Save();
                 SavedStars = Stars;
             }
             else

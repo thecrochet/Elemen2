@@ -258,6 +258,7 @@ public class CabinetMenu : MonoBehaviour
         Hook(RestartButton, AskRestart);
         Hook(HubButton, AskHub);
         Hook(QuitButton, AskQuit);
+        WebBuild.HideQuit(QuitButton);
         Hook(PreviousWorldButton, () => ChangeWorld(-1), null);
         Hook(NextWorldButton, () => ChangeWorld(1), null);
         Hook(BackButton, () => Show(Page.Main, CoresButton), SfxType.MenuBack);
@@ -1142,7 +1143,7 @@ public class CabinetMenu : MonoBehaviour
     private void ForgetAllNotes()
     {
         for (int i = 1; i <= NoteLibrary.NoteCount; i++) NoteLibrary.Forget(i);
-        PlayerPrefs.Save();
+        SaveFile.Save();
     }
 
     // ------------------------------------------------------------------
@@ -1234,7 +1235,7 @@ public class CabinetMenu : MonoBehaviour
 
         for (int i = 0; i < best.Length; i++)
         {
-            float time = PlayerPrefs.GetFloat("BestTime_" + scenes[i], -1f);   // same key as LevelManager
+            float time = SaveFile.GetFloat("BestTime_" + scenes[i], -1f);   // same key as LevelManager
             if (time >= 0f) best[i] = FormatTime(time);
         }
 
@@ -1271,7 +1272,7 @@ public class CabinetMenu : MonoBehaviour
         {
             string scene = world.Scene(i);
             int stars = LevelManager.GetSavedStars(scene);
-            float best = PlayerPrefs.GetFloat("BestTime_" + scene, -1f);   // same key as LevelManager
+            float best = SaveFile.GetFloat("BestTime_" + scene, -1f);   // same key as LevelManager
 
             worldFound += stars;
 
@@ -1350,7 +1351,7 @@ public class CabinetMenu : MonoBehaviour
         _leaving = true;
         ReleasePlayer();
         Time.timeScale = 1f;
-        PlayerPrefs.Save();
+        SaveFile.SaveNow();
 
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;

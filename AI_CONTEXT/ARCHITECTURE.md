@@ -83,4 +83,5 @@ Scripts live under `Assets/Scripts/`. Third-party KCC (`Assets/ThirdParty/KCC` /
 ## Level Builders, Layers & Input
 - `NeonBlock`: procedural mesh + collider builder (`Anchor`: `TopLeft` on ground/ledge/one-way, `Center` on `DashWall`/moving/crumbling). Resize via whole-number `NeonBlock.Size`, never root `Transform.localScale`.
 - **Layers & Tags:** Default (0), Player (3), Destructible (6), Hazard (7), Interactable (8). **Zero custom tags**—never create or assign custom tags; scripts identify objects by component/interface.
-- **Save Keys (`PlayerPrefs`):** `BestTime_<sceneName>`, `Stars_<sceneName>` (best Chips 0-3), `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`, `HubOpen_<id>`, `PowerCard_<Element>` (1 = that power's card was seen).
+- **Save files:** `Core/Save/SaveFile` = 3 files, each with a backup; `SaveFile.LookAt(n)` reads another file. Options stay in `PlayerPrefs`. The files page is in `MainMenu`.
+- **Save Keys (`SaveFile`):** `BestTime_<sceneName>`, `Stars_<sceneName>` (best Chips 0-3), `Diamond_<sceneName>_<id>`, `Atom_<sceneName>_<id>`, `Note_<number>`, `Shop_*`, `Unlocked_Powers`, `HubOpen_<id>`, `PowerCard_<Element>` (1 = that power's card was seen).

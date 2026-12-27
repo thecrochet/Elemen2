@@ -84,20 +84,20 @@ public class NoteLibrary : ScriptableObject
     // ------------------------------------------------------------------
     private static string Key(int number) => "Note_" + number;
 
-    public static bool IsRecovered(int number) => PlayerPrefs.GetInt(Key(number), 0) == 1;
+    public static bool IsRecovered(int number) => SaveFile.GetInt(Key(number), 0) == 1;
 
     public static void Recover(int number)
     {
         if (number < 1 || number > NoteCount) return;
 
-        PlayerPrefs.SetInt(Key(number), 1);
-        PlayerPrefs.Save();
+        SaveFile.SetInt(Key(number), 1);
+        SaveFile.Save();
     }
 
     // for testing
     public static void Forget(int number)
     {
-        PlayerPrefs.DeleteKey(Key(number));
+        SaveFile.DeleteKey(Key(number));
     }
 
     public static int RecoveredCount()

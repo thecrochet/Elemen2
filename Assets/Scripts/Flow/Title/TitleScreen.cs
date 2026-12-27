@@ -11,8 +11,8 @@ using UnityEngine.InputSystem;
 //   2) crosshairs and ruler ticks grow, "EKA-87" and the corner "87" light up
 //   3) PRESS START (the MainMenu copy inside the frame) breathes about once a second
 //      (TitleReveal, Title Over World: PRESS START was already pressed over the tutorial, 1 to 4 are skipped)
-//   4) from the tutorial: PRESS START goes straight in. From Boot: the menu pages (Continue / New Game / Options / Quit);
-//      CONTINUE goes in, NEW GAME loads the tutorial (MainMenu does it)
+//   4) from the tutorial: PRESS START goes straight in. From Boot: the 3 save files (MainMenu). The file already loaded
+//      goes in; another file loads the hub again and dives (RequestDive); an empty file loads the tutorial
 //   5) going in: the real ball materializes on the floor (glitch shell), the camera dives forward through the frame in
 //      one move and lands on the gameplay camera's own view; then the gameplay camera takes over and control starts.
 //
@@ -79,7 +79,7 @@ public class TitleScreen : MonoBehaviour
     public bool TestStraightIn = false;
 
     // ---- who asked for the title (read once by the next TitleScreen that wakes up) ----
-    private enum Origin { None, Boot, Tutorial }
+    private enum Origin { None, Boot, Tutorial, Dive }
     private static Origin s_Request;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -93,6 +93,13 @@ public class TitleScreen : MonoBehaviour
     public static void RequestTitle(bool fromTutorial)
     {
         s_Request = fromTutorial ? Origin.Tutorial : Origin.Boot;
+    }
+
+    // The title menu chose ANOTHER save file: the hub loads again with that progress, and this time the ball and the
+    // camera go straight in, out of the black (no second PRESS START).
+    public static void RequestDive()
+    {
+        s_Request = Origin.Dive;
     }
 
     // the title playing right now (null = none)
@@ -110,6 +117,7 @@ public class TitleScreen : MonoBehaviour
     private bool _frameFormed;
     private bool _complete;          // the reveal showed the whole title out of the black: no light-up
     private bool _startPressed;      // PRESS START was pressed over the tutorial world: straight to the ball and the dive
+    private bool _diveOnly;          // another save file was chosen: black, then the ball and the dive
     private bool _entering;
     private int _lateUpdates;
 
@@ -156,6 +164,7 @@ public class TitleScreen : MonoBehaviour
         Current = this;
         _waitForReveal = origin == Origin.Tutorial && TitleRevealComing();
         _straightIn = origin == Origin.Tutorial;
+        _diveOnly = origin == Origin.Dive;
 
         // the ball: hidden, controls off
         _ball = Player.GetComponentInChildren<BallVisuals>();
@@ -280,6 +289,20 @@ public class TitleScreen : MonoBehaviour
     // ------------------------------------------------------------------
     private IEnumerator Run()
     {
+        if (_diveOnly)
+        {
+            ShowComplete();
+            for (float t = 0f; t < BlackFadeTime; t += Time.unscaledDeltaTime)
+            {
+                Frame.SetBackground(1f, 1f, 1f - Smooth(t / BlackFadeTime));
+                yield return null;
+            }
+            Frame.SetBackground(1f, 1f, 0f);
+            yield return Dive(1f);
+            HandOver();
+            yield break;
+        }
+
         // ---- 1) the frame ----
         if (_waitForReveal)
         {

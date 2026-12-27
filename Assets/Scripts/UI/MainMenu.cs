@@ -4,14 +4,17 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// The title screen: PRESS START -> NEW GAME / CONTINUE / OPTIONS / QUIT.
-// Put it on the Canvas of the MainMenu scene (the builder GameObject > Elemento > UI > Main Menu does everything).
+// The title screen: PRESS START -> the 3 SAVE FILES, with COPY / ERASE / OPTIONS / QUIT under them.
 //
-// CONTINUE loads the hub. NEW GAME erases the progress (NOT the options) and loads "New Game Scene Name"
-// (empty = the hub). The buttons are connected by this script, so their On Click lists stay empty on purpose.
+//   an empty file       -> a new game: the tutorial ("New Game Scene Name")
+//   a file in progress  -> plays at once: into the hub (or the tutorial again if it was never finished)
+//   COPY / ERASE        -> pick the file(s), erasing always asks first. Esc / B or CANCEL goes back.
+//
+// The files page is built by Elemento > UI > Add File Slots To Title Menu. Without it (Files Page empty) the old page
+// is used: NEW GAME / CONTINUE / OPTIONS / QUIT, on the last file played.
+// The buttons are connected by this script, so their On Click lists stay empty on purpose.
 public class MainMenu : MonoBehaviour
 {
     [Header("Scenes (must be in the Build Settings)")]
@@ -21,18 +24,36 @@ public class MainMenu : MonoBehaviour
     // Scene loaded by NEW GAME (for example your tutorial). Empty = the hub.
     public string NewGameSceneName = "";
 
-    [Header("What NEW GAME erases (the builder fills these)")]
-    // The level lists of each world: used to find every saved time, star, diamond and atom
+    [Header("Save files page (built by Elemento > UI > Add File Slots To Title Menu)")]
+    [Tooltip("Empty = the old page (NEW GAME / CONTINUE) is used.")]
+    public GameObject FilesPage;
+    public TMP_Text FilesTitleText;
+    [Tooltip("Messages: a restored backup, a missing scene...")]
+    public TMP_Text FilesStatusText;
+    [Tooltip("The 3 files, in order.")]
+    public Button[] FileButtons;
+    public Button CopyButton;
+    public Button EraseButton;
+    public Button FilesOptionsButton;
+    [Tooltip("QUIT, and CANCEL while a file is being copied or erased.")]
+    public Button FilesQuitButton;
+
+    [Header("Save files texts")]
+    [Tooltip("{0} = number, {1} = total %, {2} = chips, {3} = diamonds, {4} = atoms. <pos=30%> = where a column starts on the line.")]
+    public string FileLine = "FILE {0}<pos=17%>{1}%<pos=30%>CHIPS {2}<pos=50%>DIAMONDS {3}<pos=76%>ATOMS {4}";
+    public string EmptyFileLine = "FILE {0}<pos=17%>EMPTY";
+    public string PickTitle = "SELECT A FILE";
+    public string CopyFromTitle = "COPY WHICH FILE?";
+    public string CopyToTitle = "COPY FILE {0} TO...";
+    public string EraseTitle = "ERASE WHICH FILE?";
+    [Tooltip("Shown when a damaged file was replaced by its backup. {0} = number.")]
+    public string RestoredMessage = "FILE_0{0} CORRUPTED. BACKUP RESTORED.";
+    [Tooltip("Shown when a file AND its backup were damaged. {0} = number.")]
+    public string LostMessage = "FILE_0{0} CORRUPTED. NO BACKUP FOUND.";
+
+    [Header("Progress")]
+    [Tooltip("The level lists of each world: used to count the total %, the chips and the diamonds.")]
     public WorldData[] Worlds;
-
-    // The skin shop catalog (purchases are forgotten). Optional.
-    public SkinCatalog ShopCatalog;
-
-    // Extra scene names that can hold saved data (tutorial, secret levels...)
-    public string[] ExtraSceneNames;
-
-    // The Id of every HubLock of the hub (Fire, Earth, Air...)
-    public string[] HubLockIds = { "Fire", "Earth", "Air" };
 
     [Header("Behaviour")]
     // PRESS START flashes per second (0 = always visible)
@@ -92,7 +113,10 @@ public class MainMenu : MonoBehaviour
 
     private const string StartedKey = "Save_Started";
 
-    private enum Page { Boot, Main, Options, Confirm }
+    private enum Page { Boot, Main, Files, Options, Confirm }
+
+    // what a click on a file does
+    private enum FileMode { Play, CopyFrom, CopyTo, Erase }
 
     // The title of the hub (TitleScreen) listens to this: CONTINUE then enters the hub in place (no scene load).
     // Nobody listening = CONTINUE loads the hub scene, as before.
@@ -109,6 +133,11 @@ public class MainMenu : MonoBehaviour
     private bool _hasPending;
     private bool _loading;
     private bool _hasSave;
+    private FileMode _fileMode;
+    private int _copyFrom;
+    private int _askedFile;                // the file the question is about (NO selects it again)
+    private System.Action _confirmed;      // what YES does
+    private int _loadedStamp;              // SaveFile.Stamp when the hub behind this title was loaded
     private bool _fullscreen;
     private bool _startSwitchedOn;   // the pause action was off: we switch it off again when we leave
     private GameObject _shownSelection;
@@ -119,6 +148,8 @@ public class MainMenu : MonoBehaviour
     // ------------------------------------------------------------------
     private void Awake()
     {
+        _loadedStamp = SaveFile.Stamp;
+
         Time.timeScale = 1f;
         AudioListener.pause = false;
         Cursor.lockState = CursorLockMode.None;
@@ -138,8 +169,21 @@ public class MainMenu : MonoBehaviour
         Hook(FlashButton, () => ChangeOption(FlashButton, 1, true));
         Hook(OptionsBackButton, CloseOptions, SfxType.MenuBack);
 
-        Hook(YesButton, StartNewGame, null);
-        Hook(NoButton, () => Show(Page.Main, NewGameButton), SfxType.MenuBack);
+        Hook(YesButton, () => { System.Action action = _confirmed; _confirmed = null; action?.Invoke(); });
+        Hook(NoButton, CloseConfirm, SfxType.MenuBack);
+
+        for (int i = 0; FileButtons != null && i < FileButtons.Length; i++)
+        {
+            int file = i + 1;
+            Hook(FileButtons[i], () => OnFile(file), null);   // plays its own sound
+        }
+
+        Hook(CopyButton, () => SetFileMode(FileMode.CopyFrom, null));
+        Hook(EraseButton, () => SetFileMode(FileMode.Erase, null));
+        Hook(FilesOptionsButton, () => Show(Page.Options));
+        WebBuild.HideQuit(QuitButton);
+        if (WebBuild.IsWeb) CentreWithoutQuit();
+        Hook(FilesQuitButton, () => { if (_fileMode == FileMode.Play) Quit(); else CancelFileMode(); });
 
         ApplyLook();
     }
@@ -269,7 +313,7 @@ public class MainMenu : MonoBehaviour
                 {
                     Sfx.Play(SfxType.MenuConfirm);
                     if (StartGoesStraightIn && EnterHubRequested != null) EnterHub();
-                    else GoTo(Page.Main);
+                    else GoTo(HomePage);
                 }
                 return;
 
@@ -277,6 +321,15 @@ public class MainMenu : MonoBehaviour
                 if (back)
                 {
                     GoTo(Page.Boot);
+                    Sfx.Play(SfxType.MenuBack);
+                }
+                break;
+
+            case Page.Files:
+                if (back)
+                {
+                    if (_fileMode == FileMode.Play) GoTo(Page.Boot);
+                    else CancelFileMode();
                     Sfx.Play(SfxType.MenuBack);
                 }
                 break;
@@ -302,7 +355,7 @@ public class MainMenu : MonoBehaviour
             case Page.Confirm:
                 if (back)
                 {
-                    Show(Page.Main, NewGameButton);
+                    CloseConfirm();
                     Sfx.Play(SfxType.MenuBack);
                 }
                 break;
@@ -387,17 +440,25 @@ public class MainMenu : MonoBehaviour
     // ------------------------------------------------------------------
     // PAGES
     // ------------------------------------------------------------------
+    private bool HasFilesPage => FilesPage != null && FileButtons != null && FileButtons.Length > 0;
+
+    // the page after PRESS START
+    private Page HomePage => HasFilesPage ? Page.Files : Page.Main;
+
     private void Show(Page page, Button select = null)
     {
         _page = page;
+        if (page == Page.Boot) _fileMode = FileMode.Play;
 
         SetActive(BootPage, page == Page.Boot);
         SetActive(MainPage, page == Page.Main);
+        SetActive(FilesPage, page == Page.Files);
         SetActive(OptionsPage, page == Page.Options);
         SetActive(ConfirmPage, page == Page.Confirm);
 
-        if (StatusText != null) StatusText.text = "";
+        SetStatus("");
         if (page == Page.Main) FillMainPage();
+        if (page == Page.Files) FillFilesPage();
         if (page == Page.Options) FillOptionsPage();
 
         _shownSelection = null;
@@ -415,6 +476,7 @@ public class MainMenu : MonoBehaviour
         switch (page)
         {
             case Page.Main: return _hasSave && ContinueButton != null ? ContinueButton : NewGameButton;
+            case Page.Files: return DefaultFileButton();
             case Page.Options: return MasterButton;
             case Page.Confirm: return NoButton;   // the safe answer
             default: return null;
@@ -436,7 +498,7 @@ public class MainMenu : MonoBehaviour
 
     private void FillMainPage()
     {
-        _hasSave = HasSave();
+        _hasSave = SaveFile.HasProgress(SaveFile.Current);
 
         if (ContinueButton != null)
             ContinueButton.interactable = _hasSave;
@@ -506,57 +568,221 @@ public class MainMenu : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // NEW GAME / CONTINUE / QUIT
+    // PLAY, COPY, ERASE, QUIT
     // ------------------------------------------------------------------
     private string NewGameScene => string.IsNullOrEmpty(NewGameSceneName) ? HubSceneName : NewGameSceneName;
 
+    // ---- the old page (no Files Page): always the last file played ----
     private void OnNewGame()
     {
         if (!SceneExists(NewGameScene)) return;
 
         if (_hasSave)
         {
-            if (QuestionText != null)
-                QuestionText.text = "START A NEW GAME?\nALL PROGRESS WILL BE ERASED.";
-
-            Show(Page.Confirm);
             Sfx.Play(SfxType.MenuConfirm);
+            Ask("START A NEW GAME?\nALL PROGRESS WILL BE ERASED.", SaveFile.Current, () =>
+            {
+                SaveFile.Erase(SaveFile.Current);
+                Play(SaveFile.Current);
+            });
         }
         else
         {
-            StartNewGame();
+            Play(SaveFile.Current);
         }
-    }
-
-    private void StartNewGame()
-    {
-        if (_loading || !SceneExists(NewGameScene)) return;
-
-        Sfx.Play(SfxType.MenuConfirm);
-
-        EraseSave();
-        PlayerPrefs.SetInt(StartedKey, 1);
-        PlayerPrefs.Save();
-
-        StartCoroutine(LoadScene(NewGameScene));
     }
 
     private void OnContinue()
     {
-        if (!_hasSave || _loading) return;
+        if (_hasSave) Play(SaveFile.Current);
+    }
 
-        if (EnterHubRequested != null)
+    // ---- the 3 files ----
+    private void Play(int file)
+    {
+        if (_loading) return;
+
+        // the tutorial gives the wall jump: a file that never finished it goes back there, not into the hub
+        bool toHub = SaveFile.IsTutorialDone(file);
+        bool inPlace = toHub && file == SaveFile.Current && SaveFile.Stamp == _loadedStamp && EnterHubRequested != null;
+
+        if (!inPlace && !SceneExists(toHub ? HubSceneName : NewGameScene)) return;
+
+        Sfx.Play(SfxType.MenuConfirm);
+        SaveFile.Use(file);
+
+        if (inPlace)
         {
-            Sfx.Play(SfxType.MenuConfirm);
             EnterHub();
             return;
         }
 
-        if (!SceneExists(HubSceneName)) return;
+        if (toHub)
+        {
+            // the hub behind the title was built with another file: load it again, then dive straight in
+            TitleScreen.RequestDive();
+            StartCoroutine(LoadScene(HubSceneName));
+            return;
+        }
 
-        Sfx.Play(SfxType.MenuConfirm);
+        SaveFile.SetInt(StartedKey, 1);
+        StartCoroutine(LoadScene(NewGameScene));
+    }
 
-        StartCoroutine(LoadScene(HubSceneName));
+    private void OnFile(int file)
+    {
+        if (_loading) return;
+
+        switch (_fileMode)
+        {
+            case FileMode.Play:
+                Play(file);
+                break;
+
+            case FileMode.CopyFrom:
+                Sfx.Play(SfxType.MenuConfirm);
+                _copyFrom = file;
+                SetFileMode(FileMode.CopyTo, null);
+                break;
+
+            case FileMode.CopyTo:
+                Sfx.Play(SfxType.MenuConfirm);
+                if (SaveFile.HasProgress(file))
+                    Ask("COPY FILE " + _copyFrom + " OVER FILE " + file + "?\nFILE " + file + " WILL BE LOST.", file, () => CopyTo(file));
+                else
+                    CopyTo(file);
+                break;
+
+            case FileMode.Erase:
+                Sfx.Play(SfxType.MenuConfirm);
+                Ask("ERASE FILE " + file + "?\nALL ITS PROGRESS WILL BE LOST.", file, () =>
+                {
+                    SaveFile.Erase(file);
+                    SetFileMode(FileMode.Play, FileButton(file));
+                });
+                break;
+        }
+    }
+
+    private void CopyTo(int file)
+    {
+        SaveFile.Copy(_copyFrom, file);
+        SetFileMode(FileMode.Play, FileButton(file));
+    }
+
+    private void SetFileMode(FileMode mode, Button select)
+    {
+        _fileMode = mode;
+        Show(Page.Files, select);
+    }
+
+    // back to the line that started it
+    private void CancelFileMode()
+    {
+        SetFileMode(FileMode.Play, _fileMode == FileMode.Erase ? EraseButton : CopyButton);
+    }
+
+    private Button FileButton(int file)
+    {
+        return FileButtons != null && file >= 1 && file <= FileButtons.Length ? FileButtons[file - 1] : null;
+    }
+
+    // the last file played, or the first one that can be chosen
+    private Button DefaultFileButton()
+    {
+        Button last = FileButton(SaveFile.Current);
+        if (last != null && last.interactable) return last;
+
+        foreach (Button button in FileButtons)
+            if (button != null && button.interactable) return button;
+
+        return FilesQuitButton;
+    }
+
+    private void FillFilesPage()
+    {
+        bool picking = _fileMode == FileMode.Play;
+        bool anyUsed = false;
+        string message = "";
+
+        for (int i = 0; i < FileButtons.Length; i++)
+        {
+            int file = i + 1;
+            bool used = SaveFile.HasProgress(file);
+            anyUsed |= used;
+
+            SetRow(FileButtons[i], used ? DescribeFile(file) : string.Format(EmptyFileLine, file));
+
+            if (FileButtons[i] != null)
+                FileButtons[i].interactable = picking || (_fileMode == FileMode.CopyTo ? file != _copyFrom : used);
+
+            if (SaveFile.WasRestored(file)) message += string.Format(RestoredMessage, file) + "\n";
+            else if (SaveFile.WasLost(file)) message += string.Format(LostMessage, file) + "\n";
+        }
+
+        // while a file is copied or erased, only the files and CANCEL are left
+        foreach (Button button in new[] { CopyButton, EraseButton, FilesOptionsButton })
+            if (button != null) button.gameObject.SetActive(picking);
+
+        if (CopyButton != null) CopyButton.interactable = anyUsed;
+        if (EraseButton != null) EraseButton.interactable = anyUsed;
+        SetRow(FilesQuitButton, picking ? "QUIT" : "CANCEL");
+        if (WebBuild.IsWeb && FilesQuitButton != null) FilesQuitButton.gameObject.SetActive(!picking);   // no QUIT in a browser, but CANCEL stays
+
+        if (FilesTitleText != null)
+            FilesTitleText.text = _fileMode == FileMode.CopyFrom ? CopyFromTitle
+                : _fileMode == FileMode.CopyTo ? string.Format(CopyToTitle, _copyFrom)
+                : _fileMode == FileMode.Erase ? EraseTitle : PickTitle;
+
+        if (picking) SetStatus(message.TrimEnd());
+    }
+
+    // web: COPY / ERASE / OPTIONS take the middle of the line, QUIT is not there
+    private void CentreWithoutQuit()
+    {
+        if (FilesQuitButton == null || FilesOptionsButton == null) return;
+
+        float half = (((RectTransform)FilesQuitButton.transform).anchoredPosition.x
+                      - ((RectTransform)FilesOptionsButton.transform).anchoredPosition.x) * 0.5f;
+
+        foreach (Button button in new[] { CopyButton, EraseButton, FilesOptionsButton })
+        {
+            if (button == null) continue;
+            RectTransform rect = (RectTransform)button.transform;
+            rect.anchoredPosition = new Vector2(rect.anchoredPosition.x + half, rect.anchoredPosition.y);
+        }
+    }
+
+    private string DescribeFile(int file)
+    {
+        using (SaveFile.LookAt(file))
+        {
+            LevelProgress.Totals totals = LevelProgress.GameTotals(Worlds);
+            return string.Format(FileLine, file, totals.Percent, totals.Chips, totals.Diamonds, NoteLibrary.RecoveredCount());
+        }
+    }
+
+    // ---- the question page ----
+    private void Ask(string question, int file, System.Action yes)
+    {
+        _askedFile = file;
+        _confirmed = yes;
+        if (QuestionText != null) QuestionText.text = question;
+        Show(Page.Confirm);
+    }
+
+    private void CloseConfirm()
+    {
+        _confirmed = null;
+
+        if (HasFilesPage) Show(Page.Files, FileButton(_askedFile));   // same step: another file can be chosen
+        else Show(Page.Main, NewGameButton);
+    }
+
+    private void SetStatus(string message)
+    {
+        if (StatusText != null) StatusText.text = message;
+        if (FilesStatusText != null) FilesStatusText.text = message;
     }
 
     // Already in the hub (its title screen): no load, the title dives into the hub
@@ -567,7 +793,7 @@ public class MainMenu : MonoBehaviour
         if (EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(null);
 
-        PlayerPrefs.Save();
+        SaveFile.SaveNow();
         EnterHubRequested?.Invoke();
     }
 
@@ -578,8 +804,7 @@ public class MainMenu : MonoBehaviour
 
         Sfx.Play(SfxType.MenuDeny);
 
-        if (StatusText != null)
-            StatusText.text = "FILE NOT FOUND: " + sceneName + "\nADD THE SCENE TO THE BUILD SETTINGS.";
+        SetStatus("FILE NOT FOUND: " + sceneName + "\nADD THE SCENE TO THE BUILD SETTINGS.");
 
         return false;
     }
@@ -591,7 +816,7 @@ public class MainMenu : MonoBehaviour
         if (EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(null);
 
-        PlayerPrefs.Save();
+        SaveFile.SaveNow();
         yield return Fade(0f, 1f);
 
         // the music fades out too (0.15 s), then the scene loads
@@ -616,104 +841,13 @@ public class MainMenu : MonoBehaviour
 
     private void Quit()
     {
-        PlayerPrefs.Save();
+        SaveFile.SaveNow();
 
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
         Application.Quit();
 #endif
-    }
-
-    // ------------------------------------------------------------------
-    // THE SAVE
-    // ------------------------------------------------------------------
-    // Every scene name that can hold saved data: the world lists, the Build Settings and the extra names
-    private HashSet<string> CollectSceneNames()
-    {
-        HashSet<string> names = new HashSet<string>();
-
-        if (Worlds != null)
-        {
-            foreach (WorldData world in Worlds)
-            {
-                if (world == null) continue;
-
-                for (int i = 0; i < world.LevelCount; i++)
-                    names.Add(world.SceneName(i));
-            }
-        }
-
-        for (int i = 0; i < SceneManager.sceneCountInBuildSettings; i++)
-            names.Add(System.IO.Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(i)));
-
-        if (ExtraSceneNames != null)
-        {
-            foreach (string extra in ExtraSceneNames)
-            {
-                if (!string.IsNullOrEmpty(extra)) names.Add(extra);
-            }
-        }
-
-        return names;
-    }
-
-    // CONTINUE only works if there is something to continue
-    private bool HasSave()
-    {
-        if (PlayerPrefs.GetInt(StartedKey, 0) == 1) return true;
-        if (PowerSave.Mask != 0) return true;
-        if (NoteLibrary.RecoveredCount() > 0) return true;
-
-        foreach (string scene in CollectSceneNames())
-        {
-            if (PlayerPrefs.HasKey("BestTime_" + scene)) return true;
-        }
-
-        return false;
-    }
-
-    // Erases the PROGRESS only. The options (volumes, fullscreen, timer, flashes) are kept.
-    private void EraseSave()
-    {
-        foreach (string scene in CollectSceneNames())
-        {
-            PlayerPrefs.DeleteKey("BestTime_" + scene);
-            PlayerPrefs.DeleteKey("Stars_" + scene);
-
-            for (int id = 0; id < 10; id++)
-            {
-                PlayerPrefs.DeleteKey("Diamond_" + scene + "_" + id);
-                PlayerPrefs.DeleteKey("Atom_" + scene + "_" + id);
-            }
-        }
-
-        for (int note = 1; note <= NoteLibrary.NoteCount; note++)
-            NoteLibrary.Forget(note);
-
-        HubRaceData.EraseSaves();
-
-        PowerSave.Clear();
-        PowerCardSave.ResetAll();   // the NEW POWER cards show again, the menu hides the powers again
-
-        if (HubLockIds != null)
-        {
-            foreach (string id in HubLockIds)
-                PlayerPrefs.DeleteKey("HubOpen_" + id);
-        }
-
-        if (ShopCatalog != null)
-            ShopSave.Reset(ShopCatalog);
-
-        // the shop keys that do not depend on the catalog
-        PlayerPrefs.DeleteKey("Shop_Equipped");
-        PlayerPrefs.DeleteKey("Shop_Spent_Diamonds");
-        PlayerPrefs.DeleteKey("Shop_Spent_Cores");
-        PlayerPrefs.DeleteKey("Shop_TestBonus_Diamonds");
-        PlayerPrefs.DeleteKey("Shop_TestBonus_Cores");
-
-        PlayerPrefs.DeleteKey(StartedKey);
-        PlayerPrefs.Save();
     }
 
     // ------------------------------------------------------------------
@@ -774,7 +908,7 @@ public class MainMenu : MonoBehaviour
     private void CloseOptions()
     {
         PlayerPrefs.Save();
-        Show(Page.Main, OptionsButton);
+        Show(HomePage, HasFilesPage ? FilesOptionsButton : OptionsButton);
     }
 
     private static int HorizontalPress(Keyboard keyboard, Gamepad pad)

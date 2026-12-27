@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Everything the shop remembers (PlayerPrefs), and how much money the player has.
+// Everything the shop remembers (in the save file), and how much money the player has.
 // Money is never "removed" from your diamonds or stars: we save how much was SPENT.
 //   balance = earned in the levels - spent
 public static class ShopSave
@@ -12,9 +12,9 @@ public static class ShopSave
     private static string SpentKey(SkinCatalog.CurrencyType c) => "Shop_Spent_" + c;
     private static string BonusKey(SkinCatalog.CurrencyType c) => "Shop_TestBonus_" + c;
 
-    public static string EquippedId => PlayerPrefs.GetString(EquippedKey, "");
+    public static string EquippedId => SaveFile.GetString(EquippedKey, "");
 
-    public static bool Owns(string id) => PlayerPrefs.GetInt(OwnedKey(id), 0) == 1;
+    public static bool Owns(string id) => SaveFile.GetInt(OwnedKey(id), 0) == 1;
 
     // all the diamonds saved over the scenes of the Build Settings
     private static int CountDiamonds()
@@ -34,12 +34,12 @@ public static class ShopSave
     public static int Earned(SkinCatalog.CurrencyType currency)
     {
         int found = currency == SkinCatalog.CurrencyType.Diamonds ? CountDiamonds() : LevelManager.GetTotalSavedStars();
-        return found + PlayerPrefs.GetInt(BonusKey(currency), 0);
+        return found + SaveFile.GetInt(BonusKey(currency), 0);
     }
 
     public static int Balance(SkinCatalog.CurrencyType currency)
     {
-        return Mathf.Max(0, Earned(currency) - PlayerPrefs.GetInt(SpentKey(currency), 0));
+        return Mathf.Max(0, Earned(currency) - SaveFile.GetInt(SpentKey(currency), 0));
     }
 
     // false = not enough money
@@ -48,38 +48,38 @@ public static class ShopSave
         if (Owns(skin.Id)) return true;
         if (Balance(currency) < skin.Price) return false;
 
-        PlayerPrefs.SetInt(SpentKey(currency), PlayerPrefs.GetInt(SpentKey(currency), 0) + skin.Price);
-        PlayerPrefs.SetInt(OwnedKey(skin.Id), 1);
-        PlayerPrefs.Save();
+        SaveFile.SetInt(SpentKey(currency), SaveFile.GetInt(SpentKey(currency), 0) + skin.Price);
+        SaveFile.SetInt(OwnedKey(skin.Id), 1);
+        SaveFile.Save();
         return true;
     }
 
     public static void Equip(string id)
     {
-        PlayerPrefs.SetString(EquippedKey, id);
-        PlayerPrefs.Save();
+        SaveFile.SetString(EquippedKey, id);
+        SaveFile.Save();
     }
 
     // ---------------- testing ----------------
     public static void AddTestMoney(SkinCatalog.CurrencyType currency, int amount)
     {
-        PlayerPrefs.SetInt(BonusKey(currency), PlayerPrefs.GetInt(BonusKey(currency), 0) + amount);
-        PlayerPrefs.Save();
+        SaveFile.SetInt(BonusKey(currency), SaveFile.GetInt(BonusKey(currency), 0) + amount);
+        SaveFile.Save();
     }
 
     // forgets purchases, spending and test money (found diamonds and stars are kept)
     public static void Reset(SkinCatalog catalog)
     {
         foreach (SkinCatalog.Skin skin in catalog.Skins)
-            PlayerPrefs.DeleteKey(OwnedKey(skin.Id));
+            SaveFile.DeleteKey(OwnedKey(skin.Id));
 
         foreach (SkinCatalog.CurrencyType currency in System.Enum.GetValues(typeof(SkinCatalog.CurrencyType)))
         {
-            PlayerPrefs.DeleteKey(SpentKey(currency));
-            PlayerPrefs.DeleteKey(BonusKey(currency));
+            SaveFile.DeleteKey(SpentKey(currency));
+            SaveFile.DeleteKey(BonusKey(currency));
         }
 
-        PlayerPrefs.DeleteKey(EquippedKey);
-        PlayerPrefs.Save();
+        SaveFile.DeleteKey(EquippedKey);
+        SaveFile.Save();
     }
 }

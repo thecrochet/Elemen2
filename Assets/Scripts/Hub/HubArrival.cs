@@ -21,6 +21,10 @@ public class HubArrival : MonoBehaviour
 
     private void Start()
     {
+        // the title is on screen (SAVE & RETURN TO MENU, or another save file): the normal spawn, like from Boot.
+        // The level list would freeze the time behind it, and PRESS START would never come.
+        if (TitleScreen.Current != null) return;
+
         string last = HubMemory.LastScene;
         if (string.IsNullOrEmpty(last) || Player == null || SpawnPoint == null || Returns == null) return;
 
@@ -52,7 +56,7 @@ public class HubArrival : MonoBehaviour
         if (ReopenLevelSelect && LevelSelectTerminal.Instance != null)
         {
             // a finished level highlights the next one
-            bool finished = PlayerPrefs.HasKey("BestTime_" + entry.World.SceneName(level));
+            bool finished = SaveFile.HasKey("BestTime_" + entry.World.SceneName(level));
             int row = finished ? Mathf.Min(level + 1, entry.World.LevelCount - 1) : level;
             LevelSelectTerminal.Instance.OpenAt(entry.World, Player, row);
         }

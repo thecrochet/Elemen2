@@ -335,11 +335,11 @@ public class PowersPanel : MonoBehaviour
 
         // same "finished" test as the level select terminal: a best time exists
         for (int i = 0; i < power.World.LevelCount; i++)
-            if (PlayerPrefs.HasKey("BestTime_" + power.World.SceneName(i))) finished++;
+            if (SaveFile.HasKey("BestTime_" + power.World.SceneName(i))) finished++;
 
         if (finished > 0) return true;
 
-        if (!string.IsNullOrEmpty(power.HubLockId) && PlayerPrefs.GetInt("HubOpen_" + power.HubLockId, 0) == 1)
+        if (!string.IsNullOrEmpty(power.HubLockId) && SaveFile.GetInt("HubOpen_" + power.HubLockId, 0) == 1)
             return true;
 
         string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;

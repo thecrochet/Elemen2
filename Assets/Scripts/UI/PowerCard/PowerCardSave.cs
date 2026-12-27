@@ -9,21 +9,21 @@ public static class PowerCardSave
 
     public static bool Seen(PowerUpType element)
     {
-        return PlayerPrefs.GetInt(Prefix + element, 0) == 1;
+        return SaveFile.GetInt(Prefix + element, 0) == 1;
     }
 
     public static void MarkSeen(PowerUpType element)
     {
-        PlayerPrefs.SetInt(Prefix + element, 1);
-        PlayerPrefs.Save();
+        SaveFile.SetInt(Prefix + element, 1);
+        SaveFile.Save();
     }
 
     // Forget every card (for tests, or from a "reset save" button)
     public static void ResetAll()
     {
         foreach (PowerUpType element in System.Enum.GetValues(typeof(PowerUpType)))
-            PlayerPrefs.DeleteKey(Prefix + element);
+            SaveFile.DeleteKey(Prefix + element);
 
-        PlayerPrefs.Save();
+        SaveFile.Save();
     }
 }

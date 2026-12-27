@@ -9,7 +9,7 @@ using UnityEngine;
 //   int total = StarSave.GetTotal(listOfSceneNames);   // the hub total
 //   int one   = StarSave.Get("W1_L03_OneWay");         // one level
 //
-// Not for use inside Update: it reads PlayerPrefs once per scene name. Call it when the hub
+// Not for use inside Update: it reads the save file once per scene name. Call it when the hub
 // loads, or when a door needs to refresh.
 public static class StarSave
 {
@@ -24,7 +24,7 @@ public static class StarSave
     {
         if (string.IsNullOrEmpty(sceneName)) return 0;
 
-        return Mathf.Clamp(PlayerPrefs.GetInt(Key(sceneName), 0), 0, 3);
+        return Mathf.Clamp(SaveFile.GetInt(Key(sceneName), 0), 0, 3);
     }
 
     // Sum of the stars of every scene in the list

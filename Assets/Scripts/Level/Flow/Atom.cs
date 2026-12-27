@@ -58,7 +58,7 @@ public class Atom : MonoBehaviour, IResettable
     // Was the atom of this level (and this Id) ever found and carried to the finish?
     public static bool IsCollected(string sceneName, int id = 0)
     {
-        return PlayerPrefs.GetInt(Key(sceneName, id), 0) == 1;
+        return SaveFile.GetInt(Key(sceneName, id), 0) == 1;
     }
 
     // ------------------------------------------------------------------
@@ -146,9 +146,9 @@ public class Atom : MonoBehaviour, IResettable
     private void SaveNote()
     {
         _saved = true;
-        PlayerPrefs.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
+        SaveFile.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
         NoteLibrary.Recover(NoteNumber);
-        PlayerPrefs.Save();
+        SaveFile.Save();
 
         if (NoteNumber > 0)
             CabinetMenu.Toast(FileName + " RECOVERED\nREAD IT IN THE ARCHIVE");

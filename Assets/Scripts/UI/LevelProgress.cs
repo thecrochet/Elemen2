@@ -6,7 +6,7 @@ using UnityEngine;
 //   Best time = "BestTime_<scene>"           (a level with a best time is finished)
 //   Atom      = WorldData.Atoms (which level has one) + NoteLibrary.IsRecovered (found or not)
 //
-// It reads PlayerPrefs, so call it when a screen opens or changes world, never every frame.
+// It reads the save file, so call it when a screen opens or changes world, never every frame.
 public static class LevelProgress
 {
     public struct Level
@@ -27,11 +27,23 @@ public static class LevelProgress
         public int Diamonds, DiamondsMax;
         public int Atoms, AtomsMax;
         public int Levels;         // the levels that count (installed ones)
+        public int Finished;       // how many of them are finished
+
+        // everything there is to do in the levels: finish them, chips, diamonds, atoms (0 to 100, 100 only when all is done)
+        public int Percent
+        {
+            get
+            {
+                int done = Finished + Chips + Diamonds + Atoms;
+                int all = Levels + ChipsMax + DiamondsMax + AtomsMax;
+                return all == 0 || done == 0 ? 0 : Mathf.Clamp(done * 100 / all, 1, 100);
+            }
+        }
     }
 
     public const int ChipsPerLevel = 3;
 
-    // fresh: pretend nothing was ever played (Testing only, PlayerPrefs are not touched)
+    // fresh: pretend nothing was ever played (Testing only, the save is not touched)
     public static Level Read(WorldData world, int index, bool fresh = false)
     {
         Level level = new Level { BestTime = -1f };
@@ -45,8 +57,8 @@ public static class LevelProgress
 
         level.Chips = LevelManager.GetSavedStars(scene);
         level.Diamonds = Diamond.CountCollected(scene);
-        level.BestTime = PlayerPrefs.GetFloat("BestTime_" + scene, -1f);   // same key as LevelManager
-        level.Finished = PlayerPrefs.HasKey("BestTime_" + scene);
+        level.BestTime = SaveFile.GetFloat("BestTime_" + scene, -1f);   // same key as LevelManager
+        level.Finished = SaveFile.HasKey("BestTime_" + scene);
         level.AtomFound = level.HasAtom && NoteLibrary.IsRecovered(level.Note);
         return level;
     }
@@ -89,6 +101,7 @@ public static class LevelProgress
         if (!level.Installed) return;
 
         totals.Levels++;
+        if (level.Finished) totals.Finished++;
         totals.Chips += level.Chips;
         totals.ChipsMax += ChipsPerLevel;
         totals.Diamonds += level.Diamonds;

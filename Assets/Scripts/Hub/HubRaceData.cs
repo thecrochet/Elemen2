@@ -58,7 +58,7 @@ public class HubRaceData : ScriptableObject
     }
 
     [Header("Race")]
-    [Tooltip("Unique, never change it: the best time is saved under BestTime_RACE_<Id>. It must be in HubRaceData.AllIds.")]
+    [Tooltip("Unique, never change it: the best time is saved under BestTime_RACE_<Id>.")]
     public string Id = "FIRE";
     [Tooltip("The name on the card.")]
     public string RaceName = "COMBUSTION EXHAUST";
@@ -106,38 +106,20 @@ public class HubRaceData : ScriptableObject
     // ------------------------------------------------------------------
     // SAVED DATA
     // ------------------------------------------------------------------
-    // every race of the game: a new game erases their best times, even if the race is not in the open scene
-    private static readonly string[] AllIds = { "FIRE", "EARTH", "AIR", "WATER" };
-
     private static string Key(string id) => "BestTime_RACE_" + id;
 
-    public bool HasBest => PlayerPrefs.HasKey(Key(Id));
+    public bool HasBest => SaveFile.HasKey(Key(Id));
 
     // seconds used (0 = never won)
-    public float BestTime => PlayerPrefs.GetFloat(Key(Id), 0f);
+    public float BestTime => SaveFile.GetFloat(Key(Id), 0f);
 
     // true = a new best time
     public bool SaveTime(float seconds)
     {
         if (HasBest && seconds >= BestTime) return false;
 
-        PlayerPrefs.SetFloat(Key(Id), seconds);
-        PlayerPrefs.Save();
+        SaveFile.SetFloat(Key(Id), seconds);
+        SaveFile.Save();
         return true;
     }
-
-    // a new game (MainMenu.EraseSave)
-    public static void EraseSaves()
-    {
-        foreach (string id in AllIds)
-            PlayerPrefs.DeleteKey(Key(id));
-    }
-
-#if UNITY_EDITOR
-    private void OnValidate()
-    {
-        if (Array.IndexOf(AllIds, Id) < 0)
-            Debug.LogWarning("HubRaceData " + name + ": Id '" + Id + "' is not in HubRaceData.AllIds, a new game would not erase its best time.", this);
-    }
-#endif
 }

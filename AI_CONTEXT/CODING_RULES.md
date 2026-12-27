@@ -19,7 +19,7 @@
 - Anything that changes state during a run implements `IResettable` (`CommitState` / `ResetObject`) and registers with `RespawnManager`, so retries are identical.
 - Null-check scene links in `Awake` and log one clear warning instead of throwing exceptions.
 - Route effects centrally through `Vfx` and `Sfx` by enum.
-- Persistent data uses `PlayerPrefs` with existing key patterns only (see `ARCHITECTURE.md`).
+- Progress uses `SaveFile` (3 files + backups, same functions as `PlayerPrefs`), never `PlayerPrefs`: `PlayerPrefs` is only for the options. Existing key patterns only (see `ARCHITECTURE.md`). A new key needs no erase code: erasing a file removes everything.
 - Enums: append only; never reorder serialized values.
 
 ## Level-Object Rules
