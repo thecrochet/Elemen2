@@ -31,18 +31,22 @@ public class ShopPortal : MonoBehaviour
 
     [Tooltip("{0} = name, {1} = description.")]
     [TextArea(2, 6)] public string TileFormat =
-        "<size=170%><color=#FFFFFF>{0}</color></size>\n{1}\n<color=#FFD966>EQUIPPED</color>";
+        "<size=170%><color=#FFFFFF>{0}</color></size>\n{1}\n<color=#FF9BEE>ACTIVE</color>";
 
     [Tooltip("{0} = money you have, {1} = skins owned, {2} = how many skins exist, {3} = cheapest skin you do not own, {4} = its price, {5} = the money's name.")]
     [TextArea(2, 6)] public string MoneyFormat =
-        "<size=150%>YOUR BANK</size>\n{5} {0}\nSKINS {1} / {2}\nNEXT: {3}\n<color=#FF6BE6>COST: {4}</color>";
+        "<size=150%>YOUR BANK</size>\n{5} {0}\nSAMPLES {1} / {2}\nNEXT: {3}\n<color=#FF6BE6>COST: {4}</color>";
 
     [Tooltip("Same as Money Format, once every skin is owned.")]
     [TextArea(2, 6)] public string MoneyCompleteFormat =
-        "<size=150%>YOUR BANK</size>\n{5} {0}\nSKINS {1} / {2}\n<color=#FF6BE6>COLLECTION COMPLETE</color>";
+        "<size=150%>YOUR BANK</size>\n{5} {0}\nSAMPLES {1} / {2}\n<color=#FF6BE6>COLLECTION COMPLETE</color>";
 
     [Tooltip("The screens are written again each time the ball comes this close (units), so new diamonds are counted.")]
     [Min(1f)] public float RefreshDistance = 25f;
+
+    [Header("While the shop is open")]
+    [Tooltip("Moves the big ball, the orbits and the beam of the open shop (made by the builder).")]
+    public ShopStage Stage;
 
     private Transform _player;
     private bool _near;
@@ -64,7 +68,9 @@ public class ShopPortal : MonoBehaviour
         int worn = catalog.EquippedIndex;
         SkinCatalog.Skin skin = catalog.Skins[worn];
 
-        if (DisplayBall != null && skin.Material != null)
+        // while the shop is open the ball shows the skin you are looking at: ShopStage dresses it
+        bool showroom = Stage != null && Stage.IsOpen;
+        if (!showroom && DisplayBall != null && skin.Material != null)
             DisplayBall.sharedMaterial = skin.Material;
 
         if (SkinScreen != null)
@@ -97,6 +103,8 @@ public class ShopPortal : MonoBehaviour
 
     private void Update()
     {
+        if (Stage != null && Stage.IsOpen) return;   // the stage turns the ball and the orbits
+
         if (DisplayBall != null)
             DisplayBall.transform.Rotate(0f, SpinSpeed * Time.deltaTime, 0f, Space.World);
 

@@ -27,6 +27,9 @@ Shader "Elemento/Ball/Christmas_SnowmanGlobe"
         _GlassGloss ("Glass Reflection Strength", Range(0, 2.5)) = 1.35
         [HDR] _RimGlowColor ("Frosted Rim Glow (HDR)", Color) = (0.75, 0.92, 1.15, 1)
         _FresnelPower ("Rim Fresnel Power", Range(1.5, 8.0)) = 3.5
+
+        // Set by the skin shop: Unity's clock stands still while the game is paused
+        [HideInInspector] _ExtraTime ("Extra Time", Float) = 0
     }
 
     SubShader
@@ -75,6 +78,7 @@ Shader "Elemento/Ball/Christmas_SnowmanGlobe"
                 float _GlassGloss;
                 float4 _RimGlowColor;
                 float _FresnelPower;
+                float _ExtraTime;
             CBUFFER_END
 
             struct Attributes
@@ -252,7 +256,7 @@ Shader "Elemento/Ball/Christmas_SnowmanGlobe"
             half4 frag(Varyings IN) : SV_Target
             {
                 BallDissolveClip(IN.positionWS);
-                float t = _Time.y;
+                float t = _Time.y + _ExtraTime;
                 float3 V_ws = normalize(_WorldSpaceCameraPos - IN.positionWS);
 
                 float3 ro, rd, N;

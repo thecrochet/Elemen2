@@ -25,6 +25,9 @@ Shader "Elemento/Ball/Christmas_GlassShell"
         _SnowbankHeight ("Snowbank Height", Range(-0.95, 0.0)) = -0.58
         _SnowbankColor ("Snowbank Color", Color) = (0.95, 0.98, 1.0, 1)
         _FrostMist ("Outer Edge Frost Mist", Range(0, 0.6)) = 0.14
+
+        // Set by the skin shop: Unity's clock stands still while the game is paused
+        [HideInInspector] _ExtraTime ("Extra Time", Float) = 0
     }
 
     SubShader
@@ -72,6 +75,7 @@ Shader "Elemento/Ball/Christmas_GlassShell"
                 float _SnowbankHeight;
                 float4 _SnowbankColor;
                 float _FrostMist;
+                float _ExtraTime;
             CBUFFER_END
 
             struct Attributes
@@ -171,7 +175,7 @@ Shader "Elemento/Ball/Christmas_GlassShell"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float t = _Time.y;
+                float t = _Time.y + _ExtraTime;
                 float3 V_ws = normalize(_WorldSpaceCameraPos - IN.positionWS);
 
                 float3 p, N, V;

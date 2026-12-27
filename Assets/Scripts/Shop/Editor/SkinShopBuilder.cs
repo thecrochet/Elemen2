@@ -2,22 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using TMPro;
+using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 // GameObject > Elemento > Hub > Skin Shop
-// Redraws the skin shop prefab: the CPU SOCKET in the hub (chip, pylons, orbits, two info screens)
-// and its menu, a slate with the PERIODIC TABLE of the skins. It gives every skin its element, and makes 6 new ones.
-// Then it places the shop in the open scene.
+// Redraws the skin shop prefab, ISO.EXE: the CPU SOCKET in the hub (chip, pylons, orbits, podium, rails, two info screens),
+// and its menu: the slate with the list of the skins, and the plate under the big ball. It gives every new skin its element.
+// If the open scene has no shop, it places one.
 //
 // It lists what it will do and asks first. Safe to run again: it only redraws the parts it made
-// ("Look" under ShopKiosk, "Panel" under ShopCanvas, "Thumbs" under ShopPreview).
+// ("Look", "RollBall" and "ShopView" under ShopKiosk, "Panel" under ShopCanvas).
+// The values of ShopStage, ShopCamera, ShopTerminal and ShopPortal stay as you set them.
 // Prices and purchases are never touched. Materials are only made if missing. A skin that already has a Number,
 // a Symbol or a Kind in the catalog is left alone.
+// The periodic table is no longer in the shop: see IsotopeTableBuilder.
 public static class SkinShopBuilder
 {
     private const string PrefabPath = "Assets/Prefabs/Hub/Places/SkinShop.prefab";
@@ -30,23 +32,27 @@ public static class SkinShopBuilder
 
     private const string ElementFolder = "Assets/ART/Materials/Ball/Elements";
 
-    private const int ThumbSide = 6;                         // 6 x 6 = 36 small balls
-    private const int CellCount = ThumbSide * ThumbSide;     // 16 skins today + 15 secret ones + the ultimate one = 32
-    private const float FrameWidth = 1480f;
-    private const float FrameHeight = 960f;
+    private const float PodiumRadius = 1.85f;
+    private const int RowCount = 20;
+    private const float RowStep = 37.8f;
+    private const float SlateWidth = 780f;
+    private const float SlateHeight = 960f;
+    private const float SlateGlow = 20f;                     // room around the slate for the light of its frame
 
     private static readonly Color Cyan = new Color(0.561f, 0.89f, 1f, 1f);        // #8FE3FF
     private static readonly Color CyanLine = new Color(0.561f, 0.89f, 1f, 0.42f);
-    private static readonly Color CyanFaint = new Color(0.561f, 0.89f, 1f, 0.18f);
     private static readonly Color Body = new Color(0.9f, 0.96f, 1f, 1f);
     private static readonly Color Pink = new Color(1f, 0.42f, 0.9f, 1f);
+    private static readonly Color PlateBack = new Color(0.008f, 0.024f, 0.04f, 0.996f);   // see _ScreenAlpha below
+    private static readonly Color RowBack = new Color(0.36f, 0.09f, 0.32f, 1f);
+    private static readonly Color ButtonBack = new Color(0.36f, 0.09f, 0.32f, 1f);
 
     private struct Art
     {
-        public Material Gold, Cyan, Steel, Pink, Screen, Beam, Sign;
-        public Material UiScreen, UiPreview, UiGlass, UiTitle;
+        public Material Gold, Cyan, Steel, Pink, Screen, Beam, Sign, RailFeet, Electron, OrbitGold, OrbitGrey, PodiumSide, PodiumTop, PodiumCentre, PodiumGlow;
+        public Material UiSlate, UiTitle;
         public TMP_FontAsset Title, Text, Mono;
-        public Sprite Frame, Pill, Diamond;
+        public Sprite Frame, Diamond;
     }
 
     // ------------------------------------------------------------------
@@ -74,31 +80,30 @@ public static class SkinShopBuilder
         bool backup = File.Exists(BackupPath);
         string message =
             "CHANGED: SkinShop.prefab\n" +
-            "  - ShopKiosk: the old disc and sign go, the CPU socket comes (object 'Look')\n" +
-            "  - ShopCanvas: the old text screen goes, the periodic table comes (object 'Panel')\n" +
-            "  - ShopPreview: 36 small balls and a camera for the table (object 'Thumbs')\n" +
-            "  Hand-made changes INSIDE these 3 objects are replaced.\n\n" +
-            "CHANGED: the skin catalog\n" +
-            "  - your 10 skins get an element or a molecule: new name, new description\n" +
-            "  - 7 skins are added: carbon, copper, gold, mercury, bismuth, uranium, EKA-87\n" +
-            "  - prices and Ids of your 10 skins stay\n\n" +
-            "CREATED if missing\n" +
-            "  - 11 materials in " + Folder + "\n" +
-            "  - 6 ball materials in " + ElementFolder + "\n" +
-            (backup ? "" : "  - SkinShop_Before.prefab, a copy of the shop as it is now\n") +
+            "DELETED, THEN MADE AGAIN\n" +
+            "  - ShopKiosk / Look: the whole building (+ podium, rails, grey orbits, sign ISO.EXE)\n" +
+            "  - ShopKiosk / RollBall and ShopView: the second ball, the camera\n" +
+            "  - ShopCanvas / Panel: the periodic table goes, the list and the plate come\n" +
+            "  Hand-made changes INSIDE these objects are replaced.\n\n" +
+            "DELETED FOR GOOD\n" +
+            "  - ShopPreview: the old preview ball, its camera, the 36 small balls\n\n" +
+            "ADDED: ShopStage on ShopKiosk, ShopCamera on ShopCanvas (kept if they are there)\n\n" +
+            "CREATED if missing: materials in " + Folder + "\n" +
+            (backup ? "" : "  and SkinShop_Before.prefab, a copy of the shop as it is now\n") +
             "\nNOT TOUCHED\n" +
-            "  - purchases, prices, the look of your 10 skins\n" +
-            "  - the power cards, the hub layout, the gravity shaft\n\n" +
-            "Next question: where to put it in this scene.";
+            "  - purchases, prices, skins that already have an element\n" +
+            "  - the place of the shop in the scene, the shop path, the hub layout";
 
         if (!EditorUtility.DisplayDialog("Redraw the Skin Shop?", message, "Redraw", "Cancel")) return;
 
-        int place = EditorUtility.DisplayDialogComplex("Where does the shop go?",
-            "The shop's island (z -57) is shared with the gravity shaft of secret door E, so the full-size shop does not fit there.\n\n" +
-            "NEW SPOT: full size, on its own chip behind that island (0, 0, -84). Your step blocks already lead there.\n\n" +
-            "SAME ISLAND: half size, on the front half of the island, in front of the shaft.\n\n" +
-            "You can move ShopKiosk by hand afterwards.",
-            "New spot", "Don't move it", "Same island (half size)");
+        // a shop that is already in the scene stays where it is
+        int place = 1;
+        if (Object.FindFirstObjectByType<ShopPortal>(FindObjectsInactive.Include) == null)
+            place = EditorUtility.DisplayDialogComplex("Where does the shop go?",
+                "NEW SPOT: full size, on its own chip behind the shop's island (0, 0, -84).\n\n" +
+                "SAME ISLAND: half size, on the front half of the island, in front of the shaft.\n\n" +
+                "You can move ShopKiosk by hand afterwards.",
+                "New spot", "Don't move it", "Same island (half size)");
 
         if (!backup) AssetDatabase.CopyAsset(PrefabPath, BackupPath);
 
@@ -119,6 +124,7 @@ public static class SkinShopBuilder
             return "The power card fonts are missing. Run GameObject > Elemento > UI > Power Card first.";
         if (Shader.Find("Elemento/Hub/ShopBeam") == null) return "Add ShopBeam.shader first (Assets/ART/Shaders/Hub).";
         if (Shader.Find("Elemento/Ball/Element") == null) return "Add Ball_Element.shader first (Assets/ART/Shaders/Ball).";
+        if (Shader.Find("Elemento/Hub/ShopOrbit") == null) return "Add ShopOrbit.shader first (Assets/ART/Shaders/Hub).";
         return null;
     }
 
@@ -139,7 +145,8 @@ public static class SkinShopBuilder
 
             catalog = terminal.Catalog;
             BuildKiosk(portal, art);
-            BuildThumbs(terminal);
+            BuildShowroom(portal, terminal, art);
+            Remove(root.transform, "ShopPreview");
             BuildSlate(terminal, art);
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -303,7 +310,7 @@ public static class SkinShopBuilder
             PrefabUtility.RecordPrefabInstancePropertyModifications(kiosk);
         }
 
-        EditorSceneManager.MarkSceneDirty(kiosk.gameObject.scene);
+        if (choice != 1) EditorSceneManager.MarkSceneDirty(kiosk.gameObject.scene);
         Selection.activeGameObject = kiosk.gameObject;
         if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
     }
@@ -320,6 +327,7 @@ public static class SkinShopBuilder
         art.Gold = Neon("M_Shop_Gold", grid, new Color(2.1f, 1.5f, 0.5f), 0.12f);
         art.Cyan = Neon("M_Shop_Cyan", grid, new Color(0.2f, 1.5f, 2f), 0.3f);
         art.Steel = Neon("M_Shop_Steel", grid, new Color(1.2f, 1.55f, 1.75f), 0.25f);
+        art.RailFeet = Neon("M_Shop_RailFeet", grid, new Color(0.16f, 0.22f, 0.27f), 0.1f);   // dark: the ball stays the brightest
         art.Pink = Neon("M_Shop_Pink", grid, new Color(2.1f, 0.5f, 1.8f), 0.15f);
         art.Screen = Neon("M_Shop_Screen", grid, new Color(0.15f, 0.9f, 1.2f), 0.06f);
 
@@ -336,21 +344,35 @@ public static class SkinShopBuilder
             return m;
         });
 
-        art.UiScreen = Make("M_UI_Shop_Screen", () =>
+        art.OrbitGrey = Make("M_Shop_OrbitGrey", () => new Material(Shader.Find("Elemento/Hub/ShopOrbit")));
+        // brighter than 1 = it glows
+        art.Electron = Plain("M_Shop_Electron", new Color(2.4f, 2f, 1.15f));
+        art.OrbitGold = Plain("M_Shop_OrbitGold", new Color(1.35f, 0.92f, 0.36f));
+        art.PodiumSide = Plain("M_Shop_PodiumSide", new Color(0.13f, 0.06f, 0.17f));
+        art.PodiumTop = Plain("M_Shop_PodiumTop", new Color(0.5f, 0.28f, 0.6f));
+        art.PodiumCentre = Plain("M_Shop_PodiumCentre", new Color(0.12f, 0.3f, 0.42f));
+        art.PodiumGlow = Plain("M_Shop_PodiumGlow", new Color(2.2f, 0.75f, 2f));
+
+        art.UiSlate = Make("M_UI_Iso_Slate", () =>
         {
             Material m = new Material(Load<Material>(UiMaterials + "M_UI_PowerCardGrid.mat"));
-            m.SetVector("_FrameSize", new Vector4(FrameWidth, FrameHeight, 0f, 0f));
-            m.SetFloat("_DimAlpha", 0.86f);        // the hub is just visible around the slate
-            m.SetFloat("_ScreenAlpha", 0.97f);
+            m.SetVector("_FrameSize", new Vector4(SlateWidth, SlateHeight, 0f, 0f));
+            m.SetVector("_InnerInset", new Vector4(-100f, -100f, -100f, 0f));  // no second frame: it falls outside the picture
+            m.SetColor("_ScreenColor", new Color(0.004f, 0.014f, 0.027f, 1f));
+            m.SetFloat("_DimAlpha", 0f);            // around the slate, the shop stays bright
+            m.SetFloat("_OutsideAlpha", 0f);
+            m.SetFloat("_ScreenAlpha", 0.996f);     // looks like 95 %: the rails are very bright, 5 % of them is still a lot of light
+            m.SetFloat("_MinorAlpha", 0.006f);
+            m.SetFloat("_MajorAlpha", 0.012f);
+            m.SetFloat("_PulseAmount", 0.08f);
+            m.SetFloat("_BandAmount", 0.004f);
+            m.SetFloat("_FrameGlow", 0.02f);
+            m.SetFloat("_InnerAlpha", 0f);
+            m.SetFloat("_MarkGap", 60f);            // no + marks: outside the picture too
+            m.SetFloat("_CornerLength", 40f);
+            m.SetFloat("_Curvature", 0f);
             return m;
         });
-        art.UiPreview = Make("M_UI_Shop_Preview", () =>
-        {
-            Material m = new Material(Load<Material>(UiMaterials + "M_UI_PowerCardGrid_Diagram.mat"));
-            m.SetFloat("_HaloAmount", 0.3f);
-            return m;
-        });
-        art.UiGlass = Load<Material>(UiMaterials + "M_UI_PowerCardGrid_Glass.mat");
 
         Material goldTitle = Load<Material>(CardArt + "M_PC_Title.mat");
         art.UiTitle = Make("M_UI_Shop_Title", () =>
@@ -362,12 +384,11 @@ public static class SkinShopBuilder
         });
 
         art.Frame = Load<Sprite>(CardArt + "T_PC_Frame.png");
-        art.Pill = Load<Sprite>(CardArt + "T_PC_Pill.png");
         art.Diamond = Load<Sprite>(DiamondPath);
         return art;
     }
 
-    private static T Load<T>(string path) where T : Object
+    internal static T Load<T>(string path) where T : Object
     {
         T asset = AssetDatabase.LoadAssetAtPath<T>(path);
         if (asset == null) Debug.LogWarning("Skin Shop: not found: " + path);
@@ -384,6 +405,17 @@ public static class SkinShopBuilder
         material.name = name;
         AssetDatabase.CreateAsset(material, path);
         return material;
+    }
+
+    // one flat colour, for the round shapes seen from very close (NeonGrid would show the small pieces they are made of)
+    private static Material Plain(string name, Color colour)
+    {
+        return Make(name, () =>
+        {
+            Material m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            m.SetColor("_BaseColor", colour);
+            return m;
+        });
     }
 
     // a copy of the lobby's NeonGrid material in another colour, with its own light in the dark hub
@@ -403,7 +435,7 @@ public static class SkinShopBuilder
         });
     }
 
-    private static void MakeFolder(string path)
+    internal static void MakeFolder(string path)
     {
         if (AssetDatabase.IsValidFolder(path)) return;
         string parent = Path.GetDirectoryName(path).Replace('\\', '/');
@@ -448,7 +480,7 @@ public static class SkinShopBuilder
             foreach (int z in new[] { -1, 1 })
                 Cable(look, new Vector3(x * 2.7f, 9.5f, z * 2.7f), new Vector3(x * 1.4f, 16f, z * 1.4f), art.Steel);
 
-        TextMeshPro sign = WorldText(look, "Sign", "SKINS.EXE", new Vector3(0f, 10.35f, -2.8f), new Vector2(8f, 1.4f), 11f, art.Text, Color.white);
+        TextMeshPro sign = WorldText(look, "Sign", "ISO.EXE", new Vector3(0f, 10.35f, -2.8f), new Vector2(8f, 1.4f), 11f, art.Text, Color.white);
         sign.fontSharedMaterial = art.Sign;
         sign.alignment = TextAlignmentOptions.Center;
         sign.characterSpacing = 6f;
@@ -467,23 +499,16 @@ public static class SkinShopBuilder
         ball.localPosition = new Vector3(0f, 4.5f, 0f);
         ball.localScale = Vector3.one * 3f;
 
-        // the atom: three orbits with one small cube each
+        // the atom: three orbits with one electron each
         portal.Orbits = new Transform[3];
+        Transform gold = Empty("Orbits_Gold", look, new Vector3(0f, 4.5f, 0f));
         Vector3[] tilts = { new Vector3(28f, 0f, 24f), new Vector3(-20f, 40f, -30f), new Vector3(8f, 80f, 52f) };
         for (int i = 0; i < 3; i++)
         {
-            Transform orbit = Empty("Orbit_" + (i + 1), look, new Vector3(0f, 4.5f, 0f));
+            Transform orbit = Empty("Orbit_" + (i + 1), gold, Vector3.zero);
             orbit.localRotation = Quaternion.Euler(tilts[i]);
-            Shape(orbit, "Ring", new Vector3(0f, -0.02f, 0f), art.Gold, s =>
-            {
-                s.Shape = NeonShapeMesh.ShapeType.Ring;
-                s.Sides = 32;
-                s.Radius = 2.36f;
-                s.InnerRadius = 2.31f;
-                s.Height = 0.04f;
-            });
-            GameObject dot = Box(orbit, "Electron", new Vector3(2.335f, 0f, 0f), Vector3.one * 0.17f, art.Gold, false);
-            dot.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            Disc(orbit, "Ring", 2.348f, 2.322f, 0.026f, art.OrbitGold).transform.localPosition = new Vector3(0f, -0.013f, 0f);
+            Primitive(PrimitiveType.Sphere, orbit, "Electron", new Vector3(2.335f, 0f, 0f), Vector3.one * 0.18f, art.Electron, false);
             portal.Orbits[i] = orbit;
         }
 
@@ -583,15 +608,134 @@ public static class SkinShopBuilder
     }
 
     // ------------------------------------------------------------------
+    // THE SHOWROOM: what the shop needs while it is open (podium, rails, second ball, grey orbits, camera)
+    // ------------------------------------------------------------------
+    private static void BuildShowroom(ShopPortal portal, ShopTerminal terminal, Art art)
+    {
+        Transform kiosk = portal.transform;
+        Transform look = kiosk.Find("Look");
+        foreach (string old in new[] { "RollBall", "ShopView" })
+            Remove(kiosk, old);
+
+        // these two keep the values you set in the Inspector: only their links are written again
+        if (!portal.TryGetComponent(out ShopStage stage)) stage = portal.gameObject.AddComponent<ShopStage>();
+        if (!terminal.TryGetComponent(out ShopCamera view)) view = terminal.gameObject.AddComponent<ShopCamera>();
+        portal.Stage = stage;
+        portal.Shop = terminal;
+        terminal.Stage = stage;
+        terminal.View = view;
+        stage.Portal = portal;
+
+        // the next ball
+        Transform display = portal.DisplayBall.transform;
+        stage.RollBall = Primitive(PrimitiveType.Sphere, kiosk, "RollBall", display.localPosition, display.localScale,
+            portal.DisplayBall.sharedMaterial, false).GetComponent<Renderer>();
+        stage.RollBall.enabled = false;
+
+        // the podium: 1 unit high here, ShopStage gives it its height. Only a picture: nothing to bump into
+        Transform podium = Empty("Podium", look, new Vector3(0f, 1.24f, 0f));
+        Disc(podium, "Side", PodiumRadius, PodiumRadius - 0.1f, 0.93f, art.PodiumSide);
+        Disc(podium, "Top", PodiumRadius, 1.47f, 0.07f, art.PodiumTop).transform.localPosition = new Vector3(0f, 0.93f, 0f);
+        Disc(podium, "Glow", 1.47f, 1.38f, 1.005f, art.PodiumGlow);
+        Disc(podium, "Centre", 1.38f, 0.02f, 0.99f, art.PodiumCentre);
+        podium.localScale = new Vector3(1f, 0.03f, 1f);
+        stage.Podium = podium;
+
+        BuildRail(look, "Rail_Left", -1f, art);
+        BuildRail(look, "Rail_Right", 1f, art);
+
+        // the broken orbits of a skin that is not bought
+        Transform grey = Empty("Orbits_Grey", look, new Vector3(0f, 4.5f, 0f));
+        Vector3[] tilts = { new Vector3(24f, 10f, 30f), new Vector3(-26f, 50f, -22f), new Vector3(12f, 95f, 60f) };
+        for (int i = 0; i < 3; i++)
+        {
+            Transform orbit = Empty("Grey_" + (i + 1), grey, Vector3.zero);
+            orbit.localRotation = Quaternion.Euler(tilts[i]);
+            float radius = 2.2f + i * 0.17f;
+            Disc(orbit, "Ring", radius, radius - 0.03f, 0.03f, art.OrbitGrey).GetComponent<Renderer>().enabled = false;
+        }
+        stage.GoldOrbits = look.Find("Orbits_Gold");
+        stage.GreyOrbits = grey;
+        stage.Beam = look.Find("Beam").GetComponent<Renderer>();
+        stage.Beam.sortingOrder = -1;   // drawn before the balls: the light is behind them, never on them
+
+        List<GameObject> hide = new List<GameObject>();
+        foreach (string part in new[] { "Pylon_FrontLeft", "Pylon_FrontRight", "Tile_Skin", "Screen_Bank", "Sign" })
+            hide.Add(look.Find(part).gameObject);
+        stage.HideWhileOpen = hide.ToArray();
+
+        // the camera: the component is off, not its object
+        CinemachineCamera camera = Empty("ShopView", kiosk, new Vector3(0f, 5f, -9.5f)).gameObject.AddComponent<CinemachineCamera>();
+        camera.Priority = 100;
+        camera.enabled = false;
+        view.ShotCamera = camera;
+        view.Kiosk = kiosk;
+
+        // the words of the outside screens
+        portal.TileFormat = portal.TileFormat.Replace("<color=#FFD966>EQUIPPED</color>", "<color=#FF9BEE>ACTIVE</color>");
+        portal.MoneyFormat = portal.MoneyFormat.Replace("SKINS {1}", "SAMPLES {1}");
+        portal.MoneyCompleteFormat = portal.MoneyCompleteFormat.Replace("SKINS {1}", "SAMPLES {1}");
+
+        EditorUtility.SetDirty(stage);
+        EditorUtility.SetDirty(view);
+        EditorUtility.SetDirty(portal);
+    }
+
+    private static GameObject Disc(Transform parent, string name, float radius, float inner, float height, Material material)
+    {
+        return Shape(parent, name, Vector3.zero, material, s =>
+        {
+            s.Shape = NeonShapeMesh.ShapeType.Ring;
+            s.Sides = 64;
+            s.Radius = radius;
+            s.InnerRadius = inner;
+            s.Height = height;
+        });
+    }
+
+    // From the podium out of the picture. NO collider anywhere: it never blocks the way in, and never catches the ball.
+    // The big ball (radius 2.2) sinks a little between the two rails, so their top is a little above its lowest point.
+    private static void BuildRail(Transform look, string name, float side, Art art)
+    {
+        const float from = 2.1f, to = 20f, half = 0.95f, bar = 0.14f, top = 2.66f;
+        float length = to - from;
+
+        Transform rail = Empty(name, look, new Vector3(side * (from + to) * 0.5f, 0f, 0f));
+        Box(rail, "Bar_Front", new Vector3(0f, top - bar * 0.5f, -half), new Vector3(length, bar, bar), art.Gold, false);
+        Box(rail, "Bar_Back", new Vector3(0f, top - bar * 0.5f, half), new Vector3(length, bar, bar), art.Gold, false);
+
+        // the sleepers and the feet: one row = one mesh
+        Row(rail, "Sleepers", new Vector3(0f, top - bar - 0.1f, 0f), 15, length / 15f, 0.22f, 0.1f, 11f, art.Gold);
+        Row(rail, "Feet_Front", new Vector3(0f, 0.2f, -half), 5, length / 5f, 0.2f, top - bar - 0.3f, 1f, art.RailFeet);
+        Row(rail, "Feet_Back", new Vector3(0f, 0.2f, half), 5, length / 5f, 0.2f, top - bar - 0.3f, 1f, art.RailFeet);
+    }
+
+    // square posts along X: width = one side, stretch = how much longer they are along Z
+    private static void Row(Transform parent, string name, Vector3 position, int count, float step, float width, float height, float stretch, Material material)
+    {
+        GameObject row = Shape(parent, name, position, material, s =>
+        {
+            s.Shape = NeonShapeMesh.ShapeType.Prism;
+            s.Sides = 4;
+            s.RotationOffset = 45f;
+            s.Radius = width * 0.7071f;
+            s.Height = height;
+            s.Count = count;
+            s.Spacing = step - width;
+        });
+        row.transform.localScale = new Vector3(1f, 1f, stretch);
+    }
+
+    // ------------------------------------------------------------------
     // SMALL 3D HELPERS
     // ------------------------------------------------------------------
-    private static void Remove(Transform parent, string name)
+    internal static void Remove(Transform parent, string name)
     {
         Transform old = parent.Find(name);
         if (old != null) Object.DestroyImmediate(old.gameObject);
     }
 
-    private static Transform Empty(string name, Transform parent, Vector3 position)
+    internal static Transform Empty(string name, Transform parent, Vector3 position)
     {
         Transform t = new GameObject(name).transform;
         t.SetParent(parent, false);
@@ -604,7 +748,7 @@ public static class SkinShopBuilder
         return Primitive(PrimitiveType.Cube, parent, name, position, size, material, solid);
     }
 
-    private static GameObject Primitive(PrimitiveType type, Transform parent, string name, Vector3 position, Vector3 size, Material material, bool solid)
+    internal static GameObject Primitive(PrimitiveType type, Transform parent, string name, Vector3 position, Vector3 size, Material material, bool solid)
     {
         GameObject go = GameObject.CreatePrimitive(type);
         go.name = name;
@@ -652,174 +796,92 @@ public static class SkinShopBuilder
     }
 
     // ------------------------------------------------------------------
-    // THE SMALL BALLS OF THE LIST (far below the hub, next to the preview ball)
-    // ------------------------------------------------------------------
-    private static void BuildThumbs(ShopTerminal terminal)
-    {
-        if (terminal.PreviewCamera != null)
-        {
-            // the slate ADDS this picture: black = nothing, so no box is visible around the ball
-            terminal.PreviewCamera.clearFlags = CameraClearFlags.SolidColor;
-            terminal.PreviewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
-        }
-
-        Transform home = terminal.PreviewCamera != null ? terminal.PreviewCamera.transform.parent : terminal.transform.parent;
-        Remove(home, "Thumbs");
-
-        const float cell = 1.16f;
-        Transform thumbs = Empty("Thumbs", home, new Vector3(0f, 40f, 0f));
-        terminal.ThumbBalls = new Renderer[CellCount];
-
-        for (int i = 0; i < CellCount; i++)
-        {
-            // a 6 x 6 block, from the top left
-            const float middle = (ThumbSide - 1) * 0.5f;
-            Vector3 at = new Vector3((i % ThumbSide - middle) * cell, (middle - i / ThumbSide) * cell, 0f);
-            terminal.ThumbBalls[i] = Primitive(PrimitiveType.Sphere, thumbs, "Thumb_" + (i + 1).ToString("00"), at, Vector3.one, null, false)
-                .GetComponent<Renderer>();
-            terminal.ThumbBalls[i].enabled = false;   // only visible while the picture is taken
-        }
-
-        Camera camera = Empty("ThumbCamera", thumbs, new Vector3(0f, 0f, -40f)).gameObject.AddComponent<Camera>();
-        camera.orthographic = true;
-        camera.orthographicSize = cell * ThumbSide * 0.5f;
-        camera.nearClipPlane = 1f;
-        camera.farClipPlane = 50f;
-        camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color(0f, 0f, 0f, 0f);
-        camera.enabled = false;
-
-        UniversalAdditionalCameraData extra = camera.GetUniversalAdditionalCameraData();
-        extra.renderPostProcessing = false;
-        extra.renderShadows = false;
-        terminal.ThumbCamera = camera;
-    }
-
-    // ------------------------------------------------------------------
-    // THE SLATE (1920 x 1080 canvas). Positions are measured from the TOP LEFT of the frame, like in the mockup.
+    // THE SLATE, ON THE LEFT, AND THE PLATE UNDER THE BALL
+    // Positions are pixels of the 1920 x 1080 reference picture, from its top left. The picture always fits whole in the screen.
     // ------------------------------------------------------------------
     private static void BuildSlate(ShopTerminal terminal, Art art)
     {
         if (terminal.Panel != null) Object.DestroyImmediate(terminal.Panel);
         Remove(terminal.transform, "Panel");
 
+        if (terminal.TryGetComponent(out CanvasScaler scaler))
+        {
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;   // nothing is ever cut, whatever the screen
+        }
+
         RectTransform panel = Full("Panel", terminal.transform);
         terminal.Panel = panel.gameObject;
+        RectTransform picture = Ui("Picture_1920x1080", panel);
+        picture.sizeDelta = new Vector2(1920f, 1080f);
 
-        Image background = Full("Background", panel).gameObject.AddComponent<Image>();
-        background.material = art.UiScreen;
-        background.raycastTarget = false;
+        // the slate: 20 px more on each side for the glow of its frame
+        Image slate = At("Slate", picture, 70f - SlateGlow, 60f - SlateGlow, SlateWidth + SlateGlow * 2f, SlateHeight + SlateGlow * 2f)
+            .gameObject.AddComponent<Image>();
+        slate.material = art.UiSlate;
+        slate.raycastTarget = false;
+        terminal.ScreenGraphics = new Graphic[] { slate };
 
-        RectTransform frame = Ui("Frame", panel);
-        frame.sizeDelta = new Vector2(FrameWidth, FrameHeight);
+        // ---------------- the list
+        RectTransform c = Full("List", picture);
+        terminal.Content = Group(c);
 
-        // the left tile (behind the ball)
-        Line(frame, "Tile", 44f, 170f, 324f, 532f, new Color(0.024f, 0.094f, 0.14f, 1f));
-
-        // the big ball
-        Vector2 centre = new Vector2(206f, 408f);
-        RawImage preview = Centre("Preview", frame, centre, 316f).gameObject.AddComponent<RawImage>();
-        preview.material = art.UiPreview;
-        preview.raycastTarget = false;
-        terminal.PreviewImage = preview;
-
-        RectTransform contentRect = Full("Content", frame);
-        CanvasGroup content = contentRect.gameObject.AddComponent<CanvasGroup>();
-        content.blocksRaycasts = false;
-        terminal.Content = content;
-        Transform c = contentRect;
-
-        // the rings turn all the time: their own small Canvas, so the rest of the slate is not redrawn with them
-        RectTransform rings = Full("Rings", c);
-        rings.gameObject.AddComponent<Canvas>();
-        Ring(rings, "Ring_Dashed", centre, 292f, 1.4f, 60, 0.5f, 6f, new Color(Cyan.r, Cyan.g, Cyan.b, 0.55f));
-        Ring(rings, "Ring_Arcs", centre, 276f, 3.5f, 4, 0.55f, -18f, Pink);
-
-        // header
-        Line(c, "Bullet", 46f, 38f, 8f, 8f, new Color(0.37f, 0.88f, 1f, 1f));
-        Label(c, "LabCode", "LAB // ARCADE_02", 66f, 28f, 500f, 28f, 18f, art.Mono, Cyan, TextAlignmentOptions.Left, 6f);
-        Label(c, "FileCode", "FILE: SKINS.EXE / RUNNING", 936f, 28f, 500f, 28f, 18f, art.Mono, Cyan, TextAlignmentOptions.Right, 6f);
-
-        TMP_Text title = Label(c, "Title", "SKINS.EXE", 130f, 58f, 560f, 76f, 58f, art.Title, Color.white, TextAlignmentOptions.Right, 0f);
+        terminal.ArchiveText = Label(c, "Archive", terminal.ArchiveWord, 106f, 82f, 340f, 26f, 18f, art.Mono, Cyan, TextAlignmentOptions.Left, 4f);
+        terminal.CountText = Label(c, "Count", "SAMPLES 1 / 16", 514f, 82f, 300f, 26f, 18f, art.Mono, Cyan, TextAlignmentOptions.Right, 4f);
+        TMP_Text title = Label(c, "Title", terminal.TitleWord, 106f, 108f, 480f, 76f, 62f, art.Title, Color.white, TextAlignmentOptions.Left, 0f);
         if (art.UiTitle != null) title.fontSharedMaterial = art.UiTitle;
-        Label(c, "Subtitle", "<color=#5FE0FF>//</color> SELECT ELEMENT", 714f, 58f, 640f, 76f, 44f, art.Text, Color.white, TextAlignmentOptions.Left, 12f);
-        Rule(c, "Rule_Top", 146f);
+        terminal.TitleText = title;
+        terminal.BankIcon = Icon(c, "Bank_Icon", 741f, 130f, 32f, art.Diamond).rectTransform;
+        terminal.BankText = Label(c, "Bank", "0", 614f, 122f, 200f, 48f, 38f, art.Text, Color.white, TextAlignmentOptions.Right, 0f);
+        Line(c, "Rule_Top", 106f, 190f, 709f, 1.5f, CyanLine);
 
-        // left tile
-        Box2(c, "Tile_Frame", 44f, 170f, 324f, 532f, art.Frame, new Color(Cyan.r, Cyan.g, Cyan.b, 0.8f));
-        terminal.SymbolText = Label(c, "Symbol", "Xe", 64f, 178f, 206f, 92f, 96f, art.Text, Color.white, TextAlignmentOptions.Left, 0f);
-        terminal.SymbolText.enableAutoSizing = true;      // a long formula gets smaller
-        terminal.SymbolText.fontSizeMin = 24f;
-        terminal.SymbolText.fontSizeMax = 96f;
-        terminal.NumberText = Label(c, "Number", "54", 258f, 182f, 90f, 44f, 38f, art.Mono, Cyan, TextAlignmentOptions.Right, 0f);
-        terminal.NameText = Label(c, "Name", "XENON", 64f, 560f, 284f, 44f, 36f, art.Text, Color.white, TextAlignmentOptions.Left, 3f);
-        Label(c, "Status_Label", "STATUS", 64f, 612f, 120f, 30f, 18f, art.Mono, Cyan, TextAlignmentOptions.Left, 2f);
-        terminal.StatusText = Label(c, "Status", "OWNED", 164f, 612f, 184f, 30f, 18f, art.Mono, Body, TextAlignmentOptions.Right, 2f);
-        Line(c, "Status_Line", 64f, 642f, 284f, 1f, CyanLine);
-        Label(c, "Price_Label", "DIAMONDS", 64f, 648f, 140f, 30f, 18f, art.Mono, Cyan, TextAlignmentOptions.Left, 2f);
-        terminal.PriceText = Label(c, "Price", "-", 204f, 648f, 144f, 30f, 18f, art.Mono, Body, TextAlignmentOptions.Right, 2f);
-        Line(c, "Price_Line", 64f, 678f, 284f, 1f, CyanLine);
+        terminal.Rows = new ShopRow[RowCount];
+        RectTransform rows = Full("Rows", c);
+        for (int i = 0; i < RowCount; i++)
+            terminal.Rows[i] = MakeRow(rows, i, art);
 
-        // the count and the money, in the gap at the top of the table
-        terminal.CountText = Label(c, "Count", "DATA // SKINS 1 / 16", 560f, 218f, 340f, 36f, 20f, art.Mono, Cyan, TextAlignmentOptions.Left, 5f);
-        Icon(c, "Bank_Icon", 940f, 220f, 32f, art.Diamond);
-        terminal.BankText = Label(c, "Bank", "0", 982f, 216f, 110f, 40f, 34f, art.Text, Color.white, TextAlignmentOptions.Left, 0f);
+        // only there when the list is longer than the slate
+        Image track = Line(c, "Scroll_Track", 828f, 198f, 4f, RowCount * RowStep - 4f, new Color(Cyan.r, Cyan.g, Cyan.b, 0.15f));
+        Image handle = Line(track.transform, "Handle", 0f, 0f, 4f, 100f, Pink);
+        terminal.ScrollTrack = track.rectTransform;
+        terminal.ScrollHandle = handle.rectTransform;
+        track.gameObject.SetActive(false);
 
-        // the table: the empty squares and their letters
-        ShopTableGrid grid = Full("Table_Squares", c).gameObject.AddComponent<ShopTableGrid>();
-        grid.TableStart = terminal.TableStart;
-        grid.TableStep = terminal.TableStep;
-        grid.SquareSize = terminal.SquareSize;
-        grid.color = CyanFaint;
-        grid.raycastTarget = false;
+        Line(c, "Rule_Bottom", 106f, 958f, 709f, 1.5f, CyanLine);
+        TMP_Text note = Label(c, "Note", "", 106f, 966f, 709f, 36f, 20f, art.Mono, Body, TextAlignmentOptions.Left, 0f);
+        Shrinks(note, 13f, 20f);
+        terminal.NoteText = note;
 
-        RectTransform letters = Full("Table_Letters", c);
-        for (int number = 1; number <= PeriodicTable.Last; number++)
-        {
-            if (!PeriodicTable.IsDrawn(number)) continue;
-            Vector2Int place = PeriodicTable.Place(number);
-            Label(letters, PeriodicTable.Symbol(number), PeriodicTable.Symbol(number),
-                terminal.TableStart.x + place.x * terminal.TableStep, terminal.TableStart.y + place.y * terminal.TableStep,
-                terminal.SquareSize, terminal.SquareSize, 20f, art.Text, new Color(0.5f, 0.62f, 0.68f, 1f), TextAlignmentOptions.Center, 0f);
-        }
+        // ---------------- the plate
+        RectTransform p = Full("Plate", picture);
+        terminal.Plate = Group(p);
+        Line(p, "Plate_Back", 940f, 868f, 830f, 152f, PlateBack);
+        Box2(p, "Plate_Frame", 940f, 868f, 830f, 152f, art.Frame, CyanLine);
 
-        // the row under the table
-        Label(c, "Mystery_Label", "UNDISCOVERED", 486f, 640f, 280f, 28f, 22f, art.Text, Body, TextAlignmentOptions.Left, 2f);
-        Label(c, "Mystery_Hint", "BELOW FRANCIUM", 486f, 668f, 280f, 24f, 16f, art.Mono, Cyan, TextAlignmentOptions.Left, 2f);
-        Label(c, "Molecule_Label", "MOLECULES", 800f, 640f, 170f, 28f, 22f, art.Text, Body, TextAlignmentOptions.Left, 2f);
-        Label(c, "Molecule_Hint", "ATOMS, TOGETHER", 800f, 668f, 176f, 24f, 16f, art.Mono, Cyan, TextAlignmentOptions.Left, 2f);
+        TMP_Text name = Label(p, "Name", "XENON", 968f, 880f, 350f, 80f, 56f, art.Text, Color.white, TextAlignmentOptions.Left, 2f);
+        Shrinks(name, 24f, 56f);
+        terminal.NameText = name;
+        terminal.NumberText = Label(p, "Number", "No. 54", 1216f, 914f, 160f, 32f, 22f, art.Mono, Cyan, TextAlignmentOptions.Left, 0f);
+        terminal.PriceIcon = Icon(p, "Price_Icon", 966f, 963f, 28f, art.Diamond);
+        terminal.PriceText = Label(p, "Price", "0", 1000f, 954f, 200f, 46f, 36f, art.Text, Color.white, TextAlignmentOptions.Left, 0f);
+        terminal.StateText = Label(p, "State", "", 968f, 954f, 480f, 46f, 28f, art.Text, Cyan, TextAlignmentOptions.Left, 2f);
 
-        // the squares of the skins: the script sends each one to its place when the menu opens
-        RectTransform squares = Full("Skins", c);
-        terminal.Cells = new ShopTerminal.Cell[CellCount];
-        for (int i = 0; i < CellCount; i++)
-            terminal.Cells[i] = MakeCell(squares, i, terminal, art);
+        // the button grows to the left with its words
+        RectTransform button = At("Button", p, 1743f, 914f, 261f, 60f);
+        button.pivot = new Vector2(1f, 1f);
+        Fill(button, ButtonBack);
+        Outline(button, art.Frame, Pink);
+        terminal.Button = button;
+        TextMeshProUGUI action = Full("Words", button).gameObject.AddComponent<TextMeshProUGUI>();
+        Style(action, "[A] SYNTHESIZE", 28f, art.Text, Color.white, TextAlignmentOptions.Center, 4f);
+        terminal.ButtonText = action;
 
-        // note
-        Box2(c, "Note_Frame", 44f, 720f, 1392f, 78f, art.Frame, CyanLine);
-        Label(c, "Note_Title", "NOTE", 62f, 726f, 200f, 22f, 16f, art.Mono, Cyan, TextAlignmentOptions.Left, 6f);
-        terminal.NoteText = Label(c, "Note", "", 62f, 750f, 1356f, 40f, 22f, art.Mono, Body, TextAlignmentOptions.TopLeft, 0f);
-
-        // buttons
-        Rule(c, "Rule_Bottom", 814f);
-        Box2(c, "Hint_Frame", 330f, 836f, 820f, 62f, art.Frame, CyanLine);
-        terminal.BuyHint = Label(c, "Hint_Buy", "[ENTER] BUY", 346f, 840f, 270f, 54f, 26f, art.Text, Body, TextAlignmentOptions.Center, 6f);
-        terminal.SpinHint = Label(c, "Hint_Spin", "[Q / E] SPIN", 616f, 840f, 330f, 54f, 26f, art.Text, Body, TextAlignmentOptions.Center, 6f);
-        terminal.BackHint = Label(c, "Hint_Back", "[ESC] BACK", 946f, 840f, 190f, 54f, 26f, art.Text, Body, TextAlignmentOptions.Center, 6f);
-
-        Label(c, "Footer_Left", "NEON ARCADE LAB — EXPERIMENTAL DIVISION", 46f, 921f, 700f, 26f, 16f, art.Mono, Cyan, TextAlignmentOptions.Left, 4f);
-        Label(c, "Footer_Right", "© LAB SYSTEM v2.4 // STABLE", 834f, 921f, 600f, 26f, 16f, art.Mono, Cyan, TextAlignmentOptions.Right, 4f);
-
-        // scanlines over everything
-        Graphic[] screens = { background, preview, null };
-        if (art.UiGlass != null)
-        {
-            Image glass = Full("Glass", panel).gameObject.AddComponent<Image>();
-            glass.material = art.UiGlass;
-            glass.raycastTarget = false;
-            screens[2] = glass;
-        }
-        terminal.ScreenGraphics = screens;
+        Line(p, "Hint_Back_Bar", 940f, 1030f, 830f, 36f, PlateBack);
+        terminal.UpHint = Label(p, "Hint_Up", "[UP] ROLL BACK", 962f, 1030f, 170f, 36f, 19f, art.Mono, Body, TextAlignmentOptions.Left, 0f);
+        terminal.DownHint = Label(p, "Hint_Down", "[DOWN] ROLL NEXT", 1140f, 1030f, 180f, 36f, 19f, art.Mono, Body, TextAlignmentOptions.Left, 0f);
+        terminal.SpinHint = Label(p, "Hint_Spin", "[RIGHT STICK] SPIN", 1332f, 1030f, 195f, 36f, 19f, art.Mono, Body, TextAlignmentOptions.Left, 0f);
+        terminal.BackHint = Label(p, "Hint_Leave", "[B] LEAVE", 1537f, 1030f, 210f, 36f, 19f, art.Mono, Body, TextAlignmentOptions.Left, 0f);
 
         foreach (Transform t in panel.GetComponentsInChildren<Transform>(true))
             t.gameObject.layer = LayerMask.NameToLayer("UI");
@@ -827,45 +889,67 @@ public static class SkinShopBuilder
         EditorUtility.SetDirty(terminal);
     }
 
-    private static ShopTerminal.Cell MakeCell(Transform parent, int i, ShopTerminal terminal, Art art)
+    private static ShopRow MakeRow(Transform parent, int i, Art art)
     {
-        ShopTerminal.Cell cell = new ShopTerminal.Cell();
-        cell.Root = At("Skin_" + (i + 1).ToString("00"), parent, 0f, 0f, terminal.SquareSize, terminal.SquareSize);
+        RectTransform root = At("Row_" + (i + 1).ToString("00"), parent, 106f, 195f + i * RowStep, 709f, RowStep);
+        ShopRow row = root.gameObject.AddComponent<ShopRow>();
+        row.Fill = Fill(root, RowBack);
+        row.Outline = Outline(root, art.Frame, Pink);
+        row.Cursor = Label(root, "Cursor", ">", 9f, 0f, 20f, RowStep, 20f, art.Mono, new Color(1f, 0.608f, 0.933f), TextAlignmentOptions.Left, 0f);
+        row.Symbol = Label(root, "Symbol", "", 32f, 0f, 92f, RowStep, 20f, art.Mono, Body, TextAlignmentOptions.Left, 0f);
+        row.Name = Label(root, "Name", "", 124f, 0f, 370f, RowStep, 25f, art.Text, Body, TextAlignmentOptions.Left, 2f);
+        row.State = Label(root, "State", "", 494f, 0f, 199f, RowStep, 20f, art.Mono, Body, TextAlignmentOptions.Right, 0f);
+        row.Diamond = Icon(root, "Diamond", 631f, 10f, 18f, art.Diamond);
+        row.Title = Label(root, "Title", "", 7f, 0f, 500f, RowStep, 18f, art.Mono, new Color(1f, 0.608f, 0.933f), TextAlignmentOptions.Left, 6f);
+        return row;
+    }
 
-        cell.Fill = Full("Fill", cell.Root).gameObject.AddComponent<Image>();
-        cell.Fill.raycastTarget = false;
+    private static CanvasGroup Group(RectTransform rect)
+    {
+        CanvasGroup group = rect.gameObject.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
+        group.interactable = false;
+        return group;
+    }
 
-        cell.Thumb = At("Ball", cell.Root, 0f, 0f, 38f, 38f).gameObject.AddComponent<RawImage>();
-        cell.Thumb.raycastTarget = false;
+    private static Image Fill(Transform parent, Color colour)
+    {
+        Image fill = Full("Fill", parent).gameObject.AddComponent<Image>();
+        fill.color = colour;
+        fill.raycastTarget = false;
+        return fill;
+    }
 
-        TextMeshProUGUI letters = Full("Symbol", cell.Root).gameObject.AddComponent<TextMeshProUGUI>();
-        if (art.Text != null) letters.font = art.Text;
-        letters.margin = new Vector4(5f, 2f, 5f, 4f);
-        letters.fontSize = 18f;
-        letters.color = Color.white;
-        letters.textWrappingMode = TextWrappingModes.NoWrap;
-        letters.raycastTarget = false;
-        cell.Symbol = letters;
+    private static Image Outline(Transform parent, Sprite frame, Color colour)
+    {
+        Image outline = Full("Outline", parent).gameObject.AddComponent<Image>();
+        outline.sprite = frame;
+        outline.type = Image.Type.Sliced;
+        outline.fillCenter = false;
+        outline.color = colour;
+        outline.raycastTarget = false;
+        return outline;
+    }
 
-        cell.Outline = Full("Outline", cell.Root).gameObject.AddComponent<Image>();
-        cell.Outline.sprite = art.Frame;
-        cell.Outline.type = Image.Type.Sliced;
-        cell.Outline.fillCenter = false;
-        cell.Outline.raycastTarget = false;
-        return cell;
+    // long words get a little smaller instead of leaving their place
+    private static void Shrinks(TMP_Text text, float smallest, float biggest)
+    {
+        text.enableAutoSizing = true;
+        text.fontSizeMin = smallest;
+        text.fontSizeMax = biggest;
     }
 
     // ------------------------------------------------------------------
     // SMALL UI HELPERS
     // ------------------------------------------------------------------
-    private static RectTransform Ui(string name, Transform parent)
+    internal static RectTransform Ui(string name, Transform parent)
     {
         RectTransform rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
         rect.SetParent(parent, false);
         return rect;
     }
 
-    private static RectTransform Full(string name, Transform parent)
+    internal static RectTransform Full(string name, Transform parent)
     {
         RectTransform rect = Ui(name, parent);
         rect.anchorMin = Vector2.zero;
@@ -876,7 +960,7 @@ public static class SkinShopBuilder
     }
 
     // x and y = the top left corner, from the top left of the parent
-    private static RectTransform At(string name, Transform parent, float x, float y, float width, float height)
+    internal static RectTransform At(string name, Transform parent, float x, float y, float width, float height)
     {
         RectTransform rect = Ui(name, parent);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
@@ -885,27 +969,7 @@ public static class SkinShopBuilder
         return rect;
     }
 
-    private static RectTransform Centre(string name, Transform parent, Vector2 centre, float size)
-    {
-        RectTransform rect = Ui(name, parent);
-        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(centre.x, -centre.y);
-        rect.sizeDelta = new Vector2(size, size);
-        return rect;
-    }
-
-    private static void Ring(Transform parent, string name, Vector2 centre, float size, float line, int pieces, float filled, float spin, Color colour)
-    {
-        ShopRing ring = Centre(name, parent, centre, size).gameObject.AddComponent<ShopRing>();
-        ring.LineWidth = line;
-        ring.Pieces = pieces;
-        ring.Filled = filled;
-        ring.SpinSpeed = spin;
-        ring.color = colour;
-        ring.raycastTarget = false;
-    }
-
-    private static Image Line(Transform parent, string name, float x, float y, float width, float height, Color colour)
+    internal static Image Line(Transform parent, string name, float x, float y, float width, float height, Color colour)
     {
         Image image = At(name, parent, x, y, width, height).gameObject.AddComponent<Image>();
         image.color = colour;
@@ -913,18 +977,7 @@ public static class SkinShopBuilder
         return image;
     }
 
-    private static void Rule(Transform parent, string name, float y)
-    {
-        Line(parent, name, 32f, y, FrameWidth - 64f, 1.5f, CyanLine);
-        foreach (float x in new[] { 32f, 250f, 1230f, FrameWidth - 33f })
-            Line(parent, name + "_Tick", x, y - 6f, 1.5f, 13f, Cyan);
-
-        Image diamond = Line(parent, name + "_Diamond", FrameWidth * 0.5f, y, 9f, 9f, Cyan);
-        diamond.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-        diamond.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-    }
-
-    private static void Box2(Transform parent, string name, float x, float y, float width, float height, Sprite frame, Color colour)
+    internal static void Box2(Transform parent, string name, float x, float y, float width, float height, Sprite frame, Color colour)
     {
         Image image = Line(parent, name, x, y, width, height, colour);
         image.sprite = frame;
@@ -940,10 +993,16 @@ public static class SkinShopBuilder
         return image;
     }
 
-    private static TextMeshProUGUI Label(Transform parent, string name, string words, float x, float y, float width, float height,
+    internal static TextMeshProUGUI Label(Transform parent, string name, string words, float x, float y, float width, float height,
         float size, TMP_FontAsset font, Color ink, TextAlignmentOptions align, float spacing)
     {
         TextMeshProUGUI text = At(name, parent, x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
+        Style(text, words, size, font, ink, align, spacing);
+        return text;
+    }
+
+    private static void Style(TMP_Text text, string words, float size, TMP_FontAsset font, Color ink, TextAlignmentOptions align, float spacing)
+    {
         if (font != null) text.font = font;
         text.text = words;
         text.fontSize = size;
@@ -952,6 +1011,5 @@ public static class SkinShopBuilder
         text.characterSpacing = spacing;
         text.textWrappingMode = TextWrappingModes.NoWrap;
         text.raycastTarget = false;
-        return text;
     }
 }

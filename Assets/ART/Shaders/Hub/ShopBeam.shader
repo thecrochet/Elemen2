@@ -15,6 +15,8 @@ Shader "Elemento/Hub/ShopBeam"
         _LineAmount ("Line Strength", Range(0, 1)) = 0.25
         _LineCount ("Lines Along The Height", Float) = 7
         _LineSpeed ("Rise Speed", Float) = 0.25
+
+        [HideInInspector] _ExtraTime ("Extra Time", Float) = 0
     }
 
     SubShader
@@ -44,6 +46,7 @@ Shader "Elemento/Hub/ShopBeam"
                 float _LineAmount;
                 float _LineCount;
                 float _LineSpeed;
+                float _ExtraTime;   // sent by ShopStage: the clock of Unity stops while the shop is open
             CBUFFER_END
 
             struct Attributes
@@ -82,7 +85,7 @@ Shader "Elemento/Hub/ShopBeam"
                 float side = pow(abs(dot(normalize(IN.normalWS), toCamera)) + 1e-4, _Softness);
                 float up = pow(max(1.0 - IN.height.x, 0.0) + 1e-4, _FadeUp);
 
-                float wave = abs(frac(IN.height.x * _LineCount - _Time.y * _LineSpeed * _LineCount) - 0.5) * 2.0;
+                float wave = abs(frac(IN.height.x * _LineCount - (_Time.y + _ExtraTime) * _LineSpeed * _LineCount) - 0.5) * 2.0;
                 float lines = smoothstep(0.9, 1.0, wave) * _LineAmount;
 
                 return half4(_Color.rgb * _Strength * side * up * (1.0 + lines * 3.0), 0.0);

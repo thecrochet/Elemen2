@@ -6,65 +6,50 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// The skin shop menu: a slate in the style of the power cards, with a periodic table to choose from.
-// Left = the selected element, big and turning. Right = the table, the "?" square and the molecules, then a note.
-// Put it on an object that stays ACTIVE (the ShopCanvas) and give it the panel to show and hide.
+// ISO.EXE, the skin shop: a showroom at the real CPU socket. The list is on the left, the very big ball on the right.
+// This script is the head: it opens and closes, reads the buttons, writes the list and the plate, buys and equips.
+//   ShopCamera = the flight, ShopStage = the big ball, the roll and the orbits. They only move when this script tells them.
+// Put it on an object that stays ACTIVE (the ShopCanvas), with ShopCamera on the same object.
 //
-// Controls: arrows, WASD, d-pad or left stick = move in the table. Enter/Space/A = buy or equip. Esc/Backspace/B = back.
-// Q/E or the right stick = turn the ball. Mouse: point at a square, click to buy or equip.
-// While it is open the game is frozen (Time.timeScale = 0), like the level select.
+// Controls: up / down (arrows, W S, d-pad, left stick) = the list. Enter / Space / A = buy or wear. Esc / Backspace / B = leave.
+// Q / E or the right stick = turn the ball. Mouse: click a line to choose it, click it again (or the button) to buy or wear, wheel = scroll.
+// The game is frozen (Time.timeScale = 0) from the first frame until the camera is back: no button ever reaches the ball.
 //
-// The skins find their square by themselves (Number, in the Skin Catalog). Secret skins that are not earned yet are
-// NOT shown at all: their square looks like any other dark element.
+// Only the skins of the shop are listed. The secret ones and the ultimate one belong to the menu page ISOTOPES.
 // SETUP: GameObject > Elemento > Hub > Skin Shop builds and links everything.
+[DisallowMultipleComponent]
 public class ShopTerminal : MonoBehaviour
 {
-    [Serializable]
-    public class Cell
-    {
-        public RectTransform Root;
-        public Image Fill;
-        public Image Outline;
-        public RawImage Thumb;
-        public TMP_Text Symbol;
-    }
-
     [Header("Data")]
     public SkinCatalog Catalog;
 
-    [Header("Links")]
-    public GameObject Panel;
-    public RawImage PreviewImage;
-    public Camera PreviewCamera;
-    public Renderer PreviewBall;
-    [Tooltip("Takes one picture of the small balls when the menu opens.")]
-    public Camera ThumbCamera;
-    [Tooltip("The small balls, in a square block: one per square of the menu.")]
-    public Renderer[] ThumbBalls;
+    [Header("Words: the list")]
+    public string ArchiveWord = "SPECIMEN ARCHIVE";
+    public string TitleWord = "ISO.EXE";
+    [Tooltip("{0} = skins owned, {1} = all the skins of the shop.")]
+    public string SampleCountFormat = "SAMPLES {0} / {1}";
+    public string UnstableGroup = "UNSTABLE SAMPLES";
+    public string StableGroup = "STABLE SAMPLES";
+    public string ActiveWord = "ACTIVE";
+    public string SynthesizedWord = "SYNTHESIZED";
+    [Tooltip("{0} = the note.")]
+    public string NoteFormat = "<color=#FF9BEE>NOTE:</color> {0}";
 
-    [Header("Words")]
-    [Tooltip("The note when the menu opens.")]
-    public string FirstNote = "Select an element.";
-    public string EquippedWord = "EQUIPPED";
-    public string OwnedWord = "OWNED";
-    public string MysteryWord = "UNDISCOVERED";
-    public string BuyWord = "BUY";
-    public string EquipWord = "EQUIP";
+    [Header("Words: the plate under the ball")]
+    [Tooltip("{0} = the atomic number.")]
+    public string NumberFormat = "No. {0}";
+    public string MoleculeWord = "Molecule";
+    [Tooltip("The state of the skin you wear.")]
+    public string OwnedAndActive = "SYNTHESIZED // ACTIVE";
+    public string SynthesizeWord = "SYNTHESIZE";
     public string ConfirmWord = "CONFIRM";
-    public string ForSaleWord = "FOR SALE";
-    [Tooltip("{0} = skins owned, {1} = all the skins.")]
-    public string SkinCountFormat = "DATA // SKINS {0} / {1}";
-    [Header("The ultimate skin, before it is earned")]
-    public string MysterySymbol = "?";
-    public string MysteryName = "?????????";
-    public string MysteryNote = "Something is missing under francium.";
-    public string MysteryDenied = "Not for sale. 118 elements came before it.";
+    public string WearWord = "TRANSMUTE";
 
-    [Header("Notes")]
+    [Header("Words: the notes")]
     [Tooltip("{0} = the name of the skin.")]
-    public string EquippedNote = "{0} equipped.";
+    public string ActiveNote = "{0} is active.";
     [Tooltip("{0} = the name of the skin.")]
-    public string NewSkinNote = "Synthesis complete. {0} equipped.";
+    public string BoughtNote = "Synthesis complete. {0} is active.";
     [Tooltip("{0} = the price, {1} = the money's name.")]
     public string AskNote = "Synthesize for {0} {1}? Press again to confirm.";
     [Tooltip("{0} = how many are missing, {1} = the money's name.")]
@@ -74,61 +59,67 @@ public class ShopTerminal : MonoBehaviour
     public string BuyKey = "ENTER";
     public string BackKey = "ESC";
     public string TurnKey = "Q / E";
+    public string UpKey = "UP";
+    public string DownKey = "DOWN";
     public string PadBuyKey = "A";
     public string PadBackKey = "B";
-    public string PadTurnKey = "R STICK";
+    public string PadSpinKey = "RIGHT STICK";
+    public string PadUpKey = "UP";
+    public string PadDownKey = "DOWN";
     [Tooltip("{0} = the button, {1} = the word.")]
-    public string HintFormat = "<color=#FF9BEE>[{0}]</color> {1}";
+    public string KeyFormat = "[{0}] {1}";
+    public string UpHintWord = "ROLL BACK";
+    public string DownHintWord = "ROLL NEXT";
+    public string SpinHintWord = "SPIN";
+    public string BackHintWord = "LEAVE";
 
     [Header("Colours")]
-    public Color AccentColor = new Color(1f, 0.54f, 0.92f);
-    public Color EquippedColor = new Color(1f, 0.851f, 0.4f);
-    public Color OwnedColor = new Color(0.561f, 0.89f, 1f);
-    [Tooltip("The outline of a skin that is still for sale.")]
-    public Color ForSaleColor = new Color(0.561f, 0.89f, 1f, 0.45f);
-    public Color SelectedFill = new Color(0.29f, 0.09f, 0.26f, 1f);
-    public Color OwnedFill = new Color(0.05f, 0.2f, 0.28f, 1f);
-    public Color ForSaleFill = new Color(0.015f, 0.07f, 0.105f, 1f);
-
-    [Header("Places (pixels, from the top left of the slate)")]
-    [Tooltip("Hydrogen's square.")]
-    public Vector2 TableStart = new Vector2(402f, 210f);
-    [Tooltip("From one square to the next.")]
-    public float TableStep = 57.6f;
-    public float SquareSize = 54f;
-    [Tooltip("The square of the ultimate skin.")]
-    public Rect MysteryPlace = new Rect(402f, 632f, 70f, 70f);
-    [Tooltip("The first molecule. The next ones go to the right.")]
-    public Rect MoleculePlace = new Rect(978f, 632f, 106f, 70f);
-    public float MoleculeStep = 115.2f;
+    public Color GroupColor = new Color(1f, 0.608f, 0.933f);
+    public Color UnstableColor = new Color(0.78f, 0.86f, 0.9f);
+    public Color StableColor = new Color(0.561f, 0.89f, 1f);
+    public Color ActiveColor = new Color(1f, 0.608f, 0.933f);
+    public Color SelectedColor = Color.white;
 
     [Header("Feel")]
     [Tooltip("On = a purchase needs a second press.")]
     public bool ConfirmPurchase = true;
-    [Min(0f)] public float AutoSpin = 45f;
-    [Min(0f)] public float ManualSpin = 180f;
     [Min(0.1f)] public float HoldDelay = 0.35f;
     [Min(0.02f)] public float HoldRepeat = 0.12f;
-    [Range(256, 1024)] public int PreviewResolution = 768;
+    [Tooltip("Lines kept visible above and below the selected one while the list scrolls.")]
+    [Range(0, 5)] public int ScrollMargin = 2;
+    [Tooltip("The slate starts this many seconds after the camera leaves.")]
+    [Min(0f)] public float SlateDelay = 0.2f;
     [Tooltip("Seconds of the old-screen start-up. 0 = opens at once.")]
     [Min(0f)] public float BootTime = 0.45f;
 
     [Header("Parts (made by the builder)")]
+    public ShopCamera View;
+    public ShopStage Stage;
+    public GameObject Panel;
     [Tooltip("Everything written on the slate. It fades in after the frame.")]
     public CanvasGroup Content;
+    [Tooltip("The plate and the hints under the ball.")]
+    public CanvasGroup Plate;
     [Tooltip("Images that use the PowerCardGrid shader. Each one gets its own copy and the menu's clock.")]
     public Graphic[] ScreenGraphics;
-    public Cell[] Cells;
-    [Tooltip("The big letters of the left tile.")]
-    public TMP_Text SymbolText;
-    public TMP_Text NumberText;
+    public ShopRow[] Rows;
+    public RectTransform ScrollTrack;
+    public RectTransform ScrollHandle;
+    public TMP_Text ArchiveText;
+    public TMP_Text TitleText;
     public TMP_Text CountText;
     public TMP_Text BankText;
-    public TMP_Text NameText;
-    public TMP_Text StatusText;
-    public TMP_Text PriceText;
+    public RectTransform BankIcon;
     public TMP_Text NoteText;
-    public TMP_Text BuyHint;
+    public TMP_Text NameText;
+    public TMP_Text NumberText;
+    public TMP_Text StateText;
+    public TMP_Text PriceText;
+    public Image PriceIcon;
+    public RectTransform Button;
+    public TMP_Text ButtonText;
+    public TMP_Text UpHint;
+    public TMP_Text DownHint;
     public TMP_Text SpinHint;
     public TMP_Text BackHint;
 
@@ -137,58 +128,62 @@ public class ShopTerminal : MonoBehaviour
     private static readonly int RectSizeId = Shader.PropertyToID("_RectSize");
     private static readonly int CardTimeId = Shader.PropertyToID("_CardTime");
     private static readonly int BootId = Shader.PropertyToID("_Boot");
-    private static readonly int ExtraTimeId = Shader.PropertyToID("_ExtraTime");
 
+    private const float LongestFrame = 0.05f;   // a slow frame must not make the camera jump
+    private const int UnstableTitle = -1;       // lines that are not a skin
+    private const int StableTitle = -2;
+
+    private Canvas _canvas;
     private ShopPortal _portal;
     private CC_ELEMENTO _player;
-    private CabinetMenu _menu;
-    private RenderTexture _previewTexture;
-    private RenderTexture _thumbTexture;
-    private Material _previewMaterial;
-    private bool _previewHasClock;
     private Material[] _screenMaterials;
-    private readonly List<int> _shown = new List<int>();   // the skins on screen: _shown[i] is drawn by Cells[i]
-    private int _selected;           // place in _shown
-    private int _confirming = -1;
-    private Vector2Int _heldDirection;
+
+    private readonly List<int> _order = new List<int>();   // the skins, from the top of the list to the bottom
+    private readonly List<int> _lines = new List<int>();   // the same with the titles of the groups
+    private Comparison<int> _byPrice;
+    private int _selected;           // place in _order
+    private int _firstLine;          // the line shown by Rows[0]
+    private int _confirming = -1;    // a skin
+    private string _message = "";
+
+    private int _heldDirection;
     private float _nextRepeat;
     private int _openedFrame;
-    private int _thumbFrames;
     private float _time;
-    private bool _closing;
     private bool _usingPad;
-    private string _message = "";
-    private Vector2 _lastMouse;
+
+    // what was switched off, to give it back
+    private bool _on;                // from the opening until everything is given back
+    private bool _restartTime;
+    private CabinetMenu _menu;
+    private Canvas[] _hud;
+    private bool[] _hudWasOn;
     private CursorLockMode _previousLockMode;
     private bool _previousCursorVisible;
+    private readonly ShopHiddenBall _hiddenBall = new ShopHiddenBall();
+
+    private int SkinIndex => _order[_selected];
 
     private void Awake()
     {
-        if (Panel != null) Panel.SetActive(false);
-        if (PreviewCamera != null) PreviewCamera.enabled = false;
-        if (ThumbCamera != null) ThumbCamera.enabled = false;
+        // the Canvas is switched, not the Panel: an object cannot be switched while its parent is being switched off
+        _canvas = GetComponent<Canvas>();
+        if (_canvas != null) _canvas.enabled = false;
+        if (Panel != null) Panel.SetActive(true);
+        _byPrice = ComparePrice;
         CopyScreenMaterials();
+    }
+
+    private void OnDisable()
+    {
+        GiveBack(true);
     }
 
     private void OnDestroy()
     {
-        if (IsOpen || _closing) Time.timeScale = 1f;
-
-        Release(PreviewCamera, _previewTexture);
-        Release(ThumbCamera, _thumbTexture);
-        if (_previewMaterial != null) Destroy(_previewMaterial);
-
         if (_screenMaterials == null) return;
         foreach (Material material in _screenMaterials)
             if (material != null) Destroy(material);
-    }
-
-    private static void Release(Camera user, RenderTexture texture)
-    {
-        if (texture == null) return;
-        if (user != null) user.targetTexture = null;
-        texture.Release();
-        Destroy(texture);
     }
 
     // ------------------------------------------------------------------
@@ -196,14 +191,18 @@ public class ShopTerminal : MonoBehaviour
     // ------------------------------------------------------------------
     public void Open(ShopPortal portal, CC_ELEMENTO player)
     {
-        if (IsOpen || _closing || Time.timeScale == 0f) return;
+        RestartTime();   // opened again in the very frame it closed: finish the closing first
+        if (_on || !isActiveAndEnabled || Time.timeScale == 0f) return;
+        if (HubUnlockDirector.Instance != null && HubUnlockDirector.Instance.IsPlaying) return;
 
-        if (Catalog == null || Catalog.Count == 0 || Panel == null || Cells == null || Cells.Length == 0)
+        if (Catalog == null || Catalog.Count == 0 || Rows == null || Rows.Length == 0 || View == null || Stage == null)
         {
-            Debug.LogWarning("ShopTerminal: Catalog, Panel or Cells is missing. Run GameObject > Elemento > Hub > Skin Shop.", this);
+            Debug.LogWarning("ShopTerminal: Catalog, Rows, View or Stage is missing. Run GameObject > Elemento > Hub > Skin Shop.", this);
             return;
         }
 
+        _on = true;
+        IsOpen = true;
         _portal = portal;
         _player = player;
 
@@ -211,81 +210,147 @@ public class ShopTerminal : MonoBehaviour
         if (player != null && player.TryGetComponent(out KinematicCharacterMotor motor))
             motor.BaseVelocity = Vector3.zero;
 
+        Time.timeScale = 0f;
+        TakeEverything();
+
+        _time = 0f;
+        _confirming = -1;
+        _heldDirection = 0;
+        _openedFrame = Time.frameCount;
+
+        SortSkins();
+        _selected = Mathf.Max(0, _order.IndexOf(Catalog.EquippedIndex));   // a secret skin is not in the list: the base skin
+        _message = Catalog.Skins[SkinIndex].Description;
+        _firstLine = 0;
+
+        Stage.Open(SkinIndex, _selected, Catalog.Skins[SkinIndex].Material, true);
+        View.Take(player);
+
+        if (_canvas != null) _canvas.enabled = true;
+        AnimateScreen();
+        Redraw();
+        Sfx.Play(SfxType.MenuOpen);
+    }
+
+    // the camera flies back. The game restarts when it has arrived. Also works in the middle of the first flight
+    public void Close()
+    {
+        if (!IsOpen) return;
+
+        IsOpen = false;
+        if (_canvas != null) _canvas.enabled = false;
+        Stage.Close(Worn);
+        Sfx.Play(SfxType.MenuClose);
+    }
+
+    private Material Worn => Catalog != null && Catalog.Count > 0 ? Catalog.Skins[Catalog.EquippedIndex].Material : null;
+
+    // switches off all that must not react or be seen
+    private void TakeEverything()
+    {
         // the pause menu must not also react to Escape
         _menu = FindFirstObjectByType<CabinetMenu>();
-        if (_menu != null) _menu.enabled = false;
+        if (_menu != null && _menu.enabled) _menu.enabled = false;
+        else _menu = null;
 
         _previousLockMode = Cursor.lockState;
         _previousCursorVisible = Cursor.visible;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        _lastMouse = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
         _usingPad = Gamepad.current != null
                     && (Keyboard.current == null || Gamepad.current.lastUpdateTime > Keyboard.current.lastUpdateTime);
 
-        IsOpen = true;
-        Time.timeScale = 0f;
-        Panel.SetActive(true);
-        StartPreview();
+        // the same HUD as an unlock shot (the chip counter...)
+        _hud = HubUnlockDirector.Instance != null ? HubUnlockDirector.Instance.HideDuringShot : null;
+        int count = _hud != null ? _hud.Length : 0;
+        if (_hudWasOn == null || _hudWasOn.Length != count) _hudWasOn = new bool[count];
+        for (int i = 0; i < count; i++)
+        {
+            _hudWasOn[i] = _hud[i] != null && _hud[i].enabled;
+            if (_hudWasOn[i]) _hud[i].enabled = false;
+        }
 
-        _time = 0f;
-        Arrange();
-        _selected = Mathf.Max(0, _shown.IndexOf(Catalog.EquippedIndex));
-        _confirming = -1;
-        _heldDirection = Vector2Int.zero;
-        _message = FirstNote;
-        _openedFrame = Time.frameCount;
-
-        AnimateScreen();
-        ShowPreview();
-        ShowThumbs();
-        Redraw();
-        Sfx.Play(SfxType.MenuOpen);
+        _hiddenBall.Hide(_player);
     }
 
-    public void Close()
+    // THE ONLY WAY OUT: the end of the flight back, an error, the shop switched off, another scene. Safe to call twice.
+    // now = there is no next frame to count on (OnDisable, an error)
+    public void GiveBack(bool now)
     {
-        if (!IsOpen) return;
-
-        Sfx.Play(SfxType.MenuClose);
+        if (!_on) return;
+        _on = false;
         IsOpen = false;
-        _closing = true;   // time restarts at the end of the frame, so the same press is not also a jump
-        Panel.SetActive(false);
-        if (PreviewCamera != null) PreviewCamera.enabled = false;
-        HideThumbs();
+
+        if (_canvas != null) _canvas.enabled = false;
+        if (Stage != null) Stage.GiveBack(Worn);
+        if (View != null) View.GiveBack(now);
+        _hiddenBall.GiveBack();
+
+        for (int i = 0; _hud != null && i < _hudWasOn.Length && i < _hud.Length; i++)
+            if (_hudWasOn[i] && _hud[i] != null) _hud[i].enabled = true;
+        _hud = null;
 
         Cursor.lockState = _previousLockMode;
         Cursor.visible = _previousCursorVisible;
+
+        _restartTime = true;   // at the end of the frame, so the same press is not also a jump
+        if (now) RestartTime();
+    }
+
+    private void RestartTime()
+    {
+        if (!_restartTime) return;
+        _restartTime = false;
+        Time.timeScale = 1f;
+        if (_menu != null) _menu.enabled = true;
+        _menu = null;
     }
 
     private void LateUpdate()
     {
-        if (!_closing) return;
-
-        _closing = false;
-        Time.timeScale = 1f;
-        if (_menu != null) _menu.enabled = true;
+        RestartTime();
     }
 
     // ------------------------------------------------------------------
-    // INPUT
+    // EVERY FRAME
     // ------------------------------------------------------------------
     private void Update()
     {
-        if (!IsOpen) return;
+        if (!_on) return;
 
+        // whatever happens, the player never stays without camera or controls
+        try
+        {
+            Step();
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e, this);
+            GiveBack(true);
+        }
+    }
+
+    private void Step()
+    {
+        float dt = Mathf.Min(Time.unscaledDeltaTime, LongestFrame);
         Keyboard keys = Keyboard.current;
         Gamepad pad = Gamepad.current;
 
-        _time += Time.unscaledDeltaTime;
-        AnimateScreen();
-        SpinPreview(keys, pad);
+        if (IsOpen && Time.frameCount != _openedFrame) ReadButtons(keys, pad);
 
-        // the small balls only need one picture
-        if (_thumbFrames > 0 && --_thumbFrames == 0) HideThumbs();
+        View.Move(IsOpen, dt, Stage.BallPlace);
+        Stage.Move(dt, View.Amount, IsOpen ? ReadSpin(keys, pad) : 0f, View.DistanceOutOfPicture(Stage.BallSize * 0.5f));
 
-        if (Time.frameCount == _openedFrame) return;
+        if (IsOpen)
+        {
+            _time += dt;
+            AnimateScreen();
+        }
+        else if (View.IsHome) GiveBack(false);
+    }
 
+    private void ReadButtons(Keyboard keys, Gamepad pad)
+    {
         bool keyBack = keys != null && (keys.escapeKey.wasPressedThisFrame || keys.backspaceKey.wasPressedThisFrame);
         bool padBack = pad != null && (pad.buttonEast.wasPressedThisFrame || pad.startButton.wasPressedThisFrame);
         if (keyBack || padBack)
@@ -303,215 +368,192 @@ public class ShopTerminal : MonoBehaviour
             return;
         }
 
-        if (UpdateMouse()) return;
-
-        Move(keys, pad);
+        if (!ReadMouse()) ReadMove(keys, pad);
     }
 
-    // true = the mouse clicked something this frame
-    private bool UpdateMouse()
+    // true = the mouse did something this frame
+    private bool ReadMouse()
     {
         Mouse mouse = Mouse.current;
         if (mouse == null) return false;
 
+        float wheel = mouse.scroll.ReadValue().y;
+        if (Mathf.Abs(wheel) > 0.01f) Scroll(wheel > 0f ? -1 : 1);
+
+        if (!mouse.leftButton.wasPressedThisFrame) return false;
         Vector2 position = mouse.position.ReadValue();
-        bool moved = (position - _lastMouse).sqrMagnitude > 1f;
-        bool clicked = mouse.leftButton.wasPressedThisFrame;
-        _lastMouse = position;
+        _usingPad = false;
 
-        if (!moved && !clicked) return false;
-
-        if (clicked && Contains(BackHint, position))
+        if (Contains(BackHint != null ? BackHint.rectTransform : null, position))
         {
             Close();
             return true;
         }
-
-        if (clicked && Contains(BuyHint, position))
+        if (Contains(Button, position))
         {
             BuyOrEquip();
             return true;
         }
 
-        for (int i = 0; i < _shown.Count; i++)
+        for (int i = 0; i < Rows.Length; i++)
         {
-            // null camera: the canvas is Screen Space Overlay
-            if (!RectTransformUtility.RectangleContainsScreenPoint(Cells[i].Root, position, null)) continue;
+            int line = _firstLine + i;
+            if (line >= _lines.Count) break;
+            if (_lines[line] < 0 || !Contains(Rows[i].Rect, position)) continue;
 
-            if (i != _selected) Select(i);
-            if (clicked) BuyOrEquip();
-            return clicked;
+            int place = _order.IndexOf(_lines[line]);
+            if (place == _selected) BuyOrEquip();
+            else Select(place);
+            return true;
         }
 
-        return false;
+        return true;
     }
 
-    private static bool Contains(TMP_Text text, Vector2 position)
+    private static bool Contains(RectTransform rect, Vector2 position)
     {
-        return text != null && RectTransformUtility.RectangleContainsScreenPoint(text.rectTransform, position, null);
+        // null camera: the canvas is Screen Space Overlay
+        return rect != null && RectTransformUtility.RectangleContainsScreenPoint(rect, position, null);
     }
 
-    private void Move(Keyboard keys, Gamepad pad)
+    private void ReadMove(Keyboard keys, Gamepad pad)
     {
-        Vector2Int direction = Vector2Int.zero;
+        int direction = 0;   // 1 = down the list
+        bool byPad = false;
 
         if (keys != null)
         {
-            if (keys.leftArrowKey.isPressed || keys.aKey.isPressed) direction = Vector2Int.left;
-            else if (keys.rightArrowKey.isPressed || keys.dKey.isPressed) direction = Vector2Int.right;
-            else if (keys.upArrowKey.isPressed || keys.wKey.isPressed) direction = Vector2Int.up;
-            else if (keys.downArrowKey.isPressed || keys.sKey.isPressed) direction = Vector2Int.down;
+            if (keys.downArrowKey.isPressed || keys.sKey.isPressed) direction = 1;
+            else if (keys.upArrowKey.isPressed || keys.wKey.isPressed) direction = -1;
+        }
+        if (pad != null && direction == 0)
+        {
+            float stick = pad.leftStick.ReadValue().y;
+            if (pad.dpad.down.isPressed || stick < -0.5f) direction = 1;
+            else if (pad.dpad.up.isPressed || stick > 0.5f) direction = -1;
+            byPad = direction != 0;
         }
 
-        bool byPad = false;
-        if (pad != null && direction == Vector2Int.zero)
+        if (direction == 0)
         {
-            Vector2 stick = pad.leftStick.ReadValue();
-            if (pad.dpad.left.isPressed) stick = Vector2.left;
-            else if (pad.dpad.right.isPressed) stick = Vector2.right;
-            else if (pad.dpad.up.isPressed) stick = Vector2.up;
-            else if (pad.dpad.down.isPressed) stick = Vector2.down;
-
-            if (stick.magnitude > 0.5f)
-            {
-                byPad = true;
-                if (Mathf.Abs(stick.x) > Mathf.Abs(stick.y)) direction = stick.x > 0f ? Vector2Int.right : Vector2Int.left;
-                else direction = stick.y > 0f ? Vector2Int.up : Vector2Int.down;
-            }
-        }
-
-        if (direction == Vector2Int.zero)
-        {
-            _heldDirection = Vector2Int.zero;
+            _heldDirection = 0;
             return;
         }
 
         bool newPress = direction != _heldDirection;
         if (!newPress && Time.unscaledTime < _nextRepeat) return;
 
-        _usingPad = byPad;
         _heldDirection = direction;
         _nextRepeat = Time.unscaledTime + (newPress ? HoldDelay : HoldRepeat);
+        if (_usingPad != byPad)
+        {
+            _usingPad = byPad;
+            DrawPlate();
+        }
 
-        int next = FindNext(direction);
+        int next = Mathf.Clamp(_selected + direction, 0, _order.Count - 1);
         if (next != _selected) Select(next);
     }
 
-    // The closest skin in that direction: the empty squares are jumped over
-    private int FindNext(Vector2Int direction)
+    private float ReadSpin(Keyboard keys, Gamepad pad)
     {
-        Vector2 from = Cells[_selected].Root.anchoredPosition;
-        int best = _selected;
-        float bestScore = float.MaxValue;
-
-        for (int i = 0; i < _shown.Count; i++)
+        float spin = 0f;
+        if (keys != null)
         {
-            if (i == _selected) continue;
-
-            Vector2 way = Cells[i].Root.anchoredPosition - from;
-            float ahead = way.x * direction.x + way.y * direction.y;
-            if (ahead < SquareSize * 0.5f) continue;
-
-            float aside = Mathf.Abs(way.x * direction.y) + Mathf.Abs(way.y * direction.x);
-            float score = ahead + aside * 2f;
-            if (score >= bestScore) continue;
-
-            bestScore = score;
-            best = i;
+            if (keys.qKey.isPressed) spin += 1f;
+            if (keys.eKey.isPressed) spin -= 1f;
         }
-
-        return best;
+        if (pad != null)
+        {
+            float stick = pad.rightStick.ReadValue().x;
+            if (Mathf.Abs(stick) > 0.3f) spin -= stick;
+        }
+        return Mathf.Clamp(spin, -1f, 1f);
     }
 
     // ------------------------------------------------------------------
-    // THE TABLE: each skin goes to its square
+    // THE LIST
     // ------------------------------------------------------------------
-    private void Arrange()
+    // The skins for sale by price, then the owned ones: the base skin first, the others by price.
+    private void SortSkins()
     {
-        _shown.Clear();
-        int molecules = 0;
-
+        _order.Clear();
         for (int i = 0; i < Catalog.Count; i++)
+            if (i == 0 || Catalog.Skins[i].Source == SkinCatalog.SkinSource.Shop) _order.Add(i);
+        _order.Sort(_byPrice);
+
+        _lines.Clear();
+        int group = 0;
+        foreach (int index in _order)
         {
-            if (Catalog.IsHidden(i)) continue;
-
-            if (_shown.Count >= Cells.Length)
-            {
-                Debug.LogWarning("ShopTerminal: more skins than Cells (" + Cells.Length + "). The last ones are not shown.", this);
-                break;
-            }
-
-            PlaceCell(Cells[_shown.Count], Catalog.Skins[i], Catalog.IsMystery(i), ref molecules);
-            _shown.Add(i);
+            int title = Catalog.IsOwned(index) ? StableTitle : UnstableTitle;
+            if (title != group) _lines.Add(title);
+            group = title;
+            _lines.Add(index);
         }
-
-        for (int i = 0; i < Cells.Length; i++)
-            Cells[i].Root.gameObject.SetActive(i < _shown.Count);
     }
 
-    private void PlaceCell(Cell cell, SkinCatalog.Skin skin, bool mystery, ref int molecules)
+    private int ComparePrice(int a, int b)
     {
-        Rect place;
-        bool molecule = skin.Kind == SkinCatalog.SkinKind.Molecule;
+        if (a == b) return 0;
+        bool ownA = Catalog.IsOwned(a), ownB = Catalog.IsOwned(b);
+        if (ownA != ownB) return ownA ? 1 : -1;
+        if (a == 0 || b == 0) return a == 0 ? -1 : 1;
 
-        if (skin.Source == SkinCatalog.SkinSource.AllSecretLevels) place = MysteryPlace;
-        else if (molecule)
-        {
-            place = MoleculePlace;
-            place.x += MoleculeStep * molecules++;
-        }
-        else
-        {
-            Vector2Int square = PeriodicTable.Place(skin.Number);
-            place = new Rect(TableStart.x + square.x * TableStep, TableStart.y + square.y * TableStep, SquareSize, SquareSize);
-        }
-
-        cell.Root.anchoredPosition = new Vector2(place.x, -place.y);
-        cell.Root.sizeDelta = new Vector2(place.width, place.height);
-
-        // the letters: top left of an element, under a molecule, in the middle for the mystery
-        cell.Symbol.alignment = mystery ? TextAlignmentOptions.Center : molecule ? TextAlignmentOptions.Bottom : TextAlignmentOptions.TopLeft;
-        cell.Symbol.fontSize = mystery ? place.height * 0.7f : molecule ? 17f : 18f;
-        cell.Symbol.text = mystery ? MysterySymbol : skin.ShownSymbol;
-
-        RectTransform thumb = cell.Thumb.rectTransform;
-        float size = molecule ? place.height * 0.64f : place.height * 0.7f;
-        Vector2 corner = molecule ? new Vector2(0.5f, 1f) : new Vector2(1f, 0f);
-        thumb.anchorMin = thumb.anchorMax = thumb.pivot = corner;
-        thumb.anchoredPosition = molecule ? new Vector2(0f, -2f) : new Vector2(-2f, 2f);
-        thumb.sizeDelta = new Vector2(size, size);
-        cell.Thumb.enabled = !mystery && skin.Material != null;
+        SkinCatalog.Skin skinA = Catalog.Skins[a], skinB = Catalog.Skins[b];
+        if (skinA.Price != skinB.Price) return skinA.Price.CompareTo(skinB.Price);
+        if (skinA.Kind != skinB.Kind) return skinA.Kind.CompareTo(skinB.Kind);   // elements, then molecules
+        return a.CompareTo(b);
     }
-
-    // ------------------------------------------------------------------
-    // CHOOSE, BUY, EQUIP
-    // ------------------------------------------------------------------
-    private int SkinIndex => _shown[_selected];
 
     private void Select(int place)
     {
         _selected = place;
         _confirming = -1;
-        _message = Catalog.IsMystery(SkinIndex) ? MysteryNote : Catalog.Skins[SkinIndex].Description;
-        ShowPreview();
+        _message = Catalog.Skins[SkinIndex].Description;
+        ShowBall();
         Redraw();
         Sfx.Play(SfxType.MenuMove);
     }
 
+    private void ShowBall()
+    {
+        Stage.Choose(SkinIndex, _selected, Catalog.Skins[SkinIndex].Material, Catalog.IsOwned(SkinIndex));
+    }
+
+    // the mouse wheel: the selection does not move
+    private void Scroll(int lines)
+    {
+        int first = Mathf.Clamp(_firstLine + lines, 0, Mathf.Max(0, _lines.Count - Rows.Length));
+        if (first == _firstLine) return;
+        _firstLine = first;
+        DrawList();
+    }
+
+    private void KeepSelectedVisible()
+    {
+        int line = _lines.IndexOf(SkinIndex);
+        int most = Mathf.Max(0, _lines.Count - Rows.Length);
+        int margin = Mathf.Min(ScrollMargin, (Rows.Length - 1) / 2);
+
+        if (line - margin < _firstLine) _firstLine = line - margin;
+        if (line + margin > _firstLine + Rows.Length - 1) _firstLine = line + margin - Rows.Length + 1;
+        _firstLine = Mathf.Clamp(_firstLine, 0, most);
+    }
+
+    // ------------------------------------------------------------------
+    // BUY, WEAR
+    // ------------------------------------------------------------------
     private void BuyOrEquip()
     {
-        SkinCatalog.Skin skin = Catalog.Skins[SkinIndex];
+        int index = SkinIndex;
+        SkinCatalog.Skin skin = Catalog.Skins[index];
         string money = Catalog.Currency.ToString().ToLowerInvariant();
 
-        if (Catalog.IsMystery(SkinIndex))
-        {
-            _message = MysteryDenied;
-            Sfx.Play(SfxType.MenuDeny);
-        }
-        else if (Catalog.IsOwned(SkinIndex))
+        if (Catalog.IsOwned(index))
         {
             Equip(skin);
-            _message = string.Format(EquippedNote, skin.Name);
+            _message = string.Format(ActiveNote, skin.Name);
             Sfx.Play(SfxType.SkinEquip);
         }
         else if (ShopSave.Balance(Catalog.Currency) < skin.Price)
@@ -519,17 +561,22 @@ public class ShopTerminal : MonoBehaviour
             _message = string.Format(DeniedNote, skin.Price - ShopSave.Balance(Catalog.Currency), money);
             Sfx.Play(SfxType.MenuDeny);
         }
-        else if (ConfirmPurchase && _confirming != _selected)
+        else if (ConfirmPurchase && _confirming != index)
         {
-            _confirming = _selected;
+            _confirming = index;
             _message = string.Format(AskNote, skin.Price, money);
             Sfx.Play(SfxType.MenuConfirm);
         }
         else if (ShopSave.TryBuy(skin, Catalog.Currency))
         {
             Equip(skin);
-            _message = string.Format(NewSkinNote, skin.Name);
+            _message = string.Format(BoughtNote, skin.Name);
             Sfx.Play(SfxType.ShopPurchase);
+
+            // it moves to the other group: the choice stays on it
+            SortSkins();
+            _selected = _order.IndexOf(index);
+            ShowBall();
         }
 
         Redraw();
@@ -548,112 +595,6 @@ public class ShopTerminal : MonoBehaviour
         }
 
         if (_portal != null) _portal.RefreshDisplay();
-    }
-
-    // ------------------------------------------------------------------
-    // PREVIEW AND SMALL PICTURES
-    // ------------------------------------------------------------------
-    private void StartPreview()
-    {
-        if (PreviewCamera == null || PreviewImage == null) return;
-
-        if (_previewTexture == null)
-        {
-            // the smaller copies (mip maps) are read by the PowerCardGrid shader as a soft glow
-            _previewTexture = new RenderTexture(PreviewResolution, PreviewResolution, 24, RenderTextureFormat.DefaultHDR);
-            _previewTexture.useMipMap = true;
-            _previewTexture.autoGenerateMips = true;
-            _previewTexture.filterMode = FilterMode.Trilinear;
-            PreviewCamera.targetTexture = _previewTexture;
-            PreviewImage.texture = _previewTexture;
-        }
-
-        PreviewCamera.enabled = true;
-    }
-
-    private void ShowPreview()
-    {
-        if (PreviewBall == null) return;
-
-        // the mystery keeps its look secret
-        Material source = Catalog.IsMystery(SkinIndex) ? null : Catalog.Skins[SkinIndex].Material;
-        PreviewBall.enabled = source != null;
-        if (source == null) return;
-
-        if (_previewMaterial != null) Destroy(_previewMaterial);
-
-        // a private copy, so we can animate it while the game time is frozen
-        _previewMaterial = new Material(source);
-        _previewHasClock = _previewMaterial.HasProperty(ExtraTimeId);
-        PreviewBall.sharedMaterial = _previewMaterial;
-    }
-
-    // every skin shows its REAL look, bought or not
-    private void ShowThumbs()
-    {
-        if (ThumbCamera == null || ThumbBalls == null || ThumbBalls.Length == 0) return;
-
-        // the balls stand in a square block: 36 balls = 6 x 6
-        int side = Mathf.Max(1, Mathf.RoundToInt(Mathf.Sqrt(ThumbBalls.Length)));
-
-        if (_thumbTexture == null)
-        {
-            const int size = 96;
-            _thumbTexture = new RenderTexture(size * side, size * side, 16, RenderTextureFormat.ARGB32);
-            _thumbTexture.antiAliasing = 4;
-            ThumbCamera.targetTexture = _thumbTexture;
-
-            for (int i = 0; i < Cells.Length; i++)
-            {
-                Cells[i].Thumb.texture = _thumbTexture;
-                Cells[i].Thumb.uvRect = new Rect((float)(i % side) / side, 1f - (float)(i / side + 1) / side, 1f / side, 1f / side);
-            }
-        }
-
-        for (int i = 0; i < ThumbBalls.Length; i++)
-        {
-            if (ThumbBalls[i] == null) continue;
-
-            Material material = i < _shown.Count && !Catalog.IsMystery(_shown[i]) ? Catalog.Skins[_shown[i]].Material : null;
-            ThumbBalls[i].enabled = material != null;
-            if (material != null) ThumbBalls[i].sharedMaterial = material;
-        }
-
-        ThumbCamera.enabled = true;
-        _thumbFrames = 3;
-    }
-
-    private void HideThumbs()
-    {
-        _thumbFrames = 0;
-        if (ThumbCamera != null) ThumbCamera.enabled = false;
-        if (ThumbBalls == null) return;
-
-        foreach (Renderer ball in ThumbBalls)
-            if (ball != null) ball.enabled = false;
-    }
-
-    private void SpinPreview(Keyboard keys, Gamepad pad)
-    {
-        if (PreviewBall == null) return;
-
-        float manual = 0f;
-        if (keys != null)
-        {
-            if (keys.qKey.isPressed) manual += 1f;
-            if (keys.eKey.isPressed) manual -= 1f;
-        }
-        if (pad != null)
-        {
-            float stick = pad.rightStick.ReadValue().x;
-            if (Mathf.Abs(stick) > 0.3f) manual -= stick;
-        }
-
-        float speed = manual != 0f ? manual * ManualSpin : AutoSpin;
-        PreviewBall.transform.Rotate(0f, speed * Time.unscaledDeltaTime, 0f, Space.World);
-
-        if (_previewHasClock && _previewMaterial != null)
-            _previewMaterial.SetFloat(ExtraTimeId, Time.unscaledTime);
     }
 
     // ------------------------------------------------------------------
@@ -677,7 +618,8 @@ public class ShopTerminal : MonoBehaviour
 
     private void AnimateScreen()
     {
-        float boot = BootTime > 0f ? Mathf.Clamp01(_time / BootTime) : 1f;
+        float time = Mathf.Max(0f, _time - SlateDelay);
+        float boot = BootTime > 0f ? Mathf.Clamp01(time / BootTime) : 1f;
 
         for (int i = 0; i < _screenMaterials.Length; i++)
         {
@@ -688,10 +630,13 @@ public class ShopTerminal : MonoBehaviour
             material.SetVector(RectSizeId, new Vector4(rect.width, rect.height, 0f, 0f));
             material.SetFloat(CardTimeId, _time);
             material.SetFloat(BootId, boot);
+            ScreenGraphics[i].canvasRenderer.SetAlpha(time > 0f ? 1f : 0f);
         }
 
-        if (Content != null)
-            Content.alpha = Mathf.Clamp01((boot - 0.4f) / 0.6f);
+        // written only while it changes: the canvas is not rebuilt for nothing
+        float alpha = Mathf.Clamp01((boot - 0.4f) / 0.6f);
+        if (Content != null && Content.alpha != alpha) Content.alpha = alpha;
+        if (Plate != null && Plate.alpha != alpha) Plate.alpha = alpha;
     }
 
     // ------------------------------------------------------------------
@@ -699,50 +644,98 @@ public class ShopTerminal : MonoBehaviour
     // ------------------------------------------------------------------
     private void Redraw()
     {
-        int worn = Catalog.EquippedIndex;
-        int balance = ShopSave.Balance(Catalog.Currency);
+        KeepSelectedVisible();
+        DrawList();
+        DrawPlate();
+
         int owned = 0;
-        int total = 0;
+        foreach (int index in _order)
+            if (Catalog.IsOwned(index)) owned++;
 
-        for (int i = 0; i < _shown.Count; i++)
+        Write(ArchiveText, ArchiveWord);
+        Write(TitleText, TitleWord);
+        Write(CountText, string.Format(SampleCountFormat, owned, _order.Count));
+        Write(BankText, ShopSave.Balance(Catalog.Currency).ToString());
+        Write(NoteText, string.Format(NoteFormat, _message));
+
+        // the diamond stands just before the number, which is written from the right
+        if (BankIcon != null && BankText != null)
         {
-            int index = _shown[i];
-            bool mine = Catalog.IsOwned(index);
-            if (mine) owned++;
-            if (!Catalog.IsMystery(index)) total++;   // the count never tells that something is missing
-            DrawCell(Cells[i], i == _selected, index == worn, mine);
+            RectTransform bank = BankText.rectTransform;
+            BankIcon.anchoredPosition = new Vector2(
+                bank.anchoredPosition.x + bank.sizeDelta.x - BankText.preferredWidth - 12f - BankIcon.sizeDelta.x,
+                BankIcon.anchoredPosition.y);
         }
-
-        // the outline of the selected square must not be hidden by its neighbours
-        Cells[_selected].Root.SetAsLastSibling();
-
-        SkinCatalog.Skin skin = Catalog.Skins[SkinIndex];
-        bool mystery = Catalog.IsMystery(SkinIndex);
-        bool have = Catalog.IsOwned(SkinIndex);
-        bool equipped = SkinIndex == worn;
-
-        Write(SymbolText, mystery ? MysterySymbol : skin.ShownSymbol);
-        Write(NumberText, mystery ? "" : skin.ShownNumber);
-        Write(NameText, mystery ? MysteryName : skin.Name);
-        Write(StatusText, mystery ? MysteryWord : equipped ? EquippedWord : have ? OwnedWord : ForSaleWord);
-        Write(PriceText, mystery || have ? "-" : skin.Price.ToString());
-        Write(CountText, string.Format(SkinCountFormat, owned, total));
-        Write(BankText, balance.ToString());
-        Write(NoteText, _message);
-
-        string action = mystery ? MysteryWord
-            : equipped ? EquippedWord
-            : have ? EquipWord
-            : _confirming == _selected ? ConfirmWord : BuyWord;
-        Write(BuyHint, string.Format(HintFormat, _usingPad ? PadBuyKey : BuyKey, action));
-        Write(SpinHint, string.Format(HintFormat, _usingPad ? PadTurnKey : TurnKey, "SPIN"));
-        Write(BackHint, string.Format(HintFormat, _usingPad ? PadBackKey : BackKey, "BACK"));
     }
 
-    private void DrawCell(Cell cell, bool selected, bool worn, bool mine)
+    private void DrawList()
     {
-        cell.Fill.color = selected ? SelectedFill : mine ? OwnedFill : ForSaleFill;
-        cell.Outline.color = selected ? AccentColor : worn ? EquippedColor : mine ? OwnedColor : ForSaleColor;
+        int worn = Catalog.EquippedIndex;
+
+        for (int i = 0; i < Rows.Length; i++)
+        {
+            int line = _firstLine + i;
+            if (line >= _lines.Count)
+            {
+                Rows[i].ShowNothing();
+                continue;
+            }
+
+            int index = _lines[line];
+            if (index < 0)
+            {
+                Rows[i].ShowTitle(index == StableTitle ? StableGroup : UnstableGroup, GroupColor);
+                continue;
+            }
+
+            SkinCatalog.Skin skin = Catalog.Skins[index];
+            bool own = Catalog.IsOwned(index);
+            bool selected = index == SkinIndex;
+            Color ink = selected ? SelectedColor : index == worn ? ActiveColor : own ? StableColor : UnstableColor;
+            string state = index == worn ? ActiveWord : own ? SynthesizedWord : skin.Price.ToString();
+            Rows[i].ShowSkin(skin.ShownSymbol, skin.Name, state, !own, selected, ink, ink);
+        }
+
+        if (ScrollTrack == null || ScrollHandle == null) return;
+        bool scrolls = _lines.Count > Rows.Length;
+        if (ScrollTrack.gameObject.activeSelf != scrolls) ScrollTrack.gameObject.SetActive(scrolls);
+        if (!scrolls) return;
+        float height = ScrollTrack.rect.height;
+        ScrollHandle.sizeDelta = new Vector2(ScrollHandle.sizeDelta.x, height * Rows.Length / _lines.Count);
+        ScrollHandle.anchoredPosition = new Vector2(0f, -height * _firstLine / _lines.Count);
+    }
+
+    private void DrawPlate()
+    {
+        int index = SkinIndex;
+        SkinCatalog.Skin skin = Catalog.Skins[index];
+        bool own = Catalog.IsOwned(index);
+        bool worn = index == Catalog.EquippedIndex;
+
+        Write(NameText, skin.Name);
+        Write(NumberText, skin.Kind == SkinCatalog.SkinKind.Molecule ? MoleculeWord : string.Format(NumberFormat, skin.Number));
+        if (NumberText != null && NameText != null)
+        {
+            // the number follows the name
+            RectTransform name = NameText.rectTransform;
+            float width = Mathf.Min(NameText.preferredWidth, name.sizeDelta.x);
+            NumberText.rectTransform.anchoredPosition = new Vector2(name.anchoredPosition.x + width + 18f, NumberText.rectTransform.anchoredPosition.y);
+        }
+
+        Write(PriceText, own ? "" : skin.Price.ToString());
+        if (PriceIcon != null) PriceIcon.enabled = !own;
+        Write(StateText, !own ? "" : worn ? OwnedAndActive : SynthesizedWord);
+        if (StateText != null) StateText.color = worn ? ActiveColor : StableColor;
+
+        string action = worn ? ActiveWord : own ? WearWord : _confirming == index ? ConfirmWord : SynthesizeWord;
+        Write(ButtonText, string.Format(KeyFormat, _usingPad ? PadBuyKey : BuyKey, action));
+        if (Button != null && ButtonText != null)
+            Button.sizeDelta = new Vector2(ButtonText.preferredWidth + 56f, Button.sizeDelta.y);
+
+        Write(UpHint, string.Format(KeyFormat, _usingPad ? PadUpKey : UpKey, UpHintWord));
+        Write(DownHint, string.Format(KeyFormat, _usingPad ? PadDownKey : DownKey, DownHintWord));
+        Write(SpinHint, string.Format(KeyFormat, _usingPad ? PadSpinKey : TurnKey, SpinHintWord));
+        Write(BackHint, string.Format(KeyFormat, _usingPad ? PadBackKey : BackKey, BackHintWord));
     }
 
     private static void Write(TMP_Text text, string words)
@@ -766,6 +759,12 @@ public class ShopTerminal : MonoBehaviour
     {
         if (Catalog == null) return;
         ShopSave.Reset(Catalog);
-        if (IsOpen) Redraw();
+        if (!IsOpen) return;
+
+        int index = SkinIndex;
+        SortSkins();
+        _selected = _order.IndexOf(index);
+        ShowBall();
+        Redraw();
     }
 }

@@ -30,6 +30,9 @@ Shader "Elemento/Ball/Christmas_TreeGlobe"
         _GlassGloss ("Glass Reflection Strength", Range(0, 2.5)) = 1.35
         [HDR] _RimGlowColor ("Glass Rim Glow (HDR)", Color) = (0.65, 0.95, 1.35, 1)
         _FresnelPower ("Rim Fresnel Power", Range(1.5, 8.0)) = 3.6
+
+        // Set by the skin shop: Unity's clock stands still while the game is paused
+        [HideInInspector] _ExtraTime ("Extra Time", Float) = 0
     }
 
     SubShader
@@ -81,6 +84,7 @@ Shader "Elemento/Ball/Christmas_TreeGlobe"
                 float _GlassGloss;
                 float4 _RimGlowColor;
                 float _FresnelPower;
+                float _ExtraTime;
             CBUFFER_END
 
             struct Attributes
@@ -274,7 +278,7 @@ Shader "Elemento/Ball/Christmas_TreeGlobe"
             half4 frag(Varyings IN) : SV_Target
             {
                 BallDissolveClip(IN.positionWS);
-                float t = _Time.y;
+                float t = _Time.y + _ExtraTime;
                 float3 V_ws = normalize(_WorldSpaceCameraPos - IN.positionWS);
                 float3 N_ws = normalize(IN.normalWS);
 

@@ -28,6 +28,9 @@ Shader "Elemento/Ball/BaseSpark"
         [HDR] _RingColor ("Ring Color", Color) = (2, 1.6, 0.4, 1)
         _RingWidth ("Ring Width", Range(0.002, 0.05)) = 0.012
         _RingSpeed ("Ring Drift Speed", Float) = 0.4
+
+        // Set by the skin shop: Unity's clock stands still while the game is paused
+        [HideInInspector] _ExtraTime ("Extra Time", Float) = 0
     }
 
     SubShader
@@ -67,12 +70,13 @@ Shader "Elemento/Ball/BaseSpark"
                 float4 _RingColor;
                 float _RingWidth;
                 float _RingSpeed;
+                float _ExtraTime;
             CBUFFER_END
 
             // The pattern on ONE side of the ball. u = the point on the ball.
             float4 Layer(float3 u)
             {
-                float t = _Time.y;
+                float t = _Time.y + _ExtraTime;
 
                 // lightning: the thin line where the animated noise crosses 0.5
                 float n = fbm3(u * _BoltScale + float3(0, t * _BoltSpeed, 0));
@@ -106,7 +110,7 @@ Shader "Elemento/Ball/BaseSpark"
                 float4 back = Layer(v.back);
 
                 // the core: bright in the middle of the ball, seen through the glass
-                float pulse = 1.0 + _PulseAmount * sin(_Time.y * _PulseSpeed);
+                float pulse = 1.0 + _PulseAmount * sin((_Time.y + _ExtraTime) * _PulseSpeed);
                 float x = v.impact / _CoreSize;
                 float core = exp(-x * x) * pulse;
                 float4 mid = float4(_CoreColor.rgb * core, saturate(core) * 0.6);
