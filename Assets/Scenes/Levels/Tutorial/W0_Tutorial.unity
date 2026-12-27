@@ -6409,10 +6409,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MainMenu
   HubSceneName: HUB
   NewGameSceneName: W0_Tutorial
+  FilesPage: {fileID: 0}
+  FilesTitleText: {fileID: 0}
+  FilesStatusText: {fileID: 0}
+  FileButtons: []
+  CopyButton: {fileID: 0}
+  EraseButton: {fileID: 0}
+  FilesOptionsButton: {fileID: 0}
+  FilesQuitButton: {fileID: 0}
+  FileRows: []
+  Balls: {fileID: 0}
+  NewGameText: NEW GAME
+  EmptyText: EMPTY
+  EraseColor: {r: 1, g: 0.29, b: 0.37, a: 1}
+  PickTitle: SELECT A FILE
+  CopyFromTitle: COPY WHICH FILE?
+  CopyToTitle: COPY FILE {0} TO...
+  EraseTitle: ERASE WHICH FILE?
+  RestoredMessage: FILE_0{0} CORRUPTED. BACKUP RESTORED.
+  LostMessage: FILE_0{0} CORRUPTED. NO BACKUP FOUND.
   Worlds: []
-  ShopCatalog: {fileID: 0}
-  ExtraSceneNames: []
-  HubLockIds: []
   BlinkSpeed: 1
   FadeTime: 0.4
   PulseInsteadOfBlink: 1
@@ -16473,7 +16489,7 @@ MonoBehaviour:
   DiveTime: 0.6
   DiveDistance: 6
   CenterHeight: 0.9
-  TestAs: 2
+  TestAs: 0
 --- !u!65 &1937629354
 BoxCollider:
   m_ObjectHideFlags: 0

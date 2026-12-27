@@ -38,10 +38,28 @@ public class MainMenu : MonoBehaviour
     [Tooltip("QUIT, and CANCEL while a file is being copied or erased.")]
     public Button FilesQuitButton;
 
+    [Tooltip("The look of the 3 files: ball, bar and icons. Empty = one line of text per file.")]
+    public FileRow[] FileRows;
+    [Tooltip("The balls with the skin of each file.")]
+    public FileBalls Balls;
+    [Tooltip("The dark layer behind the files, the options and the question.")]
+    public Graphic Backdrop;
+
     [Header("Save files texts")]
-    [Tooltip("{0} = number, {1} = total %, {2} = chips, {3} = diamonds, {4} = atoms. <pos=30%> = where a column starts on the line.")]
-    public string FileLine = "FILE {0}<pos=17%>{1}%<pos=30%>CHIPS {2}<pos=50%>DIAMONDS {3}<pos=76%>ATOMS {4}";
-    public string EmptyFileLine = "FILE {0}<pos=17%>EMPTY";
+    [Tooltip("An empty file, when choosing where to play.")]
+    public string NewGameText = "NEW GAME";
+    [Tooltip("An empty file, while a file is copied or erased.")]
+    public string EmptyText = "EMPTY";
+    [Tooltip("The color of the title and of the selected file while erasing.")]
+    public Color EraseColor = new Color(1f, 0.29f, 0.37f, 1f);
+    [Tooltip("The same while copying.")]
+    public Color CopyColor = new Color(1f, 0.76f, 0.2f, 1f);
+    [Tooltip("How dark the hub is behind the files (0 = as before, 1 = black).")]
+    [Range(0f, 1f)] public float BackdropAlpha = 0.95f;
+    [Tooltip("Seconds the dark layer takes to open on the hub when a file is chosen.")]
+    [Min(0.01f)] public float BackdropOpenTime = 0.25f;
+    [Tooltip("How much red or amber the dark layer takes while erasing or copying.")]
+    [Range(0f, 0.5f)] public float BackdropTint = 0.16f;
     public string PickTitle = "SELECT A FILE";
     public string CopyFromTitle = "COPY WHICH FILE?";
     public string CopyToTitle = "COPY FILE {0} TO...";
@@ -141,6 +159,7 @@ public class MainMenu : MonoBehaviour
     private bool _fullscreen;
     private bool _startSwitchedOn;   // the pause action was off: we switch it off again when we leave
     private GameObject _shownSelection;
+    private float _quitX;            // where QUIT stands (CANCEL takes the middle)
     private readonly Dictionary<Button, string> _labels = new Dictionary<Button, string>();
 
     // ------------------------------------------------------------------
@@ -185,6 +204,7 @@ public class MainMenu : MonoBehaviour
         if (WebBuild.IsWeb) CentreWithoutQuit();
         Hook(FilesQuitButton, () => { if (_fileMode == FileMode.Play) Quit(); else CancelFileMode(); });
 
+        PrepareFileParts();
         ApplyLook();
     }
 
@@ -212,6 +232,7 @@ public class MainMenu : MonoBehaviour
 
     private void OnDisable()
     {
+        if (Balls != null) Balls.Close();
         ButtonPrompt.DeviceChanged -= WriteStartMessage;
         if (_startSwitchedOn && StartAction != null) StartAction.action.Disable();
         _startSwitchedOn = false;
@@ -261,13 +282,15 @@ public class MainMenu : MonoBehaviour
 
         foreach (TMP_Text text in GetComponentsInChildren<TMP_Text>(true))
         {
-            text.color = TextColor;
             if (Font != null) text.font = Font;
+            text.color = TextColor;
         }
 
         // the selected button is a solid bar, the others are invisible
         foreach (Button button in GetComponentsInChildren<Button>(true))
         {
+            if (HasOwnLook(button)) continue;
+
             ColorBlock colors = button.colors;
             Color clear = TextColor;
             clear.a = 0f;
@@ -456,7 +479,11 @@ public class MainMenu : MonoBehaviour
         SetActive(OptionsPage, page == Page.Options);
         SetActive(ConfirmPage, page == Page.Confirm);
 
+        if (page != Page.Files && Balls != null) Balls.Close();
+
         SetStatus("");
+        if (QuestionText != null) QuestionText.color = AccentColor;
+        ShowBackdrop(page == Page.Files || page == Page.Options || page == Page.Confirm);
         if (page == Page.Main) FillMainPage();
         if (page == Page.Files) FillFilesPage();
         if (page == Page.Options) FillOptionsPage();
@@ -554,6 +581,8 @@ public class MainMenu : MonoBehaviour
         dark.a = 1f;
         Color dimmed = TextColor;
         dimmed.a = 0.35f;
+
+        RefreshFileParts(selected);
 
         foreach (KeyValuePair<Button, string> pair in _labels)
         {
@@ -704,6 +733,7 @@ public class MainMenu : MonoBehaviour
         bool picking = _fileMode == FileMode.Play;
         bool anyUsed = false;
         string message = "";
+        Material[] skins = new Material[FileButtons.Length];
 
         for (int i = 0; i < FileButtons.Length; i++)
         {
@@ -711,30 +741,152 @@ public class MainMenu : MonoBehaviour
             bool used = SaveFile.HasProgress(file);
             anyUsed |= used;
 
-            SetRow(FileButtons[i], used ? DescribeFile(file) : string.Format(EmptyFileLine, file));
+            FileRow.Data data = ReadFile(file, used, out skins[i]);
+            if (Row(i) != null) Row(i).Fill(file, data);
+            else SetRow(FileButtons[i], "FILE " + file + "   " + (used ? data.Percent + "%" : data.EmptyText));
 
             if (FileButtons[i] != null)
                 FileButtons[i].interactable = picking || (_fileMode == FileMode.CopyTo ? file != _copyFrom : used);
 
-            if (SaveFile.WasRestored(file)) message += string.Format(RestoredMessage, file) + "\n";
-            else if (SaveFile.WasLost(file)) message += string.Format(LostMessage, file) + "\n";
+            if (SaveFile.WasRestored(file)) message += string.Format(RestoredMessage, file) + "   ";
+            else if (SaveFile.WasLost(file)) message += string.Format(LostMessage, file) + "   ";
         }
 
         // while a file is copied or erased, only the files and CANCEL are left
         foreach (Button button in new[] { CopyButton, EraseButton, FilesOptionsButton })
             if (button != null) button.gameObject.SetActive(picking);
 
+        if (picking)
+        {
+            SetAction(CopyButton, MenuShapeGraphic.ShapeType.Copy, "COPY");
+            SetAction(EraseButton, MenuShapeGraphic.ShapeType.Trash, "ERASE");
+            SetAction(FilesOptionsButton, MenuShapeGraphic.ShapeType.Gear, "OPTIONS");
+        }
+
         if (CopyButton != null) CopyButton.interactable = anyUsed;
         if (EraseButton != null) EraseButton.interactable = anyUsed;
-        SetRow(FilesQuitButton, picking ? "QUIT" : "CANCEL");
-        if (WebBuild.IsWeb && FilesQuitButton != null) FilesQuitButton.gameObject.SetActive(!picking);   // no QUIT in a browser, but CANCEL stays
+        ShowQuitOrCancel(picking);
 
         if (FilesTitleText != null)
+        {
             FilesTitleText.text = _fileMode == FileMode.CopyFrom ? CopyFromTitle
                 : _fileMode == FileMode.CopyTo ? string.Format(CopyToTitle, _copyFrom)
                 : _fileMode == FileMode.Erase ? EraseTitle : PickTitle;
+            FilesTitleText.color = AccentColor;
+        }
+
+        if (Balls != null && HasRows)
+        {
+            RawImage[] images = new RawImage[FileRows.Length];
+            for (int i = 0; i < images.Length; i++) images[i] = Row(i) != null ? Row(i).Ball : null;
+            Balls.Open(images, skins);
+        }
 
         if (picking) SetStatus(message.TrimEnd());
+    }
+
+    private FileRow.Data ReadFile(int file, bool used, out Material skin)
+    {
+        skin = null;
+        FileRow.Data data = new FileRow.Data { Used = used, EmptyText = _fileMode == FileMode.Play ? NewGameText : EmptyText };
+        if (!used) return data;
+
+        // every script below reads this file, not the one being played
+        using (SaveFile.LookAt(file))
+        {
+            LevelProgress.Totals totals = LevelProgress.GameTotals(Worlds);
+            data.Percent = totals.Percent;
+            data.Chips = totals.Chips;
+            data.Diamonds = totals.Diamonds;
+            data.Atoms = NoteLibrary.RecoveredCount();
+            if (Balls != null) skin = Balls.EquippedSkin();
+        }
+
+        return data;
+    }
+
+    // ---- the look of the files page ----
+    private bool HasRows => FileRows != null && FileRows.Length > 0;
+    private Color AccentColor => _fileMode == FileMode.Erase ? EraseColor : _fileMode == FileMode.Play ? TextColor : CopyColor;
+
+    private void ShowBackdrop(bool show)
+    {
+        if (Backdrop == null) return;
+
+        Backdrop.gameObject.SetActive(show);
+        Color dark = _fileMode == FileMode.Play ? Color.black : Color.Lerp(Color.black, AccentColor, BackdropTint);
+        dark.a = BackdropAlpha;
+        Backdrop.color = dark;
+    }
+
+    private FileRow Row(int index)
+    {
+        return FileRows != null && index >= 0 && index < FileRows.Length ? FileRows[index] : null;
+    }
+
+    private static bool HasOwnLook(Button button)
+    {
+        return button != null && (button.GetComponent<FileRow>() != null || button.GetComponent<FileActionButton>() != null);
+    }
+
+    // these buttons draw themselves: no "> " in front of them
+    private void PrepareFileParts()
+    {
+        if (FileButtons != null)
+            foreach (Button button in FileButtons)
+                if (HasOwnLook(button)) _labels.Remove(button);
+
+        foreach (Button button in new[] { CopyButton, EraseButton, FilesOptionsButton, FilesQuitButton })
+            if (HasOwnLook(button)) _labels.Remove(button);
+
+        if (FilesQuitButton != null) _quitX = ((RectTransform)FilesQuitButton.transform).anchoredPosition.x;
+    }
+
+    private static void SetAction(Button button, MenuShapeGraphic.ShapeType icon, string word)
+    {
+        if (button != null && button.TryGetComponent(out FileActionButton action)) action.SetContent(icon, word);
+    }
+
+    private void ShowQuitOrCancel(bool quit)
+    {
+        if (FilesQuitButton == null) return;
+
+        // no QUIT in a browser, but CANCEL stays
+        FilesQuitButton.gameObject.SetActive(!quit || !WebBuild.IsWeb);
+
+        if (!FilesQuitButton.TryGetComponent(out FileActionButton action))
+        {
+            SetRow(FilesQuitButton, quit ? "QUIT" : "CANCEL");
+            return;
+        }
+
+        action.SetContent(quit ? MenuShapeGraphic.ShapeType.Power : MenuShapeGraphic.ShapeType.Cross, quit ? "QUIT" : "CANCEL");
+        RectTransform rect = (RectTransform)FilesQuitButton.transform;
+        rect.anchoredPosition = new Vector2(quit ? _quitX : 0f, rect.anchoredPosition.y);
+    }
+
+    // The cursor moved or the page changed: the selected file lights up (red while erasing) and its ball turns
+    private void RefreshFileParts(GameObject selected)
+    {
+        if (_page != Page.Files || !HasRows) return;
+
+        int chosen = -1;
+        for (int i = 0; i < FileButtons.Length; i++)
+        {
+            if (FileButtons[i] == null || Row(i) == null) continue;
+            bool isSelected = FileButtons[i].gameObject == selected;
+            if (isSelected) chosen = i;
+            Row(i).Refresh(isSelected, FileButtons[i].interactable, TextColor, AccentColor,
+                           _fileMode == FileMode.CopyTo && i + 1 == _copyFrom);
+        }
+
+        if (Balls != null) Balls.Select(chosen);
+
+        Color dark = ScreenColor;
+        dark.a = 1f;
+        foreach (Button button in new[] { CopyButton, EraseButton, FilesOptionsButton, FilesQuitButton })
+            if (button != null && button.TryGetComponent(out FileActionButton action))
+                action.Refresh(button.gameObject == selected, button.interactable, TextColor, dark);
     }
 
     // web: COPY / ERASE / OPTIONS take the middle of the line, QUIT is not there
@@ -750,15 +902,6 @@ public class MainMenu : MonoBehaviour
             if (button == null) continue;
             RectTransform rect = (RectTransform)button.transform;
             rect.anchoredPosition = new Vector2(rect.anchoredPosition.x + half, rect.anchoredPosition.y);
-        }
-    }
-
-    private string DescribeFile(int file)
-    {
-        using (SaveFile.LookAt(file))
-        {
-            LevelProgress.Totals totals = LevelProgress.GameTotals(Worlds);
-            return string.Format(FileLine, file, totals.Percent, totals.Chips, totals.Diamonds, NoteLibrary.RecoveredCount());
         }
     }
 
@@ -782,7 +925,7 @@ public class MainMenu : MonoBehaviour
     private void SetStatus(string message)
     {
         if (StatusText != null) StatusText.text = message;
-        if (FilesStatusText != null) FilesStatusText.text = message;
+        if (FilesStatusText != null) FilesStatusText.text = message.Replace("\n", "  ");   // one line between the title and the files
     }
 
     // Already in the hub (its title screen): no load, the title dives into the hub
@@ -794,6 +937,27 @@ public class MainMenu : MonoBehaviour
             EventSystem.current.SetSelectedGameObject(null);
 
         SaveFile.SaveNow();
+        StartCoroutine(DiveIntoHub());
+    }
+
+    // the files go, the dark layer opens on the hub, then the title dives in
+    private IEnumerator DiveIntoHub()
+    {
+        if (Backdrop != null && Backdrop.gameObject.activeSelf)
+        {
+            SetActive(FilesPage, false);
+            SetActive(MainPage, false);
+            if (Balls != null) Balls.Close();
+
+            Color dark = Backdrop.color;
+            for (float t = 0f; t < BackdropOpenTime; t += Time.unscaledDeltaTime)
+            {
+                Backdrop.color = new Color(dark.r, dark.g, dark.b, dark.a * (1f - t / BackdropOpenTime));
+                yield return null;
+            }
+            Backdrop.gameObject.SetActive(false);
+        }
+
         EnterHubRequested?.Invoke();
     }
 
