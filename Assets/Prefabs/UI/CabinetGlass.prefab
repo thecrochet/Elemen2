@@ -154,8 +154,8 @@ MonoBehaviour:
   Reactions:
   - Name: Dash
     Event: 4
-    ColorSplit: 0.35
-    Glitch: 0.3
+    ColorSplit: 0
+    Glitch: 0
     EdgeLight: 0
     EdgeColor: {r: 1, g: 0.45, b: 0.1, a: 1}
     Duration: 0.14
@@ -182,11 +182,11 @@ MonoBehaviour:
     Duration: 0.2
   - Name: Death
     Event: 10
-    ColorSplit: 1
-    Glitch: 1
+    ColorSplit: 0.35
+    Glitch: 0.3
     EdgeLight: 0
     EdgeColor: {r: 1, g: 0.2, b: 0.1, a: 1}
-    Duration: 0.16
+    Duration: 0.14
   - Name: GateCross
     Event: 28
     ColorSplit: 0.4
