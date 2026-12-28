@@ -1925,7 +1925,7 @@ MonoBehaviour:
   - Platforms
   - Collectibles
   - PROPS
-  FitMargin: 4
+  FitMargin: 85
   WaveExtra: 40
   Title: {fileID: 0}
   TitleView: {fileID: 0}
@@ -2879,7 +2879,7 @@ MonoBehaviour:
   ExtraRoots: []
   BiteDistance: 6
   SinkDepth: 2
-  AfterShaderMelt: 11
+  AfterShaderMelt: 16
   MeltShaderName: Elemento/NeonGridHeatMelt
   BiteBurst: {fileID: 0}
   BurstCount: 14
@@ -3210,8 +3210,8 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 600, y: 0}
-  m_Pivot: {x: 0.5, y: 0.5}
+  m_SizeDelta: {x: 800, y: 0}
+  m_Pivot: {x: 0, y: 0.5}
 --- !u!1 &1796737524
 GameObject:
   m_ObjectHideFlags: 0
@@ -3541,14 +3541,20 @@ MonoBehaviour:
   BossRoot: {fileID: 904518326}
   OptionalHeatWave: {fileID: 6679057352041355155}
   Style: 0
+  HideDuringReveal: 1
   BoilDuringWave: 1
   BoilJitter: 0.6
   BoilRise: 14
   BoilPulseSpeed: 12
-  LungeDuration: 0.65
+  RumbleTime: 0.7
+  RumbleDegrees: 0.35
+  RiseTime: 0.9
+  RiseDistance: 45
+  RiseScreenFill: 0.7
+  LoomTime: 0.55
+  LungeDuration: 0.15
   StopDistanceFromCamera: 9
-  LungeArcOffsetY: -12
-  LungeScaleAtCamera: 0.45
+  LungeScreenFill: 1.6
   DyingDuration: 0.75
   HitStopDuration: 0.1
   DrainColor: {r: 0.85, g: 0.92, b: 1, a: 1}
@@ -3556,6 +3562,7 @@ MonoBehaviour:
   InflateMaxScale: 1.55
   DyingTremble: 0.45
   ShakeStrength: 1.6
+  ShakeDegrees: 1.4
   ShakeDuration: 0.55
   FlashesOffShakeScale: 0.35
   ImpactFlashAlpha: 0.85

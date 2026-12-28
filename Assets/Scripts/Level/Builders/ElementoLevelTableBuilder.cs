@@ -60,6 +60,10 @@ using Elemento.Audio;
 // BOSS SYSTEMS
 //   A root object named "BossSystems" (the boss template's container for the alert card, the ceremony, the heat
 //   wave, the melter...) is NEVER cleared, never searched for leftovers, even if a table uses it as a Parent.
+//   LOCK: a table can only MOVE an object that is inside BossSystems, and write the fields listed for it in
+//   "BossDesignFields" (HeatWave: its speeds, zones, gaps, start and end). Any other field is ignored, with a grey line in the
+//   report: size, colors, melt, glow, sounds and the finale are set in Unity only.
+//   The Speed Zones of the table replace the whole list. A HeatWave row with no zone = no zones (not the ones of the prefab).
 //
 // TABLE COLUMNS (names are not case sensitive; extra columns are ignored)
 //   Step      a label, e.g. 1.4         (used in the object name only when the row has no Name)
@@ -146,6 +150,13 @@ public class ElementoLevelTableBuilder : EditorWindow
     private const string BossTemplatePath = "Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity";
     private const string BossSuffix = "_BOSS";
     private static readonly string[] ProtectedRoots = { "BossSystems" };
+
+    // The only fields a table may write on an object inside BossSystems. An object that is not here can only be moved.
+    // A new boss (DEFENDER, FAN...): add one line with its name and its gameplay fields.
+    private static readonly Dictionary<string, string[]> BossDesignFields = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "HeatWave", new[] { "StartDelay", "DefaultSpeed", "DefaultIntensity", "SpeedZones", "CatchUpGap", "CatchUpSpeed", "RestartGap", "EndX" } }
+    };
     private const string DefaultParent = "Environment";
     private const string PropsParent = "PROPS";
     private const string PrefKey = "Elemento.LevelTable.LastFolder";
@@ -696,6 +707,52 @@ public class ElementoLevelTableBuilder : EditorWindow
         }
         why = "default";
         return TemplatePath;
+    }
+
+    // Inside BossSystems: removes from the row every field that is not a design field of this object.
+    private static void KeepBossDesignFields(Item it, GameObject found, string who, List<Msg> report)
+    {
+        if (string.IsNullOrEmpty(it.Set) || !IsProtectedRoot(found.transform.root.name)) return;
+
+        BossDesignFields.TryGetValue(found.name, out string[] allowed);
+        List<string> kept = new List<string>();
+        List<string> ignored = new List<string>();
+
+        foreach (string pair in SplitPairs(it.Set))
+        {
+            int eq = pair.IndexOf('=');
+            string key = (eq > 0 ? pair.Substring(0, eq) : pair).Trim();
+
+            // "HeatWave.EndX" is EndX, "SpeedZones[0].FromX" is SpeedZones. "HeatWaveLook.Active" stays as it is: not in the list.
+            string field = key;
+            if (field.StartsWith(found.name + ".", StringComparison.OrdinalIgnoreCase)) field = field.Substring(found.name.Length + 1);
+            int bracket = field.IndexOf('[');
+            if (bracket > 0) field = field.Substring(0, bracket).Trim();
+
+            if (allowed != null && allowed.Contains(field, StringComparer.OrdinalIgnoreCase)) kept.Add(pair);
+            else ignored.Add(key);
+        }
+
+        if (ignored.Count == 0) return;
+
+        it.Set = string.Join("; ", kept);
+        report.Add(new Msg { Level = 0, Text = who + ": " + string.Join(", ", ignored) + " ignored. This part of the boss is set in Unity only." });
+    }
+
+    // The table is the whole list of zones: a HeatWave row that sets values but has no zone empties the list
+    // (without this, the zones saved in the prefab would stay active in a new boss level).
+    private static void ClearUnusedSpeedZones(GameObject found, string set)
+    {
+        if (string.IsNullOrEmpty(set) || !IsProtectedRoot(found.transform.root.name)) return;
+        if (set.IndexOf("SpeedZones", StringComparison.OrdinalIgnoreCase) >= 0) return;
+        if (!found.TryGetComponent(out HeatWave wave)) return;
+
+        SerializedObject so = new SerializedObject(wave);
+        SerializedProperty zones = so.FindProperty("SpeedZones");
+        if (zones == null || zones.arraySize == 0) return;
+
+        zones.arraySize = 0;
+        so.ApplyModifiedProperties();
     }
 
     private static bool IsProtectedRoot(string name)
@@ -1840,6 +1897,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                 it.Asset = null;
                 if (_prefabZ) UsePrefabZ(it, found.transform.position.z, ref zIgnored);
                 else CheckGameplayZ(it, who, report);
+                KeepBossDesignFields(it, found, who, report);
                 ApplySet(found, it.Set, false, who, report);
                 r.ToMove++;
                 detail.AppendLine("MOVE   " + objName + " -> " + Fmt(it.Pos));
@@ -2059,6 +2117,7 @@ public class ElementoLevelTableBuilder : EditorWindow
                     found.transform.position = it.Pos;
                     if (it.Rot != Vector3.zero) found.transform.rotation = Quaternion.Euler(it.Rot);
                     ApplySet(found, it.Set, true, who, log);
+                    ClearUnusedSpeedZones(found, it.Set);
                     RebuildShapes(found);
                     moved++;
                     continue;
