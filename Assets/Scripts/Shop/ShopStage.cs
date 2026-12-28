@@ -59,9 +59,6 @@ public class ShopStage : MonoBehaviour
     [Range(0f, 30f)] public float GlitchJump = 5f;
     [Tooltip("Units the ball shivers.")]
     [Range(0f, 0.2f)] public float GlitchShiver = 0.025f;
-    [Tooltip("Optional. Other holes for one skin, when the normal ones hide what makes it recognizable: its Id, and any number. " +
-             "The holes are always the same for the same number.")]
-    public ShopCells.Choice[] HolePatterns;
 
     [Header("The gold orbits of the ball outside")]
     [Tooltip("Seconds to fold away when the shop opens, and to come back when it closes.")]
@@ -397,11 +394,13 @@ public class ShopStage : MonoBehaviour
         return copy;
     }
 
-    // made the first time the skin is shown, then kept
+    // made the first time the skin is shown, then kept. Which holes: "Hole Pattern" of the skin, in the Skin Catalog
     private ShopCells CellsOf(Skin skin)
     {
         if (_cells.TryGetValue(skin.Key, out ShopCells cells)) return cells;
-        cells = new ShopCells(skin.Id, ShopCells.PatternOf(skin.Id, HolePatterns));
+        SkinCatalog catalog = Portal != null && Portal.Shop != null ? Portal.Shop.Catalog : null;
+        int pattern = catalog != null && skin.Key >= 0 && skin.Key < catalog.Count ? catalog.Skins[skin.Key].HolePattern : 0;
+        cells = new ShopCells(skin.Id, pattern);
         _cells.Add(skin.Key, cells);
         return cells;
     }

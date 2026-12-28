@@ -10,7 +10,7 @@ using UnityEngine.UI;
 // The arcade cabinet menu, for levels AND the hub (it replaces PauseMenu).
 //
 // Flow: Esc / gamepad Start -> cabinet screen with a flashing PRESS START -> terminal menu.
-// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS (PowersPanel), SECTORS (code name: cores,
+// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS (PowersPanel), ISOTOPES (IsotopesPanel), SECTORS (code name: cores,
 // Chips, Diamonds and best times per world), CONTROLS (ControlsPanel), OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
 // ARCHIVE: Text notes open the reader page. Voice, Video and Image notes open the Archive Media Window (a popup).
 //
@@ -147,6 +147,13 @@ public class CabinetMenu : MonoBehaviour
     [Tooltip("The thin frame around the screen: it follows the color of the page.")]
     public Graphic[] SlateFrame;
 
+    [Header("Isotopes page (filled by GameObject > Elemento > UI > Isotopes Page)")]
+    public GameObject IsotopesPage;
+    public IsotopesPanel IsotopesPanel;
+    public Button IsotopesButton;
+    [Tooltip("Hidden while this page is open: it has its own frame and its own button names.")]
+    public GameObject[] HideOnIsotopes;
+
     [Header("Powers and options buttons (filled by the builder)")]
     public Button PowersButton;
     public Button PowersBackButton;
@@ -186,7 +193,7 @@ public class CabinetMenu : MonoBehaviour
     private Color _ink = Color.white;
     private Color _inkScreen = Color.black;
 
-    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options, Media, Controls }
+    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options, Media, Controls, Isotopes }
 
     private static CabinetMenu _instance;
     private readonly HashSet<Button> _dim = new HashSet<Button>();   // missing notes
@@ -233,6 +240,7 @@ public class CabinetMenu : MonoBehaviour
 
         Hook(PowersButton, () => Show(Page.Powers));
         Hook(PowersBackButton, () => Show(Page.Main, PowersButton), SfxType.MenuBack);
+        Hook(IsotopesButton, () => Show(Page.Isotopes));
         Hook(ControlsButton, () => Show(Page.Controls));
         Hook(ControlsBackButton, () => Show(Page.Main, ControlsButton), SfxType.MenuBack);
         Hook(OptionsButton, () => Show(Page.Options));
@@ -350,6 +358,9 @@ public class CabinetMenu : MonoBehaviour
         {
             foreach (TMP_Text text in Cabinet.GetComponentsInChildren<TMP_Text>(true))
             {
+                // the ISOTOPES page has its own colours and fonts, like the shop
+                if (IsotopesPage != null && text.transform.IsChildOf(IsotopesPage.transform)) continue;
+
                 text.color = TextColor;
                 if (Font != null) text.font = Font;
             }
@@ -471,6 +482,12 @@ public class CabinetMenu : MonoBehaviour
 
                 if (start) Close();
                 else if (back) GoBack(Page.Main, PowersButton);
+                break;
+
+            case Page.Isotopes:
+                // the arrows, A / Enter and the mouse are read by the panel itself
+                if (start) Close();
+                else if (back) GoBack(Page.Main, IsotopesButton);
                 break;
 
             case Page.Controls:
@@ -648,6 +665,7 @@ public class CabinetMenu : MonoBehaviour
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         if (MediaWindow != null) MediaWindow.Close();  // stops the media, the music comes back
         if (PowersPanel != null) PowersPanel.Hide();   // stops the 3D preview camera
+        if (IsotopesPanel != null) IsotopesPanel.Hide();
         if (Cabinet != null) Cabinet.SetActive(false);
 
         Cursor.lockState = _previousLockMode;
@@ -666,11 +684,16 @@ public class CabinetMenu : MonoBehaviour
         // leaving the POWERS page: the 3D preview camera stops
         if (_page == Page.Powers && page != Page.Powers && PowersPanel != null) PowersPanel.Hide();
 
+        // same for the cameras of the ISOTOPES page
+        if (_page == Page.Isotopes && page != Page.Isotopes && IsotopesPanel != null) IsotopesPanel.Hide();
+
         // leaving the media window: the media stops, the music comes back
         if (_page == Page.Media && page != Page.Media && MediaWindow != null) MediaWindow.Close();
 
         _page = page;
-        SetInk(TextColor, ScreenColor);   // the SECTORS page changes it to the world's color
+        // the SECTORS page changes it to the world's color. Behind ISOTOPES the screen is as dark as the cabinet: only the page is seen
+        SetInk(TextColor, page == Page.Isotopes ? BezelColor : ScreenColor);
+        if (ScreenImage != null && ScreenImage.TryGetComponent(out Outline border)) border.enabled = page != Page.Isotopes;
 
         SetActive(BootPage, page == Page.Boot);
         SetActive(MainPage, page == Page.Main);
@@ -681,6 +704,9 @@ public class CabinetMenu : MonoBehaviour
         SetActive(PowersPage, page == Page.Powers);
         SetActive(OptionsPage, page == Page.Options);
         SetActive(ControlsPage, page == Page.Controls);
+        SetActive(IsotopesPage, page == Page.Isotopes);
+        if (HideOnIsotopes != null)
+            foreach (GameObject part in HideOnIsotopes) SetActive(part, page != Page.Isotopes);
 
         if (page == Page.Boot || page == Page.Main) FillTotals();
         if (page == Page.Main) FillMainPage();
@@ -692,6 +718,8 @@ public class CabinetMenu : MonoBehaviour
         if (page == Page.Controls && ControlsPanel != null)
             ControlsPanel.Show(FindFirstObjectByType<CC_ELEMENTO>(), TextColor);
         if (page == Page.Media) OpenMediaWindow();
+        if (page == Page.Isotopes && IsotopesPanel != null)
+            IsotopesPanel.Show(() => GoBack(Page.Main, IsotopesButton));
 
         _shownSelection = null;
         Select(select != null ? select : DefaultButton(page));
@@ -716,6 +744,7 @@ public class CabinetMenu : MonoBehaviour
                 return PowersPanel != null && PowersPanel.FirstRow != null ? PowersPanel.FirstRow : PowersBackButton;
             case Page.Options: return MasterButton;
             case Page.Controls: return ControlsBackButton;
+            case Page.Isotopes: return null;   // the panel has its own cursor
             case Page.Media: return null;   // nothing selected: A / Space replays, it never clicks a slot behind
             default: return null;
         }

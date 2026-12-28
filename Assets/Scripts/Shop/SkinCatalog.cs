@@ -52,6 +52,11 @@ public class SkinCatalog : ScriptableObject
         [Tooltip("Secret Level only: 1 = the first level of that portal.")]
         [Min(1)] public int SecretLevel = 1;
 
+        [Header("Not bought: the missing pieces")]
+        [Tooltip("0 = the normal holes. Another number = other holes, when the normal ones hide what makes the skin recognizable. " +
+                 "The same number always gives the same holes, in the shop and in the menu.")]
+        [Min(0)] public int HolePattern;
+
         public string ShownSymbol => !string.IsNullOrEmpty(Symbol) ? Symbol : PeriodicTable.Symbol(Number);
         public string ShownNumber => Kind == SkinKind.Element && Number > 0 ? Number.ToString() : "";
     }

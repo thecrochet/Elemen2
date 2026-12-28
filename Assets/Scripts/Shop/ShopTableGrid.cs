@@ -17,6 +17,7 @@ public class ShopTableGrid : MaskableGraphic
     {
         vh.Clear();
         Rect area = rectTransform.rect;
+        float line = ShopDashes.OnePixel(canvas, LineWidth);
 
         for (int number = 1; number <= PeriodicTable.Last; number++)
         {
@@ -26,10 +27,10 @@ public class ShopTableGrid : MaskableGraphic
             float x = area.xMin + TableStart.x + place.x * TableStep;
             float y = area.yMax - TableStart.y - place.y * TableStep;
 
-            Quad(vh, x, y, SquareSize, LineWidth);
-            Quad(vh, x, y - SquareSize + LineWidth, SquareSize, LineWidth);
-            Quad(vh, x, y - LineWidth, LineWidth, SquareSize - LineWidth * 2f);
-            Quad(vh, x + SquareSize - LineWidth, y - LineWidth, LineWidth, SquareSize - LineWidth * 2f);
+            Quad(vh, x, y, SquareSize, line);
+            Quad(vh, x, y - SquareSize + line, SquareSize, line);
+            Quad(vh, x, y - line, line, SquareSize - line * 2f);
+            Quad(vh, x + SquareSize - line, y - line, line, SquareSize - line * 2f);
         }
     }
 

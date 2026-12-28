@@ -6,22 +6,14 @@ using Object = UnityEngine.Object;
 // THE CELLS of a ball that is not bought yet: 6 faces x 8 x 8 squares, cut like BallDissolve.hlsl.
 // It says which cells are missing, blink or have come loose, and makes the meshes. Same skin = same holes, always.
 // One ShopCells = the holes of one skin. Used by ShopFlaws (the ball at rest) and ShopSynthesis (the pieces of the purchase).
+// The ISOTOPES page of the player menu only needs the dark holes of its small balls: see HolesOnly.
 //
 // The holes come from the Id of the skin and a pattern number. 0 = the normal one, another number = other holes:
-// see the list "Hole Patterns" of ShopStage, for the skins whose picture must stay visible.
+// see "Hole Pattern" in the Skin Catalog, for the skins whose picture must stay visible.
 public class ShopCells
 {
     // stored in the meshes and read by ShopPieces.shader: never change the order
     public enum Kind { Whole, Missing, Blinking, LooseNearA, LooseNearB, LooseFarA, LooseFarB }
-
-    [Serializable]
-    public struct Choice
-    {
-        [Tooltip("Id of the skin in the Skin Catalog.")]
-        public string Id;
-        [Tooltip("Another number = other holes. 0 = the normal ones.")]
-        [Min(0)] public int Pattern;
-    }
 
     public const int Side = 8;                 // squares on each side of a face
     public const int Count = 6 * Side * Side;
@@ -53,12 +45,12 @@ public class ShopCells
         foreach (Mesh mesh in Loose) Object.Destroy(mesh);
     }
 
-    public static int PatternOf(string id, Choice[] choices)
+    // the same holes, without the loose squares. The caller destroys the mesh
+    public static Mesh HolesOnly(string id, int pattern)
     {
-        if (choices != null)
-            foreach (Choice choice in choices)
-                if (choice.Id == id) return choice.Pattern;
-        return 0;
+        Kind[] kinds = new Kind[Count];
+        Pick(id, pattern, kinds);
+        return MakeHoles(kinds);
     }
 
     // ------------------------------------------------------------------

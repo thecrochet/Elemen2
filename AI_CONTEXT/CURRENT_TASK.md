@@ -4,9 +4,8 @@ Mode: claude-code-build
 Branch: `ball-shop`. Four phases, ONE PER SESSION. The user confirms the phase in the chat. Do only that phase, report, stop.
 Written on Dec 27 2026, updated Dec 28 against `bd44dd3`. It replaces phases 2 and 3 of the old shop task. If the project disagrees with this file, trust the project and say so.
 
-**State (Dec 28):** phases 1, 2 and 2B (showroom, missing pieces, REBUILD) are DONE. **Next = phase 3, the ISOTOPES page.**
-`IsotopeTable.cs` and `Editor/IsotopeTableBuilder.cs` were moved out of the shop in phase 1 for phase 3: they compile, but were never run since.
-The user may have tuned `ShopStage`, `ShopSynthesis` and `ShopCamera`: no builder may put their default values back. Do not touch what the shop looks like or does.
+**State (Dec 28):** phases 1, 2, 2B and 3 (showroom, missing pieces, REBUILD, ISOTOPES page) are DONE. **Next = phase 4, TRIALS, the last one.**
+The user may have tuned `ShopStage`, `ShopSynthesis`, `ShopCamera`, `IsotopesStage` and `IsotopesPanel`: no builder may put their default values back. Do not touch what the shop and the ISOTOPES page look like or do.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
 Pictures to match, in `AI_CONTEXT/hub_refs/` (`iso_*.jpg`, 16:9). `iso_6` and `iso_7` win over `iso_1`, `iso_2` and `iso_3`. They are approved by the user. The numbers in them (money, 5 / 16, progress) are examples.
@@ -136,7 +135,7 @@ Suggestion, cheap and without a new shader (find better if you can):
 3) Skips at 7 moments, leaving, focus loss, scene change: everything given back, camera at its exact place. 4) Flashes off. 5) Frame time of the shop, unstable ball shown, before and after. Number of shaders before and after.
 6) The ball outside: screenshot before and after.
 
-## Phase 3: the ISOTOPES page (`iso_4_menu.jpg`)
+## Phase 3: the ISOTOPES page, DONE (`iso_4_menu.jpg`)
 Files: `CabinetMenu.cs`, `ElementoMenu.prefab` (one new page, one new button), a new `IsotopesPanel.cs` and its builder (same way as `PowersPanel` and `ElementoPowersPanelBuilder`).
 - New button `ISOTOPES` in the main list. The button column is almost full (570 high): find a clean place for 2 more buttons (`TRIALS` comes in phase 4), in the hub AND in a level.
 - The page reuses the periodic table made for the shop: same places, same movement between the squares, element card on the left, note, molecules, `?` under francium.
@@ -155,6 +154,10 @@ Done when: right in the hub and in 2 levels, with 1, 5 and 16 owned skins. All s
 
 ## Phase 4: TRIALS (`iso_5_trials.jpg`)
 Files: `CabinetMenu.cs`, `ElementoMenu.prefab`, `RespawnManager.cs` and `LevelManager.cs` (small hooks only: an event for a real death, one for a restart, one for a finish), new files in `Assets/Scripts/Progress/` and `Assets/Data/TrialCatalog.asset`.
+
+**What phase 3 left ready:** the lines of the main menu are 48 high, and 11 of them fit in a level: `TRIALS` goes under `SECTORS`, in the hub and in a level. Follow the way of `IsotopesPanel` and its builder (page, slots, back on the same button).
+`ElementoMenuUpgradeBuilder` still has the old line height (56): put 48 there, only this number, so nobody brings the tall lines back.
+The commit of phase 3 is your base: read its real code before planning.
 
 **The list is data.** `TrialCatalog` (ScriptableObject): Id, Name, Text, Kind, Target, and a world / level / race when the kind needs it. About 100 will come later: adding one of an existing kind must need no code. The Ids are saved: never rename one. Never reorder the kinds.
 | Id | Name | Text | Rule |
@@ -179,7 +182,7 @@ Files: `CabinetMenu.cs`, `ElementoMenu.prefab`, `RespawnManager.cs` and `LevelMa
 - STABLE counts different levels. CHAIN REACTION goes back to 0 at the first spoiled try, even when the level is not finished. The same level 3 times in a row does not count: 3 different ones.
 - HALF-LIFE counts real deaths only, in levels only. A restart while alive does not count. Write the save at most once per death (`SaveFile.Save()` already groups the writes).
 
-**When a trial is won:** saved forever in the save file. A small gold card, bottom right: `TRIAL COMPLETE` + the name, 2.5 s, one after the other. Never over the celebration slate, a cinematic, a power card or the buying animation: it waits.
+**When a trial is won:** saved forever in the save file. A small gold card, bottom right: `TRIAL COMPLETE` + the name, 2.5 s, one after the other. Never over the celebration slate, a cinematic, a power card, the end card's stamps or the buying animation: it waits. If the scene changes before it was shown, it shows in the next scene. It must never cover the HUD timer or a button.
 No skin and no money are given for now.
 **Old saves:** the first time, everything already earned is given at once with ONE card (`4 TRIALS COMPLETE`), not one card each.
 **The page:** button `TRIALS`. Cards in 2 columns, hexagon badge, name, text, progress bar and `17 / 24`, or gold with a tick and `COMPLETE`. Title `TRIALS // 5 OF 12 COMPLETE`. It scrolls (100 later), with keyboard, gamepad and mouse.
