@@ -44,7 +44,18 @@ public class HeatWave : MonoBehaviour, IResettable
         // 0 = CALM, 1 = FRENZY. Drives the look: jaws open wider and bite faster, the shard edge grinds faster,
         // more embers, a higher hum. It never changes the kill or the speed (the Speed above does that).
         [Range(0f, 1f)] public float Intensity;
+
+        [Tooltip("The leash while the BALL is in this section: the longest distance it can take before the wave races to catch up. " +
+                 "Small = right behind you, big = lots of air. 0 = the general Catch Up Gap below.")]
+        [Min(0f)] public float CatchUpGap;
+
+        [Tooltip("How fast the wave closes that distance while the BALL is in this section. Must be higher than Speed to do something. " +
+                 "0 = the general Catch Up Speed below.")]
+        [Min(0f)] public float CatchUpSpeed;
     }
+
+    // the surge ends when the ball is this much closer than the Catch Up Gap (so the roar does not restart all the time)
+    private const float SurgeRelease = 3f;
 
     public static HeatWave Instance { get; private set; }
 
@@ -266,20 +277,27 @@ public class HeatWave : MonoBehaviour, IResettable
         }
 
         float speed = SpeedAt(FrontX);
-        float gap = Player.BallCenterPosition.x - BallRadius - EdgeX();
+        float step = speed * deltaTime;
 
-        // it never slows down, it only gets faster when the ball is far ahead
-        if (CatchUpGap > 0f && gap > CatchUpGap && CatchUpSpeed > speed)
+        // CATCH UP: the values of the section where the BALL is (the speed above is the one of the section where the WAVE is).
+        // The distance is measured from the straight front, so the moving teeth of the wall do not make it tremble.
+        float ballX = Player.BallCenterPosition.x;
+        float gap = ballX - BallRadius - FrontX;
+        CatchUpAt(ballX, out float leash, out float catchUpSpeed);
+
+        // it never slows down, it only gets faster when the ball is far ahead, and this extra speed never brings it
+        // closer than the leash: only the normal speed of the zone can do that
+        if (leash > 0f && catchUpSpeed > speed)
         {
-            speed = CatchUpSpeed;
-            _surgeTarget = true;
+            if (gap > leash)
+                step = Mathf.Max(step, Mathf.Min(catchUpSpeed * deltaTime, gap - leash));
+
+            _surgeTarget = gap > leash || (_wasSurging && gap > leash - SurgeRelease);
         }
 
-        CurrentSpeed = speed;
+        CurrentSpeed = deltaTime > 0f ? step / deltaTime : speed;
 
-        float x = FrontX + speed * deltaTime;
-
-        SetX(Mathf.Min(x, EndX));
+        SetX(Mathf.Min(FrontX + step, EndX));
     }
 
     // where the front really is at the ball's height: the straight line, or the jagged row of Look B
@@ -294,6 +312,21 @@ public class HeatWave : MonoBehaviour, IResettable
         }
 
         return x;
+    }
+
+    // the catch up values at this X: the ones of the zone, or the general ones when the zone has 0
+    private void CatchUpAt(float x, out float gap, out float speed)
+    {
+        gap = CatchUpGap;
+        speed = CatchUpSpeed;
+
+        for (int i = 0; i < SpeedZones.Length; i++)
+        {
+            if (x < SpeedZones[i].FromX) continue;
+
+            gap = SpeedZones[i].CatchUpGap > 0f ? SpeedZones[i].CatchUpGap : CatchUpGap;
+            speed = SpeedZones[i].CatchUpSpeed > 0f ? SpeedZones[i].CatchUpSpeed : CatchUpSpeed;
+        }
     }
 
     private float SpeedAt(float x)

@@ -395,7 +395,7 @@ public static class SkinShopBuilder
         return asset;
     }
 
-    private static Material Make(string name, Func<Material> create, string folder = Folder)
+    internal static Material Make(string name, Func<Material> create, string folder = Folder)
     {
         string path = folder + "/" + name + ".mat";
         Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -625,6 +625,13 @@ public static class SkinShopBuilder
         terminal.Stage = stage;
         terminal.View = view;
         stage.Portal = portal;
+
+        // the show of a purchase has its own builder (ShopSynthesisBuilder): its objects are not touched here, only linked again
+        if (portal.TryGetComponent(out ShopSynthesis synthesis))
+        {
+            terminal.Synthesis = synthesis;
+            synthesis.Terminal = terminal;
+        }
 
         // the next ball
         Transform display = portal.DisplayBall.transform;
@@ -904,7 +911,7 @@ public static class SkinShopBuilder
         return row;
     }
 
-    private static CanvasGroup Group(RectTransform rect)
+    internal static CanvasGroup Group(RectTransform rect)
     {
         CanvasGroup group = rect.gameObject.AddComponent<CanvasGroup>();
         group.blocksRaycasts = false;
@@ -985,7 +992,7 @@ public static class SkinShopBuilder
         image.fillCenter = false;
     }
 
-    private static Image Icon(Transform parent, string name, float x, float y, float size, Sprite sprite)
+    internal static Image Icon(Transform parent, string name, float x, float y, float size, Sprite sprite)
     {
         Image image = Line(parent, name, x, y, size, size, new Color(0.56f, 0.89f, 1f, 1f));
         image.sprite = sprite;

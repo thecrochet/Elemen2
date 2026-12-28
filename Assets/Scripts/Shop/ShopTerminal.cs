@@ -8,7 +8,8 @@ using UnityEngine.UI;
 
 // ISO.EXE, the skin shop: a showroom at the real CPU socket. The list is on the left, the very big ball on the right.
 // This script is the head: it opens and closes, reads the buttons, writes the list and the plate, buys and equips.
-//   ShopCamera = the flight, ShopStage = the big ball, the roll and the orbits. They only move when this script tells them.
+//   ShopCamera = the flight, ShopStage = the big ball, the roll and the orbits, ShopSynthesis = the show when a skin is bought.
+//   They only move when this script tells them.
 // Put it on an object that stays ACTIVE (the ShopCanvas), with ShopCamera on the same object.
 //
 // Controls: up / down (arrows, W S, d-pad, left stick) = the list. Enter / Space / A = buy or wear. Esc / Backspace / B = leave.
@@ -44,6 +45,13 @@ public class ShopTerminal : MonoBehaviour
     public string SynthesizeWord = "SYNTHESIZE";
     public string ConfirmWord = "CONFIRM";
     public string WearWord = "TRANSMUTE";
+
+    [Header("Words: while buying")]
+    public string StabilizingWord = "STABILIZING...";
+    [Tooltip("The big stamp.")]
+    public string StableWord = "STABLE";
+    [Tooltip("{0} = skins owned, {1} = all the skins of the shop.")]
+    public string SecuredFormat = "SAMPLE {0} / {1} SECURED";
 
     [Header("Words: the notes")]
     [Tooltip("{0} = the name of the skin.")]
@@ -95,6 +103,8 @@ public class ShopTerminal : MonoBehaviour
     [Header("Parts (made by the builder)")]
     public ShopCamera View;
     public ShopStage Stage;
+    [Tooltip("The show when a skin is bought or worn. Empty = no show, the skin is just bought.")]
+    public ShopSynthesis Synthesis;
     public GameObject Panel;
     [Tooltip("Everything written on the slate. It fades in after the frame.")]
     public CanvasGroup Content;
@@ -225,6 +235,7 @@ public class ShopTerminal : MonoBehaviour
 
         Stage.Open(SkinIndex, _selected, Catalog.Skins[SkinIndex].Material, true);
         View.Take(player);
+        if (Synthesis != null) Synthesis.Open(this);
 
         if (_canvas != null) _canvas.enabled = true;
         AnimateScreen();
@@ -238,6 +249,7 @@ public class ShopTerminal : MonoBehaviour
         if (!IsOpen) return;
 
         IsOpen = false;
+        if (Synthesis != null) Synthesis.Cancel();
         if (_canvas != null) _canvas.enabled = false;
         Stage.Close(Worn);
         Sfx.Play(SfxType.MenuClose);
@@ -282,6 +294,7 @@ public class ShopTerminal : MonoBehaviour
         IsOpen = false;
 
         if (_canvas != null) _canvas.enabled = false;
+        if (Synthesis != null) Synthesis.GiveBack();
         if (Stage != null) Stage.GiveBack(Worn);
         if (View != null) View.GiveBack(now);
         _hiddenBall.GiveBack();
@@ -338,8 +351,11 @@ public class ShopTerminal : MonoBehaviour
 
         if (IsOpen && Time.frameCount != _openedFrame) ReadButtons(keys, pad);
 
+        bool buying = Synthesis != null && Synthesis.IsBuying;
         View.Move(IsOpen, dt, Stage.BallPlace);
-        Stage.Move(dt, View.Amount, IsOpen ? ReadSpin(keys, pad) : 0f, View.DistanceOutOfPicture(Stage.BallSize * 0.5f));
+        if (Synthesis != null) Synthesis.Tick(dt);
+        Stage.Move(dt, View.Amount, IsOpen && !buying ? ReadSpin(keys, pad) : 0f, View.DistanceOutOfPicture(Stage.BallSize * 0.5f));
+        if (Synthesis != null) Synthesis.Draw();
 
         if (IsOpen)
         {
@@ -361,6 +377,14 @@ public class ShopTerminal : MonoBehaviour
 
         bool keyBuy = keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame);
         bool padBuy = pad != null && pad.buttonSouth.wasPressedThisFrame;
+        if (Synthesis != null && Synthesis.IsBuying)
+        {
+            // the list waits for the end of the show. A = faster, then stop
+            bool click = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+            if (click && Contains(BackHint != null ? BackHint.rectTransform : null, Mouse.current.position.ReadValue())) Close();
+            else if (keyBuy || padBuy || click) Synthesis.Skip();
+            return;
+        }
         if (keyBuy || padBuy)
         {
             _usingPad = padBuy;
@@ -508,6 +532,7 @@ public class ShopTerminal : MonoBehaviour
 
     private void Select(int place)
     {
+        if (Synthesis != null) Synthesis.Cancel();   // the little jump of a skin just worn
         _selected = place;
         _confirming = -1;
         _message = Catalog.Skins[SkinIndex].Description;
@@ -516,7 +541,7 @@ public class ShopTerminal : MonoBehaviour
         Sfx.Play(SfxType.MenuMove);
     }
 
-    private void ShowBall()
+    public void ShowBall()
     {
         Stage.Choose(SkinIndex, _selected, Catalog.Skins[SkinIndex].Material, Catalog.IsOwned(SkinIndex));
     }
@@ -552,6 +577,7 @@ public class ShopTerminal : MonoBehaviour
 
         if (Catalog.IsOwned(index))
         {
+            if (Synthesis != null && index != Catalog.EquippedIndex) Synthesis.StartWear();
             Equip(skin);
             _message = string.Format(ActiveNote, skin.Name);
             Sfx.Play(SfxType.SkinEquip);
@@ -567,20 +593,40 @@ public class ShopTerminal : MonoBehaviour
             _message = string.Format(AskNote, skin.Price, money);
             Sfx.Play(SfxType.MenuConfirm);
         }
-        else if (ShopSave.TryBuy(skin, Catalog.Currency))
+        else
         {
-            Equip(skin);
-            _message = string.Format(BoughtNote, skin.Name);
-            Sfx.Play(SfxType.ShopPurchase);
+            int before = ShopSave.Balance(Catalog.Currency);
+            if (ShopSave.TryBuy(skin, Catalog.Currency))
+            {
+                // bought, worn and saved: whatever happens to the show, nothing is lost
+                Equip(skin);
+                Sfx.Play(SfxType.ShopPurchase);
 
-            // it moves to the other group: the choice stays on it
-            SortSkins();
-            _selected = _order.IndexOf(index);
-            ShowBall();
+                if (Synthesis != null && Synthesis.StartBuying(before, ShopSave.Balance(Catalog.Currency)))
+                {
+                    Write(NoteText, string.Format(NoteFormat, skin.Description));
+                    return;   // the list and the plate do not know it yet: Secure() tells them
+                }
+                Secure();
+                return;
+            }
         }
 
         Redraw();
     }
+
+    // the skin just bought moves to the other group: the choice stays on it
+    public void Secure()
+    {
+        int index = SkinIndex;
+        _message = string.Format(BoughtNote, Catalog.Skins[index].Name);
+        SortSkins();
+        _selected = _order.IndexOf(index);
+        ShowBall();
+        Redraw();
+    }
+
+    public string SecuredWords() => string.Format(SecuredFormat, CountOwned(), _order.Count);
 
     private void Equip(SkinCatalog.Skin skin)
     {
@@ -648,15 +694,25 @@ public class ShopTerminal : MonoBehaviour
         DrawList();
         DrawPlate();
 
+        Write(ArchiveText, ArchiveWord);
+        Write(TitleText, TitleWord);
+        Write(CountText, string.Format(SampleCountFormat, CountOwned(), _order.Count));
+        WriteBank(ShopSave.Balance(Catalog.Currency));
+        Write(NoteText, string.Format(NoteFormat, _message));
+    }
+
+    private int CountOwned()
+    {
         int owned = 0;
         foreach (int index in _order)
             if (Catalog.IsOwned(index)) owned++;
+        return owned;
+    }
 
-        Write(ArchiveText, ArchiveWord);
-        Write(TitleText, TitleWord);
-        Write(CountText, string.Format(SampleCountFormat, owned, _order.Count));
-        Write(BankText, ShopSave.Balance(Catalog.Currency).ToString());
-        Write(NoteText, string.Format(NoteFormat, _message));
+    // no garbage: it is also called while the diamonds fly
+    public void WriteBank(int money)
+    {
+        if (BankText != null) BankText.SetText("{0}", money);
 
         // the diamond stands just before the number, which is written from the right
         if (BankIcon != null && BankText != null)
@@ -758,6 +814,7 @@ public class ShopTerminal : MonoBehaviour
     private void ResetShop()
     {
         if (Catalog == null) return;
+        if (Synthesis != null) Synthesis.Cancel();
         ShopSave.Reset(Catalog);
         if (!IsOpen) return;
 

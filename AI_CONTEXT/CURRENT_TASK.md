@@ -1,8 +1,11 @@
 # CURRENT_TASK: ISO.EXE showroom, ISOTOPES page, TRIALS (Claude Code)
 
 Mode: claude-code-build
-Branch: `HUB-SHOP-REDESIGN-B`. Four phases, ONE PER SESSION. The user confirms the phase in the chat. Do only that phase, report, stop.
-Written on Dec 27 2026 against `534f5ac`. It replaces phases 2 and 3 of the old shop task. If the project disagrees with this file, trust the project and say so.
+Branch: `polish-skins-shop`. Four phases, ONE PER SESSION. The user confirms the phase in the chat. Do only that phase, report, stop.
+Written on Dec 27 2026, updated Dec 28 against `bd44dd3`. It replaces phases 2 and 3 of the old shop task. If the project disagrees with this file, trust the project and say so.
+
+**State:** phase 1 (showroom + polish) is DONE and approved. Its commit is `09590db`, named "skin shop phase 2" by mistake: the buying animation does NOT exist yet. Next = phase 2.
+The last polish of phase 1 (slate, smoother balls, beam, rail feet) was put in the prefab and in `SkinShopBuilder` separately, and the redraw was never tested.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
 Pictures to match, in `AI_CONTEXT/hub_refs/` (`iso_*.jpg`, 16:9). They are approved by the user. The numbers in them (money, 5 / 16, progress) are examples.
@@ -28,7 +31,7 @@ Pictures to match, in `AI_CONTEXT/hub_refs/` (`iso_*.jpg`, 16:9). They are appro
 1. You may change: everything in `Assets/Scripts/Shop/`, `SkinShop.prefab`, `SkinCatalog.asset` (never an `Id` or a price), `Materials/Hub/Shop`, `Materials/Ball/Elements`, `Ball_Element.shader`, `ShopBeam.shader`,
    `Lobby/SkinShop` in `HUB.unity`, plus the files named in the phase. New files are welcome. Anything else: ask first.
 2. `ShopSave.cs`, `SaveFile.cs`, prices and currency do not change. All saving goes through `SaveFile` (never `PlayerPrefs`), so everything belongs to one save file.
-3. `Lobby/Shop_Path`, `HUB_LAYOUT`, `HUB_BG_PROPS`, the other hub scenes, `Player.prefab`: do not touch.
+3. `Lobby/Shop_Path`, the hub diamonds (`Diamond.cs`, their ids and places), `HUB_LAYOUT`, `HUB_BG_PROPS`, the other hub scenes, `Player.prefab`: do not touch.
 4. A value to tune = Inspector. A shape owned by a builder = change the builder. Builder menus open dialogs that block the CLI: ask the user to click, and wait.
    A new builder says what it creates and asks first. Everything is made in Unity: no imported picture, sound or model.
 5. Menus and shop run with `Time.timeScale = 0`: use unscaled time everywhere, also for the camera.
@@ -40,7 +43,7 @@ Pictures to match, in `AI_CONTEXT/hub_refs/` (`iso_*.jpg`, 16:9). They are appro
 
 ---
 
-## Phase 1: the showroom (`iso_1_shop.jpg`, `iso_2_shop_owned.jpg`)
+## Phase 1: the showroom, DONE (`iso_1_shop.jpg`, `iso_2_shop_owned.jpg`)
 **Camera.** When the shop opens, the view flies to the socket in about 0.6 s and back when it closes. Look at how the unlock shots of the hub move the camera (`HubUnlockShots`) and use the same way.
 Closing or changing scene in the middle of the flight must never leave the camera or the controls stuck.
 
@@ -79,10 +82,14 @@ It must make the player happy. 3.9 s in total. The money and the skin are saved 
 - A press on A after 0.5 s jumps to the snap at 2.0. A press after that ends it.
 - `GameSettings` flashes off: no flash and no glitch flicker, only the shake, the colours and the orbits.
 - TRANSMUTE (wearing a skin already owned) = a short version: one jump, one ring, 0.6 s.
-- Sounds: only existing `SfxType` ones, chosen so that they climb during the shake and land on the snap. Give the list. If a new sound would be much better, say which one: do not make it.
+- Start from what phase 1 built: `ShopStage` (balls, orbits, beam, podium), `ShopCamera`, `ShopTerminal`. Nothing of phase 1 may look or feel different when no animation plays.
+- Closing the shop, leaving the scene or losing the focus of the window in the middle must give everything back, like `GiveBack()` does today. The menu must not open under the animation.
+- Sounds: only existing `SfxType` ones, chosen so that they climb during the shake and land on the snap (for example `CeremonyCharge`, `CeremonyClimax`, `ShopPurchase`: check how they sound and how long they last). Give the list. If a new sound would be much better, say which one: do not make it.
 - Glitch and loss of colour must work for every skin shader without editing all of them. Propose how in the plan (for example an extra shell or copies of the ball with one small shader).
 
-Done when: the 4 moments match the pictures, for the 15 skins on sale. No garbage after the first purchase. Skipping at any moment always ends in the right state.
+- If you need the builder menu: first prove that a redraw keeps the look of today, screenshots before and after.
+
+Done when: the 4 moments match the pictures, for the 15 skins on sale, Glass (a Shader Graph) included. No garbage after the first purchase. Skipping at any moment always ends in the right state.
 
 ## Phase 3: the ISOTOPES page (`iso_4_menu.jpg`)
 Files: `CabinetMenu.cs`, `ElementoMenu.prefab` (one new page, one new button), a new `IsotopesPanel.cs` and its builder (same way as `PowersPanel` and `ElementoPowersPanelBuilder`).
@@ -106,7 +113,7 @@ Files: `CabinetMenu.cs`, `ElementoMenu.prefab`, `RespawnManager.cs` and `LevelMa
 | firewall_down | FIREWALL DOWN | Beat the Fire boss | Fire power owned forever |
 | overclocked | OVERCLOCKED | Collect 24 chips | total chips |
 | full_speed | FULL SPEED | Get all 48 chips of World 1 | all the chips of `World_Fire`; the number in the text comes from the data |
-| crystallized | CRYSTALLIZED | Find 24 diamonds | diamonds found, not the ones left to spend |
+| crystallized | CRYSTALLIZED | Find 24 diamonds | diamonds found, hub included (`LevelProgress.GameTotals`), not the ones left to spend |
 | pure_sample | PURE SAMPLE | 3 chips, all diamonds and the atom in one level | any level that has an atom (today: 4 and 7). All-time, not in one run |
 | exhausted | EXHAUSTED | Win the atom of the Fire race | the Fire race's own atom, read from its data. Do not write a note number in the code: it changed from 11 to 12 |
 | collector | COLLECTOR | Own 5 isotopes | base skin included |

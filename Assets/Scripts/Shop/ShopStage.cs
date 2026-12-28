@@ -67,6 +67,18 @@ public class ShopStage : MonoBehaviour
     // the skin of the ball that stands (or arrives) on the podium: the number given to Choose
     public int ShownKey => _rolling ? _next.Key : _shown.Key;
 
+    // ---- moved by ShopSynthesis while a skin is bought or worn. At rest they change nothing: Calm() puts them back
+    public bool HideBall { get; set; }                  // its picture takes its place
+    public Vector3 JumpOffset { get; set; }             // units of the shop
+    public Quaternion JumpTurn { get; set; } = Quaternion.identity;
+    public float OrbitBoost { get; set; } = 1f;         // times the normal speed of the gold orbits
+    public float OrbitDisorder { get; set; }            // degrees away from their place
+
+    // the ball on the podium, as it is after Move
+    public Transform BigBall => _front.Transform;
+    public Material BallLook => _shown.Look;
+    public float Clock => _clock;
+
     // the big ball on its podium (world)
     public Vector3 BallPlace => transform.TransformPoint(new Vector3(_home.x, PodiumTop + BallSize * 0.5f, _home.z));
 
@@ -98,6 +110,10 @@ public class ShopStage : MonoBehaviour
     private float _distance;
     private float _fold = 1f;   // 0 = the orbits are folded away
     private bool _goldShown = true;
+
+    private bool _loose;             // the gold orbits left their place
+    private float _looseTurn;
+    private Quaternion[] _straight;  // their exact place
 
     private bool _closing;
     private bool _changing;     // the ball goes back to the worn skin during the flight back
@@ -150,7 +166,11 @@ public class ShopStage : MonoBehaviour
             _beamSize = Beam.transform.localScale;
             _beamStrength = Beam.sharedMaterial.GetFloat(StrengthId);
         }
-        if (GoldOrbits != null) _gold = GoldOrbits.GetComponentsInChildren<Renderer>(true);
+        if (GoldOrbits != null)
+        {
+            _gold = GoldOrbits.GetComponentsInChildren<Renderer>(true);
+            _straight = new Quaternion[GoldOrbits.childCount];
+        }
         if (GreyOrbits != null) _grey = GreyOrbits.GetComponentsInChildren<Renderer>(true);
         ShowOrbits(true);
 
@@ -212,6 +232,7 @@ public class ShopStage : MonoBehaviour
     // the flight back starts: the ball goes back to the skin the player wears
     public void Close(Material worn)
     {
+        Calm();
         _closing = true;
         _closeLook = worn;
         if (_rolling) Land();
@@ -224,6 +245,7 @@ public class ShopStage : MonoBehaviour
     {
         if (!IsOpen) return;
         IsOpen = false;
+        Calm();
         _closing = _changing = _rolling = _waiting = false;
 
         foreach (Renderer renderer in _hidden)
@@ -297,6 +319,12 @@ public class ShopStage : MonoBehaviour
         _back.X = -_way * _distance;
         Dress(ref _back, wanted.Look);
         _back.Renderer.enabled = true;
+    }
+
+    // the ball that is asked for arrives as soon as possible (it is being bought)
+    public void HurryUp()
+    {
+        if (_rolling) _hurry = true;
     }
 
     private void Land()
@@ -373,8 +401,49 @@ public class ShopStage : MonoBehaviour
         _fold = Mathf.MoveTowards(_fold, away ? 0f : 1f, dt / Mathf.Max(FoldTime, 0.02f));
         if (_fold <= 0f && gold != _goldShown) ShowOrbits(gold);
 
-        Turn(GoldOrbits, dt);
+        if (OrbitDisorder != 0f || OrbitBoost != 1f || _loose) TurnLoose(dt);
+        else Turn(GoldOrbits, dt);
         Turn(GreyOrbits, dt * 0.5f);
+    }
+
+    // the gold orbits of a ball that is not stable yet: fast, and out of their place.
+    // Always computed from their exact place, so they come back to it
+    private void TurnLoose(float dt)
+    {
+        if (GoldOrbits == null) return;
+        if (!_loose)
+        {
+            _loose = true;
+            _looseTurn = 0f;
+            for (int i = 0; i < _straight.Length; i++) _straight[i] = GoldOrbits.GetChild(i).localRotation;
+        }
+
+        _looseTurn += OrbitSpeed * OrbitBoost * dt;
+        for (int i = 0; i < _straight.Length; i++)
+        {
+            Quaternion away = Quaternion.Euler(
+                Mathf.Sin(_clock * (5.3f + i * 1.9f) + i * 2.1f) * OrbitDisorder,
+                Mathf.Sin(_clock * (3.7f + i * 1.3f) + i * 4.2f) * OrbitDisorder,
+                Mathf.Sin(_clock * (6.1f - i * 1.1f) + i * 1.3f) * OrbitDisorder);
+            GoldOrbits.GetChild(i).localRotation = away * _straight[i] * Quaternion.AngleAxis(i % 2 == 0 ? _looseTurn : -_looseTurn, Vector3.up);
+        }
+    }
+
+    // everything ShopSynthesis moves is back to normal. Safe to call twice
+    public void Calm()
+    {
+        HideBall = false;
+        JumpOffset = Vector3.zero;
+        JumpTurn = Quaternion.identity;
+        OrbitBoost = 1f;
+        OrbitDisorder = 0f;
+        if (_front.Renderer != null) _front.Renderer.forceRenderingOff = false;
+        if (_back.Renderer != null) _back.Renderer.forceRenderingOff = false;
+
+        if (!_loose) return;
+        _loose = false;
+        for (int i = 0; i < _straight.Length; i++)
+            GoldOrbits.GetChild(i).localRotation = _straight[i] * Quaternion.AngleAxis(i % 2 == 0 ? _looseTurn : -_looseTurn, Vector3.up);
     }
 
     private void Turn(Transform orbits, float dt)
@@ -397,6 +466,15 @@ public class ShopStage : MonoBehaviour
         Vector3 middle = Vector3.Lerp(_home, new Vector3(_home.x, PodiumTop + BallSize * 0.5f, _home.z), amount);
 
         Place(_front, middle, diameter, size);
+        if (_front.Transform != null)
+        {
+            _front.Renderer.forceRenderingOff = HideBall;
+            if (JumpOffset != Vector3.zero)
+            {
+                _front.Transform.localPosition += JumpOffset;
+                _front.Transform.localRotation = JumpTurn * _front.Transform.localRotation;
+            }
+        }
         if (_rolling) Place(_back, middle, diameter, size);
 
         float orbits = Mathf.Max(Mathf.Lerp(1f, OrbitSize, amount) * Mathf.SmoothStep(0f, 1f, _fold), 0.001f);
