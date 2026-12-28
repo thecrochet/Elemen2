@@ -1,80 +1,94 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// The show of ISO.EXE when a skin is bought (3.9 s), and the little jump when an owned one is worn (0.6 s).
+// The show of ISO.EXE when a skin is bought (REBUILD, 5 s), and the little jump when an owned one is worn (0.6 s).
 // The skin and the money are already saved when it starts: it is only a show, stopping it at any moment loses nothing.
 //
 // ShopTerminal drives it: StartBuying / StartWear, Tick and Draw every frame, Skip, Cancel. Everything runs on the time
 // given by the terminal, because the game is frozen (Time.timeScale = 0).
 //
-// HOW THE GLITCH WORKS FOR EVERY SKIN: a twin of the big ball, far below the hub, wears the same skin and is photographed
-// by its own small camera, from the same angle. The picture takes the exact place of the real ball, and ShopGlitch.shader
-// takes the colour away, cuts the copies and makes the flash. No skin shader knows about it.
+// HOW IT WORKS FOR EVERY SKIN: a twin of the big ball, far below the hub, wears the same skin and is photographed
+// by its own small camera, from the same angle. From the first frame, 384 pieces wearing this photo take the exact place of
+// the real ball (ShopPieces.shader, one mesh). They break, fly and come back; the missing ones arrive in gold.
+// ShopGlitch.shader makes the light in the middle, then shows the photo with the light of the snap. No skin shader knows about it.
 // That camera only works from the start to a little after the snap, and for one frame when the shop opens
 // (so the browser prepares the shaders before the first purchase).
 //
 // It sits on the ShopKiosk. Its parts are made by GameObject > Elemento > Hub > Skin Shop Buying Animation,
-// which never erases the values below.
+// which never erases the values below. The push of the camera is on ShopCamera.
 [DisallowMultipleComponent]
 public class ShopSynthesis : MonoBehaviour
 {
     [Header("Times (seconds from the purchase)")]
     [Tooltip("The ball loses its colour and starts to shake.")]
-    [Min(0f)] public float UnstableAt = 0.6f;
-    [Tooltip("It shrinks for an instant.")]
-    [Min(0f)] public float ShrinkAt = 1.9f;
-    [Tooltip("It comes back in full colour.")]
-    [Min(0.1f)] public float SnapAt = 2f;
-    [Min(0f)] public float StampAt = 2.1f;
+    [Min(0f)] public float UnstableAt = 0.45f;
+    [Tooltip("The diamonds reach the middle, the ball breaks into its pieces.")]
+    [Min(0f)] public float BreakAt = 0.95f;
+    [Tooltip("The first piece leaves to come back.")]
+    [Min(0f)] public float ReturnAt = 1.5f;
+    [Tooltip("The first gold square leaves to come back.")]
+    [Min(0f)] public float GoldAt = 1.95f;
+    [Tooltip("The last gold square is in its place.")]
+    [Min(0f)] public float LastPieceAt = 2.75f;
+    [Tooltip("Everything stops, only the gold lines between the pieces glow.")]
+    [Min(0f)] public float StopAt = 2.82f;
+    [Tooltip("The ball is whole, the light comes back.")]
+    [Min(0.1f)] public float SnapAt = 3f;
+    [Min(0f)] public float StampAt = 3.12f;
     [Tooltip("The jump. The list moves the skin to the stable ones.")]
-    [Min(0f)] public float JumpAt = 2.6f;
+    [Min(0f)] public float JumpAt = 3.55f;
     [Tooltip("The player has control again.")]
-    [Min(0f)] public float EndAt = 3.9f;
+    [Min(0f)] public float EndAt = 5f;
     [Tooltip("The A button does nothing before this, so a double press does not skip the show. Then: jump to the snap. After the snap: the end.")]
     [Min(0f)] public float SkipFrom = 0.5f;
-    [Tooltip("Seconds after the snap for the light to be back and the ball to have its size. Then the real ball replaces its picture.")]
-    [Range(0.05f, 0.55f)] public float SettleTime = 0.32f;
+    [Tooltip("Seconds after the snap for the band of light to go up the ball. Then the real ball replaces its picture.")]
+    [Range(0.05f, 0.5f)] public float SettleTime = 0.35f;
 
     [Header("Diamonds")]
     [Tooltip("Seconds between two diamonds.")]
-    [Min(0f)] public float DiamondStep = 0.055f;
-    [Min(0.05f)] public float DiamondFlight = 0.45f;
-    [Tooltip("Where they arrive, in a 1920 x 1080 picture, from the top left.")]
-    public Vector2 DiamondTo = new Vector2(1235f, 480f);
-    [Tooltip("The point that bends their way.")]
-    public Vector2 DiamondBend = new Vector2(1010f, 200f);
-    [Tooltip("How far each one is from the way of the others (pixels).")]
-    [Min(0f)] public float DiamondSpread = 26f;
+    [Min(0f)] public float DiamondStep = 0.03f;
+    [Tooltip("From the bank to the spiral.")]
+    [Min(0.05f)] public float DiamondFlight = 0.34f;
+    [Tooltip("The point that bends their way, in a 1920 x 1080 picture, from the top left.")]
+    public Vector2 DiamondBend = new Vector2(1010f, 120f);
+    [Tooltip("Size of the spiral (ball radius = 1).")]
+    [Range(1f, 2f)] public float SpiralSize = 1.22f;
+    [Tooltip("Turns per second.")]
+    [Range(-3f, 3f)] public float SpiralSpeed = 0.8f;
+    [Tooltip("Seconds to dive into the middle of the ball, just before it breaks.")]
+    [Range(0.05f, 0.5f)] public float DiveTime = 0.2f;
 
     [Header("The ball")]
-    [Range(0f, 1f)] public float RoomDark = 0.6f;
+    [Range(0f, 1f)] public float RoomDark = 0.7f;
     [Tooltip("How much colour it loses.")]
-    [Range(0f, 1f)] public float Grey = 0.85f;
+    [Range(0f, 1f)] public float Grey = 0.9f;
     [Tooltip("The biggest shake (units).")]
-    [Min(0f)] public float Shake = 0.16f;
-    [Tooltip("The slices change this many times per second. Never with the option Flashes off.")]
-    [Range(1f, 30f)] public float SliceRate = 14f;
-    [Range(0f, 1f)] public float SliceStrength = 1f;
-    [Range(0.2f, 1f)] public float ShrinkSize = 0.7f;
-    [Range(0f, 1f)] public float ShrinkDark = 0.75f;
-    [Range(1f, 1.5f)] public float SnapSize = 1.15f;
-    [Tooltip("The light of the snap. Never with the option Flashes off.")]
+    [Min(0f)] public float Shake = 0.09f;
+
+    [Header("The pieces")]
+    [Tooltip("How far they fly (ball radius = 1).")]
+    [Range(1.2f, 3f)] public float Spread = 2f;
+    [Tooltip("Seconds for one piece to come back.")]
+    [Range(0.1f, 1f)] public float PieceFlight = 0.45f;
+    [Tooltip("Off = the ball is rebuilt from the bottom to the top. On = from the top to the bottom.")]
+    public bool TopFirst;
+    [Tooltip("The light of a piece that lands. Never with the option Flashes off.")]
+    [Range(0f, 2f)] public float LandLight = 0.7f;
+    [Tooltip("The warm light in the middle.")]
+    [Range(0f, 2f)] public float CoreLight = 1f;
+    [Range(0f, 2f)] public float GoldLines = 1f;
+
+    [Header("The snap")]
+    [Tooltip("Never with the option Flashes off.")]
     [Range(0f, 2f)] public float Flash = 0.42f;
     [Tooltip("Seconds for the light of the room to come back after the snap (Settle Time with the option Flashes off).")]
     [Range(0.02f, 0.5f)] public float LightTime = 0.12f;
     [Tooltip("The sound of the snap also splits the colours of the whole screen (CabinetGlass). How much of it is kept.")]
     [Range(0f, 1f)] public float ScreenSplit = 0.12f;
-
-    [Header("The orbits")]
-    [Tooltip("Times the normal speed, at the end of the shake.")]
-    [Min(1f)] public float OrbitBoost = 11f;
-    [Tooltip("Degrees away from their place.")]
-    [Range(0f, 90f)] public float OrbitDisorder = 36f;
-
-    [Header("Ring and sparks")]
     [Min(0.05f)] public float RingTime = 0.7f;
-    [Min(0.05f)] public float SparkTime = 0.65f;
+    [Min(0.05f)] public float SparkTime = 0.8f;
 
     [Header("The jump")]
     [Min(0f)] public float JumpHeight = 0.8f;
@@ -89,22 +103,24 @@ public class ShopSynthesis : MonoBehaviour
     [Tooltip("Each diamond that arrives. Its pitch climbs.")]
     public SfxType DiamondSound = SfxType.DiamondCollect;
     public Vector2 DiamondPitch = new Vector2(0.85f, 1.45f);
-    [Tooltip("The shake, closer and closer. Not used when there is a Riser.")]
-    public SfxType ShakeSound = SfxType.ChargeGain;
-    public Vector2 ShakePitch = new Vector2(0.75f, 1.75f);
-    [Tooltip("Seconds between two shake sounds, at the start and at the end.")]
-    public Vector2 ShakeSoundStep = new Vector2(0.24f, 0.08f);
+    [Tooltip("The ball breaks.")]
+    public SfxType BreakSound = SfxType.BlockBreak;
+    [Tooltip("Each group of pieces that lands. Its pitch climbs. Not used when there is a Riser.")]
+    public SfxType PieceSound = SfxType.CoreChipLight;
+    public Vector2 PiecePitch = new Vector2(0.75f, 1.6f);
+    [Tooltip("How many groups. The last one sounds just before the last piece, so nothing is heard while everything stops.")]
+    [Range(1, 20)] public int PieceSounds = 10;
     public SfxType SnapSound = SfxType.CeremonyClimax;
     public SfxType StampSound = SfxType.CoreStamp;
     public SfxType LandSound = SfxType.Land;
-    [Tooltip("Optional. One sound that climbs, instead of the shake sounds: it ends exactly on the snap, and stops at once if the player skips. " +
+    [Tooltip("Optional. One sound that climbs, instead of the sounds of the pieces: it ends exactly when everything stops, and at once if the player skips. " +
              "Any length: a short one starts later, a long one starts in its middle.")]
     public AudioClip Riser;
     [Range(0f, 1f)] public float RiserVolume = 0.8f;
 
     [Header("Testing (Editor only)")]
     [Tooltip("Stops the show at this second, to look at it and to tune. 0 = off.")]
-    [Range(0f, 3.9f)] public float HoldAt;
+    [Range(0f, 5f)] public float HoldAt;
 
     [Header("The picture")]
     [Tooltip("Size of the picture of the ball, in pixels.")]
@@ -115,8 +131,10 @@ public class ShopSynthesis : MonoBehaviour
     [Tooltip("The ball that is photographed, far below the hub.")]
     public Renderer Twin;
     public Camera TwinCamera;
-    [Tooltip("The picture that takes the place of the big ball.")]
+    [Tooltip("The light in the middle, then the photo with the light of the snap.")]
     public Renderer Picture;
+    [Tooltip("The 384 pieces. Their mesh is made when the shop opens for the first time.")]
+    public Renderer Pieces;
     public Renderer Veil;
     public ShopBurst Burst;
     public Canvas Overlay;
@@ -137,40 +155,48 @@ public class ShopSynthesis : MonoBehaviour
     private enum Act { None, Buy, Wear }
 
     private const float PictureRoom = 1.25f;   // the ball fills 1 / 1.25 of its picture
-    private const float QuadRoom = 1.7f;       // the quad is bigger than the picture: room for the copies and the halo
+    private const float QuadRoom = 1.7f;       // the quad is bigger than the picture: room for the light
     private const int VeilOrder = 10;          // drawn after the room...
-    private const int OrbitOrder = 11;         // ...then what stays bright
-    private const int PictureOrder = 12;
-    private const int BurstOrder = 13;
+    private const int PiecesOrder = 12;        // ...then what stays bright
+    private const int HolesOrder = 13;
+    private const int PictureOrder = 14;
+    private const int BurstOrder = 15;
 
     private static readonly int ExtraTimeId = Shader.PropertyToID("_ExtraTime");
     private static readonly int PictureId = Shader.PropertyToID("_Picture");
     private static readonly int ExtentId = Shader.PropertyToID("_Extent");
     private static readonly int BallRadiusId = Shader.PropertyToID("_BallRadius");
     private static readonly int ShowId = Shader.PropertyToID("_Show");
-    private static readonly int GreyId = Shader.PropertyToID("_Grey");
-    private static readonly int DarkId = Shader.PropertyToID("_Dark");
-    private static readonly int SlicesId = Shader.PropertyToID("_Slices");
-    private static readonly int SeedId = Shader.PropertyToID("_Seed");
+    private static readonly int LightId = Shader.PropertyToID("_Light");
+    private static readonly int BandId = Shader.PropertyToID("_Band");
     private static readonly int FlashId = Shader.PropertyToID("_Flash");
     private static readonly int AmountId = Shader.PropertyToID("_Amount");
+    private static readonly int ModeId = Shader.PropertyToID("_Mode");
+    private static readonly int ClockId = Shader.PropertyToID("_Clock");
+    private static readonly int TimesId = Shader.PropertyToID("_Times");
+    private static readonly int FlightId = Shader.PropertyToID("_Flight");
+    private static readonly int FloatId = Shader.PropertyToID("_Float");
+    private static readonly int EyeRightId = Shader.PropertyToID("_EyeRight");
+    private static readonly int EyeUpId = Shader.PropertyToID("_EyeUp");
+    private static readonly int EyeBackId = Shader.PropertyToID("_EyeBack");
 
     private Act _act;
     private float _time;
     private bool _flashes;
-    private bool _unstable, _snapped, _stamped, _secured, _landed;
+    private bool _unstable, _broken, _snapped, _stamped, _secured, _landed;
     private int _bankFrom, _bankTo, _bankShown;
     private int _arrived;             // diamonds
-    private float _nextShakeSound;
+    private int _piecesHeard;
     private int _warm;                // 0 = not yet, 1 = this frame, 2 = done
 
     private MaterialPropertyBlock _block;
     private RenderTexture _picture;
     private Image[] _diamondImages;
-    private Renderer[] _orbits;
-    private Material[] _orbitLooks, _orbitCopies;
-    private int[] _orbitOrders;
-    private bool _orbitsAbove;
+    private Mesh _piecesMesh;
+    private readonly List<Vector4> _piecePlaces = new List<Vector4>();
+    private readonly ShopCells.Kind[] _wholeBall = new ShopCells.Kind[ShopCells.Count];   // no hole at all
+    private Vector4 _float = Vector4.one;
+    private bool _holesReady;         // the pieces know the holes of this skin
     private AudioSource _riserSource;
     private bool _riserPlayed;
 
@@ -191,9 +217,7 @@ public class ShopSynthesis : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (_orbitCopies == null) return;
-        foreach (Material copy in _orbitCopies)
-            if (copy != null) Destroy(copy);
+        if (_piecesMesh != null) Destroy(_piecesMesh);
     }
 
     // the window lost the focus: straight to the end. The shop stays open
@@ -214,7 +238,11 @@ public class ShopSynthesis : MonoBehaviour
 
         _block ??= new MaterialPropertyBlock();
         Burst.Prepare();
-        PrepareOrbits();
+        if (_piecesMesh == null)
+        {
+            _piecesMesh = ShopCells.MakePieces(_piecePlaces);
+            Pieces.GetComponent<MeshFilter>().sharedMesh = _piecesMesh;
+        }
         PrepareRiser();
         if (_diamondImages == null)
         {
@@ -237,7 +265,8 @@ public class ShopSynthesis : MonoBehaviour
 
     private bool IsComplete()
     {
-        return isActiveAndEnabled && Terminal != null && Twin != null && TwinCamera != null && Picture != null && Veil != null && Burst != null
+        return isActiveAndEnabled && Terminal != null && Twin != null && TwinCamera != null && Picture != null && Pieces != null
+               && Veil != null && Burst != null
                && Overlay != null && Diamonds != null && Bar != null && BarFill != null && Stamp != null && StampBand != null && StampWords != null;
     }
 
@@ -261,7 +290,6 @@ public class ShopSynthesis : MonoBehaviour
         _act = Act.None;
         if (_warm == 1) _warm = 2;
         HideAll();
-        PutOrbitsAbove(false);
         if (!was || Terminal == null) return;
 
         if (Terminal.Stage != null) Terminal.Stage.Calm();
@@ -273,6 +301,7 @@ public class ShopSynthesis : MonoBehaviour
         if (TwinCamera != null) TwinCamera.enabled = false;
         if (Twin != null) Twin.enabled = false;
         if (Picture != null) Picture.enabled = false;
+        if (Pieces != null) Pieces.enabled = false;
         if (Veil != null) Veil.enabled = false;
         if (Burst != null) Burst.Hide();
         if (Overlay != null) Overlay.enabled = false;
@@ -293,16 +322,16 @@ public class ShopSynthesis : MonoBehaviour
         if (_picture == null || !IsComplete()) return false;
 
         Begin(Act.Buy);
-        _unstable = _snapped = _stamped = _secured = _landed = false;
+        _unstable = _broken = _snapped = _stamped = _secured = _landed = false;
         _bankFrom = _bankShown = bankFrom;
         _bankTo = bankTo;
         _arrived = 0;
-        _nextShakeSound = UnstableAt;
+        _piecesHeard = 0;
         _riserPlayed = false;
 
         Terminal.WriteBank(bankFrom);
         ShowButton(false);
-        PutOrbitsAbove(true);
+        _holesReady = false;
 
         StateText.enabled = false;
         if (Terminal.PriceText != null)
@@ -347,10 +376,11 @@ public class ShopSynthesis : MonoBehaviour
             return;
         }
 
-        // the diamonds and the shake are over, without their sounds
+        // the diamonds and the pieces are over, without their sounds
         _time = SnapAt;
         _arrived = Diamonds.Length;
-        _nextShakeSound = float.MaxValue;
+        _broken = true;
+        _piecesHeard = PieceSounds;
         StopRiser();
     }
 
@@ -389,21 +419,35 @@ public class ShopSynthesis : MonoBehaviour
         }
 
         if (!_snapped) PlayRiser();
-        MoveDiamonds();
+        CountDiamonds();
 
         if (!_unstable && _time >= UnstableAt)
         {
             _unstable = true;
             StateText.enabled = true;
-            Terminal.ShowBall();   // it is owned now: the gold orbits come
         }
-        if (_unstable && !_snapped) ShakeSounds();
+        if (!_broken && _time >= BreakAt)
+        {
+            _broken = true;
+            Sfx.Play(BreakSound);
+        }
+        if (_broken && !_snapped) PieceSoundsClimb();
 
+        Stage.Still = !_snapped && _time >= StopAt;
         if (!_snapped && _time >= SnapAt)
         {
             _snapped = true;
+            Stage.Still = false;
             StopRiser();
             PlaySnap();
+            Terminal.ShowBall();   // it is owned now: no more holes
+            if (_flashes) Terminal.View.Shake();
+        }
+        // slow at first, the closest when everything stops. After the snap the camera jumps back by itself
+        if (!_snapped)
+        {
+            float push = Mathf.Clamp01(_time / Mathf.Max(StopAt, 0.01f));
+            Terminal.View.Push(push * push * (3f - 2f * push));
         }
         if (!_stamped && _time >= StampAt)
         {
@@ -425,11 +469,6 @@ public class ShopSynthesis : MonoBehaviour
             return;
         }
 
-        // the orbits: faster and faster, then back to their place
-        float unstable = Mathf.Clamp01((_time - UnstableAt) / Mathf.Max(SnapAt - UnstableAt, 0.01f));
-        float locked = Mathf.Clamp01((_time - SnapAt) / SettleTime);
-        Stage.OrbitBoost = !_snapped ? Mathf.Lerp(1f, OrbitBoost, unstable) : Mathf.Lerp(OrbitBoost * 0.4f, 1f, locked);
-        Stage.OrbitDisorder = OrbitDisorder * (!_snapped ? Mathf.Clamp01(unstable * 3f) : (1f - locked) * (1f - locked));
         if (_time >= JumpAt) Jump((_time - JumpAt) / JumpTime, JumpHeight);
 
         MoveWords();
@@ -451,39 +490,17 @@ public class ShopSynthesis : MonoBehaviour
         Stage.JumpTurn = Quaternion.AngleAxis(360f * Mathf.SmoothStep(0f, 1f, t), JumpAxis);
     }
 
-    private void MoveDiamonds()
+    // their sounds, and the money. Where they are: DrawDiamonds
+    private void CountDiamonds()
     {
         int left = 0;
-        Vector2 from = new Vector2(760f, 146f);
-        if (Terminal.BankIcon != null)
-        {
-            Vector2 icon = Terminal.BankIcon.anchoredPosition;   // from the top left of the same 1920 x 1080 picture
-            from = new Vector2(icon.x + Terminal.BankIcon.sizeDelta.x * 0.5f, -icon.y + Terminal.BankIcon.sizeDelta.y * 0.5f);
-        }
-
         for (int i = 0; i < Diamonds.Length; i++)
         {
             float t = (_time - i * DiamondStep) / DiamondFlight;
             if (t > 0f) left++;
-            bool flies = t > 0f && t < 1f && _arrived <= i;
-            if (_diamondImages[i].enabled != flies) _diamondImages[i].enabled = flies;
-
-            if (t >= 1f && _arrived == i)
-            {
-                _arrived++;
-                Sfx.Play(DiamondSound, Mathf.Lerp(DiamondPitch.x, DiamondPitch.y, Diamonds.Length > 1 ? i / (Diamonds.Length - 1f) : 1f));
-            }
-            if (!flies) continue;
-
-            // slow start, fast end, on a bent way. Each one has its own
-            float way = t * t * (1.6f - 0.6f * t);
-            Vector2 aside = new Vector2(Mathf.Sin(i * 2.4f), Mathf.Cos(i * 3.7f)) * DiamondSpread;
-            Vector2 bend = DiamondBend + aside;
-            Vector2 to = DiamondTo + aside * 1.5f;
-            Vector2 place = Vector2.Lerp(Vector2.Lerp(from, bend, way), Vector2.Lerp(bend, to, way), way);
-            Diamonds[i].anchoredPosition = new Vector2(place.x, -place.y);
-            Diamonds[i].localScale = Vector3.one * Mathf.Lerp(1f, 0.6f, way);
-            _diamondImages[i].canvasRenderer.SetAlpha(Mathf.Clamp01(way * 7f - 0.25f) * Mathf.Clamp01((1f - t) * 8f));
+            if (t < 1f || _arrived != i) continue;
+            _arrived++;
+            Sfx.Play(DiamondSound, Mathf.Lerp(DiamondPitch.x, DiamondPitch.y, Diamonds.Length > 1 ? i / (Diamonds.Length - 1f) : 1f));
         }
 
         // the bank goes down with each one that leaves
@@ -491,6 +508,46 @@ public class ShopSynthesis : MonoBehaviour
         if (money == _bankShown) return;
         _bankShown = money;
         Terminal.WriteBank(money);
+    }
+
+    // from the bank to a spiral around the ball, then into its middle. After the camera has moved
+    private void DrawDiamonds(float radius)
+    {
+        Vector2 from = new Vector2(760f, 146f);
+        if (Terminal.BankIcon != null)
+        {
+            Vector2 icon = Terminal.BankIcon.anchoredPosition;   // from the top left of the same 1920 x 1080 picture
+            from = new Vector2(icon.x + Terminal.BankIcon.sizeDelta.x * 0.5f, -icon.y + Terminal.BankIcon.sizeDelta.y * 0.5f);
+        }
+
+        Vector3 middle = Stage.BigBall.position;
+        Vector3 toBall = middle - Terminal.View.ShotCamera.transform.position;
+        Vector2 heart = Terminal.View.ToPicture(middle, 0f, out bool _);
+        Vector2 side = Terminal.View.ToPicture(middle + Terminal.View.ShotCamera.transform.right * radius, 0f, out bool _);
+        float outline = (side - heart).magnitude;
+
+        for (int i = 0; i < Diamonds.Length; i++)
+        {
+            float t = (_time - i * DiamondStep) / DiamondFlight;
+            float dive = Mathf.Clamp01((_time - BreakAt + DiveTime) / DiveTime);
+            bool flies = t > 0f && dive < 1f && !_snapped;
+            if (_diamondImages[i].enabled != flies) _diamondImages[i].enabled = flies;
+            if (!flies) continue;
+
+            float along = Diamonds.Length > 1 ? i / (Diamonds.Length - 1f) : 0f;
+            float angle = (along * 1.35f + _time * SpiralSpeed) * Mathf.PI * 2f;
+            float height = Mathf.Lerp(1.05f, -0.45f, along);
+            Vector3 place = new Vector3(Mathf.Cos(angle), height, Mathf.Sin(angle)) * (radius * SpiralSize);
+            place *= 1f - dive * dive * dive;
+            Vector2 to = Terminal.View.ToPicture(middle + place, toBall.magnitude, out bool front);
+            bool hidden = !front && (to - heart).magnitude < outline;
+
+            float way = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
+            Vector2 at = Vector2.Lerp(Vector2.Lerp(from, DiamondBend, way), Vector2.Lerp(DiamondBend, to, way), way);
+            Diamonds[i].anchoredPosition = new Vector2(at.x, -at.y);
+            Diamonds[i].localScale = Vector3.one * (Mathf.Lerp(1f, front ? 0.95f : 0.75f, way) * (1f - 0.6f * dive));
+            _diamondImages[i].canvasRenderer.SetAlpha(Mathf.Clamp01(way * 7f - 0.1f) * (hidden && dive <= 0f ? Mathf.Lerp(1f, 0.12f, way) : 1f));
+        }
     }
 
     private void MoveWords()
@@ -511,12 +568,14 @@ public class ShopSynthesis : MonoBehaviour
     // ------------------------------------------------------------------
     // THE CLIMBING SOUND
     // ------------------------------------------------------------------
-    private void ShakeSounds()
+    private void PieceSoundsClimb()
     {
-        if (Riser != null || _time < _nextShakeSound || _time >= ShrinkAt) return;
-        float t = Mathf.InverseLerp(UnstableAt, ShrinkAt, _time);
-        Sfx.Play(ShakeSound, Mathf.Lerp(ShakePitch.x, ShakePitch.y, t));
-        _nextShakeSound = _time + Mathf.Max(0.05f, Mathf.Lerp(ShakeSoundStep.x, ShakeSoundStep.y, t));
+        if (Riser != null || _piecesHeard >= PieceSounds) return;
+        // from the first piece that lands to a little before the last one
+        float t = PieceSounds > 1 ? _piecesHeard / (PieceSounds - 1f) : 1f;
+        if (_time < Mathf.Lerp(ReturnAt + PieceFlight * 0.5f, LastPieceAt - 0.06f, t)) return;
+        _piecesHeard++;
+        Sfx.Play(PieceSound, Mathf.Lerp(PiecePitch.x, PiecePitch.y, t));
     }
 
     private void PrepareRiser()
@@ -533,11 +592,11 @@ public class ShopSynthesis : MonoBehaviour
         if (Riser.loadState == AudioDataLoadState.Unloaded) Riser.LoadAudioData();
     }
 
-    // its end is on the snap: "place" = where the clip must be now
+    // it ends when everything stops: "place" = where the clip must be now
     private void PlayRiser()
     {
         if (Riser == null || _riserSource == null) return;
-        float place = _time - (SnapAt - Riser.length);
+        float place = _time - (StopAt - Riser.length);
         if (place < 0f || place >= Riser.length) return;
 
         if (!_riserPlayed)
@@ -589,6 +648,7 @@ public class ShopSynthesis : MonoBehaviour
             return;
         }
 
+        DrawDiamonds(radius);
         float settled = Mathf.Clamp01((_time - SnapAt) / SettleTime);
         if (settled >= 1f)
         {
@@ -600,33 +660,28 @@ public class ShopSynthesis : MonoBehaviour
                 Twin.enabled = false;
                 TwinCamera.enabled = false;
                 Veil.enabled = false;
-                PutOrbitsAbove(false);
+                if (Stage.Flaws != null) Stage.Flaws.Hide(false, false, 0);
             }
         }
         else
         {
             Stage.HideBall = true;
-            float unstable = Mathf.Clamp01((_time - UnstableAt) / Mathf.Max(ShrinkAt - UnstableAt, 0.01f));
-            float shrink = _snapped ? 0f : Mathf.Clamp01((_time - ShrinkAt) / Mathf.Max(SnapAt - ShrinkAt, 0.01f));
-            bool shaking = _unstable && !_snapped;
-
-            float grey = shaking ? Grey * Mathf.Clamp01((_time - UnstableAt) / 0.35f) : 0f;
-            float slices = shaking && _flashes ? SliceStrength * Mathf.Clamp01(unstable * 5f) * (1f - shrink) : 0f;
-            float size = _snapped ? Mathf.Lerp(SnapSize, 1f, Mathf.SmoothStep(0f, 1f, settled)) : Mathf.Lerp(1f, ShrinkSize, shrink);
-            float flash = _snapped && _flashes ? Flash * (1f - settled) * (1f - settled) : 0f;
             float room = _snapped ? 1f - Mathf.Clamp01((_time - SnapAt) / (_flashes ? LightTime : SettleTime)) : Mathf.Clamp01(_time / 0.35f);
-
-            Vector2 shake = Vector2.zero;
-            if (shaking)
-            {
-                float strength = Shake * (0.12f + 0.88f * unstable * unstable);
-                shake.x = (Mathf.PerlinNoise(_time * 27f, 3.1f) - 0.5f) * 2f * strength;
-                shake.y = (Mathf.PerlinNoise(7.7f, _time * 31f) - 0.5f) * 1.4f * strength;
-            }
-            if (size > 1f) shake.y += radius * (size - 1f);   // it grows from the podium, not into it
-
-            TakePicture(size, shake, 1f, grey, shrink * ShrinkDark, slices, flash);
+            TakePhoto();
             PlaceVeil(room * RoomDark);
+
+            if (_snapped)
+            {
+                Pieces.enabled = false;
+                PlacePicture(1f, 0f, settled, _flashes ? Flash * (1f - settled) * (1f - settled) : 0f);
+            }
+            else
+            {
+                PlacePieces(1f);
+                // the warm light: it is born with the break, and closed in little by little
+                float light = Mathf.Clamp01((_time - BreakAt + DiveTime * 0.5f) / 0.12f) * Mathf.Clamp01((StopAt - _time) / 0.3f);
+                PlacePicture(0f, light * CoreLight * (0.92f + 0.08f * Mathf.Sin(_time * 17f)), 1f, 0f);
+            }
         }
 
         if (_snapped) PlaceBurst((_time - SnapAt) / RingTime, (_time - SnapAt) / SparkTime, radius);
@@ -643,14 +698,15 @@ public class ShopSynthesis : MonoBehaviour
         if (_warm != 0 || _picture == null || Terminal == null || !Terminal.IsOpen || Terminal.View.Amount < 0.5f || Stage.BigBall == null) return;
 
         _warm = 1;
-        TakePicture(1f, Vector2.zero, 0f, 0f, 0f, 0f, 0f);
+        TakePhoto();
+        PlacePieces(0f);
+        PlacePicture(0f, 0f, 1f, 0f);
         PlaceVeil(0f);
         PlaceBurst(1f, 1f, Stage.BigBall.lossyScale.x * 0.5f);
     }
 
-    // the twin is photographed as the shop camera sees the big ball. The quad stands in the middle of the ball, turned to the camera,
-    // so the orbits still pass in front of it and behind it
-    private void TakePicture(float size, Vector2 shake, float show, float grey, float dark, float slices, float flash)
+    // the twin is photographed as the shop camera sees the big ball
+    private void TakePhoto()
     {
         Transform ball = Stage.BigBall;
         Transform eye = Terminal.View.ShotCamera.transform;
@@ -676,19 +732,80 @@ public class ShopSynthesis : MonoBehaviour
         TwinCamera.nearClipPlane = Mathf.Max(distance - diameter, 0.05f);
         TwinCamera.farClipPlane = distance + diameter;
         TwinCamera.enabled = true;
+    }
 
+    // the pieces stand exactly on the ball: each one finds its part of the photo in the shader. size 0 = nothing to see
+    private void PlacePieces(float size)
+    {
+        Transform ball = Stage.BigBall;
+        Transform eye = Terminal.View.ShotCamera.transform;
+        Vector3 toBall = ball.position - eye.position;
+        Quaternion look = Quaternion.LookRotation(toBall, eye.up);
+        float radius = ball.lossyScale.x * 0.5f;
+
+        ShopFlaws flaws = Stage.Flaws;
+        if (!_holesReady && size > 0f)
+        {
+            _holesReady = true;
+            bool holes = flaws != null && flaws.Cells != null;
+            ShopCells.SetKinds(_piecesMesh, _piecePlaces, holes ? flaws.Cells.Kinds : _wholeBall);
+            _float = holes ? flaws.Float : Vector4.one;
+        }
+        if (flaws != null)
+        {
+            // until it breaks, its holes stay on the ball, above the dark room
+            if (!_broken) _float = flaws.Float;
+            flaws.Hide(size > 0f, _broken && size > 0f, size > 0f ? HolesOrder : 0);
+        }
+
+        Vector3 shake = Vector3.zero;
+        if (_unstable && !_broken)
+        {
+            float unstable = Mathf.Clamp01((_time - UnstableAt) / Mathf.Max(BreakAt - UnstableAt, 0.01f));
+            float strength = Shake * (0.25f + 0.75f * unstable * unstable);
+            shake.x = (Mathf.PerlinNoise(_time * 27f, 3.1f) - 0.5f) * 2f * strength;
+            shake.y = (Mathf.PerlinNoise(7.7f, _time * 31f) - 0.5f) * 1.4f * strength;
+        }
+        // the real ball shakes too (nobody sees it): its holes are its children
+        if (size > 0f) ball.position += look * shake;
+
+        Pieces.transform.SetPositionAndRotation(ball.position, ball.rotation);
+        Pieces.transform.localScale = ball.localScale;
+        _block.Clear();
+        _block.SetTexture(PictureId, _picture);
+        _block.SetFloat(ModeId, 1f);
+        _block.SetFloat(ClockId, _time);
+        _block.SetVector(TimesId, new Vector4(BreakAt, ReturnAt, GoldAt, LastPieceAt));
+        _block.SetVector(FlightId, new Vector4(PieceFlight, Spread, TopFirst ? 1f : 0f, size));
+        _block.SetVector(LightId, new Vector4(
+            Grey * Mathf.Clamp01((_time - UnstableAt) / 0.08f),
+            _flashes ? LandLight : 0f,
+            GoldLines * Mathf.Clamp01((_time - LastPieceAt) / Mathf.Max(StopAt - LastPieceAt, 0.01f)), 0f));
+        _block.SetVector(FloatId, _float);
+        Vector3 right = look * Vector3.right, up = look * Vector3.up, back = look * Vector3.back;
+        _block.SetVector(EyeRightId, new Vector4(right.x, right.y, right.z, toBall.magnitude));
+        _block.SetVector(EyeUpId, new Vector4(up.x, up.y, up.z, radius * PictureRoom));
+        _block.SetVector(EyeBackId, new Vector4(back.x, back.y, back.z, radius));
+        Pieces.SetPropertyBlock(_block);
+        Pieces.sortingOrder = PiecesOrder;
+        Pieces.enabled = true;
+    }
+
+    // the quad stands in the middle of the ball, turned to the camera: pieces pass in front of its light and behind it
+    private void PlacePicture(float show, float light, float band, float flash)
+    {
+        Transform ball = Stage.BigBall;
+        Transform eye = Terminal.View.ShotCamera.transform;
         Transform quad = Picture.transform;
-        quad.SetPositionAndRotation(ball.position + look * new Vector3(shake.x, shake.y, 0f), look);
-        quad.localScale = Vector3.one * (ball.localScale.x * PictureRoom * QuadRoom * size);
+        quad.SetPositionAndRotation(ball.position, Quaternion.LookRotation(ball.position - eye.position, eye.up));
+        quad.localScale = Vector3.one * (ball.localScale.x * PictureRoom * QuadRoom);
         _block.Clear();
         _block.SetTexture(PictureId, _picture);
         _block.SetFloat(ExtentId, QuadRoom);
         _block.SetFloat(BallRadiusId, 1f / PictureRoom);
         _block.SetFloat(ShowId, show);
-        _block.SetFloat(GreyId, grey);
-        _block.SetFloat(DarkId, dark);
-        _block.SetFloat(SlicesId, slices);
-        _block.SetFloat(SeedId, Mathf.Floor(_time * SliceRate) % 61f);
+        _block.SetFloat(LightId, light);
+        _block.SetFloat(BandId, band);
         _block.SetFloat(FlashId, flash);
         Picture.SetPropertyBlock(_block);
         Picture.sortingOrder = PictureOrder;
@@ -712,42 +829,7 @@ public class ShopSynthesis : MonoBehaviour
             Burst.Hide();
             return;
         }
-        Burst.transform.position = _act == Act.Wear ? Terminal.Stage.BallPlace : Stage.BigBall.position;
-        Burst.Show(Mathf.Clamp01(ring), Mathf.Clamp01(sparks), radius, BurstOrder);
-    }
-
-    // ------------------------------------------------------------------
-    // THE GOLD ORBITS STAY BRIGHT IN THE DARK ROOM: copies of their materials, drawn after the veil
-    // ------------------------------------------------------------------
-    private void PrepareOrbits()
-    {
-        if (_orbits != null || Stage.GoldOrbits == null) return;
-        _orbits = Stage.GoldOrbits.GetComponentsInChildren<Renderer>(true);
-        _orbitLooks = new Material[_orbits.Length];
-        _orbitCopies = new Material[_orbits.Length];
-        _orbitOrders = new int[_orbits.Length];
-
-        for (int i = 0; i < _orbits.Length; i++)
-        {
-            _orbitLooks[i] = _orbits[i].sharedMaterial;
-            _orbitOrders[i] = _orbits[i].sortingOrder;
-            _orbitCopies[i] = new Material(_orbitLooks[i])
-            {
-                name = _orbitLooks[i].name + " (bright)",
-                renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent
-            };
-        }
-    }
-
-    private void PutOrbitsAbove(bool above)
-    {
-        if (_orbits == null || _orbitsAbove == above) return;
-        _orbitsAbove = above;
-        for (int i = 0; i < _orbits.Length; i++)
-        {
-            if (_orbits[i] == null) continue;
-            _orbits[i].sharedMaterial = above ? _orbitCopies[i] : _orbitLooks[i];
-            _orbits[i].sortingOrder = above ? OrbitOrder : _orbitOrders[i];
-        }
+        Burst.transform.position = Stage.BallPlace;   // not the ball: it jumps
+        Burst.Show(Mathf.Clamp01(ring), Mathf.Clamp01(sparks), radius, _act == Act.Buy, BurstOrder);
     }
 }

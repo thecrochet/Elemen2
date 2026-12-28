@@ -49,7 +49,7 @@ public static class SkinShopBuilder
 
     private struct Art
     {
-        public Material Gold, Cyan, Steel, Pink, Screen, Beam, Sign, RailFeet, Electron, OrbitGold, OrbitGrey, PodiumSide, PodiumTop, PodiumCentre, PodiumGlow;
+        public Material Gold, Cyan, Steel, Pink, Screen, Beam, Sign, RailFeet, Electron, OrbitGold, Pieces, PodiumSide, PodiumTop, PodiumCentre, PodiumGlow;
         public Material UiSlate, UiTitle;
         public TMP_FontAsset Title, Text, Mono;
         public Sprite Frame, Diamond;
@@ -81,7 +81,7 @@ public static class SkinShopBuilder
         string message =
             "CHANGED: SkinShop.prefab\n" +
             "DELETED, THEN MADE AGAIN\n" +
-            "  - ShopKiosk / Look: the whole building (+ podium, rails, grey orbits, sign ISO.EXE)\n" +
+            "  - ShopKiosk / Look: the whole building (+ podium, rails, sign ISO.EXE)\n" +
             "  - ShopKiosk / RollBall and ShopView: the second ball, the camera\n" +
             "  - ShopCanvas / Panel: the periodic table goes, the list and the plate come\n" +
             "  Hand-made changes INSIDE these objects are replaced.\n\n" +
@@ -124,7 +124,7 @@ public static class SkinShopBuilder
             return "The power card fonts are missing. Run GameObject > Elemento > UI > Power Card first.";
         if (Shader.Find("Elemento/Hub/ShopBeam") == null) return "Add ShopBeam.shader first (Assets/ART/Shaders/Hub).";
         if (Shader.Find("Elemento/Ball/Element") == null) return "Add Ball_Element.shader first (Assets/ART/Shaders/Ball).";
-        if (Shader.Find("Elemento/Hub/ShopOrbit") == null) return "Add ShopOrbit.shader first (Assets/ART/Shaders/Hub).";
+        if (Shader.Find("Elemento/Hub/ShopPieces") == null) return "Add ShopPieces.shader first (Assets/ART/Shaders/Hub).";
         return null;
     }
 
@@ -344,10 +344,10 @@ public static class SkinShopBuilder
             return m;
         });
 
-        art.OrbitGrey = Make("M_Shop_OrbitGrey", () => new Material(Shader.Find("Elemento/Hub/ShopOrbit")));
+        art.Pieces = Make("M_Shop_Pieces", () => new Material(Shader.Find("Elemento/Hub/ShopPieces")));
         // brighter than 1 = it glows
-        art.Electron = Plain("M_Shop_Electron", new Color(2.4f, 2f, 1.15f));
-        art.OrbitGold = Plain("M_Shop_OrbitGold", new Color(1.35f, 0.92f, 0.36f));
+        art.Electron = Plain("M_Shop_Electron", new Color(3.6f, 3f, 1.7f));
+        art.OrbitGold = Plain("M_Shop_OrbitGold", new Color(2.1f, 1.43f, 0.56f));
         art.PodiumSide = Plain("M_Shop_PodiumSide", new Color(0.13f, 0.06f, 0.17f));
         art.PodiumTop = Plain("M_Shop_PodiumTop", new Color(0.5f, 0.28f, 0.6f));
         art.PodiumCentre = Plain("M_Shop_PodiumCentre", new Color(0.12f, 0.3f, 0.42f));
@@ -608,7 +608,7 @@ public static class SkinShopBuilder
     }
 
     // ------------------------------------------------------------------
-    // THE SHOWROOM: what the shop needs while it is open (podium, rails, second ball, grey orbits, camera)
+    // THE SHOWROOM: what the shop needs while it is open (podium, rails, second ball, camera)
     // ------------------------------------------------------------------
     private static void BuildShowroom(ShopPortal portal, ShopTerminal terminal, Art art)
     {
@@ -651,18 +651,8 @@ public static class SkinShopBuilder
         BuildRail(look, "Rail_Left", -1f, art);
         BuildRail(look, "Rail_Right", 1f, art);
 
-        // the broken orbits of a skin that is not bought
-        Transform grey = Empty("Orbits_Grey", look, new Vector3(0f, 4.5f, 0f));
-        Vector3[] tilts = { new Vector3(24f, 10f, 30f), new Vector3(-26f, 50f, -22f), new Vector3(12f, 95f, 60f) };
-        for (int i = 0; i < 3; i++)
-        {
-            Transform orbit = Empty("Grey_" + (i + 1), grey, Vector3.zero);
-            orbit.localRotation = Quaternion.Euler(tilts[i]);
-            float radius = 2.2f + i * 0.17f;
-            Disc(orbit, "Ring", radius, radius - 0.03f, 0.03f, art.OrbitGrey).GetComponent<Renderer>().enabled = false;
-        }
         stage.GoldOrbits = look.Find("Orbits_Gold");
-        stage.GreyOrbits = grey;
+        stage.PiecesLook = art.Pieces;
         stage.Beam = look.Find("Beam").GetComponent<Renderer>();
         stage.Beam.sortingOrder = -1;   // drawn before the balls: the light is behind them, never on them
 

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 // ISO.EXE, the skin shop: a showroom at the real CPU socket. The list is on the left, the very big ball on the right.
 // This script is the head: it opens and closes, reads the buttons, writes the list and the plate, buys and equips.
-//   ShopCamera = the flight, ShopStage = the big ball, the roll and the orbits, ShopSynthesis = the show when a skin is bought.
+//   ShopCamera = the flight, ShopStage = the big ball, the roll and the missing pieces, ShopSynthesis = the show when a skin is bought.
 //   They only move when this script tells them.
 // Put it on an object that stays ACTIVE (the ShopCanvas), with ShopCamera on the same object.
 //
@@ -233,7 +233,7 @@ public class ShopTerminal : MonoBehaviour
         _message = Catalog.Skins[SkinIndex].Description;
         _firstLine = 0;
 
-        Stage.Open(SkinIndex, _selected, Catalog.Skins[SkinIndex].Material, true);
+        Stage.Open(SkinIndex, Catalog.Skins[SkinIndex].Id, _selected, Catalog.Skins[SkinIndex].Material, true);
         View.Take(player);
         if (Synthesis != null) Synthesis.Open(this);
 
@@ -352,8 +352,8 @@ public class ShopTerminal : MonoBehaviour
         if (IsOpen && Time.frameCount != _openedFrame) ReadButtons(keys, pad);
 
         bool buying = Synthesis != null && Synthesis.IsBuying;
+        if (Synthesis != null) Synthesis.Tick(dt);   // before the camera: the show pushes it
         View.Move(IsOpen, dt, Stage.BallPlace);
-        if (Synthesis != null) Synthesis.Tick(dt);
         Stage.Move(dt, View.Amount, IsOpen && !buying ? ReadSpin(keys, pad) : 0f, View.DistanceOutOfPicture(Stage.BallSize * 0.5f));
         if (Synthesis != null) Synthesis.Draw();
 
@@ -543,7 +543,7 @@ public class ShopTerminal : MonoBehaviour
 
     public void ShowBall()
     {
-        Stage.Choose(SkinIndex, _selected, Catalog.Skins[SkinIndex].Material, Catalog.IsOwned(SkinIndex));
+        Stage.Choose(SkinIndex, Catalog.Skins[SkinIndex].Id, _selected, Catalog.Skins[SkinIndex].Material, Catalog.IsOwned(SkinIndex));
     }
 
     // the mouse wheel: the selection does not move

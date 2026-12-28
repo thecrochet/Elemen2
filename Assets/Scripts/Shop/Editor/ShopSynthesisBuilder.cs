@@ -6,7 +6,8 @@ using UnityEngine.UI;
 using static SkinShopBuilder;
 
 // GameObject > Elemento > Hub > Skin Shop Buying Animation
-// Adds the parts of the show of ISO.EXE when a skin is bought (ShopSynthesis) to the skin shop prefab.
+// Adds the parts of the show of ISO.EXE when a skin is bought (ShopSynthesis) to the skin shop prefab,
+// and the material of the missing pieces of a skin that is not bought (ShopStage).
 //
 // It lists what it will do and asks first. Safe to run again: it only redraws the two objects it made,
 // both named "Synthesis" (under ShopKiosk and under ShopCanvas). The shop itself is not redrawn.
@@ -39,13 +40,14 @@ public static class ShopSynthesisBuilder
         const string message =
             "CHANGED: SkinShop.prefab\n" +
             "MADE (or made again)\n" +
-            "  - ShopKiosk / Synthesis: the photographed ball and its camera, the dark veil, the ring and the sparks\n" +
+            "  - ShopKiosk / Synthesis: the photographed ball and its camera, the 384 pieces, the light, the dark veil, the ring and the sparks\n" +
             "  - ShopCanvas / Synthesis: the 12 diamonds, the gold bar, the stamp\n" +
             "  Hand-made changes INSIDE these two objects are replaced.\n\n" +
+            "REMOVED if it is there: ShopKiosk / Look / Orbits_Grey (replaced by the missing pieces)\n\n" +
             "ADDED if missing: ShopSynthesis on ShopKiosk\n" +
             "  Keep my values = the times, sizes and sounds stay as you set them.\n" +
             "  Default values = all of them go back to the values of the script (the Riser too becomes empty).\n\n" +
-            "CREATED if missing: 3 materials (M_Shop_Glitch, M_Shop_Veil, M_Shop_Burst) in Assets/ART/Materials/Hub/Shop\n\n" +
+            "CREATED if missing: 4 materials (M_Shop_Glitch, M_Shop_Pieces, M_Shop_Veil, M_Shop_Burst) in Assets/ART/Materials/Hub/Shop\n\n" +
             "NOT TOUCHED: the building, the list, the plate, the skins, the purchases, the scene.";
         int choice = EditorUtility.DisplayDialogComplex("Add the buying animation?", message, "Keep my values", "Cancel", "Default values");
         if (choice == 1) return;
@@ -59,7 +61,7 @@ public static class ShopSynthesisBuilder
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         if (prefab == null) return "Not found: " + PrefabPath;
         if (prefab.GetComponentInChildren<ShopStage>(true) == null) return "The showroom is missing. Run GameObject > Elemento > Hub > Skin Shop first.";
-        foreach (string shader in new[] { "ShopGlitch", "ShopVeil", "ShopBurst" })
+        foreach (string shader in new[] { "ShopGlitch", "ShopPieces", "ShopVeil", "ShopBurst" })
             if (Shader.Find("Elemento/Hub/" + shader) == null) return "Add " + shader + ".shader first (Assets/ART/Shaders/Hub).";
         return null;
     }
@@ -67,6 +69,7 @@ public static class ShopSynthesisBuilder
     private static void Build(bool defaults)
     {
         Material glitch = Make("M_Shop_Glitch", () => new Material(Shader.Find("Elemento/Hub/ShopGlitch")));
+        Material pieces = Make("M_Shop_Pieces", () => new Material(Shader.Find("Elemento/Hub/ShopPieces")));
         Material veil = Make("M_Shop_Veil", () => new Material(Shader.Find("Elemento/Hub/ShopVeil")));
         Material burst = Make("M_Shop_Burst", () => new Material(Shader.Find("Elemento/Hub/ShopBurst")));
 
@@ -80,10 +83,15 @@ public static class ShopSynthesisBuilder
             synthesis.Terminal = terminal;
             terminal.Synthesis = synthesis;
 
-            BuildRoom(synthesis, stage, glitch, veil, burst);
+            stage.PiecesLook = pieces;
+            Transform look = stage.transform.Find("Look");
+            if (look != null) Remove(look, "Orbits_Grey");
+
+            BuildRoom(synthesis, stage, glitch, pieces, veil, burst);
             BuildScreen(synthesis, terminal);
 
             EditorUtility.SetDirty(synthesis);
+            EditorUtility.SetDirty(stage);
             EditorUtility.SetDirty(terminal);
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }
@@ -99,7 +107,7 @@ public static class ShopSynthesisBuilder
     // ------------------------------------------------------------------
     // IN THE HUB
     // ------------------------------------------------------------------
-    private static void BuildRoom(ShopSynthesis synthesis, ShopStage stage, Material glitch, Material veil, Material burst)
+    private static void BuildRoom(ShopSynthesis synthesis, ShopStage stage, Material glitch, Material pieces, Material veil, Material burst)
     {
         Remove(stage.transform, Name);
         Transform home = Empty(Name, stage.transform, Vector3.zero);
@@ -121,6 +129,10 @@ public static class ShopSynthesisBuilder
         synthesis.TwinCamera = camera;
 
         synthesis.Picture = Hidden(Primitive(PrimitiveType.Quad, home, "Picture", new Vector3(0f, 4.5f, 0f), Vector3.one, glitch, false));
+        synthesis.Pieces = Hidden(Empty("Pieces", home, new Vector3(0f, 4.5f, 0f)).gameObject.AddComponent<MeshFilter>().gameObject.AddComponent<MeshRenderer>().gameObject);
+        synthesis.Pieces.sharedMaterial = pieces;            // its mesh is made by the script
+        synthesis.Pieces.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        synthesis.Pieces.receiveShadows = false;
         synthesis.Veil = Hidden(Primitive(PrimitiveType.Quad, home, "Veil", new Vector3(0f, 4.5f, 0f), Vector3.one, veil, false));
 
         GameObject ring = Empty("Burst", home, new Vector3(0f, 4.5f, 0f)).gameObject;

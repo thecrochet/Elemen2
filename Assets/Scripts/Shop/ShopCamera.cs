@@ -27,6 +27,19 @@ public class ShopCamera : MonoBehaviour
     [Tooltip("The middle of the big ball in a 1920 x 1080 picture, from the top left.")]
     public Vector2 BallPlace = new Vector2(1353f, 596f);
 
+    [Header("While a skin is bought: the camera comes closer")]
+    [Tooltip("How much closer to the ball at the end of the push. 0.31 = the ball looks about 1.45 times bigger.")]
+    [Range(0f, 0.6f)] public float PushCloser = 0.31f;
+    [Tooltip("Degrees the picture leans at the end of the push.")]
+    [Range(-10f, 10f)] public float PushRoll = 2f;
+    [Tooltip("How far the ball slides in the 1920 x 1080 picture (pixels): a little to the middle of the free space.")]
+    public Vector2 PushSlide = new Vector2(-30f, 0f);
+    [Tooltip("Seconds to jump back to its place, at the snap or when the show is stopped.")]
+    [Min(0.02f)] public float PushBackTime = 0.35f;
+    [Tooltip("The tiny shake of the snap (units). Never with the option Flashes off.")]
+    [Range(0f, 0.3f)] public float ShakeSize = 0.05f;
+    [Min(0.02f)] public float ShakeTime = 0.3f;
+
     [Header("Links (made by the builder)")]
     [Tooltip("A Cinemachine camera of its own: high priority, no Follow, no Look At, the component switched OFF.")]
     public CinemachineCamera ShotCamera;
@@ -56,6 +69,10 @@ public class ShopCamera : MonoBehaviour
     private Vector3 _fromAngles;
     private float _fromFov;
 
+    private float _push, _pushFrom, _back;   // 0 to 1. _back = seconds since the last push
+    private bool _pushed;                    // asked for in this frame
+    private float _shake;                    // seconds left
+
     private void Awake()
     {
         // the component, not its object: an object cannot be switched while its parent is being switched off
@@ -69,6 +86,7 @@ public class ShopCamera : MonoBehaviour
     {
         _flight = 0f;
         Amount = 0f;
+        CalmDown();
         _gameplay = player != null ? player.PlayerCamera : null;
         if (_gameplay == null || ShotCamera == null || Kiosk == null)
         {
@@ -102,6 +120,7 @@ public class ShopCamera : MonoBehaviour
     {
         _flight = 0f;
         Amount = 0f;
+        CalmDown();
 
         if (_on)
         {
@@ -155,6 +174,52 @@ public class ShopCamera : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
+    // THE PUSH TOWARDS THE BALL (ShopSynthesis). Nobody has to give it back: as soon as it is not asked for, the camera goes home
+    // ------------------------------------------------------------------
+    // asked for again at every frame, before Move. 0 = its place, 1 = the closest
+    public void Push(float amount)
+    {
+        _pushed = true;
+        _push = _pushFrom = Mathf.Clamp01(amount);
+        _back = 0f;
+    }
+
+    public void Shake()
+    {
+        _shake = ShakeTime;
+    }
+
+    private void CalmDown()
+    {
+        _push = _pushFrom = _back = _shake = 0f;
+        _pushed = false;
+    }
+
+    private void MovePush(float dt)
+    {
+        _shake = Mathf.Max(0f, _shake - dt);
+        if (_pushed)
+        {
+            _pushed = false;
+            return;
+        }
+        if (_push <= 0f) return;
+        _back += dt;
+        float left = 1f - Mathf.Clamp01(_back / Mathf.Max(PushBackTime, 0.02f));
+        _push = _pushFrom * left * left * left;   // a jump: fast, then it settles. Exactly 0 at the end
+    }
+
+    // where a point of the world is in the 1920 x 1080 picture, from the top left. Right after Move. front = it is before "depth"
+    public Vector2 ToPicture(Vector3 world, float depth, out bool front)
+    {
+        Transform eye = ShotCamera.transform;
+        Vector3 seen = Quaternion.Inverse(eye.rotation) * (world - eye.position);
+        front = seen.z < depth;
+        float perUnit = 1f / (PerPixel * Mathf.Max(seen.z, 0.1f));
+        return new Vector2(PictureWidth * 0.5f + seen.x * perUnit, PictureHeight * 0.5f - seen.y * perUnit);
+    }
+
+    // ------------------------------------------------------------------
     // THE FLIGHT
     // ------------------------------------------------------------------
     // ball = the middle of the big ball on its podium (world)
@@ -162,6 +227,7 @@ public class ShopCamera : MonoBehaviour
     {
         _flight = Mathf.Clamp01(_flight + (toShop ? dt : -dt) / Mathf.Max(FlightTime, 0.05f));
         Amount = Mathf.SmoothStep(0f, 1f, _flight);
+        MovePush(dt);
         if (!_on || ShotCamera == null) return;
 
         ShopView(ball, out Vector3 place, out Quaternion turn, out float fov);
@@ -188,11 +254,19 @@ public class ShopCamera : MonoBehaviour
     {
         ReadScreen(out float halfWidth, out float halfHeight);
         fov = 2f * Mathf.Atan(PerPixel * halfHeight) * Mathf.Rad2Deg;
-        turn = Kiosk.rotation * Quaternion.Euler(LookDown, -LookLeft, 0f);
+        turn = Kiosk.rotation * Quaternion.Euler(LookDown, -LookLeft, PushRoll * _push);
 
-        float x = (BallPlace.x - PictureWidth * 0.5f) * PerPixel * Distance;
-        float y = (PictureHeight * 0.5f - BallPlace.y) * PerPixel * Distance;
-        place = ball - turn * new Vector3(x, y, Distance);
+        // the push keeps the ball at its place in the picture (plus the slide)
+        float distance = Distance * (1f - PushCloser * _push);
+        float x = (BallPlace.x + PushSlide.x * _push - PictureWidth * 0.5f) * PerPixel * distance;
+        float y = (PictureHeight * 0.5f - BallPlace.y - PushSlide.y * _push) * PerPixel * distance;
+        if (_shake > 0f)
+        {
+            float strength = ShakeSize * _shake / Mathf.Max(ShakeTime, 0.02f);
+            x += Mathf.Sin(_shake * 95f) * strength;
+            y += Mathf.Sin(_shake * 121f + 1f) * strength;
+        }
+        place = ball - turn * new Vector3(x, y, distance);
     }
 
     // units per pixel of the picture, one unit in front of the camera

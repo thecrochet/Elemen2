@@ -1,26 +1,23 @@
-// ShopGlitch: the picture that takes the place of the big ball of the skin shop while a skin is being stabilized.
+// ShopGlitch: the light of a purchase in the skin shop (ISO.EXE), and the photo of the big ball just after the snap.
 // The ball is photographed alone by a small camera (see ShopSynthesis), so this works for the shader of every skin.
-//   grey = the ball loses its colour, slices = a pink and a cyan copy cut in bands, dark = just before the snap,
-//   flash = the light of the snap. All of them at 0 = exactly the ball.
-// USE IT ON: Unity's Quad, turned to the camera. Nothing moves by itself: the script sends everything.
+//   light = the warm light in the middle while the ball is in pieces (ShopPieces.shader draws them),
+//   show = the photo, band = the line of light that goes up the ball, flash = the light of the snap.
+// USE IT ON: Unity's Quad, turned to the camera, in the middle of the ball. Nothing moves by itself: the script sends everything.
 Shader "Elemento/Hub/ShopGlitch"
 {
     Properties
     {
         [NoScaleOffset] _Picture ("Picture (sent by the script)", 2D) = "black" {}
-        _GreyColor ("Colour of the grey ball", Color) = (0.85, 0.93, 1, 1)
-        [HDR] _SliceA ("First copy (HDR)", Color) = (1.5, 0.3, 1.35, 1)
-        [HDR] _SliceB ("Second copy (HDR)", Color) = (0.05, 1.05, 1.2, 1)
-        _SliceAlpha ("How much the copies hide", Range(0, 1)) = 0.8
         [HDR] _FlashColor ("Flash (HDR)", Color) = (2.4, 2.1, 1.5, 1)
+        [HDR] _LightColor ("Light in the middle (HDR)", Color) = (2.6, 2.2, 0.9, 1)
+        [HDR] _BandColor ("Band going up (HDR)", Color) = (2.2, 2.4, 2.6, 1)
+        _BandHeight ("Band height (ball radius = 1)", Range(0.02, 0.6)) = 0.16
 
         [HideInInspector] _Extent ("Quad size / picture size", Float) = 1.6
         [HideInInspector] _BallRadius ("Radius of the ball in the picture", Float) = 0.8
         [HideInInspector] _Show ("Show", Float) = 1
-        [HideInInspector] _Grey ("Grey", Float) = 0
-        [HideInInspector] _Dark ("Dark", Float) = 0
-        [HideInInspector] _Slices ("Slices", Float) = 0
-        [HideInInspector] _Seed ("Seed", Float) = 0
+        [HideInInspector] _Light ("Light", Float) = 0
+        [HideInInspector] _Band ("Band, 0 to 1", Float) = 1
         [HideInInspector] _Flash ("Flash", Float) = 0
     }
 
@@ -46,18 +43,15 @@ Shader "Elemento/Hub/ShopGlitch"
             SAMPLER(sampler_Picture);
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _GreyColor;
-                float4 _SliceA;
-                float4 _SliceB;
-                float _SliceAlpha;
                 float4 _FlashColor;
+                float4 _LightColor;
+                float4 _BandColor;
+                float _BandHeight;
                 float _Extent;
                 float _BallRadius;
                 float _Show;
-                float _Grey;
-                float _Dark;
-                float _Slices;
-                float _Seed;
+                float _Light;
+                float _Band;
                 float _Flash;
             CBUFFER_END
 
@@ -73,32 +67,6 @@ Shader "Elemento/Hub/ShopGlitch"
                 float2 place      : TEXCOORD0;   // -1 to 1 = the picture, more = around it
             };
 
-            float Hash(float n)
-            {
-                return frac(sin(n * 12.9898) * 43758.5453);
-            }
-
-            // premultiplied. Outside the picture there is nothing
-            float4 Ball(float2 p)
-            {
-                float inside = step(abs(p.x), 0.995) * step(abs(p.y), 0.995);
-                return SAMPLE_TEXTURE2D_LOD(_Picture, sampler_Picture, p * 0.5 + 0.5, 0) * inside;
-            }
-
-            float Light(float3 c)
-            {
-                return dot(c, float3(0.2126, 0.7152, 0.0722));
-            }
-
-            // one copy: moved sideways, one colour, and only one band of it
-            float4 Copy(float2 p, float middle, float height, float shift, float3 colour)
-            {
-                float band = step(abs(p.y - middle), height);
-                float4 c = Ball(p - float2(shift, 0.0));
-                float light = 0.42 * c.a + 0.75 * min(Light(c.rgb), 1.5);
-                return float4(colour * light, c.a) * (band * _SliceAlpha * _Slices);
-            }
-
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
@@ -110,35 +78,30 @@ Shader "Elemento/Hub/ShopGlitch"
             half4 frag(Varyings IN) : SV_Target
             {
                 float2 p = IN.place;
-                float r = _BallRadius;
+                float far = length(p) / _BallRadius;                                  // 1 = the outline of the ball
+                float fade = smoothstep(_Extent / _BallRadius, 1.0, far);             // nothing left at the border of the quad
 
-                // a few thin lines of the ball itself also jump
-                float row = floor(p.y / r * 9.0);
-                float jump = step(0.8, Hash(row + _Seed * 3.1)) * (Hash(row * 1.7 + _Seed) - 0.5) * 0.22 * r * _Slices;
-                float4 c = Ball(p - float2(jump, 0.0));
+                // premultiplied. Outside the picture there is nothing
+                float inside = step(abs(p.x), 0.995) * step(abs(p.y), 0.995);
+                float4 c = SAMPLE_TEXTURE2D_LOD(_Picture, sampler_Picture, p * 0.5 + 0.5, 0) * (inside * _Show);
 
-                float grey = Light(c.rgb);
-                c.rgb = lerp(c.rgb, grey * _GreyColor.rgb, _Grey);
-
-                if (_Slices > 0.0)
-                {
-                    float a = Hash(_Seed + 1.0), b = Hash(_Seed + 2.0), d = Hash(_Seed + 3.0), e = Hash(_Seed + 4.0);
-                    float4 first = Copy(p, r * lerp(0.05, 0.4, a), r * lerp(0.28, 0.5, b), r * lerp(0.1, 0.24, d), _SliceA.rgb);
-                    float4 second = Copy(p, -r * lerp(0.15, 0.55, b), r * lerp(0.2, 0.42, e), -r * lerp(0.1, 0.26, a), _SliceB.rgb);
-                    c = first + c * (1.0 - first.a * 0.75);
-                    c = second + c * (1.0 - second.a * 0.75);
-                    c.a = saturate(c.a);   // more than 1 would take light away from what is behind
-                }
-
-                c.rgb *= 1.0 - _Dark;
+                // the band: bent like the ball, seen a little from above
+                float middle = lerp(-1.25, 1.35, saturate(_Band));
+                float bend = 0.16 * sqrt(saturate(1.0 - far * far));
+                float line01 = (p.y / _BallRadius + bend - middle) / _BandHeight;
+                float band = exp(-line01 * line01) + 0.25 * exp(-max(-line01, 0.0) * 0.6) * step(line01, 0.0);
+                c.rgb += _BandColor.rgb * (band * max(c.a, 0.45) * step(_Band, 0.999) * step(far, 1.0));
 
                 // the light of the snap: strong in the middle and on the edge of the ball
-                float far = length(p) / r;
                 float glow = exp(-far * far * 3.2) + 0.45 * smoothstep(0.72, 1.0, far) * step(far, 1.0);
-                float halo = 0.22 * exp(-max(far - 1.0, 0.0) * 7.0) * step(1.0, far) * smoothstep(_Extent / r, 1.0, far);
+                float halo = 0.22 * exp(-max(far - 1.0, 0.0) * 7.0) * step(1.0, far) * fade;
                 c.rgb += _FlashColor.rgb * ((glow * c.a + halo) * _Flash);
 
-                return half4(c * _Show);
+                // the light in the middle of the pieces: a white heart, and a wide soft halo
+                float heart = exp(-far * far * 22.0) * 1.6 + exp(-far * 3.4) * 0.42;
+                c.rgb += (_LightColor.rgb * heart + exp(-far * far * 40.0)) * (_Light * fade);
+
+                return half4(c);
             }
             ENDHLSL
         }

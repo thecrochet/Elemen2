@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // The scene of the skin shop while it is open: the big ball on its podium, the next ball that rolls in on the rail,
-// the orbits, the beam. ShopTerminal drives it (Open, Choose, Move, Close): it does nothing by itself.
+// the missing pieces of a skin that is not bought (ShopFlaws), the beam. ShopTerminal drives it (Open, Choose, Move, Close): it does nothing by itself.
 // Everything runs on the time given by the terminal, because the game is frozen (Time.timeScale = 0).
 //
 // It sits on the ShopKiosk, so the builder never erases the values below.
 // Front of the shop = -Z, the rail goes along X.
+// The gold orbits belong to the ball OUTSIDE (ShopPortal turns them): they fold away while the shop is open.
 [DisallowMultipleComponent]
 public class ShopStage : MonoBehaviour
 {
@@ -41,12 +42,29 @@ public class ShopStage : MonoBehaviour
     [Tooltip("Right stick, or Q / E.")]
     [Min(0f)] public float ManualSpin = 180f;
 
-    [Header("Orbits")]
-    [Tooltip("Size of the orbits around the big ball (1 = their size when the shop is closed).")]
-    [Min(0.1f)] public float OrbitSize = 1.18f;
-    [Tooltip("Degrees per second. Every second orbit turns the other way.")]
-    public float OrbitSpeed = 40f;
-    [Tooltip("Seconds to fold away, and to open again.")]
+    [Header("Not bought: the missing pieces")]
+    [Tooltip("How far the loose squares float above their place (ball radius = 1).")]
+    [Range(0f, 0.3f)] public float LooseNear = 0.035f;
+    [Tooltip("The 6 squares that are further away.")]
+    [Range(0f, 0.6f)] public float LooseFar = 0.15f;
+    [Tooltip("How much they go up and down (part of the distance above).")]
+    [Range(0f, 1f)] public float LooseWave = 0.35f;
+    [Tooltip("Some holes blink: times per second. Never with the option Flashes off.")]
+    [Range(0f, 3f)] public float BlinkSpeed = 0.22f;
+    [Tooltip("Seconds between two short glitches (about). 0 = never. Never with the option Flashes off.")]
+    [Min(0f)] public float GlitchEvery = 1.1f;
+    [Tooltip("How long one glitch lasts.")]
+    [Range(0.02f, 0.5f)] public float GlitchTime = 0.1f;
+    [Tooltip("Degrees the pieces jump.")]
+    [Range(0f, 30f)] public float GlitchJump = 5f;
+    [Tooltip("Units the ball shivers.")]
+    [Range(0f, 0.2f)] public float GlitchShiver = 0.025f;
+    [Tooltip("Optional. Other holes for one skin, when the normal ones hide what makes it recognizable: its Id, and any number. " +
+             "The holes are always the same for the same number.")]
+    public ShopCells.Choice[] HolePatterns;
+
+    [Header("The gold orbits of the ball outside")]
+    [Tooltip("Seconds to fold away when the shop opens, and to come back when it closes.")]
     [Min(0.02f)] public float FoldTime = 0.18f;
 
     [Header("Links (made by the builder)")]
@@ -55,10 +73,10 @@ public class ShopStage : MonoBehaviour
     public Renderer RollBall;
     public Transform Podium;
     public Renderer Beam;
-    [Tooltip("The 3 gold orbits: the skin is owned.")]
+    [Tooltip("The 3 gold orbits.")]
     public Transform GoldOrbits;
-    [Tooltip("The 3 broken grey orbits: the skin is not bought.")]
-    public Transform GreyOrbits;
+    [Tooltip("The material of the holes (ShopPieces shader).")]
+    public Material PiecesLook;
     [Tooltip("Everything that would hide the big ball: front pylons, side screens, sign. Only their look goes, they stay solid.")]
     public GameObject[] HideWhileOpen;
 
@@ -71,12 +89,12 @@ public class ShopStage : MonoBehaviour
     public bool HideBall { get; set; }                  // its picture takes its place
     public Vector3 JumpOffset { get; set; }             // units of the shop
     public Quaternion JumpTurn { get; set; } = Quaternion.identity;
-    public float OrbitBoost { get; set; } = 1f;         // times the normal speed of the gold orbits
-    public float OrbitDisorder { get; set; }            // degrees away from their place
+    public bool Still { get; set; }                     // nothing moves, not even the picture on the ball
 
     // the ball on the podium, as it is after Move
     public Transform BigBall => _front.Transform;
     public Material BallLook => _shown.Look;
+    public ShopFlaws Flaws => _front.Flaws;
     public float Clock => _clock;
 
     // the big ball on its podium (world)
@@ -84,11 +102,11 @@ public class ShopStage : MonoBehaviour
 
     private static readonly int ExtraTimeId = Shader.PropertyToID("_ExtraTime");
     private static readonly int StrengthId = Shader.PropertyToID("_Strength");
-    private static readonly int FlickerId = Shader.PropertyToID("_Flicker");
 
     private struct Skin
     {
         public int Key;         // which skin
+        public string Id;
         public int Place;       // its place in the list: a bigger one comes from the right
         public Material Look;
         public bool Owned;
@@ -100,6 +118,7 @@ public class ShopStage : MonoBehaviour
         public Transform Transform;
         public float Yaw;
         public float X;         // along the rail, 0 = on the podium
+        public ShopFlaws Flaws;
     }
 
     private Ball _front, _back;
@@ -109,11 +128,13 @@ public class ShopStage : MonoBehaviour
     private int _way;           // -1 = the balls move to the left (down the list)
     private float _distance;
     private float _fold = 1f;   // 0 = the orbits are folded away
-    private bool _goldShown = true;
 
-    private bool _loose;             // the gold orbits left their place
-    private float _looseTurn;
-    private Quaternion[] _straight;  // their exact place
+    private readonly Dictionary<int, ShopCells> _cells = new Dictionary<int, ShopCells>();   // the holes of each skin already seen
+    private bool _goldShown = true;
+    private readonly Dictionary<Material, Material> _afterBeam = new Dictionary<Material, Material>();
+    private bool _flashes;
+    private float _nextGlitch;
+    private Vector3 _shiver;
 
     private bool _closing;
     private bool _changing;     // the ball goes back to the worn skin during the flight back
@@ -124,9 +145,8 @@ public class ShopStage : MonoBehaviour
     private Vector3 _beamSize;
     private float _beamStrength;
     private float _clock;
-    private MaterialPropertyBlock _block;
+    private MaterialPropertyBlock _block, _holesBlock;
     private Renderer[] _gold = Array.Empty<Renderer>();
-    private Renderer[] _grey = Array.Empty<Renderer>();
     private readonly List<Renderer> _hidden = new List<Renderer>();
     private Mesh _sphere;       // the smooth ball, shared by the two
     private bool _ready;
@@ -141,6 +161,7 @@ public class ShopStage : MonoBehaviour
         if (_ready) return;
         _ready = true;
         _block = new MaterialPropertyBlock();
+        _holesBlock = new MaterialPropertyBlock();
 
         if (Portal != null && Portal.DisplayBall != null)
         {
@@ -156,6 +177,11 @@ public class ShopStage : MonoBehaviour
             RollBall.enabled = false;
         }
         RoundBalls();
+        if (PiecesLook != null)
+        {
+            if (_front.Transform != null) _front.Flaws = new ShopFlaws(_front.Transform, PiecesLook);
+            if (_back.Transform != null) _back.Flaws = new ShopFlaws(_back.Transform, PiecesLook);
+        }
         if (Podium != null)
         {
             _podiumBase = Podium.localPosition.y;
@@ -166,16 +192,13 @@ public class ShopStage : MonoBehaviour
             _beamSize = Beam.transform.localScale;
             _beamStrength = Beam.sharedMaterial.GetFloat(StrengthId);
         }
-        if (GoldOrbits != null)
-        {
-            _gold = GoldOrbits.GetComponentsInChildren<Renderer>(true);
-            _straight = new Quaternion[GoldOrbits.childCount];
-        }
-        if (GreyOrbits != null) _grey = GreyOrbits.GetComponentsInChildren<Renderer>(true);
+        if (GoldOrbits != null) _gold = GoldOrbits.GetComponentsInChildren<Renderer>(true);
         ShowOrbits(true);
 
         if (_front.Renderer == null || _back.Renderer == null)
             Debug.LogWarning("ShopStage: Portal, its Display Ball or Roll Ball is missing. Run GameObject > Elemento > Hub > Skin Shop.", this);
+        if (PiecesLook == null)
+            Debug.LogWarning("ShopStage: Pieces Look is missing, skins that are not bought look whole. Run GameObject > Elemento > Hub > Skin Shop Buying Animation.", this);
     }
 
     private void RoundBalls()
@@ -192,6 +215,8 @@ public class ShopStage : MonoBehaviour
     private void OnDestroy()
     {
         if (_sphere != null) Destroy(_sphere);
+        foreach (ShopCells cells in _cells.Values) cells.Destroy();
+        foreach (Material copy in _afterBeam.Values) Destroy(copy);
     }
 
     private void OnDisable()
@@ -202,18 +227,19 @@ public class ShopStage : MonoBehaviour
     // ------------------------------------------------------------------
     // OPEN / CLOSE
     // ------------------------------------------------------------------
-    public void Open(int key, int place, Material look, bool owned)
+    public void Open(int key, string id, int place, Material look, bool owned)
     {
         Prepare();
         IsOpen = true;
+        _flashes = GameSettings.Flashes;
+        _nextGlitch = _clock + GlitchEvery;
         _closing = _changing = false;
         _rolling = _waiting = _hurry = false;
         _fold = 1f;
-        _shown = new Skin { Key = key, Place = place, Look = look, Owned = owned };
+        _shown = new Skin { Key = key, Id = id, Place = place, Look = look, Owned = owned };
 
         if (_front.Transform != null) _front.Yaw = _front.Transform.localEulerAngles.y;
-        Dress(ref _front, look);
-        ShowOrbits(owned);
+        Dress(ref _front, _shown);
 
         _hidden.Clear();
         if (HideWhileOpen == null) return;
@@ -238,6 +264,7 @@ public class ShopStage : MonoBehaviour
         if (_rolling) Land();
         _waiting = false;
         _changing = worn != null && _shown.Look != worn;
+        if (!_changing && _front.Flaws != null) _front.Flaws.Dress(null, null);   // bought a moment ago: it is whole
     }
 
     // everything exactly as before the shop opened. Safe to call at any moment, also twice
@@ -260,6 +287,8 @@ public class ShopStage : MonoBehaviour
             _front.Renderer.enabled = true;
             if (worn != null) _front.Renderer.sharedMaterial = worn;
         }
+        if (_front.Flaws != null) _front.Flaws.Dress(null, null);
+        if (_back.Flaws != null) _back.Flaws.Dress(null, null);
         _front.X = 0f;
         _fold = 1f;
         ShowOrbits(true);
@@ -270,29 +299,38 @@ public class ShopStage : MonoBehaviour
     // ------------------------------------------------------------------
     // CHOOSE A SKIN
     // ------------------------------------------------------------------
-    public void Choose(int key, int place, Material look, bool owned)
+    public void Choose(int key, string id, int place, Material look, bool owned)
     {
         if (!IsOpen || _closing) return;
-        Skin wanted = new Skin { Key = key, Place = place, Look = look, Owned = owned };
+        Skin wanted = new Skin { Key = key, Id = id, Place = place, Look = look, Owned = owned };
 
         if (!_rolling)
         {
-            if (key == _shown.Key) _shown = wanted;   // the same ball: it was bought, or its place in the list changed
-            else StartRoll(wanted);
+            if (key != _shown.Key)
+            {
+                StartRoll(wanted);
+                return;
+            }
+            // the same ball: it was bought, or its place in the list changed
+            bool changed = _shown.Owned != owned;
+            _shown = wanted;
+            if (changed) Dress(ref _front, wanted);
             return;
         }
 
         int way = place > _shown.Place ? -1 : 1;
         if (key == _next.Key)
         {
+            bool changed = _next.Owned != owned;
             _next = wanted;
             _waiting = _hurry = false;
+            if (changed) Dress(ref _back, wanted);
         }
         else if (_roll < SwapUntil && way == _way && key != _shown.Key)
         {
             _next = wanted;                           // still out of the picture: nobody sees the change
             _waiting = _hurry = false;
-            Dress(ref _back, look);
+            Dress(ref _back, wanted);
         }
         else
         {
@@ -306,7 +344,7 @@ public class ShopStage : MonoBehaviour
         if (_back.Renderer == null || _front.Renderer == null)
         {
             _shown = wanted;
-            Dress(ref _front, wanted.Look);
+            Dress(ref _front, wanted);
             return;
         }
 
@@ -317,7 +355,7 @@ public class ShopStage : MonoBehaviour
         _hurry = _waiting = false;
         _back.Yaw = 0f;                               // it arrives with its front to the player
         _back.X = -_way * _distance;
-        Dress(ref _back, wanted.Look);
+        Dress(ref _back, wanted);
         _back.Renderer.enabled = true;
     }
 
@@ -333,14 +371,39 @@ public class ShopStage : MonoBehaviour
         (_front, _back) = (_back, _front);
         _front.X = 0f;
         _back.Renderer.enabled = false;
+        if (_back.Flaws != null) _back.Flaws.Dress(null, null);
         _shown = _next;
     }
 
-    private static void Dress(ref Ball ball, Material look)
+    private void Dress(ref Ball ball, Skin skin)
     {
         if (ball.Renderer == null) return;
-        ball.Renderer.enabled = look != null;
-        if (look != null) ball.Renderer.sharedMaterial = look;
+        ball.Renderer.enabled = skin.Look != null;
+        if (skin.Look == null) return;
+        Material look = AfterBeam(skin.Look);
+        ball.Renderer.sharedMaterial = look;
+        if (ball.Flaws != null) ball.Flaws.Dress(skin.Owned ? null : CellsOf(skin), look);
+    }
+
+    // The tree and the snowman are opaque: Unity draws them before the beam, which then washes out their colours.
+    // Here they wear a copy that is drawn after it, like all the other skins
+    private Material AfterBeam(Material look)
+    {
+        const int transparent = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        if (look.renderQueue >= transparent) return look;
+        if (_afterBeam.TryGetValue(look, out Material copy)) return copy;
+        copy = new Material(look) { name = look.name + " (after the beam)", renderQueue = transparent };
+        _afterBeam.Add(look, copy);
+        return copy;
+    }
+
+    // made the first time the skin is shown, then kept
+    private ShopCells CellsOf(Skin skin)
+    {
+        if (_cells.TryGetValue(skin.Key, out ShopCells cells)) return cells;
+        cells = new ShopCells(skin.Id, ShopCells.PatternOf(skin.Id, HolePatterns));
+        _cells.Add(skin.Key, cells);
+        return cells;
     }
 
     // ------------------------------------------------------------------
@@ -350,6 +413,7 @@ public class ShopStage : MonoBehaviour
     public void Move(float dt, float amount, float spin, float outOfPicture)
     {
         if (!IsOpen) return;
+        if (Still) dt = 0f;
         _clock += dt;
         _distance = Mathf.Max(RollDistance, Mathf.Max(outOfPicture, BallSize * 1.2f));
 
@@ -378,7 +442,8 @@ public class ShopStage : MonoBehaviour
             _front.Yaw = Mathf.Repeat(_front.Yaw + (Mathf.Abs(spin) > 0.01f ? spin * ManualSpin : AutoSpin) * dt, 360f);
         }
 
-        MoveOrbits(dt);
+        FoldOrbits(dt, amount);
+        MoveFlaws();
 
         float size = 1f;
         if (_changing)
@@ -386,47 +451,48 @@ public class ShopStage : MonoBehaviour
             // the flight back: it shrinks to nothing, changes skin, and grows again
             size = Mathf.Abs(amount * 2f - 1f);
             if (amount < 0.5f && _front.Renderer != null && _front.Renderer.sharedMaterial != _closeLook)
-                Dress(ref _front, _closeLook);
+            {
+                _front.Renderer.enabled = true;
+                _front.Renderer.sharedMaterial = _closeLook;
+                if (_front.Flaws != null) _front.Flaws.Dress(null, null);
+            }
         }
 
         Pose(amount, size);
         SendClock(amount);
     }
 
-    private void MoveOrbits(float dt)
+    // away while the shop is open. On the way back they open again as the ball gets small
+    private void FoldOrbits(float dt, float amount)
     {
-        bool away = _rolling && _roll < 0.75f;
-        bool gold = _closing || (_rolling ? _next.Owned : _shown.Owned);
-        if (gold != _goldShown) away = true;                       // fold first, then change
+        bool away = !(_closing && amount < 0.6f);
         _fold = Mathf.MoveTowards(_fold, away ? 0f : 1f, dt / Mathf.Max(FoldTime, 0.02f));
-        if (_fold <= 0f && gold != _goldShown) ShowOrbits(gold);
-
-        if (OrbitDisorder != 0f || OrbitBoost != 1f || _loose) TurnLoose(dt);
-        else Turn(GoldOrbits, dt);
-        Turn(GreyOrbits, dt * 0.5f);
+        if (_goldShown != _fold > 0f) ShowOrbits(_fold > 0f);
+        if (_fold > 0f) Turn(GoldOrbits, dt);
     }
 
-    // the gold orbits of a ball that is not stable yet: fast, and out of their place.
-    // Always computed from their exact place, so they come back to it
-    private void TurnLoose(float dt)
+    // the loose squares float. From time to time, a very short glitch
+    private void MoveFlaws()
     {
-        if (GoldOrbits == null) return;
-        if (!_loose)
+        bool glitch = _flashes && GlitchEvery > 0f && _clock >= _nextGlitch;
+        if (glitch && _clock >= _nextGlitch + GlitchTime)
         {
-            _loose = true;
-            _looseTurn = 0f;
-            for (int i = 0; i < _straight.Length; i++) _straight[i] = GoldOrbits.GetChild(i).localRotation;
+            glitch = false;
+            _nextGlitch = _clock + GlitchEvery * (0.6f + 0.8f * Mathf.PerlinNoise(_clock * 3.7f, 0.5f));
         }
+        if (HideBall) glitch = false;
 
-        _looseTurn += OrbitSpeed * OrbitBoost * dt;
-        for (int i = 0; i < _straight.Length; i++)
-        {
-            Quaternion away = Quaternion.Euler(
-                Mathf.Sin(_clock * (5.3f + i * 1.9f) + i * 2.1f) * OrbitDisorder,
-                Mathf.Sin(_clock * (3.7f + i * 1.3f) + i * 4.2f) * OrbitDisorder,
-                Mathf.Sin(_clock * (6.1f - i * 1.1f) + i * 1.3f) * OrbitDisorder);
-            GoldOrbits.GetChild(i).localRotation = away * _straight[i] * Quaternion.AngleAxis(i % 2 == 0 ? _looseTurn : -_looseTurn, Vector3.up);
-        }
+        int beat = glitch ? Mathf.FloorToInt(_clock * 20f) : 0;   // it jumps twice in one glitch
+        bool flawed = _front.Flaws != null && _front.Flaws.Cells != null;
+        _shiver = glitch && flawed && !_rolling ? new Vector3(Mathf.Sin(beat * 12.9f), Mathf.Sin(beat * 7.3f) * 0.5f, 0f) * GlitchShiver : Vector3.zero;
+
+        MoveFlaws(_front.Flaws, glitch, beat);
+        if (_rolling) MoveFlaws(_back.Flaws, glitch, beat + 3);
+    }
+
+    private void MoveFlaws(ShopFlaws flaws, bool glitch, int beat)
+    {
+        if (flaws != null) flaws.Move(_clock, LooseNear, LooseFar, LooseWave, glitch ? GlitchJump : 0f, beat);
     }
 
     // everything ShopSynthesis moves is back to normal. Safe to call twice
@@ -435,29 +501,30 @@ public class ShopStage : MonoBehaviour
         HideBall = false;
         JumpOffset = Vector3.zero;
         JumpTurn = Quaternion.identity;
-        OrbitBoost = 1f;
-        OrbitDisorder = 0f;
-        if (_front.Renderer != null) _front.Renderer.forceRenderingOff = false;
-        if (_back.Renderer != null) _back.Renderer.forceRenderingOff = false;
+        _shiver = Vector3.zero;
+        Still = false;
+        Free(_front);
+        Free(_back);
+    }
 
-        if (!_loose) return;
-        _loose = false;
-        for (int i = 0; i < _straight.Length; i++)
-            GoldOrbits.GetChild(i).localRotation = _straight[i] * Quaternion.AngleAxis(i % 2 == 0 ? _looseTurn : -_looseTurn, Vector3.up);
+    private static void Free(Ball ball)
+    {
+        if (ball.Renderer != null) ball.Renderer.forceRenderingOff = false;
+        if (ball.Flaws != null) ball.Flaws.Hide(false, false, 0);
     }
 
     private void Turn(Transform orbits, float dt)
     {
         if (orbits == null) return;
+        float speed = Portal != null ? Portal.OrbitSpeed : 30f;
         for (int i = 0; i < orbits.childCount; i++)
-            orbits.GetChild(i).Rotate(0f, (i % 2 == 0 ? OrbitSpeed : -OrbitSpeed) * dt, 0f, Space.Self);
+            orbits.GetChild(i).Rotate(0f, (i % 2 == 0 ? speed : -speed) * dt, 0f, Space.Self);
     }
 
-    private void ShowOrbits(bool gold)
+    private void ShowOrbits(bool on)
     {
-        _goldShown = gold;
-        foreach (Renderer renderer in _gold) renderer.enabled = gold;
-        foreach (Renderer renderer in _grey) renderer.enabled = !gold;
+        _goldShown = on;
+        foreach (Renderer renderer in _gold) renderer.enabled = on;
     }
 
     private void Pose(float amount, float size)
@@ -469,6 +536,7 @@ public class ShopStage : MonoBehaviour
         if (_front.Transform != null)
         {
             _front.Renderer.forceRenderingOff = HideBall;
+            _front.Transform.localPosition += _shiver;
             if (JumpOffset != Vector3.zero)
             {
                 _front.Transform.localPosition += JumpOffset;
@@ -477,9 +545,7 @@ public class ShopStage : MonoBehaviour
         }
         if (_rolling) Place(_back, middle, diameter, size);
 
-        float orbits = Mathf.Max(Mathf.Lerp(1f, OrbitSize, amount) * Mathf.SmoothStep(0f, 1f, _fold), 0.001f);
-        SetOrbits(GoldOrbits, middle, orbits);
-        SetOrbits(GreyOrbits, middle, orbits);
+        SetOrbits(GoldOrbits, middle, Mathf.Max(Mathf.SmoothStep(0f, 1f, _fold), 0.001f));
 
         SetPodium(amount);
         if (Beam != null)
@@ -522,14 +588,16 @@ public class ShopStage : MonoBehaviour
         if (_front.Renderer != null) _front.Renderer.SetPropertyBlock(_block);
         if (_back.Renderer != null) _back.Renderer.SetPropertyBlock(_block);
 
-        if (!_goldShown)
-        {
-            _block.SetFloat(FlickerId, GameSettings.Flashes ? 1f : 0f);
-            foreach (Renderer renderer in _grey) renderer.SetPropertyBlock(_block);
-        }
+        SendClock(_front.Flaws);
+        if (_rolling) SendClock(_back.Flaws);
 
         if (Beam == null) return;
         _block.SetFloat(StrengthId, Mathf.Lerp(_beamStrength, BeamStrength, amount));
         Beam.SetPropertyBlock(_block);
+    }
+
+    private void SendClock(ShopFlaws flaws)
+    {
+        if (flaws != null) flaws.SendClock(_block, _holesBlock, _clock, _flashes ? 1f : 0f, BlinkSpeed);
     }
 }

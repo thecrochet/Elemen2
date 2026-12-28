@@ -1,11 +1,12 @@
 # CURRENT_TASK: ISO.EXE showroom, ISOTOPES page, TRIALS (Claude Code)
 
 Mode: claude-code-build
-Branch: `polish-skins-shop`. Four phases, ONE PER SESSION. The user confirms the phase in the chat. Do only that phase, report, stop.
+Branch: `ball-shop`. Four phases, ONE PER SESSION. The user confirms the phase in the chat. Do only that phase, report, stop.
 Written on Dec 27 2026, updated Dec 28 against `bd44dd3`. It replaces phases 2 and 3 of the old shop task. If the project disagrees with this file, trust the project and say so.
 
-**State (Dec 28):** phase 1 (showroom) and phase 2 (first buying animation) are DONE. The user then changed the unstable look and the animation: **next = phase 2B**. Phase 3 comes after it.
+**State (Dec 28):** phases 1, 2 and 2B (showroom, missing pieces, REBUILD) are DONE. **Next = phase 3, the ISOTOPES page.**
 `IsotopeTable.cs` and `Editor/IsotopeTableBuilder.cs` were moved out of the shop in phase 1 for phase 3: they compile, but were never run since.
+The user may have tuned `ShopStage`, `ShopSynthesis` and `ShopCamera`: no builder may put their default values back. Do not touch what the shop looks like or does.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
 Pictures to match, in `AI_CONTEXT/hub_refs/` (`iso_*.jpg`, 16:9). `iso_6` and `iso_7` win over `iso_1`, `iso_2` and `iso_3`. They are approved by the user. The numbers in them (money, 5 / 16, progress) are examples.
@@ -91,7 +92,7 @@ It must make the player happy. 3.9 s in total. The money and the skin are saved 
 
 Done when: the 4 moments match the pictures, for the 15 skins on sale, Glass (a Shader Graph) included. No garbage after the first purchase. Skipping at any moment always ends in the right state.
 
-## Phase 2B: missing pieces, and the REBUILD animation (`iso_6_rebuild.jpg`, `iso_7_unstable.jpg`)
+## Phase 2B: missing pieces, and the REBUILD animation, DONE (`iso_6_rebuild.jpg`, `iso_7_unstable.jpg`)
 Both pictures come from animated mockups approved by the user (Dec 28). This phase wins over phases 1 and 2 where they disagree.
 The user's reasons: the gold orbits hide the skin he just bought, the grey ones look like scratches on the screen, and the purchase should feel more cinematic, without weight.
 
@@ -116,7 +117,7 @@ Suggestion, cheap and without a new shader (find better if you can):
 | 0.0 | Saved first, like today. The room goes dark (about 70 %). The camera starts a slow push towards the ball: about 40 % closer and 2 degrees of roll at 2.9 s. 12 diamonds fly from the bank and form a spiral around the ball. |
 | 0.45 | The ball loses its colour and shakes. |
 | 0.95 | The diamonds dive into the centre: warm light inside. The ball BREAKS into its cells. They fly out to about twice its size and swirl slowly around the light, front and back. |
-| 1.5 | The pieces come back one by one, from the bottom to the top, in full colour. Each one lights up for an instant when it lands. |
+| 1.5 | The pieces come back one by one, from the top to the bottom (`TopFirst` on, like the approved mockup), in full colour. Each one lights up for an instant when it lands. |
 | 1.95 | The missing pieces arrive too, as gold squares: the player's diamonds repair the ball. The last one lands at 2.75. |
 | 2.82 | Everything stops, no sound: only the thin gold lines between the pieces glow. |
 | 3.0 | SNAP: the lines vanish, a band of light goes up the ball, soft flash, one big flat ring on the floor, about 40 square sparks. The camera jumps back to its place in 0.35 s with a tiny shake. The room is lit again. |
@@ -140,8 +141,10 @@ Files: `CabinetMenu.cs`, `ElementoMenu.prefab` (one new page, one new button), a
 - New button `ISOTOPES` in the main list. The button column is almost full (570 high): find a clean place for 2 more buttons (`TRIALS` comes in phase 4), in the hub AND in a level.
 - The page reuses the periodic table made for the shop: same places, same movement between the squares, element card on the left, note, molecules, `?` under francium.
 - **Squares:** owned = a little bigger than the others, clean white border, bright blue fill, ball in full colour. Worn = the same, with a purple border and glow, NO gold.
-  For sale = small grey dim ball with the SAME missing pieces as in the shop (still picture, no glitch, no floating squares), thin dashed border; its card shows the REAL look, whole and in colour. If the holes tire the eye at this size, show both versions to the user. Everything else = dark, symbol only. The cursor = 4 white corners around the square, so it is never confused with the worn one.
+  For sale = small grey dim ball with the SAME missing pieces as in the shop (still picture, no glitch, no floating squares), thin dashed border; its card shows the REAL look, whole and in colour. If the holes tire the eye at this size, show both versions to the user.
+- **Same holes as the shop:** made with `ShopCells`. The hole patterns chosen by hand are on `ShopStage > HolePatterns`, which only exists in the hub, and this page also opens in the levels: move them to `SkinCatalog` (one optional number per skin, the 3 globes keep theirs) and let the shop read them there. Same look in the shop before and after. Everything else = dark, symbol only. The cursor = 4 white corners around the square, so it is never confused with the worn one.
 - The card and button say the state and the action (see Words). Only TRANSMUTE does something here. Nothing can be bought in this page.
+- Opaque skins (tree, snowman) needed a runtime copy of their material in the shop, because the beam washed out their colours. Check that they show right in the table and on the card.
 - The shop and the page always agree: a skin bought or worn in one is right in the other, without leaving the scene. The file screen of the title too (`FileBalls`).
 - The small balls and the big one must show the same look as the shop. In the frozen menu they use `_ExtraTime`, like the shop (Glass stays still, that is accepted).
 - Do not touch the phase 1 and 2 behaviour of the shop.

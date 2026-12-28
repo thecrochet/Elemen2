@@ -9,7 +9,7 @@ using UnityEngine;
 public class ShopBurst : MonoBehaviour
 {
     [Tooltip("How many sparks. Read once, when the shop opens for the first time.")]
-    [Range(0, 80)] public int SparkCount = 28;
+    [Range(0, 80)] public int SparkCount = 40;
     [Tooltip("Another number = other sparks.")]
     public int Seed = 7;
     [Tooltip("Each spark takes one of these colours. Brighter than 1 = it glows.")]
@@ -23,6 +23,7 @@ public class ShopBurst : MonoBehaviour
     private static readonly int RadiusId = Shader.PropertyToID("_Radius");
     private static readonly int RingId = Shader.PropertyToID("_Ring");
     private static readonly int SparksId = Shader.PropertyToID("_Sparks");
+    private static readonly int FloorId = Shader.PropertyToID("_Floor");
 
     private MeshRenderer _renderer;
     private MaterialPropertyBlock _block;
@@ -43,8 +44,8 @@ public class ShopBurst : MonoBehaviour
         if (_mesh != null) Destroy(_mesh);
     }
 
-    // ring and sparks: 0 = the start, 1 = gone. radius = the ball, in the world
-    public void Show(float ring, float sparks, float radius, int sortingOrder)
+    // ring and sparks: 0 = the start, 1 = gone. radius = the ball, in the world. onFloor = the ring lies flat under the ball
+    public void Show(float ring, float sparks, float radius, bool onFloor, int sortingOrder)
     {
         Prepare();
         _renderer.enabled = true;
@@ -52,6 +53,8 @@ public class ShopBurst : MonoBehaviour
         _block.SetFloat(RingId, ring);
         _block.SetFloat(SparksId, sparks);
         _block.SetFloat(RadiusId, radius);
+        Vector3 floor = transform.position - new Vector3(0f, radius, 0f);
+        _block.SetVector(FloorId, new Vector4(floor.x, floor.y, floor.z, onFloor ? 1f : 0f));
         _renderer.SetPropertyBlock(_block);
     }
 
@@ -87,7 +90,7 @@ public class ShopBurst : MonoBehaviour
         {
             float angle = Mathf.PI * 2f * (i + 0.7f * (float)random.NextDouble()) / SparkCount;
             float big = (float)random.NextDouble();
-            Vector4 piece = new Vector4(angle, Mathf.Lerp(0.35f, 1f, (float)random.NextDouble()), Mathf.Lerp(0.16f, 0.5f, big), Mathf.Lerp(0.6f, 1.5f, big));
+            Vector4 piece = new Vector4(angle, Mathf.Lerp(0.35f, 1f, (float)random.NextDouble()), Mathf.PI * 2f * big, Mathf.Lerp(0.6f, 1.5f, (float)random.NextDouble()));
             Color colour = SparkColors != null && SparkColors.Length > 0 ? SparkColors[i % SparkColors.Length] : Color.white;
 
             int first = points.Count;
