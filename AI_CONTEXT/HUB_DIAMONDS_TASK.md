@@ -1,5 +1,55 @@
 # HUB_DIAMONDS_TASK: hub diamonds, lobby + Fire (Claude Code)
 
+# ROUND 2 (user, Dec 27 2026, after playing). Do ONLY this part.
+Round 1 (everything below the line `ROUND 1`) is built. Where the two disagree, round 2 wins. The permissions and safety rules of round 1 still apply: read them first.
+Files: `HUB.unity`, plus one new glass material in `Assets/ART/Materials/Hub/` if you need it. No script change expected: if one is needed, stop and say why.
+`Ids`, `HubPlaced` = 6 and the save keys do not change. Never delete an old block: switch it off. Never run `Build Layout`.
+Every new block goes in `World_Fire` (or `Lobby`), sized with `NeonBlock > Size`, and in `Roots` of the Fire `HubSocketGlow` if it is in Fire (dark until Fire opens).
+
+## A. The 6 diamonds now
+| Id | Centre | How the player gets it |
+|---|---|---|
+| 0 | (0, 14, 0), floating above the CPU cube | Double jump only |
+| 1 | (15, 2.5, -26), on `Arm_S_Pylon_E`, in its pound block (same centre) | Ground pound. NOTHING may stay on `Conductor_B` / `Arm_S_Pylon_W` |
+| 2 | unchanged, in `Shaft_Main` | Gravity flip |
+| 3 | (-164, 1, 80), inside the little house (Fire stash) | Ground pound, through the roof: see B |
+| 4 | (-132.5, 8, 95), over the lava between `Fire_PitStep_1` and `Fire_PitStep_2` | Double jump only. No block around it |
+| 5 | (-163, 25, 127), above `Fire_Tower_3` | Wall jump + dash is now ALLOWED, even if hard. Raised only so that it can be seen from the ground |
+
+## B. The little house (x -167 to -161, z 77 to 83)
+- One diamond, inside. Nothing on top of the roof any more: the diamond and green block that were there leave (diamond 4 moves to the lava).
+- `FireStash_Door` off. In its place a see-through GLASS wall, thin Fire-coloured edges, same opening. It never breaks, not even with the dash. The diamond must be clearly seen through it from the ground in front.
+- `FireStash_Roof` off. New roof = 4 blocks around a hole, all at y = 3.5: (-166.5, 80) size 1 x 1 x 6; (-161.5, 80) size 1 x 1 x 6; (-164, 82.5) size 4 x 1 x 1; (-164, 77.5) size 4 x 1 x 1.
+- In the hole: a pound block 4 x 1 x 4, centre (-164, 3.5, 80), the same see-through green as the other one. Only the ground pound breaks it.
+- The diamond cannot be touched through the glass, the walls or the closed roof. Once inside, the ball can climb out with wall jumps (the walls are 4 apart): test it.
+- During the race this roof block STAYS (it is part of the house: hiding it would leave a hole). Only its diamond is hidden. Check how round 1 picks the blocks it hides.
+
+## C. The secret portal tower (Fire, `World_Fire/SecretPortal`)
+- `StarGate > Required Stars` = 60 on this scene object only, not on the prefab. World 1 gives 48 chips at most, so Earth levels are needed. The label must read `x / 60 CHIPS`.
+- Its own steps stay as they are: a curious player may climb and look at the closed portal.
+- It must not be reachable FROM the diamond tower with run + jump + dash + wall jump. Calculated: about 17.6 of flight for a gap of 21.5. Test 10 tries from the top of `Fire_Tower_3`.
+  Landing on `SecretA_Launch` is fine (it is on the normal way up). If the portal's platform itself is reached, report it, change nothing.
+
+## D. Flickering lines (two faces in exactly the same place)
+Seen by the user on `Fire_Terrace_A` / `Fire_Terrace_B`. Fix = move the smaller block 0.03 outwards, like the user already did on z for the towers. Positions of the scene objects:
+- `Fire_Terrace_B`: x -105.03, z 120.03
+- `Fire_Tower_2`: x -161.53. `Fire_Tower_3`: x -163.06 (z of both unchanged)
+Same problem by the numbers, look at each one while the camera moves, and fix it the same way only if it flickers. Never open a gap in a floor, never raise a floor:
+`Lobby_Middle` with `Arm_W_Dais` and `Arm_E_Dais`; `Lobby_North` with `Arm_N_Dais`; `Arm_N_Dais` with `Cable_A_Dais`; `Socket_Ring` with `Socket_Plus_Z`; `Chip_Earth` with `Earth_Cliff_N`, `Earth_Crag`, `Earth_Rampart_S`,
+`Earth_Rampart_W`, `Earth_CourtStair_1`; `Earth_Crag` with `Earth_Cliff_N`; `Air_Vent_Core` with `Air_Lid_Lift_E`; `Chip_Water` with `Water_River_2`.
+The new roof blocks and the glass must not create new ones.
+
+## Done when
+1. Each diamond is seen from the ground nearby and taken as in table A. 0 and 4: try every trick without the double jump (wall jump + dash included). 1 and 3: impossible without the pound.
+2. New save file: the first Fire puzzle works with the ball standing on `Conductor_B`, and the bridge opens. The jump from the lobby to `Step_Water_1` is as before.
+3. Fire race: start, fall in the lava, RETRY, LEAVE. No diamond during the race (the one over the lava above all), the house roof is closed, all is back after.
+4. No flicker on the terrace and the towers, camera moving, near and far.
+5. Saves put back and identical, 0 new errors or warnings, `git status` clean except the files above (`SkinShop.prefab` rewritten by Unity: say so, the user discards it).
+Screenshots from the ball's normal camera: the house, the lava diamond, the east pylon, the tower, the cube.
+
+---
+# ROUND 1 (built)
+
 Mode: claude-code-build
 One session, on a new branch made from `main`. `CURRENT_TASK.md` holds the shop task: do not read it, do not change it.
 Checked on Dec 27 2026 against `main` at commit ae0148b, by reading files only, never in Play mode. If the project disagrees with this file, trust the project and say so.
