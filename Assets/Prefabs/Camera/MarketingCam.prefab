@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6033560919380142520
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8741416200791911933}
+  - component: {fileID: 8476415581609900266}
+  m_Layer: 0
+  m_Name: MarketingCam
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8741416200791911933
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6033560919380142520}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8476415581609900266
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6033560919380142520}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d505a78be5ff294ba8bfe83570fd519, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MarketingCam
+  KeepBetweenScenes: 1
+  TwoViewsInEditor: 1
+  PlayerDirections: 0
+  StartMode: 0
+  HideHudInNormalGame: 0
+  ShowHudOnFilm: 0
+  MoveSpeed: 12
+  FastMultiplier: 4
+  SlowMultiplier: 0.15
+  StickPrecision: 2
+  MoveSmoothing: 0.35
+  FlyWhereYouLook: 0
+  StickDeadZone: 0.12
+  TurnSpeed: 80
+  TurnSmoothing: 0.25
+  InvertLookY: 0
+  FollowDistance: 12
+  MinFollowDistance: 2
+  FollowSmoothing: 0.15
+  TripodSmoothing: 0.3
+  BallCenterHeight: 0.5
+  ZoomLimits: {x: 8, y: 100}
+  ZoomSpeed: 25
+  TiltSpeed: 25
+  MaxTilt: 45
+  SlowMotionSpeed: 0.25
+  BlurStrength: 0.5
+  FocusSmoothing: 0.2
+  ShakeAngle: 0.7
+  ShakeMove: 0.06
+  ShakeRhythm: 0.6
+  LightFadeTime: 2

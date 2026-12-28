@@ -23,7 +23,7 @@ public static class ElementoMenuUpgradeBuilder
     private const string Title = "Menu Upgrade";
 
     // nine lines have to fit between the title and the footer
-    private const float MenuRowHeight = 56f;
+    private const float MenuRowHeight = 48f;
     private const float MenuRowSpacing = 6f;
 
     [MenuItem("GameObject/Elemento/UI/Menu Upgrade (Controls, Totals, Sectors)", false, 64)]

@@ -53,6 +53,10 @@ public class RespawnManager : MonoBehaviour
     // ------------------------------------------------------------------
     public int Attempts { get; private set; }
 
+    // For the trials (TrialRun). Static: the listener lives longer than the scene.
+    public static event System.Action PlayerKilled;     // a real death, counted once (never a quiet fall of the hub)
+    public static event System.Action RestartPressed;   // the restart button, alive or dead
+
     // time since the last respawn
     public float RunTime => Time.time - _runStartTime;
 
@@ -134,6 +138,7 @@ public class RespawnManager : MonoBehaviour
             // hub only: the ball comes back softly (levels have no HubVoidFade)
             if (HubVoidFade.Instance != null && HubVoidFade.Instance.TakeRestart()) return;
 
+            RestartPressed?.Invoke();
             Respawn();
             return;
         }
@@ -265,6 +270,8 @@ public class RespawnManager : MonoBehaviour
             DeathEffect.transform.position = Player.transform.position;
             DeathEffect.Play();
         }
+
+        PlayerKilled?.Invoke();
     }
 
     private void Respawn(bool quiet = false)

@@ -171,7 +171,7 @@ The commit of phase 3 is your base: read its real code before planning.
 | exhausted | EXHAUSTED | Win the atom of the Fire race | the Fire race's own atom, read from its data. Do not write a note number in the code: it changed from 11 to 12 |
 | collector | COLLECTOR | Own 5 isotopes | base skin included |
 | stable | STABLE | Finish 10 different levels without dying | see below |
-| chain_reaction | CHAIN REACTION | Finish 3 levels in a row without dying | see below |
+| chain_reaction | CHAIN REACTION | Finish 3 levels in a row without dying | see below: chained with NEXT LEVEL |
 | cold_blooded | COLD BLOODED | Beat the Fire boss without dying | see below, level 16 |
 | half_life | HALF-LIFE | Die 100 times | real deaths in levels |
 
@@ -179,7 +179,8 @@ The commit of phase 3 is your base: read its real code before planning.
 - A try starts when the player enters the level: from the hub, the level list, NEXT LEVEL, or RESTART on the end card after a finish.
 - It is spoiled by a real death (`KillPlayer`), by the restart button, and by RESTART in the pause menu, which loads the scene again: the new scene must still know it is spoiled.
 - Only in ranked levels (a `LevelManager`, not Free mode, not the tutorial, not the hub, not a hub race).
-- STABLE counts different levels. CHAIN REACTION goes back to 0 at the first spoiled try, even when the level is not finished. The same level 3 times in a row does not count: 3 different ones.
+- STABLE counts different levels. CHAIN REACTION = 3 levels that follow each other (for example 5, 6, 7), going from one to the next with NEXT LEVEL on the end card.
+  It goes back to 0 at the first spoiled try, even when the level is not finished, and when the player leaves to the hub, the title or another level (before or after the finish). A clean finish after that counts as 1 again. A replay with RESTART on the end card does not add to the chain.
 - HALF-LIFE counts real deaths only, in levels only. A restart while alive does not count. Write the save at most once per death (`SaveFile.Save()` already groups the writes).
 
 **When a trial is won:** saved forever in the save file. A small gold card, bottom right: `TRIAL COMPLETE` + the name, 2.5 s, one after the other. Never over the celebration slate, a cinematic, a power card, the end card's stamps or the buying animation: it waits. If the scene changes before it was shown, it shows in the next scene. It must never cover the HUD timer or a button.

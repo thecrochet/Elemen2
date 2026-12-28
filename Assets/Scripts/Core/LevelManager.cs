@@ -112,6 +112,10 @@ public class LevelManager : MonoBehaviour, IResettable
     // world position of the orb; color of the orb). The HUD listens to it for the fly-in, the glow and the "+0.5" popup.
     public static event System.Action<float, Vector3, Color> TimeBonusGained;
 
+    // The level is finished (its time and its chips are saved). For the trials (TrialRun).
+    // Diamonds and atoms save themselves one frame later.
+    public static event System.Action<LevelManager> LevelFinished;
+
     // ------------------------------------------------------------------
     // PRIVATE VARIABLES
     // ------------------------------------------------------------------
@@ -308,6 +312,7 @@ public class LevelManager : MonoBehaviour, IResettable
         Player.Finish();
 
         _loadTime = Time.time + NextLevelDelay;
+        LevelFinished?.Invoke(this);
         return true;
     }
 

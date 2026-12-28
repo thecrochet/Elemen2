@@ -1,0 +1,129 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22d794f98bb606c44a2f265dc50aeba9, type: 3}
+  m_Name: TrialCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::TrialCatalog
+  Worlds:
+  - {fileID: 11400000, guid: 22d602f3ca1476f489e1be839dadd7af, type: 2}
+  - {fileID: 11400000, guid: 6db9054195c830e42a8b945ae3ab70d8, type: 2}
+  - {fileID: 11400000, guid: c2b3dcd324839894696a62e9b3f7ef52, type: 2}
+  - {fileID: 11400000, guid: 9832b0d3dc239714fb90826020684891, type: 2}
+  Skins: {fileID: 11400000, guid: 3891a63254f62fb459a1fdd59def6fc7, type: 2}
+  Trials:
+  - Id: first_spark
+    Name: FIRST SPARK
+    Text: Finish the tutorial
+    Kind: 0
+    Target: 1
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: firewall_down
+    Name: FIREWALL DOWN
+    Text: Beat the Fire boss
+    Kind: 1
+    Target: 1
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 0
+  - Id: overclocked
+    Name: OVERCLOCKED
+    Text: Collect {0} chips
+    Kind: 2
+    Target: 24
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: full_speed
+    Name: FULL SPEED
+    Text: Get all {0} chips of World 1
+    Kind: 3
+    Target: 0
+    World: {fileID: 11400000, guid: 22d602f3ca1476f489e1be839dadd7af, type: 2}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: crystallized
+    Name: CRYSTALLIZED
+    Text: Find {0} diamonds
+    Kind: 4
+    Target: 24
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: pure_sample
+    Name: PURE SAMPLE
+    Text: 3 chips, all diamonds and the atom in one level
+    Kind: 5
+    Target: 1
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: exhausted
+    Name: EXHAUSTED
+    Text: Win the atom of the Fire race
+    Kind: 6
+    Target: 1
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 11400000, guid: 5b2e11f1937c8cd45a73d350b67c3f6b, type: 2}
+    Power: 4
+  - Id: collector
+    Name: COLLECTOR
+    Text: Own {0} isotopes
+    Kind: 7
+    Target: 5
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: stable
+    Name: STABLE
+    Text: Finish {0} different levels without dying
+    Kind: 8
+    Target: 10
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: chain_reaction
+    Name: CHAIN REACTION
+    Text: Finish {0} levels in a row without dying, using NEXT LEVEL
+    Kind: 9
+    Target: 3
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
+  - Id: cold_blooded
+    Name: COLD BLOODED
+    Text: Beat the Fire boss without dying
+    Kind: 10
+    Target: 1
+    World: {fileID: 11400000, guid: 22d602f3ca1476f489e1be839dadd7af, type: 2}
+    Level: 16
+    Race: {fileID: 0}
+    Power: 4
+  - Id: half_life
+    Name: HALF-LIFE
+    Text: Die {0} times
+    Kind: 11
+    Target: 100
+    World: {fileID: 0}
+    Level: 1
+    Race: {fileID: 0}
+    Power: 4
