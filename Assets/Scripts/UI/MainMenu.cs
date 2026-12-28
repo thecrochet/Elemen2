@@ -538,30 +538,11 @@ public class MainMenu : MonoBehaviour
             return;
         }
 
-        int found = 0;
-        int max = 0;
-        int diamonds = 0;
-        int diamondsMax = 0;
+        // the same totals as the file screen and the pause menu: installed levels only, hub diamonds included
+        LevelProgress.Totals totals = LevelProgress.GameTotals(Worlds);
 
-        if (Worlds != null)
-        {
-            foreach (WorldData world in Worlds)
-            {
-                if (world == null) continue;
-
-                for (int i = 0; i < world.LevelCount; i++)
-                {
-                    found += StarSave.Get(world.SceneName(i));
-                    diamonds += Diamond.CountCollected(world.SceneName(i));
-                }
-
-                max += world.LevelCount * 3;
-                diamondsMax += world.LevelCount * Diamond.PerLevel;
-            }
-        }
-
-        InfoText.text = "CHIPS " + found + " / " + max
-                        + "   DIAMONDS " + diamonds + " / " + diamondsMax
+        InfoText.text = "CHIPS " + totals.Chips + " / " + totals.ChipsMax
+                        + "   DIAMONDS " + totals.Diamonds + " / " + totals.DiamondsMax
                         + "   FILES " + NoteLibrary.RecoveredCount() + " / " + NoteLibrary.NoteCount;
     }
 

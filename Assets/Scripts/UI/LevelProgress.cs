@@ -80,7 +80,7 @@ public static class LevelProgress
         return totals;
     }
 
-    // the whole game: every world added up (installed levels only)
+    // the whole game: every world added up (installed levels only), and the diamonds of the hub
     public static Totals GameTotals(WorldData[] worlds)
     {
         Totals totals = new Totals();
@@ -92,6 +92,9 @@ public static class LevelProgress
             for (int i = 0; i < world.LevelCount; i++)
                 Add(ref totals, Read(world, i));
         }
+
+        totals.Diamonds += Diamond.CountCollected(Diamond.HubScene);
+        totals.DiamondsMax += Diamond.HubPlaced;
 
         return totals;
     }

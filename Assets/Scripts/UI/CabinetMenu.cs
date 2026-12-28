@@ -823,6 +823,10 @@ public class CabinetMenu : MonoBehaviour
             }
         }
 
+        // the hub has its own diamonds
+        diamonds += Diamond.CountCollected(Diamond.HubScene);
+        diamondsMax += Diamond.HubPlaced;
+
         int toSpend = ShopSave.Balance(SkinCatalog.CurrencyType.Diamonds);
 
         foreach (MenuTotals totals in Totals)

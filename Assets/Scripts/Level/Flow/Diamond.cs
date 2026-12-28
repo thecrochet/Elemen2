@@ -14,6 +14,10 @@ using UnityEditor;
 //   - A saved diamond stays saved: replaying the level never removes it.
 //   - On a replay, a diamond you already own shows as a faint ghost. You can still take it, it just never counts twice.
 //
+// THE HUB IS DIFFERENT
+//   - It has 18 save slots: 0-2 lobby, 3-5 Fire, 6-8 Earth, 9-11 Air, 12-14 Water, 15-17 Aether. NEVER change them: they are the save.
+//   - It has no finish: a diamond is saved the moment it is touched, and a fall never gives it back.
+//
 // THE ID IS AUTOMATIC (you never type it)
 //   Each diamond of a level needs its own save slot: Id 0, 1 or 2.
 //   - Elemento > Build Level From Table numbers them 0, 1, 2 in table order.
@@ -32,8 +36,20 @@ public class Diamond : MonoBehaviour, IResettable
     // every level has exactly this many diamonds (Id 0, 1, 2)
     public const int PerLevel = 3;
 
+    // the hub: its scene, its save slots (Id 0 to 17), and how many of them exist TODAY.
+    // Hub Placed is the maximum shown in the totals of the game: raise it when a world gets its diamonds.
+    public const string HubScene = "HUB";
+    public const int HubSlots = 18;
+    public const int HubPlaced = 6;
+
+    // How many diamonds this scene can save: Id 0 to CountIn - 1
+    public static int CountIn(string sceneName)
+    {
+        return sceneName == HubScene ? HubSlots : PerLevel;
+    }
+
     // Set automatically (builder, create menu or Renumber). Shown greyed out in the Inspector.
-    [Tooltip("Automatic: 0, 1 or 2. Use the Renumber button if two diamonds of the level share an Id.")]
+    [Tooltip("Automatic: 0, 1 or 2. Use the Renumber button if two diamonds of the level share an Id. In the hub: 0 to 17, never change it.")]
     public int Id = 0;
 
     [Header("Look (all optional)")]
@@ -61,18 +77,19 @@ public class Diamond : MonoBehaviour, IResettable
         return "Diamond_" + sceneName + "_" + id;
     }
 
-    // Was diamond "id" (0, 1 or 2) of this level ever found and carried to the finish?
+    // Was diamond "id" (0, 1 or 2, up to 17 in the hub) of this scene ever found and saved?
     public static bool IsCollected(string sceneName, int id)
     {
         return SaveFile.GetInt(Key(sceneName, id), 0) == 1;
     }
 
-    // How many diamonds of this level are saved: 0 to 3
+    // How many diamonds of this scene are saved: 0 to 3 (0 to 18 in the hub)
     public static int CountCollected(string sceneName)
     {
         int count = 0;
+        int slots = CountIn(sceneName);
 
-        for (int id = 0; id < PerLevel; id++)
+        for (int id = 0; id < slots; id++)
         {
             if (IsCollected(sceneName, id)) count++;
         }
@@ -80,10 +97,10 @@ public class Diamond : MonoBehaviour, IResettable
         return count;
     }
 
-    // All 3 diamonds of this level saved?
+    // All the diamonds of this scene saved?
     public static bool AllCollected(string sceneName)
     {
-        return CountCollected(sceneName) == PerLevel;
+        return CountCollected(sceneName) == CountIn(sceneName);
     }
 
     // ------------------------------------------------------------------
@@ -159,6 +176,21 @@ public class Diamond : MonoBehaviour, IResettable
         }
     }
 
+    // no level to finish (the hub): it counts at once, the same rule as Atom
+    private bool SavesOnTouch => LevelManager.Instance == null;
+
+    private void SaveNow()
+    {
+        _saved = true;
+        string scene = SceneManager.GetActiveScene().name;
+
+        // an Id outside the slots of the scene would never be counted (the validator reports it)
+        if (Id < 0 || Id >= CountIn(scene)) return;
+
+        SaveFile.SetInt(Key(scene, Id), 1);
+        SaveFile.Save();
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         if (_held) return;
@@ -174,6 +206,8 @@ public class Diamond : MonoBehaviour, IResettable
         }
 
         SetVisible(false);
+
+        if (SavesOnTouch) SaveNow();
     }
 
     private void Update()
@@ -189,16 +223,7 @@ public class Diamond : MonoBehaviour, IResettable
 
         // taken and the level is finished: it counts now
         if (!_saved && LevelManager.Instance != null && LevelManager.Instance.IsFinished)
-        {
-            _saved = true;
-
-            // an Id outside 0..2 would never be counted by the hub (the validator reports it)
-            if (Id >= 0 && Id < PerLevel)
-            {
-                SaveFile.SetInt(Key(SceneManager.GetActiveScene().name, Id), 1);
-                SaveFile.Save();
-            }
-        }
+            SaveNow();
     }
 
     // The visual and the collider are hidden together by turning off the children and the collider
@@ -226,7 +251,8 @@ public class Diamond : MonoBehaviour, IResettable
     // LOAD (at each respawn)
     public void ResetObject()
     {
-        _held = _committedHeld;
+        // hub: already saved, so it never comes back, even with no checkpoint after it
+        _held = _committedHeld || (_saved && SavesOnTouch);
         SetVisible(!_held);
     }
 
@@ -252,6 +278,15 @@ public class Diamond : MonoBehaviour, IResettable
     [MenuItem("Elemento/Level/Renumber Diamonds")]
     public static void RenumberInOpenScene()
     {
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            if (SceneManager.GetSceneAt(i).name != HubScene) continue;
+
+            Debug.LogWarning("[Diamond] Renumber refused: the hub is open. Its Ids are fixed by world (0-2 lobby, 3-5 Fire, 6-8 Earth, " +
+                             "9-11 Air, 12-14 Water, 15-17 Aether). Numbering them left to right would mix up the diamonds already saved.");
+            return;
+        }
+
         List<Diamond> list = SceneDiamonds();
 
         list.Sort((a, b) =>
@@ -318,8 +353,9 @@ public class Diamond : MonoBehaviour, IResettable
         Diamond diamond = go.AddComponent<Diamond>();
         diamond.Id = freeId;
 
-        if (freeId >= PerLevel)
-            Debug.LogWarning("[Diamond] This scene now has more than " + PerLevel + " diamonds. Every level should have exactly " + PerLevel + ".", go);
+        int slots = CountIn(go.scene.name);
+        if (freeId >= slots)
+            Debug.LogWarning("[Diamond] This scene now has more than " + slots + " diamonds, its maximum.", go);
 
         Material material = FindShapeMaterial();
 
@@ -372,6 +408,9 @@ public class DiamondEditor : Editor
 
         if (inScene)
         {
+            bool hub = self.gameObject.scene.name == Diamond.HubScene;
+            int slots = Diamond.CountIn(self.gameObject.scene.name);
+            int expected = hub ? Diamond.HubPlaced : slots;
             Diamond[] all = Object.FindObjectsByType<Diamond>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             int count = 0;
             bool clash = false;
@@ -381,18 +420,30 @@ public class DiamondEditor : Editor
             {
                 if (EditorUtility.IsPersistent(d)) continue;
                 count++;
-                if (!ids.Add(d.Id) || d.Id < 0 || d.Id >= Diamond.PerLevel) clash = true;
+                if (!ids.Add(d.Id) || d.Id < 0 || d.Id >= slots) clash = true;
             }
 
-            string text = "Diamonds in this scene: " + count + " / " + Diamond.PerLevel;
+            string text = "Diamonds in this scene: " + count + " / " + expected;
             MessageType type = MessageType.Info;
 
-            if (clash) { text += "\nTwo diamonds share an Id, or an Id is not 0, 1 or 2. Click Renumber."; type = MessageType.Warning; }
-            else if (count != Diamond.PerLevel) { text += "\nEvery level should have exactly " + Diamond.PerLevel + "."; type = MessageType.Warning; }
+            if (hub) text += "\nHub Ids are fixed by world, 0 to " + (slots - 1) + ". Never change them: they are the save.";
+
+            if (clash)
+            {
+                text += "\nTwo diamonds share an Id, or an Id is not 0 to " + (slots - 1) + "."
+                        + (hub ? " Fix the new one by hand (Inspector in Debug mode)." : " Click Renumber.");
+                type = MessageType.Warning;
+            }
+            else if (count != expected)
+            {
+                text += hub ? "\nThe totals of the game count " + expected + ": update HubPlaced in Diamond.cs."
+                            : "\nEvery level should have exactly " + expected + ".";
+                type = MessageType.Warning;
+            }
 
             EditorGUILayout.HelpBox(text, type);
 
-            if (GUILayout.Button("Renumber the diamonds of this scene (left to right)"))
+            if (!hub && GUILayout.Button("Renumber the diamonds of this scene (left to right)"))
                 Diamond.RenumberInOpenScene();
         }
 

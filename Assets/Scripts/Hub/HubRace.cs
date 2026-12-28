@@ -227,6 +227,7 @@ public class HubRace : MonoBehaviour
     // what we switched off, and must give back
     private readonly List<Renderer> _hiddenRenderers = new List<Renderer>();
     private readonly List<Collider> _hiddenColliders = new List<Collider>();
+    private readonly List<GameObject> _hiddenObjects = new List<GameObject>();
     private CabinetMenu _menu;
     private RespawnManager _respawn;
     private RespawnManager.ReturnPoint _hubReturn;
@@ -738,11 +739,42 @@ public class HubRace : MonoBehaviour
     {
         _hiddenRenderers.Clear();
         _hiddenColliders.Clear();
+        _hiddenObjects.Clear();
         Hide(FindObjectsByType<HubPortal>(FindObjectsSortMode.None));
         Hide(FindObjectsByType<StarGate>(FindObjectsSortMode.None));
         Hide(FindObjectsByType<Checkpoint>(FindObjectsSortMode.None));
-        Hide(FindObjectsByType<Diamond>(FindObjectsSortMode.None));
         Hide(FindObjectsByType<Atom>(FindObjectsSortMode.None));
+        HideDiamonds();
+    }
+
+    // The diamonds, and the blocks built around one: the whole object goes off. Each return of the ball resets every object of the hub,
+    // and these two would switch their renderers and colliders on again in the middle of the race.
+    private void HideDiamonds()
+    {
+        Diamond[] diamonds = FindObjectsByType<Diamond>(FindObjectsSortMode.None);
+
+        foreach (DestructibleObject block in FindObjectsByType<DestructibleObject>(FindObjectsSortMode.None))
+            if (HoldsOne(block, diamonds)) SwitchOff(block.gameObject);
+
+        foreach (Diamond diamond in diamonds) SwitchOff(diamond.gameObject);
+    }
+
+    // is there a diamond inside this block? (what it draws, not its colliders: a broken block has none)
+    private static bool HoldsOne(DestructibleObject block, Diamond[] diamonds)
+    {
+        foreach (Renderer look in block.GetComponentsInChildren<Renderer>())
+        {
+            if (look is ParticleSystemRenderer) continue;
+            foreach (Diamond diamond in diamonds)
+                if (look.bounds.Contains(diamond.transform.position)) return true;
+        }
+        return false;
+    }
+
+    private void SwitchOff(GameObject thing)
+    {
+        thing.SetActive(false);
+        _hiddenObjects.Add(thing);
     }
 
     private void Hide(Component[] things)
@@ -768,8 +800,10 @@ public class HubRace : MonoBehaviour
     {
         foreach (Renderer item in _hiddenRenderers) if (item != null) item.enabled = true;
         foreach (Collider item in _hiddenColliders) if (item != null) item.enabled = true;
+        foreach (GameObject item in _hiddenObjects) if (item != null) item.SetActive(true);
         _hiddenRenderers.Clear();
         _hiddenColliders.Clear();
+        _hiddenObjects.Clear();
     }
 
     // ------------------------------------------------------------------
