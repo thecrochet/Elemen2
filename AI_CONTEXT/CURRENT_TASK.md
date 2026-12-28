@@ -4,11 +4,11 @@ Mode: claude-code-build
 Branch: `polish-skins-shop`. Four phases, ONE PER SESSION. The user confirms the phase in the chat. Do only that phase, report, stop.
 Written on Dec 27 2026, updated Dec 28 against `bd44dd3`. It replaces phases 2 and 3 of the old shop task. If the project disagrees with this file, trust the project and say so.
 
-**State:** phase 1 (showroom + polish) is DONE and approved. Its commit is `09590db`, named "skin shop phase 2" by mistake: the buying animation does NOT exist yet. Next = phase 2.
-The last polish of phase 1 (slate, smoother balls, beam, rail feet) was put in the prefab and in `SkinShopBuilder` separately, and the redraw was never tested.
+**State (Dec 28):** phase 1 (showroom) and phase 2 (first buying animation) are DONE. The user then changed the unstable look and the animation: **next = phase 2B**. Phase 3 comes after it.
+`IsotopeTable.cs` and `Editor/IsotopeTableBuilder.cs` were moved out of the shop in phase 1 for phase 3: they compile, but were never run since.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
-Pictures to match, in `AI_CONTEXT/hub_refs/` (`iso_*.jpg`, 16:9). They are approved by the user. The numbers in them (money, 5 / 16, progress) are examples.
+Pictures to match, in `AI_CONTEXT/hub_refs/` (`iso_*.jpg`, 16:9). `iso_6` and `iso_7` win over `iso_1`, `iso_2` and `iso_3`. They are approved by the user. The numbers in them (money, 5 / 16, progress) are examples.
 
 ## The idea
 - **The shop = ISO.EXE**, a showroom at the real CPU socket: list on the left, a very big ball on the right.
@@ -55,7 +55,7 @@ Add a gold rail on each side of the podium, with sleepers and feet, going out of
 It really rolls: the turn matches the distance. When the player holds the button or presses fast, do not queue: jump to the last choice. The list itself always answers at once.
 The right stick or Q / E still spins the ball by hand.
 
-**Orbits.** Owned: 3 clean gold orbits with their electrons. Not bought: thin, broken, grey, flickering.
+**Orbits.** CHANGED by phase 2B: no orbit at all around the big ball.
 
 **The list.** A slate in the style of the power cards, on the left 40 % of the screen. Two groups: the skins for sale by price, then the owned ones, base skin first.
 Row = symbol, name, price with the diamond (always a losange) or the state. Selected row = purple fill, pink border, `>`. Worn = pink text. Note of the skin at the bottom.
@@ -68,7 +68,7 @@ The outside of the shop keeps its tile, its bank screen and its display ball.
 Done when: 1) same picture as the references, side by side, at 16:9, 16:10 and 1280 x 720, no text cut. 2) Keyboard, gamepad and mouse all work. 3) Buy, refuse, equip, leave, come back: right each time, and the ball outside wears the right skin.
 4) Open and close 20 times, also during the flight: nothing stuck. 5) The shop also looks right when no world is opened (dark hub).
 
-## Phase 2: the buying animation (`iso_3_buying_1..4.jpg`)
+## Phase 2: the buying animation, DONE (`iso_3_buying_1..4.jpg`)
 It must make the player happy. 3.9 s in total. The money and the skin are saved at the START: leaving in the middle loses nothing.
 | Time | What happens |
 |---|---|
@@ -91,13 +91,60 @@ It must make the player happy. 3.9 s in total. The money and the skin are saved 
 
 Done when: the 4 moments match the pictures, for the 15 skins on sale, Glass (a Shader Graph) included. No garbage after the first purchase. Skipping at any moment always ends in the right state.
 
+## Phase 2B: missing pieces, and the REBUILD animation (`iso_6_rebuild.jpg`, `iso_7_unstable.jpg`)
+Both pictures come from animated mockups approved by the user (Dec 28). This phase wins over phases 1 and 2 where they disagree.
+The user's reasons: the gold orbits hide the skin he just bought, the grey ones look like scratches on the screen, and the purchase should feel more cinematic, without weight.
+
+**A. The big ball in the shop**
+- No orbit around it any more, gold or grey, owned or not. Delete what nothing uses after that (grey orbits, `ShopOrbit.shader` and its materials if they are free).
+- Owned = whole, still, clean, nothing around it.
+- Not bought = MISSING PIECES: the ball is cut in square cells, 6 faces x 8 x 8, like `BallDissolve.hlsl`. About 20 % of the cells are holes: dark inside, with a very faint cyan line around.
+  Around 5 % blink slowly. A few squares have come loose and float just above their place, 5 or 6 float a bit further. They keep the look of the skin. The skin must stay easy to judge: it is for sale.
+- A very short glitch, about once per second (0.1 s): the pieces jump, or the holes change place, and the ball shivers. Discreet. Its rhythm and strength are fields. With the option Flashes off: no glitch, no blinking, only the slow floating.
+- The holes belong to the ball: they turn with it when it rolls or spins. Always the same holes for the same skin.
+
+Suggestion, cheap and without a new shader (find better if you can):
+- holes = one dark mesh made by code, only the missing cells, a hair above the ball, child of the ball. Two or three versions of it are enough for the blinking and the glitch.
+- loose squares = one mesh with only those cells, drawn with the skin's own material, a little bigger than the ball (the skins are computed in object space, so the pattern stays right). Check every skin, Glass and the globes too.
+- so no extra camera at rest. The photo camera of `ShopSynthesis` stays for the purchase only.
+
+**B. The ball outside the shop, in the hub:** it KEEPS its 3 gold orbits and electrons, the user likes them as atoms. Make them shine a bit more (HDR colour, a value on the material). They fold away when the shop opens.
+
+**C. The purchase: REBUILD, 5.0 s**
+| Time | What happens |
+|---|---|
+| 0.0 | Saved first, like today. The room goes dark (about 70 %). The camera starts a slow push towards the ball: about 40 % closer and 2 degrees of roll at 2.9 s. 12 diamonds fly from the bank and form a spiral around the ball. |
+| 0.45 | The ball loses its colour and shakes. |
+| 0.95 | The diamonds dive into the centre: warm light inside. The ball BREAKS into its cells. They fly out to about twice its size and swirl slowly around the light, front and back. |
+| 1.5 | The pieces come back one by one, from the bottom to the top, in full colour. Each one lights up for an instant when it lands. |
+| 1.95 | The missing pieces arrive too, as gold squares: the player's diamonds repair the ball. The last one lands at 2.75. |
+| 2.82 | Everything stops, no sound: only the thin gold lines between the pieces glow. |
+| 3.0 | SNAP: the lines vanish, a band of light goes up the ball, soft flash, one big flat ring on the floor, about 40 square sparks. The camera jumps back to its place in 0.35 s with a tiny shake. The room is lit again. |
+| 3.12 | Stamp `STABLE`, `SAMPLE 6 / 16 SECURED`, like today. |
+| 3.55 | The jump with a full turn. `ACTIVE`. The list moves the skin. |
+| 5.0 | Stamp gone, control back. |
+- Keep everything phase 2 decided about safety: A after 0.5 s = the snap, after the snap = the end; B leaves at once; one single exit gives everything back, the camera too; the clock waits for a rolling ball; TRANSMUTE short version; focus loss.
+- Flashes off: no flash, no light on landing, no camera shake. The rest stays.
+- Pieces: one mesh made once, moved by its shader from the clock, pictured with the photo of the ball that phase 2 already takes. No GameObject per piece, no particle system, 0 garbage per frame.
+- Extend `ShopGlitch` or `ShopBurst` rather than adding files. At most ONE new shader, and the number of shaders of the shop must not be higher than today.
+- What the old show used and this one does not (slices, shrink, orbit boost): remove the fields and the code.
+- Sounds: same rules. One small sound per group of landing pieces, its pitch climbs. Silence from 2.82 to 3.0. `Riser`, when filled, now ends at 2.82.
+- The builder menu asks "Default values" or "Keep my values". Old values are wrong for this version: tell the user which button to click, and why.
+
+**Done when:** 1) Unstable and clean look right for the 15 skins, still, rolling and spun by hand, side by side with `iso_7`. 2) The 6 moments match `iso_6` for 4 different skins, Glass included; the 11 others checked at 1.3 and 2.2 s.
+3) Skips at 7 moments, leaving, focus loss, scene change: everything given back, camera at its exact place. 4) Flashes off. 5) Frame time of the shop, unstable ball shown, before and after. Number of shaders before and after.
+6) The ball outside: screenshot before and after.
+
 ## Phase 3: the ISOTOPES page (`iso_4_menu.jpg`)
 Files: `CabinetMenu.cs`, `ElementoMenu.prefab` (one new page, one new button), a new `IsotopesPanel.cs` and its builder (same way as `PowersPanel` and `ElementoPowersPanelBuilder`).
 - New button `ISOTOPES` in the main list. The button column is almost full (570 high): find a clean place for 2 more buttons (`TRIALS` comes in phase 4), in the hub AND in a level.
 - The page reuses the periodic table made for the shop: same places, same movement between the squares, element card on the left, note, molecules, `?` under francium.
 - **Squares:** owned = a little bigger than the others, clean white border, bright blue fill, ball in full colour. Worn = the same, with a purple border and glow, NO gold.
-  For sale = small grey dim ball, thin dashed border; its card shows the REAL look. Everything else = dark, symbol only. The cursor = 4 white corners around the square, so it is never confused with the worn one.
+  For sale = small grey dim ball with the SAME missing pieces as in the shop (still picture, no glitch, no floating squares), thin dashed border; its card shows the REAL look, whole and in colour. If the holes tire the eye at this size, show both versions to the user. Everything else = dark, symbol only. The cursor = 4 white corners around the square, so it is never confused with the worn one.
 - The card and button say the state and the action (see Words). Only TRANSMUTE does something here. Nothing can be bought in this page.
+- The shop and the page always agree: a skin bought or worn in one is right in the other, without leaving the scene. The file screen of the title too (`FileBalls`).
+- The small balls and the big one must show the same look as the shop. In the frozen menu they use `_ExtraTime`, like the shop (Glass stays still, that is accepted).
+- Do not touch the phase 1 and 2 behaviour of the shop.
 - **During a level:** the ball changes at once (`BallVisuals.RefreshSkin`), with its glow, particles and glide sail. If the ball wears a power skin at that moment, the new skin appears when the power skin ends.
 - The small balls are photographed once when the page opens. Only the big one is drawn while the page is open. Look at `FileBalls` (one camera, far below, one ball per frame). In a level, the photo place must be far from the level and invisible to it.
 

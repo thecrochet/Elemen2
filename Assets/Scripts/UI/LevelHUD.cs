@@ -1,3 +1,4 @@
+using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,6 +16,17 @@ public class LevelHUD : MonoBehaviour
     public GameObject FinishPanel;    // shown when the level is completed (starts hidden)
     public TMP_Text FinishTimeText;   // your final time
     public TMP_Text BestTimeText;     // "NEW BEST!" or your best time
+
+    [Header("Running timer (Timer Text only)")]
+    [Tooltip("On = every digit takes the same width, so the time does not shake while it runs. " +
+             "Timer Text must have Rich Text on.")]
+    public bool FixedWidthDigits = false;
+
+    [Tooltip("Width of one digit, compared to the font size.")]
+    [Range(0.3f, 1f)] public float DigitWidth = 0.58f;
+
+    [Tooltip("On = 00:37.42, Off = 0:37.42.")]
+    public bool TwoDigitMinutes = false;
 
     [Header("Stars (all optional)")]
     // 3 icons next to the timer: all lit at the start, they dim as the clock passes each limit
@@ -39,6 +51,11 @@ public class LevelHUD : MonoBehaviour
 
     // created once and reused (16 is more than the 8 characters we ever write)
     private readonly char[] _buffer = new char[16];
+
+    // bigger, because it also holds the tags that give every digit the same width
+    private readonly char[] _timerBuffer = new char[128];
+    private string _digitOpen = "";
+    private string _digitClose = "";
 
     private int _lastCentis = -1;
     private int _lastAttempts = -1;
@@ -76,6 +93,12 @@ public class LevelHUD : MonoBehaviour
 
     private void Start()
     {
+        if (FixedWidthDigits)
+        {
+            _digitOpen = "<mspace=" + DigitWidth.ToString("0.###", CultureInfo.InvariantCulture) + "em>";
+            _digitClose = "</mspace>";
+        }
+
         if (FinishPanel != null)
             FinishPanel.SetActive(false);
     }
@@ -99,8 +122,8 @@ public class LevelHUD : MonoBehaviour
         {
             _lastCentis = centis;
 
-            int length = WriteTime(centis);
-            TimerText.SetCharArray(_buffer, 0, length);
+            int length = WriteRunningTime(centis);
+            TimerText.SetCharArray(_timerBuffer, 0, length);
         }
 
         // The attempt number changes rarely, so a normal string is fine here
@@ -279,6 +302,44 @@ public class LevelHUD : MonoBehaviour
             if (icons[i] != null)
                 icons[i].gameObject.SetActive(active);
         }
+    }
+
+    // The running timer: the same time, with the options of the "Running timer" header. No garbage either.
+    private int WriteRunningTime(int totalCentis)
+    {
+        if (totalCentis < 0) totalCentis = 0;
+
+        int minutes = Mathf.Min(totalCentis / 6000, 99);
+        int seconds = (totalCentis / 100) % 60;
+        int centis = totalCentis % 100;
+
+        int i = AddText(0, _digitOpen);
+
+        if (TwoDigitMinutes || minutes >= 10)
+            _timerBuffer[i++] = (char)('0' + minutes / 10);
+
+        _timerBuffer[i++] = (char)('0' + minutes % 10);
+        i = AddText(i, _digitClose);
+        _timerBuffer[i++] = ':';
+        i = AddPair(i, seconds);
+        _timerBuffer[i++] = '.';
+        return AddPair(i, centis);
+    }
+
+    private int AddPair(int at, int value)
+    {
+        at = AddText(at, _digitOpen);
+        _timerBuffer[at++] = (char)('0' + value / 10);
+        _timerBuffer[at++] = (char)('0' + value % 10);
+        return AddText(at, _digitClose);
+    }
+
+    private int AddText(int at, string text)
+    {
+        for (int c = 0; c < text.Length; c++)
+            _timerBuffer[at++] = text[c];
+
+        return at;
     }
 
     // Writes a time like "0:12.34" (or "12:05.07") into the buffer and returns its length.
