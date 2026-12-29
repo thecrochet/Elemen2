@@ -133,6 +133,11 @@ using Elemento.Audio;
 //   Portal_B/Pos=(10,4)   Portal_B/Rot=90   Portal_B/ComesOut=AlongArrow   Portal_B/Exit=none
 //   Pos and Rot are relative to the root of the prefab (Pos without Z keeps the child's Z). "none" empties an object field.
 //
+// SWITCHES (PowerSwitch and SwitchBlock)
+//   They are linked by name, so a rebuild never breaks them: PowerSwitch  Set  Group=A
+//                                                            SwitchBlock  Set  Group=A; WhenHit=Appear   (or Disappear)
+//   Check warns about a switch with no block, and a block with no switch.
+//
 // GAMEPLAY Z OFFSETS (only when "Prefab decides Z" is OFF; everything that is NOT a prop)
 //   Gameplay objects live at Z = 0. The Sketcher can push a block slightly back (+0.05, +0.10...) so two
 //   overlapping solid blocks stop z-fighting (flickering edges). The builder accepts that small offset.
@@ -1874,6 +1879,8 @@ public class ElementoLevelTableBuilder : EditorWindow
         HashSet<string> seenNames = new HashSet<string>();
         HashSet<string> newContainers = new HashSet<string>();
         int diamonds = 0;
+        List<Item> switches = new List<Item>();
+        List<Item> switchBlocks = new List<Item>();
         Dictionary<string, int> perParent = new Dictionary<string, int>();
         StringBuilder detail = new StringBuilder();
         bool propsLocked = _keepProps;   // Unity owns PROPS: prop rows are left out
@@ -2007,7 +2014,11 @@ public class ElementoLevelTableBuilder : EditorWindow
                 else r.NoteNumbers.Add(note);
             }
             if (asset.GetComponentInChildren<Diamond>(true) != null) diamonds++;
+            if (asset.GetComponent<PowerSwitch>() != null) switches.Add(it);
+            if (asset.GetComponent<SwitchBlock>() != null) switchBlocks.Add(it);
         }
+
+        CheckSwitches(switches, switchBlocks, report);
 
         r.NewContainers = newContainers.Count;
         if (diamonds != 3)
@@ -2039,6 +2050,29 @@ public class ElementoLevelTableBuilder : EditorWindow
 
         r.Ok = !errors && (r.ToCreate + r.ToMove) > 0;
         return r;
+    }
+
+    // A switch and its blocks are linked by their Group: warn when one side is missing
+    private static void CheckSwitches(List<Item> switches, List<Item> blocks, List<Msg> report)
+    {
+        foreach (Item it in switches)
+            if (!blocks.Any(b => PowerSwitch.SameGroup(GroupOf(b), GroupOf(it))))
+                report.Add(new Msg { Level = 1, Text = "Line " + it.Line + " " + it.Label + ": no SwitchBlock in this table has Group=" + GroupOf(it) + ", so this switch does nothing." });
+
+        foreach (Item it in blocks)
+            if (!switches.Any(s => PowerSwitch.SameGroup(GroupOf(s), GroupOf(it))))
+                report.Add(new Msg { Level = 1, Text = "Line " + it.Line + " " + it.Label + ": no PowerSwitch in this table has Group=" + GroupOf(it) + ", so this block never changes." });
+    }
+
+    // The Group written in Set, or the one of the prefab
+    private static string GroupOf(Item it)
+    {
+        Match m = Regex.Match(it.Set ?? "", @"(?:^|;)\s*(?:\w+\.)?Group\s*=\s*([^;]*)", RegexOptions.IgnoreCase);
+        if (m.Success) return m.Groups[1].Value.Trim().Trim('"');
+
+        PowerSwitch powerSwitch = it.Asset.GetComponent<PowerSwitch>();
+        if (powerSwitch != null) return powerSwitch.Group;
+        return it.Asset.GetComponent<SwitchBlock>().Group;
     }
 
     private static string Fmt(Vector3 v)

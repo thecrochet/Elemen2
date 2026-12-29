@@ -21,6 +21,7 @@ using UnityEditor;
 // COLLIDERS (the script can help)
 //   - A Box Collider on the same object is resized to fit the whole row (Fit Box Collider).
 //     Collider Height = how much of the height counts. 0.6 on spikes = a bit forgiving, only the lower part kills.
+//     Collider Width  = how much of the width counts. 0.7 on spikes = the ball can graze the side of a spike.
 //   - A Mesh Collider on the same object (Convex ticked) gets the mesh when Count is 1.
 //
 // The mesh is rebuilt every time the scene starts, so nothing is saved in the scene file.
@@ -71,6 +72,11 @@ public class NeonShapeMesh : MonoBehaviour
 
     // How much of the height the Box Collider covers (1 = all, 0.6 = the lower 60%)
     [Range(0.2f, 1f)] public float ColliderHeight = 1f;
+
+    // How wide the Box Collider is, compared to the picture (1 = all, 0.7 = 70%, trimmed equally left and right).
+    // On a row, only the two ENDS of the row are trimmed: there is no hole between two spikes.
+    // Use 0.7 on spikes: at 1 the box is a bit wider than a 1 unit block, so it kills a ball sliding up the wall.
+    [Range(0.2f, 1f)] public float ColliderWidth = 1f;
 
     private const string MeshName = "NeonShape (generated)";
 
@@ -173,7 +179,7 @@ public class NeonShapeMesh : MonoBehaviour
         Mesh mesh = parts.ToMesh();
         SwapMesh(meshFilter, mesh);
 
-        FitColliders(mesh, (Count - 1) * step + shapeWidth, maxZ - minZ);
+        FitColliders(mesh, (Count - 1) * step + shapeWidth * ColliderWidth, maxZ - minZ);
     }
 
     // A slope: bottom, a vertical wall on the +X side, the sloped top, and a triangle on the front and the back.
@@ -415,12 +421,12 @@ public class NeonShapeMesh : MonoBehaviour
     // ------------------------------------------------------------------
     // COLLIDERS
     // ------------------------------------------------------------------
-    private void FitColliders(Mesh mesh, float totalWidth, float depth)
+    private void FitColliders(Mesh mesh, float colliderWidth, float depth)
     {
         if (Shape != ShapeType.Wedge && FitBoxCollider && TryGetComponent(out BoxCollider box))
         {
             float colliderHeight = Height * ColliderHeight;
-            box.size = new Vector3(totalWidth, colliderHeight, depth);
+            box.size = new Vector3(colliderWidth, colliderHeight, depth);
             box.center = new Vector3(0f, colliderHeight * 0.5f, 0f);
         }
 
@@ -561,6 +567,7 @@ public class NeonShapeMesh : MonoBehaviour
         shape.Height = 1f;
         shape.Count = 6;
         shape.ColliderHeight = 0.6f;
+        shape.ColliderWidth = 0.7f;
 
         BoxCollider box = go.AddComponent<BoxCollider>();
         box.isTrigger = true;

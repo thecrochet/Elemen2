@@ -501,6 +501,11 @@ public class ElementoSceneToSketchExporter : EditorWindow
         void ReadNum(string key) { if (TryReadFloat(go, key, out float v)) it.Params[key] = Clean(v); }
         void ReadInt(string key) { if (TryReadInt(go, key, out int v)) it.Params[key] = v; }
         void ReadBool(string key) { if (TryReadBool(go, key, out bool v)) it.Params[key] = v; }
+        void ReadText(string key)
+        {
+            SerializedProperty p = FindPropOnAnyComponent(go, key);
+            if (p != null && p.propertyType == SerializedPropertyType.String) it.Params[key] = p.stringValue;
+        }
         void ReadEnum(string key) { if (TryReadEnumName(go, key, out string v)) it.Params[key] = v; }
 
         switch (spec.Shape)
@@ -543,6 +548,12 @@ public class ElementoSceneToSketchExporter : EditorWindow
                     }
                 }
                 ReadNum("Speed"); ReadNum("CornerRadius"); ReadNum("JumpKeepSpeed"); ReadBool("RefillsAirMoves"); ReadNum("EndSpeed"); ReadNum("EndHop");
+                break;
+            case "powerSwitch":
+                ReadText("Group"); ReadBool("HitByStep"); ReadBool("HitByDash"); ReadBool("HitByGroundPound"); ReadBool("CanTurnOff"); ReadNum("LineRise");
+                break;
+            case "switchBlock":
+                ReadText("Group"); ReadEnum("WhenHit");
                 break;
             case "teleportPair":
                 Transform pa = go.transform.Find("Portal_A"), pb = go.transform.Find("Portal_B");
@@ -903,6 +914,8 @@ public class ElementoSceneToSketchExporter : EditorWindow
             new Spec("Cache_Block", "Cache_Block", "Interactables", 1f, 1f, 1f, 1f, 0f, 0f, "BottomLeft", "Center", "cacheBlock", false, 1f, false, false, false, false, false, false, "", "#f2f8d0", 0f),
             new Spec("Slope_45_Climb", "Slope_45 Climb", "Environment", 1f, 1f, 1f, 1f, 0f, 0f, "BottomLeft", "BottomCenter", "slopeClimb", false, 1f, false, false, false, false, false, false, "", "#ffd60a", 0f),
             new Spec("ElectricCable", "ElectricCable", "Interactables", 2f, 2f, 2f, 2f, 0f, 0f, "BottomLeft", "Center", "cable", false, 1f, false, false, false, false, false, true, "", "#ffd60a", 0f),
+            new Spec("PowerSwitch", "PowerSwitch", "Interactables", 1f, 1f, 1f, 1f, 0f, 0f, "TopLeft", "TopLeft", "powerSwitch", true, 1f, false, false, false, false, false, true, "", "#ffe9a3", 0f),
+            new Spec("SwitchBlock", "SwitchBlock", "Interactables", 3f, 1f, 3f, 1f, 0f, 0f, "TopLeft", "TopLeft", "switchBlock", true, 1f, false, false, false, false, false, true, "", "#ffe9a3", 0f),
             new Spec("TeleportPortals", "TeleportPortals", "Interactables", 2.5f, 2.5f, 2.5f, 2.5f, 0f, 0f, "BottomLeft", "Center", "teleportPair", false, 1f, false, false, false, false, false, true, "", "#a78bfa", 0f),
             new Spec("Spike_1x1", "Spike", "Hazards", 1f, 1f, 1f, 1f, 0f, 0f, "BottomLeft", "BottomCenter", "spike", false, 1f, false, false, false, false, false, false, "", "#ff2a85", 0f),
             new Spec("Spike_2x2", "Spike", "Hazards", 2f, 2f, 2f, 2f, 0f, 0f, "BottomLeft", "BottomCenter", "spike", false, 1f, false, false, false, false, false, false, "", "#ff2a85", 0f),
