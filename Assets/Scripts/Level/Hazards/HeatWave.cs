@@ -117,7 +117,7 @@ public class HeatWave : MonoBehaviour, IResettable
 
     // Look B only: a jagged front. When it is shown, the kill follows the row at the ball's height.
     // Leave empty for a straight front (Look A).
-    public HeatWaveShardWall Profile;
+    public HeatWaveEdge Profile;
 
     [Header("Block melt")]
     // the melt starts this far from the HeatWave position (HeatWaveLook sets it for you)

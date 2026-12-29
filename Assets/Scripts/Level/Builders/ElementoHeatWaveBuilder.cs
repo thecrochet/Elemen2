@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using Elemento.Cinematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -8,6 +9,7 @@ using UnityEngine;
 //   GameObject > Elemento > Hazards > Heat Wave (OVERHEAT)               root + wall + embers (first time only)
 //   GameObject > Elemento > Hazards > Heat Wave: Build Look A             mouth with triangle teeth
 //   GameObject > Elemento > Hazards > Heat Wave: Build Look B             slab wall with a jagged edge and flying cubes
+//   GameObject > Elemento > Hazards > Heat Wave: Build Look C             wall of blocks with an eye that opens into a mouth
 //
 // The Look menus use the selected HeatWave, or the one in the scene. Nothing you made is deleted:
 // an older "Mouth" is renamed "Mouth_OLD" and hidden, and materials are only created if they are missing.
@@ -258,11 +260,119 @@ public static class ElementoHeatWaveBuilder
 
         HeatWaveLook look = EnsureLook(wave);
         look.LookB = new[] { wall };
+        look.EdgeB = sw;
         look.Apply();
         EditorUtility.SetDirty(look);
 
         Selection.activeGameObject = look.gameObject;
         EditorSceneManager.MarkSceneDirty(wave.gameObject.scene);
+    }
+
+    // ------------------------------------------------------------------
+    // MENU 4: LOOK C
+    // ------------------------------------------------------------------
+    [MenuItem("GameObject/Elemento/Hazards/Heat Wave: Build Look C (eye wall)", false, 33)]
+    private static void BuildLookC()
+    {
+        HeatWave wave = FindWave();
+
+        if (wave == null)
+        {
+            EditorUtility.DisplayDialog("Heat Wave: Look C", "No HeatWave found. Select the HeatWave object first.", "OK");
+            return;
+        }
+
+        if (wave.transform.Find("EyeWall") != null)
+        {
+            EditorUtility.DisplayDialog("Heat Wave: Look C",
+                "'" + wave.name + "' already has an EyeWall, so nothing was built.\n\nTo build it again, delete the EyeWall object first.", "OK");
+            return;
+        }
+
+        if (Shader.Find("Elemento/Boss/HeatBossWall") == null || Shader.Find("Elemento/Boss/HeatBossEye") == null)
+        {
+            EditorUtility.DisplayDialog("Heat Wave: Look C",
+                "The two shaders are missing or have an error (HeatBossWall, HeatBossEye). They go in Assets/ART/Shaders/Boss, with their two .hlsl files.\n\nNothing was built.", "OK");
+            return;
+        }
+
+        bool ok = EditorUtility.DisplayDialog("Heat Wave: Look C",
+            "This will create, under '" + wave.name + "':\n\n" +
+            "- EyeWall (HeatEyeWall script)\n" +
+            "- Blocks: the wall, the frame, the teeth and the cubes in ONE mesh, no collider\n" +
+            "- Eye: the plate behind the hole\n" +
+            "- Film_Calm and Film_Frenzy: two film players, empty for now\n\n" +
+            "Materials created if missing: M_HeatBoss_Blocks, M_HeatBoss_Eye.\n\n" +
+            "It also sets HeatWaveLook > Active to C. Looks A and B are hidden, not deleted.\n" +
+            "The kill follows the edge you see: the rows of blocks and the eye. They move like the ShardWall of look B (its Jag values are copied).\n\nContinue?",
+            "Build it", "Cancel");
+
+        if (!ok) return;
+
+        Material blocksMat = GetOrCreateMaterial("M_HeatBoss_Blocks", "Elemento/Boss/HeatBossWall", KeepShaderValues);
+        Material eyeMat = GetOrCreateMaterial("M_HeatBoss_Eye", "Elemento/Boss/HeatBossEye", KeepShaderValues);
+
+        // hidden while it is being wired
+        GameObject root = new GameObject("EyeWall");
+        root.SetActive(false);
+        Undo.RegisterCreatedObjectUndo(root, "Create EyeWall");
+        root.transform.SetParent(wave.transform, false);
+
+        GameObject blocks = new GameObject("Blocks", typeof(MeshFilter), typeof(MeshRenderer));
+        blocks.transform.SetParent(root.transform, false);
+        MeshRenderer blocksRenderer = blocks.GetComponent<MeshRenderer>();
+        blocksRenderer.sharedMaterial = blocksMat;
+        blocksRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        blocksRenderer.receiveShadows = false;
+
+        GameObject eye = CreatePrimitive(PrimitiveType.Quad, "Eye", root.transform, eyeMat);
+
+        HeatEyeWall wall = root.AddComponent<HeatEyeWall>();
+        wall.Wave = wave;
+        wall.Player = wave.Player;
+        wall.Blocks = blocksRenderer;
+        wall.Eye = eye.GetComponent<MeshRenderer>();
+        wall.CalmPlayer = CreateFilmPlayer("Film_Calm", root.transform);
+        wall.FrenzyPlayer = CreateFilmPlayer("Film_Frenzy", root.transform);
+
+        // the same movement as look B, so the difficulty does not change
+        HeatWaveShardWall shardWall = wave.GetComponentInChildren<HeatWaveShardWall>(true);
+        if (shardWall != null)
+        {
+            wall.JagDepth = shardWall.JagDepth;
+            wall.Step = shardWall.Step;
+            wall.JagSpeed = shardWall.JagSpeed;
+            wall.JagScale = shardWall.JagScale;
+            wall.FrenzyJagDepthBonus = shardWall.FrenzyJagDepthBonus;
+            wall.FrenzyJagSpeedBonus = shardWall.FrenzyJagSpeedBonus;
+        }
+
+        HeatWaveLook look = EnsureLook(wave);
+        Undo.RecordObject(look, "Show Look C");
+        Undo.RecordObject(wave, "Show Look C");
+        look.LookC = new[] { root };
+        look.EdgeB = shardWall;
+        look.EdgeC = wall;
+        look.Active = HeatWaveLook.Look.C_EyeWall;
+        look.Apply();
+        EditorUtility.SetDirty(look);
+        EditorUtility.SetDirty(wave);
+
+        Selection.activeGameObject = root;
+        EditorSceneManager.MarkSceneDirty(wave.gameObject.scene);
+    }
+
+    private static CodeVisualPlayer CreateFilmPlayer(string name, Transform parent)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+
+        CodeVisualPlayer player = go.AddComponent<CodeVisualPlayer>();
+        player.PlayOnStart = false;   // the HeatEyeWall starts it
+        player.LoopForever = true;
+        player.SoundVolume = 0f;
+        player.PictureSize = new Vector2Int(960, 540);   // it is small on the screen: a bigger picture would shimmer
+        return player;
     }
 
     // ------------------------------------------------------------------
@@ -452,6 +562,9 @@ public static class ElementoHeatWaveBuilder
         m.SetFloat("_Glow", 0.25f);
         m.SetFloat("_GlowStrength", 0.6f);
     }
+
+    // look C: the right values are already in the shaders
+    private static void KeepShaderValues(Material m) { }
 
     // look B slabs and cubes: darker and redder, a bigger grid, so they read as heavy voxels
     private static void SetupShard(Material m)

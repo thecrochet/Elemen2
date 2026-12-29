@@ -31,7 +31,7 @@ using UnityEditor;
 //
 // Runs early (-50): the wall has its final size before BossDefeatFinale measures the boss in its own Awake.
 [DefaultExecutionOrder(-50)]
-public class HeatWaveShardWall : MonoBehaviour
+public class HeatWaveShardWall : HeatWaveEdge
 {
     [Header("Parts (wired by the builder)")]
     public Transform[] Rows = new Transform[0];
@@ -116,7 +116,7 @@ public class HeatWaveShardWall : MonoBehaviour
 
     // How far forward the rows reach between two world heights. 0 = at the HeatWave position, negative = behind it.
     // HeatWave uses it for the kill. The most forward row wins, so the ball never slips between two rows.
-    public float ForwardOffsetAt(float yLow, float yHigh)
+    public override float ForwardOffsetAt(float yLow, float yHigh)
     {
         if (_offsets == null || _offsets.Length == 0) return 0f;
 
