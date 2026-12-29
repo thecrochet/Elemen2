@@ -1,0 +1,167 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 537995e808f27a14b9bc78a0bf35d173, type: 3}
+  m_Name: BOSS_EYE_FRENZY
+  m_EditorClassIdentifier: Assembly-CSharp::Elemento.Cinematics.CodeVisualAsset
+  CinematicId: BOSS_EYE_FRENZY
+  Bpm: 104
+  SkipMode: 0
+  Shots:
+  - Id: ash_ys2mpw
+    Name: Eye_Frenzy_Loop
+    Duration: 2.08
+    FadeIn: 0
+    FadeOut: 0
+    CutToBlackEnd: 0
+    SourceMode: 1
+    CodeScene: 0
+    Speed: 1
+    FileName: Eye_Frenzy_Loop.mp4
+    VideoStart: 0
+    LoopVideo: 1
+    MaxPool: 1
+    DirectionGlyphs: 0
+    EdgeBoost: 0.35
+    Invert: 0
+    JsCode: 'const winDist = max(abs(u + 0.72) - 0.52, abs(v + 0.05) - 0.42);
+
+      const
+      winFrame = smoothstep(0.05, 0.0, abs(winDist));
+
+      const blastR = 0.15
+      + fract(t * 0.25) * 0.85 + beat * 0.18;
+
+      const blast = smoothstep(0.12,
+      0.0, abs(length(u + 0.72, v + 0.05) - blastR)) * (winDist < 0.15 ? 1.0 : 0.25);
+
+      const
+      cabDist = max(abs(u - 0.55) - 0.34, abs(v - 0.05) - 0.56);
+
+      const cabFrame
+      = smoothstep(0.05, 0.0, abs(cabDist));
+
+      const crtGlow = (abs(u - 0.55)
+      < 0.22 && abs(v + 0.16) < 0.18) ? (0.45 + 0.35 * sin(v * 60.0 + t * 8.0)) :
+      0.0;
+
+      const floorGrid = (v > 0.58 && (abs(sin(u * 12.0)) > 0.94 || abs(sin(v
+      * 22.0)) > 0.92)) ? 0.28 : 0.0;
+
+      const lum = clamp(winFrame * 0.8 + blast
+      * 1.1 + cabFrame * 0.9 + crtGlow + floorGrid, 0.0, 1.0);
+
+      return { lum:
+      lum, tint: clamp(blast * 0.95 + crtGlow * 0.5, 0.0, 1.0) };'
+    DensityRamp: 4
+    CustomRamp: ' .:-=+*#%@'
+    ColorMode: 0
+    CustomColors:
+    - {r: 0.11764706, g: 0.22745098, b: 0.5411765, a: 1}
+    - {r: 0.023529412, g: 0.7137255, b: 0.83137256, a: 1}
+    - {r: 0.9607843, g: 0.61960787, b: 0.043137256, a: 1}
+    - {r: 1, g: 1, b: 1, a: 1}
+    CustomBackground: {r: 0.011764706, g: 0.015686275, b: 0.03137255, a: 1}
+    Columns: 240
+    AnimateColumns: 1
+    ColumnsOverTime:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 72
+        inSlope: Infinity
+        outSlope: Infinity
+        tangentMode: 103
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.3
+        value: 240
+        inSlope: Infinity
+        outSlope: Infinity
+        tangentMode: 103
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.38
+        value: 72
+        inSlope: Infinity
+        outSlope: Infinity
+        tangentMode: 103
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.62
+        value: 110
+        inSlope: Infinity
+        outSlope: Infinity
+        tangentMode: 103
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.66
+        value: 240
+        inSlope: Infinity
+        outSlope: Infinity
+        tangentMode: 103
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.76
+        value: 72
+        inSlope: Infinity
+        outSlope: Infinity
+        tangentMode: 103
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 72
+        inSlope: Infinity
+        outSlope: Infinity
+        tangentMode: 103
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    Saturation: 1.25
+    Contrast: 1.2
+    Brightness: 0
+    Gamma: 1
+    Bloom: 0.45
+    Scanlines: 0.2
+    BeatReactivity: 0.75
+    GlitchTear: 0.06
+    WaveDistortion: 0
+    Text: 
+    TextAnimation: 0
+    TextPosition: 0
+    TextSize: 1
+    Frames: {fileID: 4900000, guid: 3e362cd730b91a5459bfe032b933a243, type: 3}
+    JsShader: {fileID: 0}
+    BakedFrom: video|Eye_Frenzy_Loop.mp4|0.00|2.08|True
+  VoiceOver: {fileID: 0}
+  Ambience: {fileID: 0}
+  AmbienceVolume: 0.7
+  AmbienceUnderVoice: 0.45
+  Cues: []
+  ReactTo: 0
+  DrawShader: {fileID: 4800000, guid: ddc4e16908a08864dafe19c8c28c6de1, type: 3}
+  GlyphAtlas: {fileID: 2800000, guid: 5c8bd856bee7fb84fb6b98ecbd50c68b, type: 3}

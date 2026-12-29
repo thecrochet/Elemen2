@@ -728,7 +728,7 @@ public class ElementoLevelTableBuilder : EditorWindow
             int eq = pair.IndexOf('=');
             string key = (eq > 0 ? pair.Substring(0, eq) : pair).Trim();
 
-            // "HeatWave.EndX" is EndX, "SpeedZones[0].FromX" is SpeedZones. "HeatWaveLook.Active" stays as it is: not in the list.
+            // "HeatWave.EndX" is EndX, "SpeedZones[0].FromX" is SpeedZones. A name that is not in the list stays as it is.
             string field = key;
             if (field.StartsWith(found.name + ".", StringComparison.OrdinalIgnoreCase)) field = field.Substring(found.name.Length + 1);
             int bracket = field.IndexOf('[');

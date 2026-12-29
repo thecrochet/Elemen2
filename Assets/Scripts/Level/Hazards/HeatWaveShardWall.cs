@@ -26,8 +26,8 @@ using UnityEditor;
 //   The size is applied when the game starts. To see it in the Scene view: right-click the component title
 //   > "Preview size in Scene view".
 //
-// SETUP: GameObject > Elemento > Hazards > Heat Wave: Build Look B. It builds and wires everything.
-// Show it with the HeatWaveLook component (Active = B_ShardWall).
+// SETUP: GameObject > Elemento > Hazards > Heat Wave: Build Shard Wall. It builds and wires everything.
+// The eyes and the bright kill line are added by Heat Wave: Add Watchers (HeatWaveWatchers script).
 //
 // Runs early (-50): the wall has its final size before BossDefeatFinale measures the boss in its own Awake.
 [DefaultExecutionOrder(-50)]

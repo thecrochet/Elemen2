@@ -51,6 +51,8 @@ namespace Elemento.Cinematics
         public bool Finished { get; private set; }
         public float CurrentTime { get; private set; }
         public Texture Picture => _picture;
+        // for scripts: 0 = the film decides its number of columns. Above 0 = this number (40 to 240)
+        public float LiveColumns { get; set; }
 
         private readonly CodeVisualRenderer _renderer = new CodeVisualRenderer();
         private readonly CodeVisualSound _sound = new CodeVisualSound();
@@ -167,6 +169,7 @@ namespace Elemento.Cinematics
         {
             float at = PictureTime(out _);
             if (!_picture.IsCreated()) _picture.Create();
+            _renderer.LiveColumns = LiveColumns;
             if (!_renderer.Draw(Film, at, _pulse, GameSettings.Flashes, _picture) && !_warned)
             {
                 _warned = true;

@@ -36,6 +36,9 @@ namespace Elemento.Cinematics
         // extra light when the pulse is high. 0 = exactly like the HTML. The player uses it for the voice.
         public float PulseLight = 0f;
 
+        // 0 = the film decides its number of columns. Above 0 = this number, now (a script that plays with the detail).
+        public float LiveColumns = 0f;
+
         private Material _material;
         private Shader _materialShader;
         private RenderTexture _cells;
@@ -75,7 +78,7 @@ namespace Elemento.Cinematics
             bool picture = LoadPicture(shot, local);
 
             // the same grid as the HTML, in a 1280 x 720 screen
-            float columns = shot.ColumnsAt(local);
+            float columns = LiveColumns > 0f ? Mathf.Clamp(Mathf.Round(LiveColumns), 40f, 240f) : shot.ColumnsAt(local);
             float cellW = 1280f / columns, cellH = cellW * 1.66f;
             float rows = Mathf.Max(12f, Mathf.Floor(720f / cellH));
 

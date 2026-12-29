@@ -115,12 +115,16 @@ public class HeatWave : MonoBehaviour, IResettable
     // half the width of the ball: it dies when the front touches its back
     public float BallRadius = 0.5f;
 
-    // Look B only: a jagged front. When it is shown, the kill follows the row at the ball's height.
-    // Leave empty for a straight front (Look A).
+    [Tooltip("A row must overlap the ball by at least this much, at its top or its bottom, to kill it (world units). " +
+             "So a ball standing on a floor at the border of two rows is not killed by the row under the floor. 0 = the smallest touch kills.")]
+    [Range(0f, 0.4f)] public float KillHeightMargin = 0.2f;
+
+    // The jagged front (ShardWall). The kill follows the row at the ball's height.
+    // Empty = a straight front.
     public HeatWaveShardWall Profile;
 
     [Header("Block melt")]
-    // the melt starts this far from the HeatWave position (HeatWaveLook sets it for you)
+    // the melt starts this far from the HeatWave position (set by hand: 12 with the ShardWall)
     public float MeltFrontOffset = 0f;
 
     [Header("Feedback (all optional)")]
@@ -308,7 +312,7 @@ public class HeatWave : MonoBehaviour, IResettable
         if (Profile != null && Profile.isActiveAndEnabled && Player != null)
         {
             float y = Player.BallCenterPosition.y;
-            x += Profile.ForwardOffsetAt(y - BallRadius, y + BallRadius);
+            x += Profile.ForwardOffsetAt(y - BallRadius + KillHeightMargin, y + BallRadius - KillHeightMargin);
         }
 
         return x;
