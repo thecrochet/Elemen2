@@ -6,8 +6,10 @@ using UnityEngine;
 // EDITOR ONLY.
 //   GameObject > Elemento > Interactables > Switch and Blocks
 //     Creates the materials and the 2 prefabs (only what is missing), then places one switch, one bridge block and one
-//     door block in the scene, linked by a free Group letter. ASKS FIRST. It never changes something that exists,
-//     with one exception that it announces: a PowerSwitch prefab of the first version (no cube) becomes a cube.
+//     door block in the scene, linked by a free Group letter. ASKS FIRST. It never changes something that exists.
+//   OLD SWITCHES: the first version was a round picture with no cube. When Unity loads the scripts and finds one, a window
+//     offers to turn it into a cube (prefab and open scene). It asks once per session, and changes nothing if you say no.
+//     The same button is in the Inspector of an old switch.
 //   A warning box in the Inspector of a switch or a block whose Group has no partner.
 public static class SwitchBlocksBuilder
 {
@@ -22,6 +24,9 @@ public static class SwitchBlocksBuilder
         // GameObject menus run once per selected object: only build one
         if (command.context != null && Selection.objects.Length > 1 && command.context != Selection.objects[0]) return;
 
+        // an old round switch must become a cube before a new one is placed
+        if (OldPrefabs().Count > 0 && !OfferUpdate()) return;
+
         string prefabFolder = FolderOf("ElementGate_Base t:Prefab", "ElementGate_Base", "Assets/Prefabs/Level/Interactables");
         string materialFolder = FolderOf("M_Level_Master t:Material", "M_Level_Master", "Assets/ART/Materials/Level");
         string switchPath = prefabFolder + "/" + SwitchName + ".prefab";
@@ -29,7 +34,6 @@ public static class SwitchBlocksBuilder
 
         GameObject switchPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(switchPath);
         GameObject blockPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(blockPath);
-        bool oldSwitch = switchPrefab != null && switchPrefab.GetComponent<NeonBlock>() == null;
         string group = FreeGroup();
 
         string assets = "";
@@ -42,12 +46,11 @@ public static class SwitchBlocksBuilder
 
         bool ok = EditorUtility.DisplayDialog("Switch and Blocks",
             "IN THE PROJECT, this will create:\n" + (assets.Length > 0 ? assets : "- nothing, everything exists already\n") +
-            (oldSwitch ? "\nIT WILL UPDATE the PowerSwitch prefab: the old round switch becomes a solid 1 x 1 cube, also in the levels that use it.\n" : "") +
             "\nIN THE SCENE, linked by Group " + group + ":\n" +
             "- PowerSwitch_" + group + ": a 1 x 1 cube, on the floor below the middle of the Scene view\n" +
             "- SwitchBlock_" + group + "_Bridge: 3 x 1, appears\n" +
             "- SwitchBlock_" + group + "_Door: 1 x 3, disappears\n\n" +
-            (oldSwitch ? "Nothing else is changed. Continue?" : "Nothing existing is changed. Continue?"),
+            "Nothing existing is changed. Continue?",
             "Create", "Cancel");
 
         if (!ok) return;
@@ -60,7 +63,6 @@ public static class SwitchBlocksBuilder
         }
 
         if (switchPrefab == null) switchPrefab = MakeSwitch(switchPath, materialFolder);
-        else if (oldSwitch) UpdateSwitch(switchPath, materialFolder);
         if (blockPrefab == null) blockPrefab = MakeBlock(blockPath, materialFolder);
         AssetDatabase.SaveAssets();
 
@@ -103,7 +105,7 @@ public static class SwitchBlocksBuilder
     private static GameObject MakeSwitch(string path, string materialFolder)
     {
         GameObject root = new GameObject(SwitchName);
-        AddCube(root, new Vector3Int(1, 1, 2), materialFolder);
+        AddCube(root, new Vector3Int(1, 1, 1), materialFolder);
 
         PowerSwitch script = root.AddComponent<PowerSwitch>();
         script.Face = MakeQuad("Face", root.transform, PowerMaterial(materialFolder, "M_Switch_Icon", 0));
@@ -125,22 +127,117 @@ public static class SwitchBlocksBuilder
         return Save(root, path);
     }
 
-    // The first version was a round trigger with a picture. Changed in place, so its Group and its links in the levels stay.
-    private static void UpdateSwitch(string path, string materialFolder)
+    // ------------------------------------------------------------------
+    // OLD SWITCHES (a round picture, no cube)
+    // ------------------------------------------------------------------
+    [InitializeOnLoadMethod]
+    private static void LookForOldSwitches()
     {
-        GameObject root = PrefabUtility.LoadPrefabContents(path);
+        EditorApplication.delayCall += () =>
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || SessionState.GetBool("Elemento.SwitchAsked", false)) return;
+            if (OldPrefabs().Count == 0 && OldInScene().Count == 0) return;
 
+            SessionState.SetBool("Elemento.SwitchAsked", true);
+            OfferUpdate();
+        };
+    }
+
+    // Every PowerSwitch prefab with no cube, wherever it is in the project
+    private static List<string> OldPrefabs()
+    {
+        List<string> found = new List<string>();
+
+        foreach (string guid in AssetDatabase.FindAssets("PowerSwitch t:Prefab"))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (prefab != null && prefab.GetComponent<PowerSwitch>() != null && prefab.GetComponent<NeonBlock>() == null)
+                found.Add(path);
+        }
+
+        return found;
+    }
+
+    private static List<PowerSwitch> OldInScene()
+    {
+        List<PowerSwitch> found = new List<PowerSwitch>();
+        foreach (PowerSwitch s in Object.FindObjectsByType<PowerSwitch>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (s.GetComponent<NeonBlock>() == null)
+                found.Add(s);
+        return found;
+    }
+
+    // Asks, then turns every old switch into a cube. true = there is no old switch left.
+    public static bool OfferUpdate()
+    {
+        List<string> prefabs = OldPrefabs();
+        List<PowerSwitch> placed = OldInScene();
+
+        bool ok = EditorUtility.DisplayDialog("Old switch found",
+            "Your PowerSwitch is still the first version: a round picture with no cube.\n\n" +
+            "This will turn it into a solid 1 x 1 cube:\n" +
+            (prefabs.Count > 0 ? "- prefab: " + string.Join("\n- prefab: ", prefabs) + "\n" : "") +
+            "- " + placed.Count + " switch(es) in the open scene, also put on the floor below them\n" +
+            "- material M_Level_Switch: a stronger gold glow on the edges\n\n" +
+            "The Group letters stay. The scene is not saved, so you can look first. Continue?",
+            "Make It A Cube", "Not Now");
+
+        if (!ok) return false;
+
+        if (Shader.Find(PowerShader) == null || Shader.Find(GridShader) == null)
+        {
+            EditorUtility.DisplayDialog("Old switch found", "A shader is missing, so nothing was changed. Check the Console.", "OK");
+            return false;
+        }
+
+        string materialFolder = FolderOf("M_Level_Master t:Material", "M_Level_Master", "Assets/ART/Materials/Level");
+        Material solid = SolidMaterial(materialFolder);
+        SetGlow(solid);
+        EditorUtility.SetDirty(solid);
+
+        foreach (string path in prefabs)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            TurnIntoCube(root, materialFolder);
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+
+        AssetDatabase.SaveAssets();
+
+        // the switches placed from the prefab are cubes now. One that is not linked to a prefab is changed here.
+        foreach (PowerSwitch s in placed)
+        {
+            if (s == null) continue;
+            if (s.GetComponent<NeonBlock>() == null) TurnIntoCube(s.gameObject, materialFolder);
+
+            // the old pivot was the middle, the new one is the top left corner
+            s.transform.position += new Vector3(-0.5f, 0.5f, 0f);
+            PutOnFloor(s.transform);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(s.transform);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(s.gameObject.scene);
+        }
+
+        Debug.Log("Switch: " + prefabs.Count + " prefab(s) and " + placed.Count + " placed switch(es) are now cubes. Save the scene to keep it.");
+        return true;
+    }
+
+    private static void TurnIntoCube(GameObject root, string materialFolder)
+    {
         SphereCollider zone = root.GetComponent<SphereCollider>();
         if (zone != null) Object.DestroyImmediate(zone);
 
         Transform icon = root.transform.Find("Icon");
-        if (icon != null) Object.DestroyImmediate(icon.gameObject);
+        if (icon != null)
+        {
+            // a child that belongs to a prefab cannot be deleted from the scene, only hidden
+            if (PrefabUtility.IsPartOfPrefabInstance(icon)) icon.gameObject.SetActive(false);
+            else Object.DestroyImmediate(icon.gameObject);
+        }
 
-        AddCube(root, new Vector3Int(1, 1, 2), materialFolder);
+        AddCube(root, new Vector3Int(1, 1, 1), materialFolder);
         root.GetComponent<PowerSwitch>().Face = MakeQuad("Face", root.transform, PowerMaterial(materialFolder, "M_Switch_Icon", 0));
-
-        PrefabUtility.SaveAsPrefabAsset(root, path);
-        PrefabUtility.UnloadPrefabContents(root);
     }
 
     // The solid cube of a switch or a block: collider, picture and Neon Block. The pivot is the top left corner, like every block.
@@ -239,9 +336,17 @@ public static class SwitchBlocksBuilder
         material.SetColor("_EdgeColor", new Color(1.7f, 1.32f, 0.42f));
         material.SetColor("_FillColor", new Color(0.02f, 0.016f, 0.006f));
         material.SetFloat("_CoreWhite", 0.95f);
-        material.SetFloat("_EdgeWidth", 0.03f);
+        SetGlow(material);
         AssetDatabase.CreateAsset(material, path);
         return material;
+    }
+
+    // Bright edges with a soft gold glow on every face, so the cube reads as a block from any side
+    private static void SetGlow(Material material)
+    {
+        material.SetFloat("_EdgeWidth", 0.03f);
+        material.SetFloat("_GlowWidth", 0.22f);
+        material.SetFloat("_GlowStrength", 0.5f);
     }
 
     // ------------------------------------------------------------------
@@ -351,6 +456,16 @@ public class PowerSwitchEditor : Editor
     public override void OnInspectorGUI()
     {
         PowerSwitch powerSwitch = (PowerSwitch)target;
+
+        if (powerSwitch.GetComponent<NeonBlock>() == null)
+        {
+            EditorGUILayout.HelpBox("This is the old round switch: it has no cube.", MessageType.Error);
+            if (GUILayout.Button("Make It A Cube"))
+            {
+                SwitchBlocksBuilder.OfferUpdate();
+                GUIUtility.ExitGUI();
+            }
+        }
 
         if (!EditorUtility.IsPersistent(powerSwitch))
         {
