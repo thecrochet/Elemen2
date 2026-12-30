@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// ISO.EXE, the skin shop: a showroom at the real CPU socket. The list is on the left, the very big ball on the right.
+// TRANSMUTE.EXE, the skin shop: a showroom at the real CPU socket. The list is on the left, the very big ball on the right.
 // This script is the head: it opens and closes, reads the buttons, writes the list and the plate, buys and equips.
 //   ShopCamera = the flight, ShopStage = the big ball, the roll and the missing pieces, ShopSynthesis = the show when a skin is bought.
 //   They only move when this script tells them.
@@ -16,7 +16,7 @@ using UnityEngine.UI;
 // Q / E or the right stick = turn the ball. Mouse: click a line to choose it, click it again (or the button) to buy or wear, wheel = scroll.
 // The game is frozen (Time.timeScale = 0) from the first frame until the camera is back: no button ever reaches the ball.
 //
-// Only the skins of the shop are listed. The secret ones and the ultimate one belong to the menu page ISOTOPES.
+// Only the skins of the shop are listed. The secret ones and the ultimate one belong to the menu page TRANSMUTATIONS.
 // SETUP: GameObject > Elemento > Hub > Skin Shop builds and links everything.
 [DisallowMultipleComponent]
 public class ShopTerminal : MonoBehaviour
@@ -26,7 +26,7 @@ public class ShopTerminal : MonoBehaviour
 
     [Header("Words: the list")]
     public string ArchiveWord = "SPECIMEN ARCHIVE";
-    public string TitleWord = "ISO.EXE";
+    public string TitleWord = "TRANSMUTE.EXE";
     [Tooltip("{0} = skins owned, {1} = all the skins of the shop.")]
     public string SampleCountFormat = "SAMPLES {0} / {1}";
     public string UnstableGroup = "UNSTABLE SAMPLES";

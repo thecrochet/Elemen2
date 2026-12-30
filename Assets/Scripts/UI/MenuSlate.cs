@@ -10,9 +10,10 @@ using UnityEngine.UI;
 //   Open() / Close()      -> show it (it lights up like an old screen only when it was closed)
 //   Write(), SetKeys()    -> the words. SetAccent() = another colour (red to erase, amber to copy), null = the normal one
 //   SetPass()             -> the camera flies through it: it grows, its texts and its dark screen thin out
-//   WriteRow()            -> a line of a page: name, value, bar. Used by MainMenu and by the option lines made at Play
+//   SetNotice()           -> a warning in place of the subtitle ("CONTROLLER DISCONNECTED"), null = the subtitle again
+//   WriteRow()            -> a line of a page: name, value, bar. Used by MainMenu, CabinetMenu and the option lines made at Play
 //
-// Nothing is written while nothing changes. Built by Elemento > UI > Title Menu Slates.
+// Nothing is written while nothing changes. Built by Elemento > UI > Title Menu Slates and Pause Menu Slate.
 public class MenuSlate : MonoBehaviour
 {
     [Serializable]
@@ -41,6 +42,7 @@ public class MenuSlate : MonoBehaviour
     public string SubtitleFormat = "<color=#{0}>//</color> {1}";
     [Tooltip("{0} = the button, {1} = what it does.")]
     public string KeyFormat = "[{0}] {1}";
+    public KeyName SelectKey = new KeyName { Keyboard = "ARROWS", Gamepad = "STICK" };
     public KeyName ChooseKey = new KeyName { Keyboard = "ENTER", Gamepad = "A" };
     public KeyName ChangeKey = new KeyName { Keyboard = "LEFT / RIGHT", Gamepad = "STICK" };
     public KeyName BackKey = new KeyName { Keyboard = "ESC", Gamepad = "B" };
@@ -52,6 +54,8 @@ public class MenuSlate : MonoBehaviour
     public Color RowLine = new Color(0.27f, 0.4f, 0.46f, 0.75f);
     public Color SelectedRowBack = new Color(0.36f, 0.09f, 0.32f, 1f);
     public Color SelectedRowLine = new Color(1f, 0.42f, 0.9f, 1f);
+    [Tooltip("A warning written in place of the subtitle.")]
+    public Color NoticeColor = new Color(1f, 0.76f, 0.2f, 1f);
     [Tooltip("With an accent (red, amber): how much of it fills the selected row.")]
     [Range(0f, 1f)] public float AccentFill = 0.3f;
     [Tooltip("With an accent: how much of it the dark screen takes.")]
@@ -99,9 +103,10 @@ public class MenuSlate : MonoBehaviour
     private Key[] _keys = new Key[0];
     private Material _look;
     private Material _titleLook;
-    private Color _lineColor, _screenColor, _glowColor;
+    private Color _lineColor, _screenColor, _glowColor, _subtitleColor;
     private Color? _accent;
     private string _subtitle = "";
+    private string _notice;
     private float _time;
     private bool _shownPad;
     private bool _hooked;
@@ -211,6 +216,7 @@ public class MenuSlate : MonoBehaviour
         _titleLook = new Material(TitleText.fontSharedMaterial);
         _glowColor = _titleLook.GetColor(GlowColorId);
         TitleText.fontSharedMaterial = _titleLook;
+        _subtitleColor = SubtitleText.color;
     }
 
     private void Animate()
@@ -240,6 +246,14 @@ public class MenuSlate : MonoBehaviour
         WriteTitle();
     }
 
+    // null or empty = the normal subtitle
+    public void SetNotice(string notice)
+    {
+        if (_notice == notice) return;
+        _notice = notice;
+        WriteTitle();
+    }
+
     // null = the normal colours. Call it before writing the rows
     public void SetAccent(Color? accent)
     {
@@ -258,7 +272,10 @@ public class MenuSlate : MonoBehaviour
 
     private void WriteTitle()
     {
-        SubtitleText.text = string.Format(SubtitleFormat, ColorUtility.ToHtmlStringRGB(_accent ?? SlashColor), _subtitle);
+        MakeLook();
+        bool warns = !string.IsNullOrEmpty(_notice);
+        SubtitleText.text = string.Format(SubtitleFormat, ColorUtility.ToHtmlStringRGB(_accent ?? SlashColor), warns ? _notice : _subtitle);
+        SubtitleText.color = warns ? NoticeColor : _subtitleColor;
 
         // the two parts of the title are centred together
         float left = TitleText.preferredWidth, right = SubtitleText.preferredWidth;

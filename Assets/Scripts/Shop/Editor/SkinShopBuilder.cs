@@ -10,7 +10,7 @@ using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 // GameObject > Elemento > Hub > Skin Shop
-// Redraws the skin shop prefab, ISO.EXE: the CPU SOCKET in the hub (chip, pylons, orbits, podium, rails, two info screens),
+// Redraws the skin shop prefab, TRANSMUTE.EXE: the CPU SOCKET in the hub (chip, pylons, orbits, podium, rails, two info screens),
 // and its menu: the slate with the list of the skins, and the plate under the big ball. It gives every new skin its element.
 // If the open scene has no shop, it places one.
 //
@@ -81,7 +81,7 @@ public static class SkinShopBuilder
         string message =
             "CHANGED: SkinShop.prefab\n" +
             "DELETED, THEN MADE AGAIN\n" +
-            "  - ShopKiosk / Look: the whole building (+ podium, rails, sign ISO.EXE)\n" +
+            "  - ShopKiosk / Look: the whole building (+ podium, rails, sign TRANSMUTE.EXE)\n" +
             "  - ShopKiosk / RollBall and ShopView: the second ball, the camera\n" +
             "  - ShopCanvas / Panel: the periodic table goes, the list and the plate come\n" +
             "  Hand-made changes INSIDE these objects are replaced.\n\n" +
@@ -480,7 +480,7 @@ public static class SkinShopBuilder
             foreach (int z in new[] { -1, 1 })
                 Cable(look, new Vector3(x * 2.7f, 9.5f, z * 2.7f), new Vector3(x * 1.4f, 16f, z * 1.4f), art.Steel);
 
-        TextMeshPro sign = WorldText(look, "Sign", "ISO.EXE", new Vector3(0f, 10.35f, -2.8f), new Vector2(8f, 1.4f), 11f, art.Text, Color.white);
+        TextMeshPro sign = WorldText(look, "Sign", "TRANSMUTE.EXE", new Vector3(0f, 10.35f, -2.8f), new Vector2(8f, 1.4f), 7.5f, art.Text, Color.white);
         sign.fontSharedMaterial = art.Sign;
         sign.alignment = TextAlignmentOptions.Center;
         sign.characterSpacing = 6f;
@@ -826,7 +826,7 @@ public static class SkinShopBuilder
 
         terminal.ArchiveText = Label(c, "Archive", terminal.ArchiveWord, 106f, 82f, 340f, 26f, 18f, art.Mono, Cyan, TextAlignmentOptions.Left, 4f);
         terminal.CountText = Label(c, "Count", "SAMPLES 1 / 16", 514f, 82f, 300f, 26f, 18f, art.Mono, Cyan, TextAlignmentOptions.Right, 4f);
-        TMP_Text title = Label(c, "Title", terminal.TitleWord, 106f, 108f, 480f, 76f, 62f, art.Title, Color.white, TextAlignmentOptions.Left, 0f);
+        TMP_Text title = Label(c, "Title", terminal.TitleWord, 106f, 108f, 530f, 76f, 54f, art.Title, Color.white, TextAlignmentOptions.Left, 0f);
         if (art.UiTitle != null) title.fontSharedMaterial = art.UiTitle;
         terminal.TitleText = title;
         terminal.BankIcon = Icon(c, "Bank_Icon", 741f, 130f, 32f, art.Diamond).rectTransform;

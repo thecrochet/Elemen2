@@ -42,6 +42,7 @@ public static class ElementoPowersPanelBuilder
         if (command.context != null && command.context != Selection.activeObject) return;
 
         CabinetMenu menu = FindMenu();
+        if (menu != null && ElementoCabinetMenuBuilder.Refuse(menu)) return;
 
         if (menu == null)
         {

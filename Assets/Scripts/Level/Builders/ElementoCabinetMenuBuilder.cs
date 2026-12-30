@@ -15,11 +15,25 @@ public static class ElementoCabinetMenuBuilder
 
     private const string LibraryPath = "Assets/Data/NoteLibrary.asset";
 
+    // The old builders of this menu would bring the old look back. They still build the parts used by others, but their menus refuse.
+    // menu: null = always refuse, or else only if this menu is already on the slate
+    public static bool Refuse(CabinetMenu menu)
+    {
+        if (menu != null && menu.Slate == null) return false;
+
+        EditorUtility.DisplayDialog("Old builder",
+            "This builder is not used any more: it would bring the old look of the menu back.\n\n" +
+            "The player menu is Assets/Prefabs/UI/ElementoMenu. To draw its pages again: Elemento > UI > Pause Menu Slate.", "OK");
+        return true;
+    }
+
     [MenuItem("GameObject/Elemento/UI/Cabinet Menu", false, 62)]
     private static void Build(MenuCommand command)
     {
         // with several objects selected Unity calls the menu once per object: build only once
         if (command.context != null && command.context != Selection.activeObject) return;
+
+        if (Refuse(null)) return;
 
         string message =
             "This will create in the open scene:\n\n" +

@@ -32,6 +32,7 @@ public static class ElementoMenuUpgradeBuilder
         if (command.context != null && command.context != Selection.activeObject) return;
 
         CabinetMenu menu = FindMenu();
+        if (menu != null && ElementoCabinetMenuBuilder.Refuse(menu)) return;
 
         if (menu == null || PrefabUtility.IsPartOfPrefabInstance(menu))
         {
@@ -342,13 +343,12 @@ public static class ElementoMenuUpgradeBuilder
 
         GameObject targets = ElementoCabinetMenuBuilder.Box("Targets", parent, 0f, 0f, 1100f, 50f);
         strip.TargetsRoot = targets;
-        strip.TargetMarks = new SectorMarks[3];
         strip.TargetTexts = new TMP_Text[3];
 
         for (int i = 0; i < 3; i++)
         {
             float x = 10f + i * 205f;
-            strip.TargetMarks[i] = Marks(targets.transform, "Target" + (3 - i), SectorMarks.MarkShape.Chip, x, 0f, 13f, 18f);
+            Marks(targets.transform, "Target" + (3 - i), SectorMarks.MarkShape.Chip, x, 0f, 13f, 18f);
             strip.TargetTexts[i] = Label("Target" + (3 - i) + "Text", targets.transform, "0:00.00", 26f, x + 95f, 0f, 130f,
                                          TextAlignmentOptions.Left, menu);
         }

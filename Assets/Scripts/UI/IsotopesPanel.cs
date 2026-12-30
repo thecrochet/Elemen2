@@ -4,8 +4,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// The page ISOTOPES of the player menu: every skin of the ball in the periodic table, and the way to change it, also during a level.
-// Nothing is sold here: a skin that is not owned says where to get it (the shop, ISO.EXE).
+// The page TRANSMUTATIONS of the player menu (code name: isotopes): every skin of the ball in the periodic table, and the way to change it, also during a level.
+// Nothing is sold here: a skin that is not owned says where to get it (the shop, TRANSMUTE.EXE).
 //
 // It reads the buttons itself (nothing is selected in the EventSystem, like the media window of the archive):
 //   arrows / WASD / d-pad / stick = the next skin in that direction, Enter / A / click = wear it. Esc / B and Start = CabinetMenu.
@@ -19,8 +19,8 @@ public class IsotopesPanel : MonoBehaviour
 {
     [Header("Words: the frame")]
     public string MenuWord = "PLAYER MENU";
-    public string PathWord = "C:\\ISO.EXE";
-    public string TitleWord = "ISOTOPES";
+    public string PathWord = "C:\\TRANSMUTE.EXE";
+    public string TitleWord = "TRANSMUTATIONS";
     public string SubtitleWord = "<color=#5FE3FF>//</color> YOUR SPECIMENS";
     public string FooterLeft = "NEON ARCADE LAB — EXPERIMENTAL DIVISION";
     public string FooterRight = "© LAB SYSTEM v2.4 // STABLE";
@@ -49,7 +49,7 @@ public class IsotopesPanel : MonoBehaviour
 
     [Header("Words: the buttons")]
     public string WearWord = "TRANSMUTE";
-    public string BuyElsewhereWord = "SYNTHESIZE IT IN ISO.EXE";
+    public string BuyElsewhereWord = "SYNTHESIZE IT IN TRANSMUTE.EXE";
     public string SelectWord = "SELECT";
     public string BackWord = "BACK";
     [Tooltip("{0} = the button, {1} = the word.")]
@@ -390,6 +390,14 @@ public class IsotopesPanel : MonoBehaviour
         PathText.text = PathWord;
         TitleText.text = TitleWord;
         SubtitleText.text = SubtitleWord;
+
+        // the two parts of the title are centred together
+        const float gap = 24f;
+        float left = TitleText.preferredWidth, right = SubtitleText.preferredWidth;
+        float start = (Slate.rect.width - left - gap - right) * 0.5f;
+        Place(TitleText.rectTransform, start, left);
+        Place(SubtitleText.rectTransform, start + left + gap, right);
+
         FooterLeftText.text = FooterLeft;
         FooterRightText.text = FooterRight;
         LegendActiveText.text = ActiveWord;
@@ -415,6 +423,12 @@ public class IsotopesPanel : MonoBehaviour
         }
         CountText.text = string.Format(CountFormat, owned, total);
         MysteryText.text = ultimate;
+    }
+
+    private static void Place(RectTransform rect, float x, float width)
+    {
+        rect.anchoredPosition = new Vector2(x, rect.anchoredPosition.y);
+        rect.sizeDelta = new Vector2(width + 4f, rect.sizeDelta.y);
     }
 
     // ------------------------------------------------------------------

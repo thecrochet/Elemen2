@@ -3,9 +3,10 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// The POWERS page of the cabinet menu.
+// The page ISOTOPES of the player menu: the 6 powers (code name: POWERS). It is drawn on the menu's slate, which gives the colours of the rows.
 //
-//   LEFT  : the selected power, live (PowersStage films the real ball with its VFX amplified) and its name.
+//   LEFT  : the selected power, live (PowersStage films the real ball with its VFX amplified), its name and its status.
+//           The picture fills the whole box, so the ball has no visible square around it.
 //   RIGHT : one row per power: a small icon, the name, what it does, and a percentage.
 //
 // What a row shows:
@@ -22,7 +23,7 @@ using UnityEngine.UI;
 // CONFIRM on a row (Enter / A / click) opens the power's instructions again: the same Power Card as at the gate.
 // It uses the scene's PowerCard. A scene without one (the hub) creates it from "Card Prefab" the first time.
 //
-// SETUP: GameObject > Elemento > UI > Powers Panel builds it inside the menu. Every text, color and world
+// SETUP: Elemento > UI > Pause Menu Slate builds it inside the menu. Every text, color and world
 // is in the Powers list below: change them here, no code needed.
 public class PowersPanel : MonoBehaviour
 {
@@ -39,7 +40,7 @@ public class PowersPanel : MonoBehaviour
         [Tooltip("What it does, the small line under the name.")]
         public string Description = "WALL JUMP";
 
-        [Tooltip("The element color: the thin bar and the small accents. The text stays terminal blue.")]
+        [Tooltip("The element color: the thin bar and the status.")]
         public Color Accent = Color.white;
 
         [Tooltip("The world that leads to this power (its finished levels give the percentage). Empty = no percentage.")]
@@ -70,7 +71,7 @@ public class PowersPanel : MonoBehaviour
     {
         new Power { Type = PowerUpType.None,   Name = "ION SURGE",     Description = "WALL JUMP",           Accent = new Color(1f, 0.85f, 0.3f) },
         new Power { Type = PowerUpType.Fire,   Name = "THERMAL BURST", Description = "DASH",                Accent = new Color(1f, 0.45f, 0.1f),  HubLockId = "Fire" },
-        new Power { Type = PowerUpType.Earth,  Name = "SEISMIC DROP",  Description = "GROUND POUND",        Accent = new Color(0.8f, 0.5f, 0.25f), HubLockId = "Earth" },
+        new Power { Type = PowerUpType.Earth,  Name = "SEISMIC DROP",  Description = "GROUND POUND",        Accent = new Color(0.302f, 1f, 0.431f), HubLockId = "Earth" },
         new Power { Type = PowerUpType.Air,    Name = "VORTEX LIFT",   Description = "DOUBLE JUMP + GLIDE", Accent = new Color(0.8f, 0.95f, 1f),  HubLockId = "Air" },
         new Power { Type = PowerUpType.Water,  Name = "OSMOTIC SHIFT", Description = "GRAVITY INVERSION",   Accent = new Color(0.3f, 0.85f, 1f),  HubLockId = "Water" },
         new Power { Type = PowerUpType.Aether, Name = "TEMPORAL REFLUX", Description = "REWIND BEFORE DEATH", Accent = new Color(0.6f, 0.2f, 1f) }
@@ -79,10 +80,10 @@ public class PowersPanel : MonoBehaviour
     [Header("Locked rows")]
     public string EncryptedLabel = "[ENCRYPTED]";
 
-    [Tooltip("The block written after the label. If the font has no such character, # is used.")]
+    [Tooltip("The blocks written after the label (Block Count, 0 = none). If the font has no such character, # is used.")]
     public string BlockCharacter = "▒";
 
-    [Range(1, 12)] public int BlockCount = 4;
+    [Range(0, 12)] public int BlockCount = 0;
 
     [Tooltip("Characters the flickering icon (and the scrambled blocks) pick from.")]
     public string GlyphCharacters = "?#%&@$*/\\<>=+";
@@ -109,14 +110,16 @@ public class PowersPanel : MonoBehaviour
     [Tooltip("Small text after the description: power met in a past level, not yours yet.")]
     public string FoundNote = "[UNSTABLE]";
 
-    [Tooltip("Line under the name of a discovered power that is not yours yet. {0} = the percentage.")]
+    [Tooltip("Status of a discovered power that is not yours yet. {0} = the percentage.")]
     public string StabilizingLine = "STABILIZING {0}%";
 
     [Header("Left side")]
-    [Tooltip("On = the keys of the power are written under its name (small and faint).")]
+    public string StatusWord = "STATUS";
+
+    [Tooltip("On = the keys of the power are written under its name, in place of what it does.")]
     public bool ShowControls = false;
 
-    [Tooltip("Line under the name of a world in progress. {0} = the percentage.")]
+    [Tooltip("Status of a world in progress. {0} = the percentage.")]
     public string DecryptingLine = "DECRYPTING {0}%";
 
     public string NoSignalLine = "NO SIGNAL";
@@ -125,20 +128,20 @@ public class PowersPanel : MonoBehaviour
     [Tooltip("PowerCard.prefab. Used only in scenes that have no Power Card of their own (the hub)")]
     public PowerCard CardPrefab;
 
-    [Tooltip("Written under the power's name when its card can be opened. Empty = no line")]
-    public string ReviewLine = "[ENTER] / PAD [A] : INSTRUCTIONS";
-
     [Tooltip("ON = a card already seen at a gate can be read again, even while its row is still [ENCRYPTED]. " +
              "OFF = only the powers you have right now")]
     public bool ReviewSeenCards = true;
 
-    [Header("Rows look (alpha of the terminal color)")]
-    [Range(0f, 1f)] public float SelectedFill = 0.10f;
-    [Range(0f, 1f)] public float IdleFill = 0.03f;
-    [Range(0f, 1f)] public float SelectedFrame = 0.9f;
-    [Range(0f, 1f)] public float IdleFrame = 0.22f;
+    [Header("Look (the rows take their colours from the slate)")]
+    public Color NameColor = Color.white;
+    public Color DescriptionColor = new Color(0.78f, 0.86f, 0.9f, 1f);
+    [Tooltip("The dark inside of the box on the left, behind the ball.")]
+    public Color BoxColor = new Color(0f, 0.012f, 0.03f, 1f);
+    [Tooltip("Brightness of the texts of a locked power, or of one that is off in this level.")]
     [Range(0f, 1f)] public float LockedText = 0.45f;
-    [Range(0f, 1f)] public float DescriptionText = 0.55f;
+    [Tooltip("Height of the name in its row: with a line under it, and alone (locked).")]
+    public float NameY = -31f;
+    public float LockedNameY = -52f;
 
     [Header("Parts (filled by the builder)")]
     public PowersStage Stage;
@@ -146,6 +149,8 @@ public class PowersPanel : MonoBehaviour
     public TMP_Text PreviewName;
     public TMP_Text PreviewInfo;
     public TMP_Text PreviewGlyph;
+    public TMP_Text PreviewStatusLabel;
+    public TMP_Text PreviewStatus;
     public Image[] PreviewFrame;
     public Row[] Rows;
 
@@ -156,8 +161,7 @@ public class PowersPanel : MonoBehaviour
     private string[] _controls;
     private int _selected = -1;
     private int _lastRow;
-    private Button _back;
-    private Color _text = new Color(0.35f, 0.95f, 1f, 1f);
+    private MenuSlate _slate;
     private float _flickerTimer;
     private char _block = '#';
     private char[] _scramble;
@@ -165,19 +169,29 @@ public class PowersPanel : MonoBehaviour
     private readonly char[] _oneGlyph = new char[1];
     private bool _hooked;
     private PowerCard _card;
-    private CanvasGroup _pageGroup;   // stops the mouse from clicking the page behind the card
     private bool _reviewing;
 
     // the menu ignores its own buttons while this is true
     public bool IsReviewing => _reviewing;
 
+    // the powers that are yours, also when they are off in this level
+    public int Stabilized
+    {
+        get
+        {
+            int count = 0;
+            for (int i = 0; _states != null && i < _states.Length; i++)
+                if (IsStable(_states[i])) count++;
+            return count;
+        }
+    }
+
     // ------------------------------------------------------------------
     // CALLED BY THE CABINET MENU
     // ------------------------------------------------------------------
-    public void Show(CC_ELEMENTO player, Color textColor, Color screenColor, Button back)
+    public void Show(CC_ELEMENTO player, MenuSlate slate)
     {
-        _text = textColor;
-        _back = back;
+        _slate = slate;
         HookRows();
         if (_card == null) _card = FindFirstObjectByType<PowerCard>();
 
@@ -190,10 +204,10 @@ public class PowersPanel : MonoBehaviour
         TMP_FontAsset font = PreviewName != null ? PreviewName.font : null;
         char wanted = string.IsNullOrEmpty(BlockCharacter) ? '#' : BlockCharacter[0];
         _block = font != null && font.HasCharacter(wanted, true, true) ? wanted : '#';
-        _lockedName = EncryptedLabel + " " + new string(_block, BlockCount);
+        _lockedName = BlockCount > 0 ? EncryptedLabel + " " + new string(_block, BlockCount) : EncryptedLabel;
         _scramble = _lockedName.ToCharArray();
 
-        if (Stage != null) Stage.Open(screenColor);
+        if (Stage != null) Stage.Open(BoxColor);
 
         for (int i = 0; i < count; i++)
         {
@@ -262,16 +276,10 @@ public class PowersPanel : MonoBehaviour
         BlockMouse(false);
     }
 
-    // the whole page (rows and BACK), not only this panel
+    // the whole slate: the rows and the button names
     private void BlockMouse(bool block)
     {
-        if (_pageGroup == null)
-        {
-            GameObject page = transform.parent != null ? transform.parent.gameObject : gameObject;
-            if (!page.TryGetComponent(out _pageGroup)) _pageGroup = page.AddComponent<CanvasGroup>();
-        }
-
-        _pageGroup.blocksRaycasts = !block;
+        _slate.Group.blocksRaycasts = !block;
     }
 
     // ------------------------------------------------------------------
@@ -364,6 +372,7 @@ public class PowersPanel : MonoBehaviour
     }
 
     private static bool Known(State state) => state != State.Progress && state != State.Hidden;
+    private static bool IsStable(State state) => state == State.Owned || state == State.Offline;
 
     // ------------------------------------------------------------------
     // ROWS
@@ -390,13 +399,15 @@ public class PowersPanel : MonoBehaviour
         {
             row.Glyph.enabled = icon == null;
             row.Glyph.text = "?";
-            row.Glyph.color = Faded(LockedText);
+            row.Glyph.color = Faded(_slate.TextColor, LockedText);
         }
 
         if (row.Name != null)
         {
             row.Name.text = known ? power.Name : _lockedName;
-            row.Name.color = known && state != State.Offline ? _text : Faded(LockedText);
+            row.Name.color = known && state != State.Offline ? NameColor : Faded(NameColor, LockedText);
+            RectTransform place = row.Name.rectTransform;
+            place.anchoredPosition = new Vector2(place.anchoredPosition.x, known ? NameY : LockedNameY);
         }
 
         if (row.Description != null)
@@ -406,27 +417,22 @@ public class PowersPanel : MonoBehaviour
             if (state == State.Gate) line += "   " + GateNote;
             if (state == State.Found) line += "   " + FoundNote;
             row.Description.text = line;
-            row.Description.color = Faded(DescriptionText);
+            row.Description.color = DescriptionColor;
         }
 
         // yours for good: one word instead of 100%, and no bar
-        bool stable = state == State.Owned || state == State.Offline;
+        bool stable = IsStable(state);
         bool showBar = !stable && state != State.Hidden;
         if (row.Percent != null)
         {
             row.Percent.text = stable ? StabilizedLabel : (showBar ? _percents[i] + "%" : "");
 
-            Color color = known ? _text : Faded(0.6f);
-            if (state == State.Owned) color = power.Accent;      // the bar is gone: the word keeps the element color
-            if (state == State.Offline) color = Faded(LockedText);
-            row.Percent.color = color;
+            // the bar is gone: the word keeps the element color
+            row.Percent.color = stable ? power.Accent : _slate.TextColor;
         }
 
         if (row.BarBack != null)
-        {
             row.BarBack.enabled = showBar;
-            row.BarBack.color = Faded(0.12f);
-        }
 
         if (row.Bar != null)
         {
@@ -439,13 +445,11 @@ public class PowersPanel : MonoBehaviour
             fill.offsetMin = Vector2.zero;
             fill.offsetMax = Vector2.zero;
 
-            Color bar = known ? power.Accent : _text;
-            bar.a = known ? 1f : 0.6f;
-            row.Bar.color = bar;
+            row.Bar.color = known ? power.Accent : _slate.TextColor;
         }
     }
 
-    // keyboard / pad: up and down move in the list, down from the last row goes to BACK
+    // keyboard / pad: up and down move in the list
     private void SetNavigation(int count)
     {
         for (int i = 0; i < count; i++)
@@ -454,20 +458,9 @@ public class PowersPanel : MonoBehaviour
 
             UnityEngine.UI.Navigation nav = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Explicit };
             nav.selectOnUp = i > 0 ? Rows[i - 1].Button : null;
-            nav.selectOnDown = i < count - 1 ? Rows[i + 1].Button : _back;
+            nav.selectOnDown = i < count - 1 ? Rows[i + 1].Button : null;
             Rows[i].Button.navigation = nav;
         }
-
-        UpdateBackNavigation();
-    }
-
-    private void UpdateBackNavigation()
-    {
-        if (_back == null || Rows == null || Rows.Length == 0) return;
-
-        UnityEngine.UI.Navigation nav = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Explicit };
-        nav.selectOnUp = Rows[Mathf.Clamp(_lastRow, 0, Rows.Length - 1)].Button;
-        _back.navigation = nav;
     }
 
     // the mouse selects a row by hovering it (same as the menu buttons)
@@ -518,7 +511,7 @@ public class PowersPanel : MonoBehaviour
         GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
         int index = RowIndex(selected);
 
-        // on BACK the left side keeps the last row
+        // nothing selected: the left side keeps the last row
         if (index >= 0 && index != _selected) ShowSelection(index);
 
         Animate();
@@ -530,7 +523,6 @@ public class PowersPanel : MonoBehaviour
 
         _selected = index;
         _lastRow = index;
-        UpdateBackNavigation();
 
         for (int i = 0; i < _states.Length; i++) Highlight(i, i == index);
 
@@ -550,58 +542,56 @@ public class PowersPanel : MonoBehaviour
         {
             PreviewGlyph.enabled = !known;
             PreviewGlyph.text = "?";
-            PreviewGlyph.color = Faded(0.5f);
+            PreviewGlyph.color = Faded(_slate.TextColor, 0.5f);
         }
 
         if (PreviewName != null)
         {
             PreviewName.text = known ? power.Name : EncryptedLabel;
-            PreviewName.color = known ? _text : Faded(LockedText);
+            PreviewName.color = known ? NameColor : Faded(NameColor, LockedText);
         }
 
         if (PreviewInfo != null)
         {
-            bool showReview = !string.IsNullOrEmpty(ReviewLine) && CanReview(index);
-            string info;
+            PreviewInfo.text = ShowControls ? _controls[index] : known ? power.Description : "";
+            PreviewInfo.color = _slate.TextColor;
+        }
 
-            if (state == State.Gate || state == State.Found)
-            {
-                info = string.Format(StabilizingLine, _percents[index]);
-                if (showReview) info += "\n" + ReviewLine;
-                else if (ShowControls) info += "\n" + _controls[index];
-            }
-            else if (showReview) info = ReviewLine;
-            else if (state == State.Progress) info = string.Format(DecryptingLine, _percents[index]);
-            else if (state == State.Hidden) info = NoSignalLine;
-            else info = ShowControls ? _controls[index] : "";
+        if (PreviewStatusLabel != null)
+        {
+            PreviewStatusLabel.text = StatusWord;
+            PreviewStatusLabel.color = _slate.TextColor;
+        }
 
-            PreviewInfo.text = info;
-            PreviewInfo.color = Faded(DescriptionText);
+        if (PreviewStatus != null)
+        {
+            string status = IsStable(state) ? StabilizedLabel
+                : state == State.Progress ? string.Format(DecryptingLine, _percents[index])
+                : state == State.Hidden ? NoSignalLine
+                : string.Format(StabilizingLine, _percents[index]);
+            PreviewStatus.text = status;
+            PreviewStatus.color = known ? power.Accent : _slate.TextColor;
         }
 
         if (PreviewFrame != null)
-        {
-            Color accent = known ? power.Accent : _text;
-            accent.a = known ? 0.8f : 0.3f;
-            foreach (Image corner in PreviewFrame)
-                if (corner != null) corner.color = accent;
-        }
+            foreach (Image line in PreviewFrame)
+                if (line != null) line.color = _slate.TextColor;
     }
 
     private void Highlight(int i, bool on)
     {
         Row row = Rows[i];
 
-        if (row.Back != null) row.Back.color = Faded(on ? SelectedFill : IdleFill);
+        if (row.Back != null) row.Back.color = on ? _slate.ChosenBack : _slate.RowBack;
 
         if (row.Frame != null)
             foreach (Image line in row.Frame)
-                if (line != null) line.color = Faded(on ? SelectedFrame : IdleFrame);
+                if (line != null) line.color = on ? _slate.ChosenLine : _slate.RowLine;
 
         if (row.Cursor != null)
         {
             row.Cursor.enabled = on;
-            row.Cursor.color = _text;
+            row.Cursor.color = _slate.ChosenLine;
         }
 
         // a locked row that was scrambling goes back to its calm text
@@ -630,7 +620,7 @@ public class PowersPanel : MonoBehaviour
             }
 
             // only the selected row scrambles: the others stay calm (Highlight puts them back)
-            if (i == _selected && row.Name != null && _scramble != null)
+            if (BlockCount > 0 && i == _selected && row.Name != null)
             {
                 int start = EncryptedLabel.Length + 1;
                 for (int c = start; c < _scramble.Length; c++)
@@ -663,9 +653,8 @@ public class PowersPanel : MonoBehaviour
         return -1;
     }
 
-    private Color Faded(float alpha)
+    private static Color Faded(Color color, float alpha)
     {
-        Color color = _text;
         color.a = alpha;
         return color;
     }

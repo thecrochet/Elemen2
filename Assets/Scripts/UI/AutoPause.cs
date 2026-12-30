@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 // Opens the cabinet menu by itself when the player cannot play any more:
 //   - the window (or the browser tab) loses the focus
 //   - the gamepad the player is using disconnects
+// When the gamepad is gone, the message is written in place of the subtitle of the menu, also if the menu was already open.
 // After an AUTO-pause, closing the menu shows 3-2-1 over the frozen game. A normal Start / Esc pause has no countdown.
 //
 // It never opens over something that already froze the game (power card, shop, level select, end card),
@@ -27,11 +28,8 @@ public class AutoPause : MonoBehaviour
     public bool FocusLossInEditor = false;
 
     [Header("Message")]
-    [Tooltip("Written above PRESS START when the gamepad disconnected.")]
+    [Tooltip("Written in place of the menu's subtitle when the gamepad disconnected, until the menu closes. Its colour: MenuSlate > Notice Color.")]
     public string DisconnectedMessage = "CONTROLLER DISCONNECTED";
-
-    [Tooltip("Size of that message, in % of the PRESS START text.")]
-    [Range(30, 100)] public int MessageSize = 65;
 
     [Header("Countdown (only after an auto-pause)")]
     [Tooltip("The first number shown. 0 = no countdown.")]
@@ -64,8 +62,6 @@ public class AutoPause : MonoBehaviour
     private bool _padLost;            // the pad left: handled in Update
     private bool _autoPaused;         // the menu that is open now was opened by this script
     private bool _menuWasOpen;
-    private bool _messageShown;
-    private string _pressStart = "";  // the normal text of the PRESS START screen
 
     private bool _counting;
     private float _countTime;
@@ -94,8 +90,6 @@ public class AutoPause : MonoBehaviour
 
     private void Start()
     {
-        if (_menu.PressStartText != null) _pressStart = _menu.PressStartText.text;
-
         if (CountdownText == null && _menu.PressStartText != null) CountdownText = MakeText();
         if (CountdownText != null) CountdownText.gameObject.SetActive(false);
     }
@@ -179,20 +173,10 @@ public class AutoPause : MonoBehaviour
                && player.MoveAction != null && player.MoveAction.action != null && player.MoveAction.action.enabled;
     }
 
-    private void ShowMessage()
+    // the menu is open already (the player paused by himself): only the message, no countdown when it closes
+    private void PadLost()
     {
-        if (_menu.PressStartText == null || string.IsNullOrEmpty(DisconnectedMessage)) return;
-
-        _menu.PressStartText.text = "<size=" + MessageSize + "%>" + DisconnectedMessage + "</size>\n" + _pressStart;
-        _messageShown = true;
-    }
-
-    private void HideMessage()
-    {
-        if (!_messageShown) return;
-
-        _messageShown = false;
-        if (_menu.PressStartText != null) _menu.PressStartText.text = _pressStart;
+        if (_menu.IsPaused || TryPause()) _menu.ShowNotice(DisconnectedMessage);
     }
 
     // ------------------------------------------------------------------
@@ -203,7 +187,7 @@ public class AutoPause : MonoBehaviour
         if (_padLost)
         {
             _padLost = false;
-            if (PauseOnGamepadDisconnect && TryPause()) ShowMessage();
+            if (PauseOnGamepadDisconnect) PadLost();
         }
 
         _pad = Gamepad.current;
@@ -221,7 +205,6 @@ public class AutoPause : MonoBehaviour
         else if (_menuWasOpen)
         {
             // the menu just closed. CabinetMenu restarted the time a moment ago, in this same frame
-            HideMessage();
             if (_autoPaused && CountFrom > 0) BeginCountdown();
             else _autoPaused = false;
         }
@@ -312,6 +295,6 @@ public class AutoPause : MonoBehaviour
     [ContextMenu("Test Gamepad Disconnect")]
     private void TestGamepad()
     {
-        if (Application.isPlaying && TryPause()) ShowMessage();
+        if (Application.isPlaying) PadLost();
     }
 }

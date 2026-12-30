@@ -20,7 +20,7 @@ public static class TrialsPageBuilder
     private const string CardArt = "Assets/Prefabs/UI/PowerCard/Art/";
     private const string ShopArt = "Assets/ART/Materials/Hub/Shop/";
 
-    private const float Width = 1480f, Height = 960f;    // the slate, the same as the page ISOTOPES
+    private const float Width = 1480f, Height = 960f;    // the slate, the same as the page TRANSMUTATIONS
     private const float Around = 70f;                    // space for the light around its frame
     private const int Lines = 6;
     private const int CardOrder = 70;                    // above the end card (60) and the menu (50)
@@ -115,7 +115,7 @@ public static class TrialsPageBuilder
             New("crystallized", "CRYSTALLIZED", "Find {0} diamonds", Kind.Diamonds, 24),
             New("pure_sample", "PURE SAMPLE", "3 chips, all diamonds and the atom in one level", Kind.PerfectLevel, 1),
             New("exhausted", "EXHAUSTED", "Win the atom of the Fire race", Kind.RaceAtom, 1, trial => trial.Race = Load<HubRaceData>(RacePath)),
-            New("collector", "COLLECTOR", "Own {0} isotopes", Kind.Skins, 5),
+            New("collector", "COLLECTOR", "Own {0} samples", Kind.Skins, 5),
             New("stable", "STABLE", "Finish {0} different levels without dying", Kind.CleanLevels, 10),
             New("chain_reaction", "CHAIN REACTION", "Finish {0} levels in a row without dying, using NEXT LEVEL", Kind.CleanChain, 3),
             New("cold_blooded", "COLD BLOODED", "Beat the Fire boss without dying", Kind.CleanLevel, 1, trial => { trial.World = fire; trial.Level = fire.LevelCount; }),
@@ -159,7 +159,7 @@ public static class TrialsPageBuilder
 
         menu.TrialsPage = page.gameObject;
         menu.TrialsPanel = panel;
-        if (menu.TrialsButton == null)
+        if (menu.TrialsButton == null && menu.Slate == null)   // on the slate, the list is drawn by Pause Menu Slate
         {
             GameObject copy = Object.Instantiate(menu.CoresButton.gameObject, menu.CoresButton.transform.parent);
             copy.name = "TrialsButton";

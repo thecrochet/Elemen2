@@ -5,7 +5,7 @@ using UnityEngine.UI;
 using static SkinShopBuilder;
 
 // EDITOR ONLY. GameObject > Elemento > UI > Isotopes Page
-// Adds the page ISOTOPES to the ElementoMenu prefab, so the hub and every level get it. Says what it makes and asks first.
+// Adds the page TRANSMUTATIONS (code name: isotopes) to the ElementoMenu prefab, so the hub and every level get it. Says what it makes and asks first.
 // It can run again: the page is drawn again, and the values of IsotopesPanel, IsotopeTable and IsotopesStage stay.
 // (In Shop/Editor and not next to the other menu builders: it uses the parts of the shop's builders.)
 public static class IsotopesPageBuilder
@@ -37,8 +37,7 @@ public static class IsotopesPageBuilder
             "This will change " + MenuPrefab + " (the player menu of the hub and of every level):\n\n" +
             "- IsotopesPage: the periodic table of the skins, the card, the note, the button names\n" +
             "- IsotopesStage (switched OFF): the photo place, 36 small balls, 1 big ball, 2 cameras\n" +
-            "- IsotopesButton in the main list, under POWERS\n" +
-            "- every line of the main list: 48 high instead of 56, text 36 instead of 40\n\n" +
+            "The main list is not changed if it is already on the slate (Elemento > UI > Pause Menu Slate).\n\n" +
             "In " + ShopArt + ", only if missing: M_UI_Iso_Ball, M_UI_Iso_BallGrey\n\n" +
             "If the page already exists it is drawn again. The values of its 3 scripts stay.";
         if (!EditorUtility.DisplayDialog("Add the Isotopes page?", message, "Create", "Cancel")) return;
@@ -106,6 +105,7 @@ public static class IsotopesPageBuilder
         menu.IsotopesButton = MakeButton(menu);
         menu.HideOnIsotopes = new[] { screen.Find("SlateFrame").gameObject, screen.Find("Footer").gameObject, screen.Find("Scanlines").gameObject };
 
+        if (menu.Slate != null) return;   // the list is on the slate: it has its own look
         foreach (Transform line in menu.PowersButton.transform.parent)
         {
             if (!line.TryGetComponent(out Button _)) continue;
@@ -122,12 +122,12 @@ public static class IsotopesPageBuilder
 
     private static Button MakeButton(CabinetMenu menu)
     {
-        if (menu.IsotopesButton != null) return menu.IsotopesButton;
+        if (menu.IsotopesButton != null || menu.Slate != null) return menu.IsotopesButton;
 
         GameObject copy = Object.Instantiate(menu.PowersButton.gameObject, menu.PowersButton.transform.parent);
         copy.name = "IsotopesButton";
         copy.transform.SetSiblingIndex(menu.PowersButton.transform.GetSiblingIndex() + 1);
-        copy.GetComponentInChildren<TMP_Text>(true).text = "ISOTOPES";
+        copy.GetComponentInChildren<TMP_Text>(true).text = "TRANSMUTATIONS";
         return copy.GetComponent<Button>();
     }
 

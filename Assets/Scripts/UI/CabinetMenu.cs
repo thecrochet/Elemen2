@@ -9,21 +9,44 @@ using UnityEngine.UI;
 
 // The arcade cabinet menu, for levels AND the hub (it replaces PauseMenu).
 //
-// Flow: Esc / gamepad Start -> cabinet screen with a flashing PRESS START -> terminal menu.
-// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, POWERS (PowersPanel), ISOTOPES (IsotopesPanel), SECTORS (code name: cores,
-// Chips, Diamonds and best times per world), TRIALS (TrialsPanel), CONTROLS (ControlsPanel), OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
+// Flow: Esc / gamepad Start -> the main page (the old PRESS START page is still there: Press Start Screen).
+// Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, ISOTOPES (code name: powers, PowersPanel), TRANSMUTATIONS (code name:
+// isotopes, IsotopesPanel), SECTORS (code name: cores, Chips, Diamonds and best times per world), TRIALS (TrialsPanel), CONTROLS (ControlsPanel),
+// OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
+// THE SLATE: the pages of the list Slate Pages are drawn on one shared MenuSlate, like TRIALS. The other ones still have the old terminal look.
 // ARCHIVE: Text notes open the reader page. Voice, Video and Image notes open the Archive Media Window (a popup).
 //
 // PAUSE: while the menu is open the game is FROZEN (Time.timeScale = 0, kept at 0 even if another script
 // tries to restart it) and the ball's buttons (move, jump, dash...) are switched off. Both come back when it closes.
 //
 // Put it on the menu CANVAS (never on the Cabinet child, which is hidden while you play).
-// The builder (GameObject > Elemento > UI > Cabinet Menu) creates everything and fills the slots.
+// Elemento > UI > Pause Menu Slate draws the pages of the slate and fills their slots.
 // The buttons are connected by this script, so their On Click lists stay empty on purpose.
 public class CabinetMenu : MonoBehaviour
 {
     public enum MenuContext { Auto, Level, Hub }
     public enum BootScreen { EveryOpen, FirstOpenOnly, Never }
+
+    // append only: the numbers are saved in the prefab (Slate Pages)
+    public enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options, Media, Controls, Isotopes, Trials }
+
+    [System.Serializable]
+    public class SlatePage
+    {
+        public Page Page;
+        public string Title = "TITLE";
+        [Tooltip("Main page: {0} = where we are. Powers: {0} = the powers that are yours, {1} = all of them.")]
+        public string Subtitle = "";
+        [Tooltip("Upper right corner. {0} = the folder of this level (or of the hub).")]
+        public string Path = "{0}";
+
+        [Header("Button names (empty = not shown)")]
+        public string SelectWord = "SELECT";
+        public string ConfirmWord = "";
+        public string ChangeWord = "";
+        [Tooltip("The mouse can click this one.")]
+        public string BackWord = "BACK";
+    }
 
     [System.Serializable]
     public class World
@@ -54,11 +77,41 @@ public class CabinetMenu : MonoBehaviour
     public string HubSceneName = "";
 
     [Header("Behaviour")]
-    public BootScreen PressStartScreen = BootScreen.EveryOpen;
+    public BootScreen PressStartScreen = BootScreen.Never;
     public bool ConfirmRestart = false;
 
     // PRESS START flashes per second (0 = always visible)
     [Min(0f)] public float BlinkSpeed = 1.5f;
+
+    [Header("Slate")]
+    [Tooltip("The dark slate behind the pages of the list. Made by Elemento > UI > Pause Menu Slate.")]
+    public MenuSlate Slate;
+    public string CornerWord = "PLAYER MENU";
+    [Tooltip("{0} = the place of the world (WorldData), {1} = the number of the level.")]
+    public string PlaceFormat = "{0} {1}";
+    public string HubName = "HUB";
+    public string HubPath = "C:\\HUB";
+    [Tooltip("A level that belongs to no World asset of the list Worlds: the tutorial.")]
+    public string NoWorldName = "TUTORIAL";
+    public string NoWorldPath = "C:\\TUTORIAL";
+
+    [Tooltip("The pages drawn on the slate, and their words.")]
+    public SlatePage[] SlatePages =
+    {
+        new SlatePage { Page = Page.Main, Title = "PAUSED", Subtitle = "{0}", ConfirmWord = "OPEN", BackWord = "RESUME" },
+        new SlatePage { Page = Page.Powers, Title = "ISOTOPES", Subtitle = "{0} OF {1} STABILIZED", Path = "C:\\ISOTOPES", ConfirmWord = "INSTRUCTIONS" },
+        new SlatePage { Page = Page.Options, Title = "OPTIONS", Subtitle = "SYSTEM SETTINGS", Path = "C:\\OPTIONS", SelectWord = "", ChangeWord = "CHANGE" },
+        new SlatePage { Page = Page.Confirm, Title = "WARNING", Subtitle = "ARE YOU SURE?", ConfirmWord = "CONFIRM" }
+    };
+
+    [Header("Options texts (slate)")]
+    public string MasterWord = "MASTER VOLUME";
+    public string SfxWord = "SOUND EFFECTS";
+    public string MusicWord = "MUSIC";
+    public string TimerWord = "LEVEL TIMER";
+    public string FlashWord = "FLASHING EFFECTS";
+    public string OnWord = "ON";
+    public string OffWord = "OFF";
 
     [Header("Archive")]
     // the asset with the 30 notes (Assets/Data/NoteLibrary)
@@ -129,7 +182,7 @@ public class CabinetMenu : MonoBehaviour
     public GameObject OptionsPage;
     public TMP_Text PowersText;
 
-    // the new POWERS page (live ball + list). Empty = the old text page (PowersText) is used.
+    // the page ISOTOPES (live ball + list)
     public PowersPanel PowersPanel;
 
     [Header("Controls page and totals (filled by GameObject > Elemento > UI > Menu Upgrade)")]
@@ -147,11 +200,11 @@ public class CabinetMenu : MonoBehaviour
     [Tooltip("The thin frame around the screen: it follows the color of the page.")]
     public Graphic[] SlateFrame;
 
-    [Header("Isotopes page (filled by GameObject > Elemento > UI > Isotopes Page)")]
+    [Header("Transmutations page (filled by GameObject > Elemento > UI > Isotopes Page)")]
     public GameObject IsotopesPage;
     public IsotopesPanel IsotopesPanel;
     public Button IsotopesButton;
-    [Tooltip("Hidden while this page or the TRIALS page is open: they have their own frame and button names.")]
+    [Tooltip("The old frame. Hidden while this page, the TRIALS page or a page of the slate is open: they have their own frame and button names.")]
     public GameObject[] HideOnIsotopes;
 
     [Header("Trials page (filled by GameObject > Elemento > UI > Trials Page)")]
@@ -198,7 +251,14 @@ public class CabinetMenu : MonoBehaviour
     private Color _ink = Color.white;
     private Color _inkScreen = Color.black;
 
-    private enum Page { Closed, Boot, Main, Cores, Confirm, Archive, Reader, Powers, Options, Media, Controls, Isotopes, Trials }
+    // what a button says. Value and bar: only on the slate
+    private struct Line
+    {
+        public string Name;
+        public string Value;
+        public float Bar;       // 0 to 1, under 0 = no bar
+        public string OneText => string.IsNullOrEmpty(Value) ? Name : Name + "   " + Value;
+    }
 
     private static CabinetMenu _instance;
     private readonly HashSet<Button> _dim = new HashSet<Button>();   // missing notes
@@ -207,7 +267,7 @@ public class CabinetMenu : MonoBehaviour
 
     private static bool _bootSeen;   // for FirstOpenOnly: remembered until the game is closed
 
-    private readonly Dictionary<Button, string> _labels = new Dictionary<Button, string>();
+    private readonly Dictionary<Button, Line> _labels = new Dictionary<Button, Line>();
 
     private Page _page = Page.Closed;
     private Page _pendingPage = Page.Closed;
@@ -215,6 +275,8 @@ public class CabinetMenu : MonoBehaviour
     private GameObject _shownSelection;
     private System.Action _confirmedAction;
     private Button _confirmCaller;
+    private string _notice;    // a warning in place of the subtitle, until the menu closes
+    private string _place = "", _placePath = "";
     private int _world;
     private Texture2D _scanlineTexture;
     private CursorLockMode _previousLockMode;
@@ -342,7 +404,7 @@ public class CabinetMenu : MonoBehaviour
         if (sound.HasValue) button.onClick.AddListener(() => Sfx.Play(sound.Value));   // after the action: a new volume is heard at once
 
         TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
-        _labels[button] = label != null ? label.text : "";
+        SetRow(button, OnSlate(button) ? Slate.NameOf(button) : label != null ? label.text : "");
 
         // hovering with the mouse selects the button, so mouse and gamepad share one highlight
         EventTrigger trigger = button.gameObject.AddComponent<EventTrigger>();
@@ -364,9 +426,10 @@ public class CabinetMenu : MonoBehaviour
         {
             foreach (TMP_Text text in Cabinet.GetComponentsInChildren<TMP_Text>(true))
             {
-                // the ISOTOPES and TRIALS pages have their own colours and fonts, like the shop
+                // the TRANSMUTATIONS and TRIALS pages have their own colours and fonts, like the shop
                 if (IsotopesPage != null && text.transform.IsChildOf(IsotopesPage.transform)) continue;
                 if (TrialsPage != null && text.transform.IsChildOf(TrialsPage.transform)) continue;
+                if (OnSlate(text)) continue;
 
                 text.color = TextColor;
                 if (Font != null) text.font = Font;
@@ -375,6 +438,8 @@ public class CabinetMenu : MonoBehaviour
             // the selected button is a solid bar, the others are invisible
             foreach (Button button in Cabinet.GetComponentsInChildren<Button>(true))
             {
+                if (OnSlate(button)) continue;
+
                 ColorBlock colors = button.colors;
                 Color clear = TextColor;
                 clear.a = 0f;
@@ -394,7 +459,7 @@ public class CabinetMenu : MonoBehaviour
         if (BigAtom != null) BigAtom.color = TextColor;
         if (MediaWindow != null) MediaWindow.ApplyColors(TextColor, ScreenColor);
 
-        if (ToastText != null)
+        if (ToastText != null && Slate == null)   // with a slate, the message has its look in the prefab
         {
             ToastText.color = TextColor;
             if (Font != null) ToastText.font = Font;
@@ -535,6 +600,7 @@ public class CabinetMenu : MonoBehaviour
 
         if (_page != Page.Closed)
         {
+            if (Slate != null) WatchDevice(keyboard, pad);   // the button names follow the device in use
             RecoverSelection(keyboard, pad);
             RefreshButtonLabels();
         }
@@ -569,6 +635,21 @@ public class CabinetMenu : MonoBehaviour
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) return true;
 
         return pad != null && (pad.startButton.wasPressedThisFrame || pad.buttonSouth.wasPressedThisFrame);
+    }
+
+    // the actions of the ball are off while the menu is open: nobody else tells ButtonPrompt which device is used
+    private static void WatchDevice(Keyboard keyboard, Gamepad pad)
+    {
+        if (keyboard != null && keyboard.anyKey.wasPressedThisFrame) ButtonPrompt.SetDevice(false);
+
+        if (pad != null && (pad.startButton.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame
+            || pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame
+            || pad.buttonWest.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame
+            || pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame
+            || pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame
+            || pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame
+            || pad.leftStick.up.wasPressedThisFrame || pad.leftStick.down.wasPressedThisFrame
+            || pad.leftStick.left.wasPressedThisFrame || pad.leftStick.right.wasPressedThisFrame)) ButtonPrompt.SetDevice(true);
     }
 
     // clicking on empty space deselects: the first direction press brings the cursor back
@@ -606,8 +687,14 @@ public class CabinetMenu : MonoBehaviour
 
         _shownSelection = selected;
 
-        foreach (KeyValuePair<Button, string> pair in _labels)
+        foreach (KeyValuePair<Button, Line> pair in _labels)
         {
+            if (OnSlate(pair.Key))
+            {
+                Slate.WriteRow(pair.Key, pair.Value.Name, pair.Value.Value, pair.Value.Bar, pair.Key.gameObject == selected);
+                continue;
+            }
+
             TMP_Text label = pair.Key.GetComponentInChildren<TMP_Text>(true);
             if (label == null) continue;
 
@@ -621,7 +708,7 @@ public class CabinetMenu : MonoBehaviour
             bool slot = SlotNumber(pair.Key.gameObject) > 0;
             bool faint = !pair.Key.interactable || _dim.Contains(pair.Key);
 
-            label.text = isSelected && !slot ? "> " + pair.Value : pair.Value;
+            label.text = isSelected && !slot ? "> " + pair.Value.OneText : pair.Value.OneText;
             label.color = isSelected ? dark : (faint ? dimmed : _ink);
         }
 
@@ -674,12 +761,14 @@ public class CabinetMenu : MonoBehaviour
         _page = Page.Closed;
         _pendingPage = Page.Closed;
         _resuming = true;
+        _notice = null;
 
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         if (MediaWindow != null) MediaWindow.Close();  // stops the media, the music comes back
         if (PowersPanel != null) PowersPanel.Hide();   // stops the 3D preview camera
         if (IsotopesPanel != null) IsotopesPanel.Hide();
         if (TrialsPanel != null) TrialsPanel.Hide();
+        if (Slate != null) Slate.Close();   // it lights up again the next time
         if (Cabinet != null) Cabinet.SetActive(false);
 
         Cursor.lockState = _previousLockMode;
@@ -698,7 +787,7 @@ public class CabinetMenu : MonoBehaviour
         // leaving the POWERS page: the 3D preview camera stops
         if (_page == Page.Powers && page != Page.Powers && PowersPanel != null) PowersPanel.Hide();
 
-        // same for the cameras of the ISOTOPES page
+        // same for the cameras of the TRANSMUTATIONS page
         if (_page == Page.Isotopes && page != Page.Isotopes && IsotopesPanel != null) IsotopesPanel.Hide();
         if (_page == Page.Trials && page != Page.Trials && TrialsPanel != null) TrialsPanel.Hide();
 
@@ -706,10 +795,14 @@ public class CabinetMenu : MonoBehaviour
         if (_page == Page.Media && page != Page.Media && MediaWindow != null) MediaWindow.Close();
 
         _page = page;
-        // the SECTORS page changes it to the world's color. Behind ISOTOPES and TRIALS the screen is as dark as the cabinet: only the page is seen
-        bool ownSlate = page == Page.Isotopes || page == Page.Trials;
+        // the SECTORS page changes it to the world's color. Behind a slate the screen is as dark as the cabinet: only the page is seen
+        SlatePage look = LookOf(page);
+        bool ownSlate = page == Page.Isotopes || page == Page.Trials || look != null;
         SetInk(TextColor, ownSlate ? BezelColor : ScreenColor);
         if (ScreenImage != null && ScreenImage.TryGetComponent(out Outline border)) border.enabled = !ownSlate;
+
+        if (look != null) Slate.Open();
+        else if (Slate != null) Slate.Close();
 
         SetActive(BootPage, page == Page.Boot);
         SetActive(MainPage, page == Page.Main);
@@ -739,6 +832,7 @@ public class CabinetMenu : MonoBehaviour
             IsotopesPanel.Show(() => GoBack(Page.Main, IsotopesButton));
         if (page == Page.Trials && TrialsPanel != null)
             TrialsPanel.Show(() => GoBack(Page.Main, TrialsButton));
+        if (look != null) WriteSlate(look);
 
         _shownSelection = null;
         Select(select != null ? select : DefaultButton(page));
@@ -748,6 +842,85 @@ public class CabinetMenu : MonoBehaviour
     private static void SetActive(GameObject go, bool active)
     {
         if (go != null) go.SetActive(active);
+    }
+
+    // ------------------------------------------------------------------
+    // THE SLATE
+    // ------------------------------------------------------------------
+    private bool OnSlate(Component part) => Slate != null && Slate.Holds(part);
+
+    // null = this page is not drawn on the slate
+    private SlatePage LookOf(Page page)
+    {
+        if (Slate == null || SlatePages == null) return null;
+        foreach (SlatePage look in SlatePages)
+            if (look.Page == page) return look;
+        return null;
+    }
+
+    // the title, the corners and the button names of the page
+    private void WriteSlate(SlatePage look)
+    {
+        FindPlace();
+        bool powers = look.Page == Page.Powers && PowersPanel != null;
+        string subtitle = powers ? string.Format(look.Subtitle, PowersPanel.Stabilized, PowersPanel.Powers.Length) : string.Format(look.Subtitle, _place);
+
+        Slate.SetNotice(_notice);
+        Slate.Write(CornerWord, string.Format(look.Path, _placePath), look.Title, subtitle);
+
+        List<MenuSlate.Key> keys = new List<MenuSlate.Key>();
+        if (!string.IsNullOrEmpty(look.SelectWord)) keys.Add(new MenuSlate.Key(Slate.SelectKey, look.SelectWord));
+        if (!string.IsNullOrEmpty(look.ConfirmWord)) keys.Add(new MenuSlate.Key(Slate.ChooseKey, look.ConfirmWord));
+        if (!string.IsNullOrEmpty(look.ChangeWord)) keys.Add(new MenuSlate.Key(Slate.ChangeKey, look.ChangeWord));
+        if (!string.IsNullOrEmpty(look.BackWord)) keys.Add(new MenuSlate.Key(Slate.BackKey, look.BackWord, LeavePage));
+        Slate.SetKeys(keys.ToArray());
+    }
+
+    // a click on the name of the Back button: the same as Esc / B
+    private void LeavePage()
+    {
+        switch (_page)
+        {
+            case Page.Main: Close(); break;
+            case Page.Powers: GoBack(Page.Main, PowersButton); break;
+            case Page.Confirm: GoBack(Page.Main, _confirmCaller); break;
+            case Page.Options:
+                CloseOptions();
+                Sfx.Play(SfxType.MenuBack);
+                break;
+        }
+    }
+
+    // "HEATSINK 04" and "C:\HEATSINK\04", from the World asset this scene belongs to
+    private void FindPlace()
+    {
+        _place = InLevel ? NoWorldName : HubName;
+        _placePath = InLevel ? NoWorldPath : HubPath;
+        if (!InLevel || Worlds == null) return;
+
+        string scene = SceneManager.GetActiveScene().name;
+        foreach (World world in Worlds)
+        {
+            WorldData data = world.Data;
+            if (data == null || string.IsNullOrEmpty(data.ScenePrefix) || !scene.StartsWith(data.ScenePrefix)) continue;
+            if (!int.TryParse(scene.Substring(data.ScenePrefix.Length), out int level)) continue;
+
+            string number = level.ToString("00");
+            _place = string.Format(PlaceFormat, string.IsNullOrEmpty(data.PlaceName) ? data.Title : data.PlaceName, number);
+            _placePath = data.Folder + "\\" + number;
+            return;
+        }
+    }
+
+    // A warning (AutoPause: the gamepad is gone), written in place of the subtitle until the menu closes.
+    // A page without the slate cannot show it: the menu goes back to the main page.
+    public void ShowNotice(string notice)
+    {
+        if (!IsPaused || Slate == null) return;
+
+        _notice = notice;
+        if (LookOf(_page) == null) Show(Page.Main);
+        else Slate.SetNotice(notice);
     }
 
     private Button DefaultButton(Page page)
@@ -791,7 +964,7 @@ public class CabinetMenu : MonoBehaviour
 
             bool online = !string.IsNullOrEmpty(HubSceneName) && Application.CanStreamedLevelBeLoaded(HubSceneName);
             HubButton.interactable = online;
-            _labels[HubButton] = online ? "RETURN TO HUB" : "RETURN TO HUB [OFFLINE]";
+            SetRow(HubButton, online ? "RETURN TO HUB" : "RETURN TO HUB [OFFLINE]");
         }
 
         string sceneName = SceneManager.GetActiveScene().name;
@@ -813,7 +986,8 @@ public class CabinetMenu : MonoBehaviour
                 ? new[] { FormatTime(manager.ThreeStarTime), FormatTime(manager.TwoStarTime), FormatTime(manager.OneStarTime) }
                 : null;
 
-            LevelStrip.Show(TextColor, LevelManager.GetSavedStars(sceneName), Diamond.CountCollected(sceneName),
+            FindPlace();
+            LevelStrip.Show(InkOf(LevelStrip), _place, LevelManager.GetSavedStars(sceneName), Diamond.CountCollected(sceneName),
                             FormatTime(manager.BestTime), targets);
             return;
         }
@@ -849,6 +1023,8 @@ public class CabinetMenu : MonoBehaviour
     // ------------------------------------------------------------------
     // TOTALS (Chips, Diamonds and Files of the whole game)
     // ------------------------------------------------------------------
+    private Color InkOf(Component part) => OnSlate(part) ? Slate.TextColor : TextColor;
+
     private bool HasTotals => Totals != null && Totals.Length > 0 && Totals[0] != null;
 
     private void FillTotals()
@@ -879,7 +1055,7 @@ public class CabinetMenu : MonoBehaviour
         int toSpend = ShopSave.Balance(SkinCatalog.CurrencyType.Diamonds);
 
         foreach (MenuTotals totals in Totals)
-            if (totals != null) totals.Show(TextColor, chips, chipsMax, diamonds, diamondsMax, toSpend);
+            if (totals != null) totals.Show(InkOf(totals), chips, chipsMax, diamonds, diamondsMax, toSpend);
     }
 
     // ------------------------------------------------------------------
@@ -911,7 +1087,7 @@ public class CabinetMenu : MonoBehaviour
             if (button == null) continue;
 
             bool found = NoteLibrary.IsRecovered(number);
-            _labels[button] = found ? number.ToString("00") : "??";
+            SetRow(button, found ? number.ToString("00") : "??");
             if (!found) _dim.Add(button);
         }
 
@@ -1015,12 +1191,11 @@ public class CabinetMenu : MonoBehaviour
     {
         CC_ELEMENTO player = FindFirstObjectByType<CC_ELEMENTO>();
 
-        // the new page: live ball on the left, list on the right
+        // live ball on the left, list on the right
         if (PowersPanel != null)
         {
-            if (PowersText != null) PowersText.gameObject.SetActive(false);
             PowersPanel.gameObject.SetActive(true);
-            PowersPanel.Show(player, TextColor, ScreenColor, PowersBackButton);
+            PowersPanel.Show(player, Slate);
             return;
         }
 
@@ -1100,22 +1275,36 @@ public class CabinetMenu : MonoBehaviour
     // ------------------------------------------------------------------
     private void FillOptionsPage()
     {
-        SetRow(MasterButton, "MASTER VOLUME   " + GameSettings.Master);
-        SetRow(SfxButton, "SOUND EFFECTS   " + GameSettings.SfxVolume);
-        SetRow(MusicButton, "MUSIC   " + GameSettings.Music);
-        SetRow(FullscreenButton, GameSettings.FullscreenLabel(Screen.fullScreen));
-        SetRow(TimerButton, "LEVEL TIMER   " + OnOff(GameSettings.ShowTimer));
-        SetRow(FlashButton, "FLASHING EFFECTS   " + OnOff(GameSettings.Flashes));
+        SetVolume(MasterButton, MasterWord, GameSettings.Master);
+        SetVolume(SfxButton, SfxWord, GameSettings.SfxVolume);
+        SetVolume(MusicButton, MusicWord, GameSettings.Music);
+        SetFullscreenRow(Screen.fullScreen);
+        SetRow(TimerButton, TimerWord, OnOff(GameSettings.ShowTimer));
+        SetRow(FlashButton, FlashWord, OnOff(GameSettings.Flashes));
 
         _shownSelection = null;   // forces the texts to be rewritten
         RefreshButtonLabels();
     }
 
-    private static string OnOff(bool value) => value ? "ON" : "OFF";
+    private string OnOff(bool value) => value ? OnWord : OffWord;
 
-    private void SetRow(Button button, string label)
+    private void SetVolume(Button button, string label, int value)
     {
-        if (button != null) _labels[button] = label;
+        SetRow(button, label, value.ToString(), (float)value / GameSettings.MaxVolume);
+    }
+
+    // GameSettings gives the name and the value in one text, 3 spaces between them
+    private void SetFullscreenRow(bool full)
+    {
+        string label = GameSettings.FullscreenLabel(full);
+        int cut = label.IndexOf("   ", System.StringComparison.Ordinal);
+        if (cut < 0) SetRow(FullscreenButton, label);
+        else SetRow(FullscreenButton, label.Substring(0, cut), label.Substring(cut + 3));
+    }
+
+    private void SetRow(Button button, string label, string value = "", float bar = -1f)
+    {
+        if (button != null) _labels[button] = new Line { Name = label, Value = value, Bar = bar };
     }
 
     private void ChangeOption(Button row, int step, bool wrap)
@@ -1131,7 +1320,7 @@ public class CabinetMenu : MonoBehaviour
             bool full = !Screen.fullScreen;
             GameSettings.SetFullscreen(full);
             FillOptionsPage();
-            SetRow(FullscreenButton, GameSettings.FullscreenLabel(full));
+            SetFullscreenRow(full);
             _shownSelection = null;
             RefreshButtonLabels();
             return;
