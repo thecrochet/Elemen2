@@ -30,18 +30,21 @@ public static class HubRingBuilder
     private struct Place
     {
         public string Name, Id, Folder, Race;
-        public bool Lobby;
+        public bool Lobby, AfterAnyRace;
         public Vector3 Middle, Landing;       // Landing = on the floor. The ball comes out toward it.
+        public bool FaceBack;                 // the ball and the camera look back at the ring instead
+        public float ThrowUp, SmallSize;      // SmallSize 0 = the one of the prefab
     }
 
     private static readonly Place[] Places =
     {
         new Place { Name = "Ring_Fire", Id = "FIRE", Folder = "World_Fire", Race = FireRacePath,
                     Middle = new Vector3(-120f, 8.5f, 130f), Landing = new Vector3(-123.04f, 4.5f, 133.32f) },
-        new Place { Name = "Ring_Lobby", Id = "LOBBY", Folder = "Lobby", Lobby = true,
-                    Middle = new Vector3(0f, 4f, -13f), Landing = new Vector3(0f, 1f, -8.5f) },
-        new Place { Name = "Ring_Shop", Id = "SHOP", Folder = "Lobby",
-                    Middle = new Vector3(-5.75f, 4f, -55f), Landing = new Vector3(-5.75f, 0f, -59.5f) },
+        new Place { Name = "Ring_Lobby", Id = "LOBBY", Folder = "Lobby", Lobby = true, AfterAnyRace = true,
+                    Middle = new Vector3(0f, 12f, 0f), Landing = new Vector3(0f, 1f, -7.2f),   // the ball slides on to -8.2
+                    FaceBack = true, ThrowUp = 14f, SmallSize = 2.5f },   // looking away, the camera is squeezed against the cube
+        new Place { Name = "Ring_Shop", Id = "SHOP", Folder = "Lobby", AfterAnyRace = true,
+                    Middle = new Vector3(0f, 5.3f, -72f), Landing = new Vector3(0f, 1f, -74f), SmallSize = 2.5f },
     };
 
     [MenuItem("Elemento/Hub/Build Travel Rings")]
@@ -63,7 +66,7 @@ public static class HubRingBuilder
         int missing = 0;
         foreach (Place place in Places)
         {
-            bool there = GameObject.Find(place.Folder).transform.Find(place.Name) != null;
+            bool there = Folder(place.Folder).Find(place.Name) != null;
             if (!there) missing++;
             text.Append(there ? "- keep " : "- CREATE ").Append(place.Folder).Append(" / ").Append(place.Name)
                 .Append(", middle at ").Append(place.Middle.ToString("0.##")).Append('\n');
@@ -89,7 +92,7 @@ public static class HubRingBuilder
         if (AssetDatabase.LoadAssetAtPath<Material>(BurstMaterialPath) == null) return BurstMaterialPath + " is missing.";
         foreach (Place place in Places)
         {
-            if (GameObject.Find(place.Folder) == null) return "The folder " + place.Folder + " is missing in the scene.";
+            if (Folder(place.Folder) == null) return "The folder " + place.Folder + " is missing in the scene.";
             if (place.Race != null && AssetDatabase.LoadAssetAtPath<HubRaceData>(place.Race) == null) return place.Race + " is missing.";
         }
         return null;
@@ -97,12 +100,20 @@ public static class HubRingBuilder
 
     private static bool Exists(string path) => AssetDatabase.LoadMainAssetAtPath(path) != null;
 
+    // A scene folder is a ROOT object. GameObject.Find would also find HUB_LAYOUT/Lobby, and Build Layout deletes what it does not know there.
+    private static Transform Folder(string name)
+    {
+        foreach (GameObject root in EditorSceneManager.GetActiveScene().GetRootGameObjects())
+            if (root.name == name) return root.transform;
+        return null;
+    }
+
     // ------------------------------------------------------------------
     // THE SCENE
     // ------------------------------------------------------------------
     private static void PlaceRing(GameObject prefab, Place place)
     {
-        Transform folder = GameObject.Find(place.Folder).transform;
+        Transform folder = Folder(place.Folder);
         if (folder.Find(place.Name) != null) return;
 
         var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, folder);
@@ -113,9 +124,14 @@ public static class HubRingBuilder
         HubRing ring = go.GetComponent<HubRing>();
         ring.Id = place.Id;
         ring.IsLobby = place.Lobby;
+        ring.AfterAnyRace = place.AfterAnyRace;
         ring.Race = place.Race != null ? AssetDatabase.LoadAssetAtPath<HubRaceData>(place.Race) : null;
 
-        Quaternion facing = Quaternion.LookRotation(Vector3.ProjectOnPlane(place.Landing - place.Middle, Vector3.up));
+        ring.ThrowUp = place.ThrowUp;
+        if (place.SmallSize > 0f) ring.SmallSize = place.SmallSize;
+
+        Vector3 way = Vector3.ProjectOnPlane(place.Landing - place.Middle, Vector3.up);
+        Quaternion facing = Quaternion.LookRotation(place.FaceBack ? -way : way);
         ring.Exit.rotation = facing;
         ring.Landing.SetPositionAndRotation(place.Landing + Vector3.up * 0.05f, facing);
 

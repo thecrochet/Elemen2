@@ -11,7 +11,8 @@ using UnityEngine;
 // THE END OF ITS RACE: HubRace shows it during the race, above the big spark. Born() the first time (then it never wakes up again),
 // ComeBack() when it was won before. It cannot catch the ball before the race is over.
 //
-// Race empty = always lit (the lobby, the shop). A new ring is only one more object: every ring adds itself to All.
+// Race empty = always lit, or with "After Any Race" (the lobby, the shop): nothing until one hub race is won, then lit, with no animation.
+// A new ring is only one more object: every ring adds itself to All.
 // The catch zone is a distance from the middle, not a collider: a hidden ring has nothing that could trigger.
 //
 // THE TRIP belongs to HubMap: a ring only says when a ball jumps in (HubMap.Open), and throws the ball out when asked (ThrowOut), to "Landing":
@@ -28,8 +29,10 @@ public class HubRing : MonoBehaviour
     public string Id = "FIRE";
     [Tooltip("The ring of the lobby: every other ring leads to it. Only one.")]
     public bool IsLobby;
-    [Tooltip("The race that must be won. Empty = always lit.")]
+    [Tooltip("The race that must be won. Empty = always lit (see After Any Race).")]
     public HubRaceData Race;
+    [Tooltip("Only with Race empty: nothing is shown until ONE race of the hub is won, whatever the world (a HubRacePortal in the scene).")]
+    public bool AfterAnyRace;
     [Tooltip("Nothing is shown before this lock is revealed. Found by itself (Race > Lock Id) if empty.")]
     public HubLock Lock;
 
@@ -168,8 +171,9 @@ public class HubRing : MonoBehaviour
 
         _block = new MaterialPropertyBlock();
 
-        // won before (or no race): lit at once, no animation
-        _power = Race == null || Race.HasBest ? Power.Lit : Power.Dead;
+        // won before (or nothing to win): lit at once, no animation
+        bool won = Race != null ? Race.HasBest : !AfterAnyRace || AnyRaceWon();
+        _power = won ? Power.Lit : Power.Dead;
         _shown = Allowed(Racing()) && CanShow();
         _size = WantedSize();
         _ready = true;
@@ -222,6 +226,8 @@ public class HubRing : MonoBehaviour
                 _power = Power.Waking;
                 _wake = -WakeDelay;
             }
+            // far from the finish of the race: lit at once, nothing to see
+            else if (_power == Power.Dead && Race == null && AnyRaceWon()) _power = Power.Lit;
         }
 
         bool allowed = Allowed(racing);
@@ -305,6 +311,15 @@ public class HubRing : MonoBehaviour
 
         for (int i = 0; i < _portals.Length; i++)
             if (_portals[i] != null && _portals[i].Scripted) return true;
+
+        return false;
+    }
+
+    // reads the save: only at the start and when a race is over, never every frame
+    private bool AnyRaceWon()
+    {
+        for (int i = 0; i < _portals.Length; i++)
+            if (_portals[i] != null && _portals[i].Data != null && _portals[i].Data.HasBest) return true;
 
         return false;
     }

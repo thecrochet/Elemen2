@@ -15,7 +15,7 @@ using UnityEngine.UI;
 // THE TRIP, when a ball jumps into a lit ring (HubRing calls Open):
 //   1) IN       arcs pull the ball to the middle of the ring, it comes apart, the light fills the picture
 //   2) CHOOSE   the map. Stick, d-pad, arrows or WASD: the frame jumps to a ring. A / Enter / Space: go. B / Esc: back out of the same ring.
-//               Only one other lit ring: no choice, it goes at once
+//               It always waits for one of these, even with only one other lit ring.
 //   3) CURRENT  a flash runs along the traces, through the CPU
 //   4) OUT      the other ring throws the ball, its skin comes back during the fall
 //
@@ -159,8 +159,7 @@ public class HubMap : MonoBehaviour
     private Vector3 _pulledFrom;
     private float _lightLeft;
     private float _sparksLeft;
-    private bool _only;
-    private bool _released;          // the buttons that choose were let go once
+    private bool _released;         // the buttons that choose were let go once
     private Vector2 _heldDirection;
     private float _nextRepeat;
 
@@ -359,14 +358,9 @@ public class HubMap : MonoBehaviour
         _released = false;
         _heldDirection = Vector2.zero;
         _lightLeft = 1f;
-        _only = OnlyOne();
-        if (_only) StartCurrent();
-        else
-        {
-            _beat = Beat.Choose;
-            _time = 0f;
-            if (Keys != null) Keys.enabled = true;
-        }
+        _beat = Beat.Choose;
+        _time = 0f;
+        if (Keys != null) Keys.enabled = true;
     }
 
     // 2. MAP: the ball waits on its ring
@@ -575,11 +569,6 @@ public class HubMap : MonoBehaviour
         for (int i = 0; i < HubRing.All.Count; i++)
             if (HubRing.All[i] != not && HubRing.All[i].IsLit) return HubRing.All[i];
         return null;
-    }
-
-    private bool OnlyOne()
-    {
-        return _roads.Count <= 2;
     }
 
     // from a world or the shop: the lobby. From the lobby: the last ring he left.
