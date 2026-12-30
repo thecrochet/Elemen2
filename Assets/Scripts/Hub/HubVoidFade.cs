@@ -13,6 +13,8 @@ using UnityEngine.InputSystem;
 //   3) REFORM    motes gather, the squares close from the bottom up, the controls come back before the end
 //
 // It starts when the ball falls over the void and nothing can save it any more (see CanStillLand), or past Fade Line Y.
+// TravelTo uses the same three beats to go from one world to another, with its own times and the color of that world.
+//
 // Whatever interrupts it (disabled, error, scene change): the return is finished, the ball is whole, the controls are back.
 [DefaultExecutionOrder(50)]
 [DisallowMultipleComponent]
@@ -66,6 +68,20 @@ public class HubVoidFade : MonoBehaviour
     [Tooltip("The controls come back this long after the reform starts (before the ball is whole).")]
     [Min(0f)] public float ControlBack = 0.35f;
 
+    [Header("Trip to another world (from the level list). The fall in the void does not use these.")]
+    [Min(0.05f)] public float TripDissolveTime = 0.5f;
+    [Tooltip("Seconds between the last square of the ball and the first one coming back.")]
+    [Min(0.02f)] public float TripTravelTime = 0.3f;
+    [Min(0.05f)] public float TripReformTime = 0.6f;
+    [Tooltip("The controls come back this long after the reform starts.")]
+    [Min(0f)] public float TripControlBack = 0.35f;
+    [Tooltip("How dark the picture gets. 1 = the dip color alone.")]
+    [Range(0f, 1f)] public float TripDipDarkness = 0.92f;
+    [Tooltip("How much of the world's color the dip takes. 0 = the usual dark, 1 = the plain color.")]
+    [Range(0f, 1f)] public float TripDipTint = 0.18f;
+    [Tooltip("Extra seconds in the dark when the ball leaves a ceiling: the camera turns the right way up behind it.")]
+    [Min(0f)] public float TripFlippedHold = 0.6f;
+
     [Header("Camera")]
     [Tooltip("How much of the ball's soft sinking the camera follows. 0 = it stops with the character, 1 = it sinks with the ball.")]
     [Range(0f, 1f)] public float CameraSinkShare = 0.6f;
@@ -92,6 +108,9 @@ public class HubVoidFade : MonoBehaviour
 
     public bool IsRunning => _beat != Beat.None;
 
+    // a trip to another world (not a fall), until the player has the controls again
+    public bool IsTravelling => IsRunning && _trip && _controlsOff;
+
     // 0 = whole, 1 = gone (for tests and screenshots)
     public float Amount { get; private set; }
 
@@ -104,6 +123,16 @@ public class HubVoidFade : MonoBehaviour
     private float _dipTime = -1f;   // since the dip started (-1 = no dip)
     private bool _returned;         // the character is back at its return point
     private bool _ownsRespawn;      // RespawnManager is waiting for us
+
+    // the trip to another world
+    private bool _trip;
+    private Transform _tripPoint;   // null = already there
+    private Color _tripColor;
+    private Action _tripArrived;
+    private float _extraHold;       // more time in the dark (left from a ceiling)
+    private bool _turning;          // the camera is still turning the right way up
+    private UnityEngine.UI.Graphic _dipImage;
+    private Color _dipColor;
 
     private KinematicCharacterMotor _motor;
     private BallVisuals _visuals;
@@ -157,6 +186,8 @@ public class HubVoidFade : MonoBehaviour
         if (Dip != null)
         {
             _dipCanvas = Dip.GetComponent<Canvas>();
+            _dipImage = Dip.GetComponentInChildren<UnityEngine.UI.Graphic>(true);
+            if (_dipImage != null) _dipColor = _dipImage.color;
             ShowDip(0f);
         }
 
@@ -220,6 +251,71 @@ public class HubVoidFade : MonoBehaviour
         return true;
     }
 
+    // ------------------------------------------------------------------
+    // CALLED BY HubArrival: a trip to another world. It is not a death: nobody is told, nothing is counted.
+    // false = not now (an unlock shot, the title, already dead): the caller places the ball itself.
+    // ------------------------------------------------------------------
+    public bool TravelTo(Transform point, Color color, Action arrived = null)
+    {
+        if (point == null || Player == null || !isActiveAndEnabled) return false;
+
+        if (IsRunning) Cancel();   // the end of an earlier return: finish it first
+        if (Busy() || Player.CurrentState == CharacterState.Dead) return false;
+
+        _trip = true;
+        _tripPoint = point;
+        _tripColor = color;
+        _tripColor.a = 1f;
+        _tripArrived = arrived;
+        _extraHold = Player.IsGravityFlipped ? TripFlippedHold : 0f;
+        _turning = _extraHold > 0f;
+        _fallVelocity = Vector3.zero;
+
+        try
+        {
+            Begin();
+            Player.Die(true);   // only to hold it still: no sound, no burst, and RespawnManager does not know
+
+            if (_dipImage != null)
+            {
+                Color tint = Color.Lerp(_dipColor, _tripColor, TripDipTint);
+                tint.a = _dipColor.a;
+                _dipImage.color = tint;
+            }
+
+            PlayClip(DissolveClip, DissolveVolume);
+            PlayDissolve();
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e, this);
+            Cancel();
+        }
+        return true;
+    }
+
+    // The ball is at the new place from here on, whatever happens next
+    private void FinishTrip()
+    {
+        Transform point = _tripPoint;
+        _tripPoint = null;
+        if (point == null || s_quitting || Player == null || !Player.gameObject.scene.isLoaded) return;
+
+        CameraHome();
+        HubTravel.Place(Player, point);
+        CutCamera();
+    }
+
+    private void EndTrip()
+    {
+        _trip = false;
+        _tripPoint = null;
+        _tripArrived = null;
+        _extraHold = 0f;
+        _turning = false;
+        if (_dipImage != null) _dipImage.color = _dipColor;
+    }
+
     // Ends the fade now, whatever the beat. The return is always finished first, then everything is given back.
     public void Cancel()
     {
@@ -230,9 +326,11 @@ public class HubVoidFade : MonoBehaviour
 
         // each step on its own: a broken one must never leave the ball dead, hidden or without controls
         Safely(FinishReturn);
+        Safely(FinishTrip);
         Safely(EndVisuals);
         Safely(CameraHome);
         Safely(EndExtras);
+        Safely(EndTrip);
         ControlsOn();
     }
 
@@ -300,7 +398,8 @@ public class HubVoidFade : MonoBehaviour
 
         if (_beat == Beat.Dissolve)
         {
-            Amount = Mathf.Clamp01(_time / DissolveTime);
+            float dissolve = _trip ? TripDissolveTime : DissolveTime;
+            Amount = Mathf.Clamp01(_time / dissolve);
 
             // the speed of the fall dies away softly (only what we draw: the character has stopped)
             Vector3 sink = _fallVelocity * (SinkEase * (1f - Mathf.Exp(-_time / SinkEase)));
@@ -309,7 +408,7 @@ public class HubVoidFade : MonoBehaviour
             if (HubLightDirector.Instance != null) HubLightDirector.Instance.HaloScale = 1f - Mathf.SmoothStep(0f, 1f, Amount);
             if (DissolveEffect != null && _visuals != null) DissolveEffect.transform.position = _visuals.DrawnCenter;
 
-            if (_time < DissolveTime) return;
+            if (_time < dissolve) return;
             _beat = Beat.Travel;
             _time = 0f;
             _dipTime = 0f;
@@ -318,21 +417,28 @@ public class HubVoidFade : MonoBehaviour
         else if (_beat == Beat.Travel)
         {
             if (!_returned && _dipTime >= DipIn) ComeBack();
-            if (_returned && _time >= TravelTime) StartReform();
+            else if (_turning && _dipTime >= DipIn + _extraHold)
+            {
+                // HubCameraFlip has turned the camera's orbit the right way up: cut again, ONCE (a cut while it turns gives a wrong height)
+                _turning = false;
+                CutCamera();
+            }
+            if (_returned && _time >= (_trip ? TripTravelTime : TravelTime) + _extraHold) StartReform();
         }
         else
         {
-            Amount = 1f - Mathf.Clamp01(_time / ReformTime);
+            float reform = _trip ? TripReformTime : ReformTime;
+            Amount = 1f - Mathf.Clamp01(_time / reform);
             _visuals?.SetFade(Amount, Vector3.zero);
             if (HubLightDirector.Instance != null) HubLightDirector.Instance.HaloScale = Mathf.SmoothStep(0f, 1f, 1f - Amount);
 
-            if (_controlsOff && _time >= ControlBack && !ShotPlaying())
+            if (_controlsOff && _time >= (_trip ? TripControlBack : ControlBack) && !ShotPlaying())
             {
                 Vfx.SetPower(Player.CurrentPower);   // the small sparks around the ball
                 ControlsOn();
             }
 
-            if (_time >= ReformTime && !_controlsOff && _dipTime < 0f) Cancel();   // the normal end: all is already back
+            if (_time >= reform && !_controlsOff && _dipTime < 0f) Cancel();   // the normal end: all is already back
         }
     }
 
@@ -361,7 +467,11 @@ public class HubVoidFade : MonoBehaviour
         Begin();
         _beat = Beat.Dissolve;
         PlayClip(DissolveClip, DissolveVolume);
+        PlayDissolve();
+    }
 
+    private void PlayDissolve()
+    {
         if (DissolveEffect != null && _visuals != null)
         {
             // "up" for the ball: the squares drift away from its gravity
@@ -393,7 +503,8 @@ public class HubVoidFade : MonoBehaviour
         Amount = 1f;
         CameraHome();
 
-        RespawnManager.Instance.FinishQuietFall();
+        if (_trip) FinishTrip();
+        else RespawnManager.Instance.FinishQuietFall();
         Vfx.StopLoops();   // the small sparks wait for the ball
 
         if (_visuals != null)
@@ -417,6 +528,10 @@ public class HubVoidFade : MonoBehaviour
         _beat = Beat.Reform;
         _time = 0f;
         PlayClip(ReformClip, ReformVolume);
+
+        Action arrived = _tripArrived;
+        _tripArrived = null;
+        arrived?.Invoke();
     }
 
     private bool Shrinks(Material skin)
@@ -432,6 +547,7 @@ public class HubVoidFade : MonoBehaviour
         Color color = FallbackColor;
         if (skin != null && skin.HasProperty(RimId)) color = skin.GetColor(RimId);
         else if (skin != null && skin.HasProperty(RimGlowId)) color = skin.GetColor(RimGlowId);
+        if (_trip) color = _tripColor;   // the world you go to
 
         // HDR to a plain color: the glow is in the particle material
         color /= Mathf.Max(1f, color.maxColorComponent);
@@ -615,9 +731,9 @@ public class HubVoidFade : MonoBehaviour
         if (_dipTime < 0f) return;
         _dipTime += dt;
 
-        float back = _dipTime - DipIn - DipHold;
+        float back = _dipTime - DipIn - DipHold - _extraHold;
         float dark = back <= 0f ? Mathf.Clamp01(_dipTime / DipIn) : 1f - Mathf.Clamp01(back / DipOut);
-        ShowDip(DipDarkness * Mathf.SmoothStep(0f, 1f, dark));
+        ShowDip((_trip ? TripDipDarkness : DipDarkness) * Mathf.SmoothStep(0f, 1f, dark));
         if (back >= DipOut) _dipTime = -1f;
     }
 

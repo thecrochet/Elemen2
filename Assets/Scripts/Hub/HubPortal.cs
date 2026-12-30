@@ -28,8 +28,15 @@ public class HubPortal : MonoBehaviour
 
         if (!other.TryGetComponent(out CC_ELEMENTO player)) return;
 
+        // arriving from another world: the list stays closed until the player rolls in by himself
+        if (HubVoidFade.Instance != null && HubVoidFade.Instance.IsTravelling) return;
+
         if (LevelSelectTerminal.Instance != null)
+        {
+            // rolling in once = this world is reached for good (HubTravel). The secret door is not a world to travel to.
+            if (HubArrival.Instance != null && HubArrival.Instance.IndexOf(World) >= 0) HubTravel.MarkReached(World);
             LevelSelectTerminal.Instance.Open(World, player);
+        }
         else
             Debug.LogWarning("HubPortal: no LevelSelectTerminal in the scene.", this);
     }

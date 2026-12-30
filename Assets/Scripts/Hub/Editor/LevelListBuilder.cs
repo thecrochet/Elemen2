@@ -58,6 +58,12 @@ public static class LevelListBuilder
     private static readonly Color Faint = new Color(0.85f, 0.87f, 0.9f, 0.55f);
     private static readonly Color LabelColor = new Color(0.88f, 0.9f, 0.93f, 0.85f);
     private const float MarksMissingAlpha = 0.8f;
+    // the marks of the worlds, on the row of the alert line
+    private const float WorldBarX = -230f;
+    private const float WorldBarY = 455f;
+    private const int WorldCount = 5;
+    private const string ArrivalName = "ArrivalTitle";
+
     private static readonly Color Accent = new Color(1f, 0.45f, 0.25f, 1f);   // replaced by the world color at runtime
 
     private static TMP_FontAsset s_title, s_text, s_mono;
@@ -124,7 +130,10 @@ public static class LevelListBuilder
         if (existing != null) list.Append("- DELETE the old ").Append(RootName).Append(" (built by this tool) and build it again\n");
         list.Append("- CREATE ").Append(RootName).Append(": panel brackets, Alert, Title (glow), Subtitle, lines, column labels,\n")
             .Append("    ... more above / below, ").Append(pool).Append(" small rows, the big Focus row (brackets, halo, glow),\n")
-            .Append("    Status, Keys, world totals (Chips / Diamonds / Atoms with bars)\n")
+            .Append("    Status, Keys, world totals (Chips / Diamonds / Atoms with bars),\n")
+            .Append("    the marks of the ").Append(WorldCount).Append(" worlds with their key hints, the color wash\n")
+            .Append(contents.transform.Find(ArrivalName) != null ? "- DELETE and build again " : "- CREATE ")
+            .Append(ArrivalName).Append(" (beside the panel): the world title shown after a trip\n")
             .Append("- Wire every slot of LevelSelectTerminal\n")
             .Append("- No material, texture or other asset is created. Fonts: Montserrat Bold / Medium, ShareTechMono.\n\n")
             .Append("The prefab is saved at once (use git to go back).");
@@ -134,6 +143,8 @@ public static class LevelListBuilder
         if (!ask) Debug.Log("Build Level List (confirmed by the user in the chat):\n" + list);
 
         if (existing != null) Object.DestroyImmediate(existing.gameObject);
+        Transform oldArrival = contents.transform.Find(ArrivalName);
+        if (oldArrival != null) Object.DestroyImmediate(oldArrival.gameObject);
         if (oldText != null) oldText.gameObject.SetActive(false);
 
         // the panel: full screen, see-through
@@ -153,6 +164,7 @@ public static class LevelListBuilder
         ApplyLook(terminal);
         s_tinted = new List<Graphic>();
         BuildScreen(terminal, panel, pool);
+        BuildArrival(terminal, contents.transform);
         terminal.PanelImage = panelImage;
         terminal.Tinted = s_tinted.ToArray();
         EditorUtility.SetDirty(terminal);
@@ -227,24 +239,44 @@ public static class LevelListBuilder
 
         Dashes("TopDashes", root, new Vector2(Left, 262f), 1060f);
 
-        // column labels, always visible
-        Label("LabelLevel", root, new Vector2(NameLeft, LabelsY), 200f, "LEVEL", TextAlignmentOptions.Left);
-        Label("LabelChips", root, new Vector2(ChipsX - 80f, LabelsY), 160f, "CHIPS", TextAlignmentOptions.Center);
-        Label("LabelDiamonds", root, new Vector2(DiamondsX - 80f, LabelsY), 160f, "DIAMONDS", TextAlignmentOptions.Center);
-        Label("LabelAtom", root, new Vector2(AtomX - 60f, LabelsY), 120f, "ATOM", TextAlignmentOptions.Center);
-        Label("LabelBest", root, new Vector2(BestX, LabelsY), 160f, "BEST", TextAlignmentOptions.Left);
+        // the marks of the worlds: only shown once 2 worlds are reached
+        RectTransform bar = Node("WorldBar", root, new Vector2(WorldBarX, WorldBarY), new Vector2(480f, 34f));
+        terminal.WorldBar = bar.gameObject;
+        terminal.PreviousHint = Label("Previous", bar, new Vector2(-220f, 0f), 110f, terminal.PreviousKeys, TextAlignmentOptions.Right, Ink);
+        terminal.NextHint = Label("Next", bar, new Vector2(110f, 0f), 110f, terminal.NextKeys, TextAlignmentOptions.Left, Ink);
+        terminal.WorldMarks = new SectorMarks[WorldCount];
+        for (int i = 0; i < WorldCount; i++)
+            terminal.WorldMarks[i] = Marks("World" + i, bar, new Vector2((i - (WorldCount - 1) * 0.5f) * 36f, 0f), SectorMarks.MarkShape.Square, 1, 15f);
+
+        // all that a world shows only once it is reached
+        RectTransform reached = Stretch("ReachedOnly", root);
+        terminal.ReachedOnly = reached.gameObject;
+
+        // column labels
+        Label("LabelLevel", reached, new Vector2(NameLeft, LabelsY), 200f, "LEVEL", TextAlignmentOptions.Left);
+        Label("LabelChips", reached, new Vector2(ChipsX - 80f, LabelsY), 160f, "CHIPS", TextAlignmentOptions.Center);
+        Label("LabelDiamonds", reached, new Vector2(DiamondsX - 80f, LabelsY), 160f, "DIAMONDS", TextAlignmentOptions.Center);
+        Label("LabelAtom", reached, new Vector2(AtomX - 60f, LabelsY), 120f, "ATOM", TextAlignmentOptions.Center);
+        Label("LabelBest", reached, new Vector2(BestX, LabelsY), 160f, "BEST", TextAlignmentOptions.Left);
+
+        // the part that slides sideways when the world changes: the hints and the rows
+        RectTransform area = Stretch("ListArea", reached);
+        terminal.ListArea = area;
+        terminal.ListGroup = area.gameObject.AddComponent<CanvasGroup>();
+        terminal.ListGroup.blocksRaycasts = false;
+        terminal.ListGroup.interactable = false;
 
         // the hints start where the level names start
-        terminal.MoreAbove = Label("MoreAbove", root, new Vector2(NameLeft, MoreAboveY), 300f, "... more above", TextAlignmentOptions.Left, Faint);
-        terminal.MoreBelow = Label("MoreBelow", root, new Vector2(NameLeft, MoreBelowY), 300f, "... more below", TextAlignmentOptions.Left, Faint);
+        terminal.MoreAbove = Label("MoreAbove", area, new Vector2(NameLeft, MoreAboveY), 300f, "... more above", TextAlignmentOptions.Left, Faint);
+        terminal.MoreBelow = Label("MoreBelow", area, new Vector2(NameLeft, MoreBelowY), 300f, "... more below", TextAlignmentOptions.Left, Faint);
 
         // the rows: small ones first, the big one on top of them
-        RectTransform rows = Stretch("Rows", root);
+        RectTransform rows = Stretch("Rows", area);
         terminal.Rows = new LevelRow[pool];
         for (int i = 0; i < pool; i++)
             terminal.Rows[i] = CompactRow("Row" + i.ToString("00"), rows, terminal);
 
-        terminal.Focus = FocusRow("Focus", root, terminal);
+        terminal.Focus = FocusRow("Focus", area, terminal);
 
         // footer, bottom-left
         Dashes("BottomDashes", root, new Vector2(Left, -334f), 1060f);
@@ -255,10 +287,34 @@ public static class LevelListBuilder
         terminal.KeysText.text = "ENTER / A = EXECUTE      ESC / B = BACK";
 
         // world totals, bottom-right
-        Text("TotalsLabel", root, new Vector2(560f, -350f), new Vector2(320f, 24f), s_mono, 18f, TextAlignmentOptions.Left, LabelColor).text = "WORLD TOTALS";
-        terminal.ChipsTotal = Total("Chips", root, -384f, out terminal.ChipsBar, SectorMarks.MarkShape.Chip, null);
-        terminal.DiamondsTotal = Total("Diamonds", root, -420f, out terminal.DiamondsBar, SectorMarks.MarkShape.Diamond, null);
-        terminal.AtomsTotal = Total("Atoms", root, -456f, out terminal.AtomsBar, SectorMarks.MarkShape.Square, terminal);
+        Text("TotalsLabel", reached, new Vector2(560f, -350f), new Vector2(320f, 24f), s_mono, 18f, TextAlignmentOptions.Left, LabelColor).text = "WORLD TOTALS";
+        terminal.ChipsTotal = Total("Chips", reached, -384f, out terminal.ChipsBar, SectorMarks.MarkShape.Chip, null);
+        terminal.DiamondsTotal = Total("Diamonds", reached, -420f, out terminal.DiamondsBar, SectorMarks.MarkShape.Diamond, null);
+        terminal.AtomsTotal = Total("Atoms", reached, -456f, out terminal.AtomsBar, SectorMarks.MarkShape.Square, terminal);
+
+        // on top of everything: the color of the new world washes over the screen
+        Image wash = MakeGraphic<Image>("Wash", root, Vector2.zero, Vector2.zero);
+        wash.rectTransform.anchorMin = Vector2.zero;
+        wash.rectTransform.anchorMax = Vector2.one;
+        wash.color = new Color(Accent.r, Accent.g, Accent.b, 0f);
+        wash.enabled = false;
+        terminal.Wash = wash;
+    }
+
+    // the title of the world, in the upper middle of the screen after a trip. Outside the panel: the list is closed then.
+    private static void BuildArrival(LevelSelectTerminal terminal, Transform canvas)
+    {
+        RectTransform rect = Node(ArrivalName, canvas, new Vector2(0f, 250f), new Vector2(1400f, 120f));
+        terminal.ArrivalGroup = rect.gameObject.AddComponent<CanvasGroup>();
+        terminal.ArrivalGroup.blocksRaycasts = false;
+        terminal.ArrivalGroup.interactable = false;
+
+        TMP_Text title = Text("Title", rect, new Vector2(-700f, 0f), new Vector2(1400f, 110f), s_title, 84f, TextAlignmentOptions.Center, Ink);
+        title.fontSharedMaterial = s_titleGlow;
+        title.characterSpacing = 40f;
+        title.text = "OVERHEAT";
+        terminal.ArrivalText = title;
+        rect.gameObject.SetActive(false);
     }
 
     private static TMP_Text Total(string name, Transform parent, float y, out RectTransform fill,

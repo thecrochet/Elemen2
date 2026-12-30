@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using KinematicCharacterController;
 using TMPro;
@@ -9,7 +10,10 @@ using UnityEngine.UI;
 // keys bottom-left, the world's totals bottom-right. Built by Elemento > UI > Build Level List (TerminalCanvas.prefab).
 // Put this on an object that stays ACTIVE (the Canvas), and give it the panel to show and hide.
 //
-// Controls: up/down (arrows, W/S, d-pad, left stick), Enter/Space/A = run, Esc/Backspace/B = back.
+// Controls: up/down (arrows, W/S, d-pad, left stick), Enter/Space/A = run, Esc/Backspace/B = back,
+// Q/E or LB/RB = change world, once 2 worlds are reached (HubTravel). The worlds and their order are HubArrival.Returns.
+// Back while another reached world is on screen moves the ball to that world's portal: the key line says it before.
+// A world that is not reached shows its title only, in grey: it can be neither entered nor travelled to.
 // While it is open the game is frozen (Time.timeScale = 0), so the ball ignores the buttons,
 // and the pause menu (CabinetMenu) is switched off, so Esc only closes this screen.
 // Everything moves with unscaled time. Progress is read once when the screen opens (LevelProgress).
@@ -45,6 +49,24 @@ public class LevelSelectTerminal : MonoBehaviour
     public ProgressIconGraphic AtomsIcon;
     [Tooltip("Brackets, lines, icons and bars: they take the world's color and keep their own transparency.")]
     public Graphic[] Tinted;
+
+    [Header("Change world (filled by the builder)")]
+    [Tooltip("Everything a world shows only once it is reached: rows, column labels, totals.")]
+    public GameObject ReachedOnly;
+    [Tooltip("The rows: they slide sideways when the world changes.")]
+    public RectTransform ListArea;
+    public CanvasGroup ListGroup;
+    [Tooltip("Full screen image: the new world's color washes over the screen.")]
+    public Graphic Wash;
+    [Tooltip("The marks and their key hint. Hidden while only one world is reached.")]
+    public GameObject WorldBar;
+    [Tooltip("One mark per world, in the order of HubArrival.Returns.")]
+    public SectorMarks[] WorldMarks;
+    public TMP_Text PreviousHint;
+    public TMP_Text NextHint;
+    [Tooltip("The world title shown when the ball arrives from another world (outside the panel).")]
+    public CanvasGroup ArrivalGroup;
+    public TMP_Text ArrivalText;
 
     [Header("List")]
     [Tooltip("Small rows shown at once. An even number is rounded up to the next odd one, so the selection stays in the middle.")]
@@ -98,6 +120,40 @@ public class LevelSelectTerminal : MonoBehaviour
     [Tooltip("Blink speed of the '>' (0 = always on).")]
     [Min(0f)] public float CursorBlink = 0.4f;
 
+    [Header("Change world")]
+    [Tooltip("Time of the slide and of the color wash (unscaled seconds). A new press during it counts at once.")]
+    [Min(0f)] public float ChangeTime = 0.2f;
+    [Tooltip("How far the list slides in from (canvas units).")]
+    [Min(0f)] public float ChangeSlide = 260f;
+    [Tooltip("Strength of the color wash at its start. None when Flashes is OFF in the Options.")]
+    [Range(0f, 1f)] public float WashAlpha = 0.16f;
+    [Tooltip("Size of the mark of the world on screen (the others are 1).")]
+    [Min(1f)] public float MarkOnScreenScale = 1.5f;
+    [Tooltip("Brightness of the reached worlds that are not on screen.")]
+    [Range(0f, 1f)] public float MarkOtherAlpha = 0.55f;
+
+    [Header("A world that is not reached")]
+    public Color UnreachedColor = new Color(0.5f, 0.52f, 0.57f, 1f);
+    public string UnreachedStatus = "SECTOR NOT DISCOVERED";
+    [Tooltip("The small line above the title.")]
+    public string UnreachedAlert = "SYSTEM ALERT // ???";
+    [Tooltip("The line under the title. Empty = nothing.")]
+    public string UnreachedSubtitle = "";
+
+    [Header("Key line")]
+    [Tooltip("The '/' takes the world's color.")]
+    public string ExecuteKeys = "ENTER / A = EXECUTE";
+    public string BackKeys = "ESC / B = BACK";
+    [Tooltip("{title} = the world you would travel to.")]
+    public string TravelKeys = "ESC / B = TRAVEL TO {title}";
+    public string PreviousKeys = "< Q / LB";
+    public string NextKeys = "E / RB >";
+
+    [Header("Arrival title")]
+    [Tooltip("Seconds the world title stays on arrival, fades included.")]
+    [Min(0f)] public float ArrivalTime = 1.1f;
+    [Min(0.01f)] public float ArrivalFade = 0.2f;
+
     [Header("Testing")]
     [Tooltip("Ignore the 'finish the previous level first' rule.")]
     public bool DebugUnlockAll = false;
@@ -114,6 +170,22 @@ public class LevelSelectTerminal : MonoBehaviour
     private static readonly int OutlineWidthId = Shader.PropertyToID("_OutlineWidth");
 
     private WorldData _world;
+    private WorldData _home;         // the world of the portal the ball stands at
+    private bool _reached;           // the world on screen is reached
+    private HubArrival _arrival;
+    private bool[] _reachedWorlds = new bool[0];   // same order as HubArrival.Returns, read once when the list opens
+    private int _worldIndex = -1;    // in Returns. -1 = a world without a point (the secret door): it stays alone
+    private bool _canChange;         // at least 2 worlds are reached
+    private bool _canLand;           // there is a floor at the point of the world on screen
+
+    private bool _changing;
+    private float _changeStart;
+    private float _changeFrom;       // where the list slides in from
+
+    private WorldData _travelTo;     // Back was pressed on another world: the trip starts once the time runs again
+    private float _arrivalShown = -1f;   // seconds since the arrival title is up (-1 = off)
+    private Action _showArrival;     // made once, no garbage per trip
+
     private LevelProgress.Level[] _levels = new LevelProgress.Level[0];
     private string[] _names = new string[0];
     private string[] _times = new string[0];
@@ -145,10 +217,14 @@ public class LevelSelectTerminal : MonoBehaviour
 
         if (Panel != null)
             Panel.SetActive(false);
+        if (ArrivalGroup != null)
+            ArrivalGroup.gameObject.SetActive(false);
+        _showArrival = ShowArrival;
 
         // own copies of the glow materials, so the world color never changes the shared assets
         _titleMaterial = CloneMaterial(TitleText);
         _focusMaterial = CloneMaterial(Focus != null ? Focus.Name : null);
+        if (ArrivalText != null && _titleMaterial != null) ArrivalText.fontSharedMaterial = _titleMaterial;   // same clean glow, same color
 
         if (Focus == null || Rows == null || Rows.Length == 0)
             Debug.LogWarning("LevelSelectTerminal: rows are missing. Run Elemento > UI > Build Level List.", this);
@@ -197,13 +273,11 @@ public class LevelSelectTerminal : MonoBehaviour
         if (player != null && player.TryGetComponent(out KinematicCharacterMotor motor))
             motor.BaseVelocity = Vector3.zero;
 
-        _world = world;
-        ReadWorld();
-
-        _selected = LastRow.TryGetValue(world.name, out int row) ? Mathf.Clamp(row, 0, Count - 1) : NewestOpenLevel();
-        _shown = _selected;
-        _sliding = false;
-        _heldDirection = 0;
+        HideArrival();
+        _home = world;
+        ReadReached();
+        ShowWorld(world);
+        EndChange();
         _openedFrame = Time.frameCount;
         IsOpen = true;
 
@@ -217,6 +291,160 @@ public class LevelSelectTerminal : MonoBehaviour
         DrawScreen();
         Layout();
         Sfx.Play(SfxType.MenuOpen);
+    }
+
+    // ------------------------------------------------------------------
+    // CHANGE WORLD
+    // ------------------------------------------------------------------
+    // reads once which worlds are reached
+    private void ReadReached()
+    {
+        _arrival = HubArrival.Instance;
+        _worldIndex = _arrival != null ? _arrival.IndexOf(_home) : -1;
+        _canChange = false;
+        if (_worldIndex < 0) return;
+
+        HubArrival.Return[] worlds = _arrival.Returns;
+        if (_reachedWorlds.Length != worlds.Length) _reachedWorlds = new bool[worlds.Length];
+
+        int count = 0;
+        for (int i = 0; i < worlds.Length; i++)
+        {
+            // the ball stands at the portal of this one: it is reached whatever the save says
+            _reachedWorlds[i] = i == _worldIndex || (!PreviewFreshSave && worlds[i] != null && HubTravel.IsReached(worlds[i].World));
+            if (_reachedWorlds[i]) count++;
+        }
+        _canChange = count >= 2;
+    }
+
+    // this world becomes the one on screen (its row too). DrawScreen and Layout come after.
+    private void ShowWorld(WorldData world)
+    {
+        _world = world;
+        _reached = _worldIndex < 0 || _reachedWorlds[_worldIndex];
+        _selected = 0;
+        _canLand = _reached && _arrival != null && _arrival.CanLand(world);
+
+        if (_reached)
+        {
+            ReadWorld();
+            _selected = LastRow.TryGetValue(world.name, out int row) ? Mathf.Clamp(row, 0, Count - 1) : NewestOpenLevel();
+        }
+
+        _shown = _selected;
+        _sliding = false;
+        _heldDirection = 0;
+    }
+
+    private void ChangeWorld(int step)
+    {
+        if (!_canChange) return;
+
+        // the next entry that has a world and a point (it wraps around)
+        HubArrival.Return[] worlds = _arrival.Returns;
+        int next = _worldIndex;
+        do next = (next + step + worlds.Length) % worlds.Length;
+        while (next != _worldIndex && (worlds[next] == null || worlds[next].World == null || worlds[next].Point == null));
+        if (next == _worldIndex) return;
+
+        if (_reached) LastRow[_world.name] = _selected;
+        _worldIndex = next;
+        ShowWorld(worlds[next].World);
+        DrawScreen();
+        Layout();
+
+        // everything is already the new world: only the picture still moves, so the next press counts at once
+        _changing = ChangeTime > 0f;
+        _changeStart = Time.unscaledTime;
+        _changeFrom = ChangeSlide * step;
+        if (_changing) DrawChange(0f);
+        else EndChange();
+        Sfx.Play(SfxType.MenuMove);
+    }
+
+    // t: 0 = the change starts, 1 = done
+    private void DrawChange(float t)
+    {
+        float left = (1f - t) * (1f - t);
+        if (ListArea != null) ListArea.anchoredPosition = new Vector2(_changeFrom * left, 0f);
+        if (ListGroup != null) ListGroup.alpha = t;
+
+        if (Wash == null) return;
+        Color wash = AccentColor();
+        wash.a = WashAlpha * left;
+        Wash.color = wash;
+        bool on = t < 1f && WashAlpha > 0f && GameSettings.Flashes;
+        if (Wash.enabled != on) Wash.enabled = on;
+    }
+
+    private void EndChange()
+    {
+        _changing = false;
+        DrawChange(1f);
+    }
+
+    // hollow and grey = not reached, bigger = on screen
+    private void DrawMarks()
+    {
+        if (WorldBar != null) WorldBar.SetActive(_canChange);
+        if (!_canChange || WorldMarks == null) return;
+
+        HubArrival.Return[] worlds = _arrival.Returns;
+        for (int i = 0; i < WorldMarks.Length; i++)
+        {
+            SectorMarks mark = WorldMarks[i];
+            if (mark == null) continue;
+
+            bool used = i < worlds.Length && worlds[i] != null && worlds[i].World != null;
+            mark.gameObject.SetActive(used);
+            if (!used) continue;
+
+            bool here = i == _worldIndex;
+            Color color = _reachedWorlds[i] ? worlds[i].World.Color : UnreachedColor;
+            color.a = here || !_reachedWorlds[i] ? 1f : MarkOtherAlpha;
+            mark.Set(_reachedWorlds[i] ? 1 : 0, color);
+            mark.rectTransform.localScale = Vector3.one * (here ? MarkOnScreenScale : 1f);
+        }
+
+        Write(PreviousHint, PreviousKeys, NormalColor);
+        Write(NextHint, NextKeys, NormalColor);
+    }
+
+    // Back would move the ball
+    private bool BackTravels => _reached && _world != _home && _canLand;
+
+    // ------------------------------------------------------------------
+    // ARRIVAL TITLE (HubArrival calls it when the ball comes back together)
+    // ------------------------------------------------------------------
+    private void ShowArrival()
+    {
+        if (ArrivalGroup == null || ArrivalText == null || ArrivalTime <= 0f || _world == null) return;
+
+        Color color = _world.Color;
+        color.a = 1f;
+        Write(ArrivalText, _world.Title, color);
+        ArrivalGroup.alpha = 0f;
+        ArrivalGroup.gameObject.SetActive(true);
+        _arrivalShown = 0f;
+    }
+
+    private void UpdateArrival()
+    {
+        _arrivalShown += Time.deltaTime;
+        if (_arrivalShown >= ArrivalTime)
+        {
+            HideArrival();
+            return;
+        }
+
+        float edge = Mathf.Min(_arrivalShown, ArrivalTime - _arrivalShown);
+        ArrivalGroup.alpha = Mathf.SmoothStep(0f, 1f, edge / ArrivalFade);
+    }
+
+    private void HideArrival()
+    {
+        _arrivalShown = -1f;
+        if (ArrivalGroup != null && ArrivalGroup.gameObject.activeSelf) ArrivalGroup.gameObject.SetActive(false);
     }
 
     // same as Open, with a chosen line highlighted (used when you come back from a level)
@@ -233,7 +461,8 @@ public class LevelSelectTerminal : MonoBehaviour
         if (!IsOpen) return;
 
         Sfx.Play(SfxType.MenuClose);
-        LastRow[_world.name] = _selected;
+        if (_reached) LastRow[_world.name] = _selected;
+        _travelTo = BackTravels ? _world : null;
         IsOpen = false;
         _closing = true;   // time restarts at the end of the frame, so the same press is not also a jump
         Panel.SetActive(false);
@@ -249,11 +478,24 @@ public class LevelSelectTerminal : MonoBehaviour
         // back on next frame: the Esc that closed this screen is already used
         if (_menu != null) _menu.enabled = true;
         _menu = null;
+
+        // the list is closed and the time runs: now the ball can leave
+        WorldData to = _travelTo;
+        _travelTo = null;
+        if (to != null && _arrival != null) _arrival.Travel(to, _showArrival);
     }
 
     private void Update()
     {
+        if (_arrivalShown >= 0f) UpdateArrival();
         if (!IsOpen) return;
+
+        if (_changing)
+        {
+            float change = ChangeTime > 0f ? (Time.unscaledTime - _changeStart) / ChangeTime : 1f;
+            if (change >= 1f) EndChange();
+            else DrawChange(change);
+        }
 
         if (_sliding)
         {
@@ -298,7 +540,15 @@ public class LevelSelectTerminal : MonoBehaviour
             return;
         }
 
-        Move(keys, pad);
+        bool previous = (keys != null && keys.qKey.wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
+        bool next = (keys != null && keys.eKey.wasPressedThisFrame) || (pad != null && pad.rightShoulder.wasPressedThisFrame);
+        if (previous != next)
+        {
+            ChangeWorld(next ? 1 : -1);
+            return;
+        }
+
+        if (_reached) Move(keys, pad);
     }
 
     private void Move(Keyboard keys, Gamepad pad)
@@ -381,6 +631,12 @@ public class LevelSelectTerminal : MonoBehaviour
 
     private void Run()
     {
+        if (!_reached)
+        {
+            Sfx.Play(SfxType.MenuDeny);
+            return;
+        }
+
         if (!IsUnlocked(_selected))
             ShowMessage("ACCESS DENIED. CLEAR THE PREVIOUS PROCESS.");
         else if (!IsInstalled(_selected))
@@ -401,7 +657,7 @@ public class LevelSelectTerminal : MonoBehaviour
     // ------------------------------------------------------------------
     // DRAWING
     // ------------------------------------------------------------------
-    // reads the save once and builds every string of the screen (only when the list opens)
+    // reads the save once and builds every string of the screen (only when the list opens or changes world)
     private void ReadWorld()
     {
         int count = Count;
@@ -428,7 +684,7 @@ public class LevelSelectTerminal : MonoBehaviour
 
     private Color AccentColor()
     {
-        Color color = _world.Color;
+        Color color = _reached ? _world.Color : UnreachedColor;
         color.a = 1f;
         return color;
     }
@@ -467,12 +723,14 @@ public class LevelSelectTerminal : MonoBehaviour
         SetGlow(_titleMaterial, accent, TitleGlowAlpha, TitleGlowDilate, TitleGlowSoftness);
         SetGlow(_focusMaterial, accent, FocusGlowAlpha, FocusGlowDilate, FocusGlowSoftness);
 
-        Write(AlertText, _world.AlertLine, accent);
+        Write(AlertText, _reached ? _world.AlertLine : UnreachedAlert, accent);
         Write(TitleText, _world.Title, accent);
-        Write(SubtitleText, _world.Subtitle, NormalColor);
+        Write(SubtitleText, _reached ? _world.Subtitle : UnreachedSubtitle, _reached ? NormalColor : accent);
+        if (ReachedOnly != null) ReachedOnly.SetActive(_reached);
+        DrawMarks();
 
         // "PROCESS STATUS: CRITICAL": the label in the world color, the value in white
-        string line = _world.StatusLine ?? "";
+        string line = (_reached ? _world.StatusLine : UnreachedStatus) ?? "";
         int colon = line.IndexOf(':');
         string value = "<color=#" + ColorUtility.ToHtmlStringRGB(StatusValueColor) + ">";
         _status = colon >= 0 && colon < line.Length - 1
@@ -484,7 +742,9 @@ public class LevelSelectTerminal : MonoBehaviour
         if (KeysText != null)
         {
             KeysText.color = NormalColor;
-            KeysText.text = "ENTER " + _colorTag + "/</color> A = EXECUTE      ESC " + _colorTag + "/</color> B = BACK";
+            string back = BackTravels ? TravelKeys.Replace("{title}", _world.Title) : BackKeys;
+            string keys = _reached ? ExecuteKeys + "      " + back : back;
+            KeysText.text = keys.Replace("/", _colorTag + "/</color>");
         }
 
         // sizes from the Inspector
@@ -522,7 +782,7 @@ public class LevelSelectTerminal : MonoBehaviour
     private void Layout()
     {
         int count = Count;
-        if (count == 0) return;
+        if (count == 0 || !_reached) return;
 
         int half = VisibleRows / 2;
         float view = ViewCenter(_shown, half);
