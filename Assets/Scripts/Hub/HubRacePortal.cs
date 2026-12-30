@@ -7,7 +7,7 @@ using UnityEngine;
 // Like GravityShaft, it checks every frame if the ball is over it instead of using trigger events:
 // a teleport, a respawn or a frozen game can never leave it in a wrong state.
 //
-// THE HATCH: once the atom of the race is owned, a metal iris shuts the hole, with a flat lightning bolt drawn on it. The race can still be played:
+// THE HATCH: once the race is won, a metal iris shuts the hole, with a flat lightning bolt drawn on it. The race can still be played:
 //   the ball comes near   the blades open to about half (_near), each one takes its piece of the bolt with it
 //   BREACH                they are torn open (_tear), then HubRace plays the suck-in
 //   LEAVE                 HubRace calls Shut(): the first time it is the sealing (_seal), later a simple shut
@@ -46,7 +46,7 @@ public class HubRacePortal : MonoBehaviour
     [Tooltip("Seconds to open when it shows (its world opens).")]
     [Min(0.05f)] public float OpenTime = 0.5f;
 
-    [Header("The hatch (the atom of the race is owned)")]
+    [Header("The hatch (the race is won)")]
     [Tooltip("The iris, a child of Visual (made by Elemento > Hub > Build Races).")]
     public Renderer Iris;
     [Tooltip("How far the blades open when the ball is near (1 = all the way).")]
@@ -59,7 +59,7 @@ public class HubRacePortal : MonoBehaviour
     [Min(0.05f)] public float BreachTime = 0.25f;
     [Tooltip("LEAVE with a race already sealed: seconds to shut.")]
     [Min(0.05f)] public float ShutTime = 0.5f;
-    [Tooltip("The sealing (the first LEAVE with the atom): seconds in all.")]
+    [Tooltip("The sealing (the first LEAVE after the race is won): seconds in all.")]
     [Min(0.2f)] public float SealTime = 1.2f;
     [Tooltip("The ring of light of the sealing runs this far over the floor.")]
     [Min(0f)] public float RingSize = 9f;
@@ -78,7 +78,7 @@ public class HubRacePortal : MonoBehaviour
     private bool _inside;
     private float _wake;   // 0 = calm, 1 = the ball is there
 
-    // the atom is owned: the hatch is there
+    // the race is won: the hatch is there
     public bool Sealed { get; private set; }
 
     private HubRaceHatch _hatch;
@@ -116,7 +116,7 @@ public class HubRacePortal : MonoBehaviour
 
         if (Lock == null) Debug.LogWarning("HubRacePortal: no HubLock with the Id '" + Data.LockId + "', the race stays closed.", this);
 
-        if (AtomOwned && _hatch != null)
+        if (Won && _hatch != null)
         {
             Sealed = true;
             _inLine = _lit = 1f;
@@ -176,7 +176,7 @@ public class HubRacePortal : MonoBehaviour
     // ------------------------------------------------------------------
     // THE HATCH
     // ------------------------------------------------------------------
-    private bool AtomOwned => Data != null && NoteLibrary.IsRecovered(Data.NoteNumber);
+    private bool Won => Data != null && Data.HasBest;
 
     private const float SealBlades = 0.35f, SealHit = 0.55f;   // parts of Seal Time: the blades start to move, they hit
 
@@ -192,10 +192,10 @@ public class HubRacePortal : MonoBehaviour
         DrawHatch(Time.deltaTime);
     }
 
-    // HubRace, when the ball is out. true = the sealing: the first time with the atom
+    // HubRace, when the ball is out. true = the sealing: the first time after the race is won
     public bool Shut()
     {
-        if (_hatch == null || !AtomOwned) return false;
+        if (_hatch == null || !Won) return false;
 
         bool first = !Sealed;
         Sealed = true;

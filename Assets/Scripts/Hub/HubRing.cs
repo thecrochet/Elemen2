@@ -8,6 +8,9 @@ using UnityEngine;
 //   WAKING     once, when the player is back in the hub after winning the race: it appears and the light runs around it
 //   LIT        gold, with small arcs. It is small from far and grows when the ball comes near (only the look: see Size)
 //
+// THE END OF ITS RACE: HubRace shows it during the race, above the big spark. Born() the first time (then it never wakes up again),
+// ComeBack() when it was won before. It cannot catch the ball before the race is over.
+//
 // Race empty = always lit (the lobby, the shop). A new ring is only one more object: every ring adds itself to All.
 // The catch zone is a distance from the middle, not a collider: a hidden ring has nothing that could trigger.
 //
@@ -83,6 +86,9 @@ public class HubRing : MonoBehaviour
     private Power _power;
     private float _wake;             // seconds, below 0 = still waiting
     private bool _shown;
+    private bool _racing;
+    private bool _inRace;            // HubRace shows it: the race has just been won
+    private float _wakeSpeed = 1f;   // it is born faster than it wakes up
     private bool _raced;             // a race has started: look at the save again when it is over
     private bool _armed = true;      // false = a ball just came out of it
     private bool _hold;              // full size until the ball that came out has landed
@@ -111,6 +117,7 @@ public class HubRing : MonoBehaviour
     public bool IsLit => _shown && _power == Power.Lit;
     public bool IsShown => _shown;
     public bool IsWaking => _shown && _power == Power.Waking && _wake >= 0f;
+    public bool IsWon => _power == Power.Lit;    // it was born, or woke up, or was won before
     public bool IsArmed => _armed;
     public float CurrentSize => _size;     // width drawn now (units)
 
@@ -178,7 +185,8 @@ public class HubRing : MonoBehaviour
         if (!_ready || _player == null) return;
 
         float dt = Time.deltaTime;
-        UpdatePower(dt);
+        _racing = Racing();
+        UpdatePower(dt, _racing);
         Rearm();
 
         Vector3 ball = _player.BallCenterPosition;
@@ -200,9 +208,9 @@ public class HubRing : MonoBehaviour
         if (_dirty) DrawLight();
     }
 
-    private void UpdatePower(float dt)
+    private void UpdatePower(float dt, bool racing)
     {
-        bool racing = Racing();
+        if (!racing) _inRace = false;
 
         if (racing) _raced = true;
         else if (_raced)
@@ -223,11 +231,15 @@ public class HubRing : MonoBehaviour
             if (allowed)
             {
                 appears = _wake < 0f;
-                _wake += dt;
+                _wake += dt * _wakeSpeed;
                 appears &= _wake >= 0f;
             }
             // a new race started in the middle of the animation: it was seen, it does not play twice. Before it: it plays after that race
-            else _power = _wake >= 0f ? Power.Lit : Power.Dead;
+            else
+            {
+                _power = _wake >= 0f ? Power.Lit : Power.Dead;
+                _wakeSpeed = 1f;
+            }
         }
 
         bool shown = allowed && CanShow();
@@ -246,7 +258,43 @@ public class HubRing : MonoBehaviour
         if (_wake < WakeTime) return;
 
         _power = Power.Lit;
+        _wakeSpeed = 1f;
         Flash();
+    }
+
+    // ------------------------------------------------------------------
+    // THE END OF ITS RACE (HubRace calls these)
+    // ------------------------------------------------------------------
+    public static HubRing Of(HubRaceData race)
+    {
+        for (int i = 0; i < All.Count; i++)
+            if (race != null && All[i].Race == race) return All[i];
+        return null;
+    }
+
+    // Won for the first time: it grows out of nothing, the light runs around it, then it is lit for good
+    public void Born(float seconds)
+    {
+        if (!_ready) return;
+        _inRace = true;
+        _power = Power.Waking;
+        _wake = -0.0001f;   // it appears at its next update
+        _wakeSpeed = WakeTime / Mathf.Max(seconds, 0.05f);
+    }
+
+    // Won before: complete at once, with one flash
+    public void ComeBack()
+    {
+        if (!_ready) return;
+        _inRace = true;
+        _power = Power.Lit;
+        TakeIn();
+    }
+
+    // RETRY
+    public void HideInRace()
+    {
+        _inRace = false;
     }
 
     // From the suck-in until the ball thrown out by LEAVE has landed (the race is already Off then, but its portal is still moved by it)
@@ -263,7 +311,7 @@ public class HubRing : MonoBehaviour
 
     private bool Allowed(bool racing)
     {
-        return !racing && (Race == null || (Lock != null && Lock.IsRevealed));
+        return (!racing || _inRace) && (Race == null || (Lock != null && Lock.IsRevealed));
     }
 
     // nothing at all in the world before the race is won
@@ -281,7 +329,8 @@ public class HubRing : MonoBehaviour
         if (_hold) return FullSize;
 
         float far = Mathf.InverseLerp(GrowEnd, Mathf.Max(GrowStart, GrowEnd + 0.01f), Vector3.Distance(_player.BallCenterPosition, Middle));
-        return Mathf.Lerp(FullSize, SmallSize, far * far * (3f - 2f * far));
+        float size = Mathf.Lerp(FullSize, SmallSize, far * far * (3f - 2f * far));
+        return _inRace && _power == Power.Waking ? size * Mathf.SmoothStep(0.1f, 1f, _wake / WakeTime * 1.5f) : size;   // born: it opens
     }
 
     private void DrawSize()
@@ -324,7 +373,7 @@ public class HubRing : MonoBehaviour
     // ------------------------------------------------------------------
     private bool CanCatch()
     {
-        if (!IsLit || !_armed || Time.timeScale == 0f) return false;
+        if (!IsLit || _racing || !_armed || Time.timeScale == 0f) return false;
         if (HubVoidFade.Instance != null && HubVoidFade.Instance.IsRunning) return false;
         if (HubMap.Instance != null && HubMap.Instance.IsOpen) return false;
 

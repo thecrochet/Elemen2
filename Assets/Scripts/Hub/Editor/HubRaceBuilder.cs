@@ -9,8 +9,8 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 // Menu: Elemento > Hub > Build Races (with HUB.unity open)
-// Builds HUB_RACES/Race_<World> from every HubRaceData of Assets/Data/Hub: blocks, walls, mini atoms, real atom, extras,
-// the lights: the trail on the ground (it follows the floor and jumps over the gaps), the comets and the column of the real atom,
+// Builds HUB_RACES/Race_<World> from every HubRaceData of Assets/Data/Hub: blocks, walls, charges, big spark, extras,
+// the lights: the trail on the ground (it follows the floor and jumps over the gaps), the comets and the column of the big spark,
 // and what the arrival needs: the hole in the sky and the sheet of light on the floor.
 // HUB_RACES stays at the scene root and active, each Race_... is inactive (HubRace switches it on).
 //
@@ -23,7 +23,7 @@ public static class HubRaceBuilder
     private const string DataFolder = "Assets/Data/Hub";
     private const string PrefabFolder = "Assets/Prefabs/Hub/Race";
     private const string MaterialFolder = "Assets/ART/Materials/Hub";
-    private const string AtomPrefab = "Assets/Prefabs/LEVEL/Flow/Atom.prefab";
+    private const string ArcMaterial = "Assets/ART/Materials/Hub/M_Hub_Arc.mat";
     private const string LayoutData = "Assets/Data/Hub/HubLayout.asset";
     private const string MeshFolder = "Assets/ART/Meshes/Hub";
     private const string FireJetPrefab = "Assets/Prefabs/LEVEL/Hazards/FireJet.prefab";
@@ -100,10 +100,11 @@ public static class HubRaceBuilder
 
         foreach (string shader in new[] { ChargeShader, TrailShader, WallShader, HoleShader, HatchShader })
             if (Shader.Find(shader) == null) return "The shader " + shader + " is missing.";
+        if (AssetDatabase.LoadAssetAtPath<Material>(ArcMaterial) == null) return ArcMaterial + " is missing.";
 
         foreach (HubRaceData race in races)
         {
-            if (race.Atoms.Length > 31) return race.name + ": 31 mini atoms at most (the size of the array in HubRaceTrail.shader).";
+            if (race.Atoms.Length > 31) return race.name + ": 31 charges at most (the size of the array in HubRaceTrail.shader).";
             if (race.World == null) return race.name + ": World is empty.";
             if (FindRoot(FolderName(race)) == null) return race.name + ": the scene folder " + FolderName(race) + " is missing.";
             foreach (HubRaceData.Block block in race.Blocks)
@@ -125,7 +126,7 @@ public static class HubRaceBuilder
         {
             bool exists = root != null && root.transform.Find(race.name) != null;
             text += (exists ? "REPLACE: " : "CREATE: ") + RootName + "/" + race.name + " (" + race.Blocks.Length + " blocks, "
-                    + (race.Walls.Length + 4) + " walls, 1 ceiling, " + race.Atoms.Length + " mini atoms, 1 atom, " + race.Extras.Length + " extras, trail, comets, column, sky hole, wave)\n";
+                    + (race.Walls.Length + 4) + " walls, 1 ceiling, " + race.Atoms.Length + " charges, 1 big spark, 3 arcs, " + race.Extras.Length + " extras, trail, comets, column, sky hole, wave)\n";
             if (FindPortal(race) == null) text += "CREATE: " + FolderName(race) + "/HubRacePortal\n";
         }
 
@@ -138,8 +139,7 @@ public static class HubRaceBuilder
         assets.Add(MeshPath("Hatch"));
         assets.Add(MaterialPath("Charge"));
         assets.Add(MaterialPath("Spark"));
-        assets.Add(MaterialPath("AtomGhost"));
-        assets.Add(MaterialPath("Lights"));
+        assets.Add(MaterialPath("ChargeLights"));
         assets.Add(MeshPath("Charge"));
         assets.Add(MeshPath("Column"));
         foreach (HubRaceData race in races)
@@ -171,7 +171,7 @@ public static class HubRaceBuilder
         }
         if (IsPlainAtom()) plain.Add(PrefabPath("HubRaceMiniAtom"));
         if (IsPlainPortal() || HasNoHatch() || HasOldSign()) plain.Add(PrefabPath("HubRacePortal"));
-        if (IsPlainHud()) plain.Add(PrefabPath("HubRaceHud"));
+        if (IsPlainHud() || HasOldIcon()) plain.Add(PrefabPath("HubRaceHud"));
         return plain;
     }
 
@@ -212,6 +212,14 @@ public static class HubRaceBuilder
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("HubRaceHud"));
         return prefab != null && prefab.GetComponent<HubRaceHud>().Card == null;
+    }
+
+    // the card with the big atom
+    private static bool HasOldIcon()
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("HubRaceHud"));
+        HubRaceCard card = prefab != null ? prefab.GetComponent<HubRaceHud>().Card : null;
+        return card != null && card.RingIcon.Length == 0;
     }
 
     private static bool IsBuiltIn(MeshFilter filter, string mesh)
@@ -332,15 +340,11 @@ public static class HubRaceBuilder
             track.Atoms[i].position = race.AtomPosition(i);
         }
 
-        GameObject real = Place(AssetDatabase.LoadAssetAtPath<GameObject>(AtomPrefab), root.transform, "RealAtom");
-        real.transform.position = race.StartPoint + Vector3.up;
-        track.RealAtom = real.GetComponent<Atom>();
-        track.RealAtom.NoteNumber = race.NoteNumber;
-        track.RealAtom.Id = 0;
-        track.RealAtom.Save = Atom.SaveRule.OnPickup;
-        track.RealAtom.HideWhenRecovered = false;
-        track.RealAtom.GhostMaterial = FlatMaterial("AtomGhost", new Color(1f, 1f, 1f, 0.25f));
-        real.SetActive(false);
+        // a drawing, not an Atom: it gives no story note
+        track.Spark = AddLight(root.transform, "BigSpark", ChargeMesh(), SparkMaterial()).transform;
+        track.Spark.position = race.StartPoint + Vector3.up;
+        track.Spark.gameObject.SetActive(false);
+        track.Arcs = new[] { AddArc(root.transform, 1, 0.5f), AddArc(root.transform, 2, 0.34f), AddArc(root.transform, 3, 0.34f) };
 
         // the lights. Before the extras: the trail feels the floor, not the flames.
         Physics.SyncTransforms();
@@ -428,6 +432,23 @@ public static class HubRaceBuilder
         return go;
     }
 
+    // the same lightning as the one that pulls the ball into a travel ring (HubMapBuilder)
+    private static HubArc AddArc(Transform parent, int number, float width)
+    {
+        GameObject go = NewObject("BirthArc_" + number, parent);
+        LineRenderer line = go.AddComponent<LineRenderer>();
+        line.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(ArcMaterial);
+        line.startColor = line.endColor = new Color(1f, 0.8f, 0.32f, 1f);
+        line.shadowCastingMode = ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        line.enabled = false;
+        HubArc arc = go.AddComponent<HubArc>();
+        arc.Width = width;
+        arc.Jag = 0.14f;
+        arc.Rise = 0f;
+        return arc;
+    }
+
     private static void AddWall(Transform parent, string name, Vector3 centre, Vector3 size, Material material)
     {
         GameObject wall = NewObject(name, parent);
@@ -512,10 +533,10 @@ public static class HubRaceBuilder
         return LookMaterial("Trail_" + race.World.name, TrailShader, material => material.SetColor("_Color", Hdr(Color.Lerp(race.Color, Color.white, 0.1f), 2.2f)));
     }
 
-    // the comets and the column of the real atom: white, like the atom
+    // the tails of the charges and the column of the big spark: gold, like them
     private static Material LightMaterial()
     {
-        return LookMaterial("Lights", TrailShader, material => material.SetColor("_Color", new Color(1.6f, 1.65f, 1.8f, 1f)));
+        return LookMaterial("ChargeLights", TrailShader, material => material.SetColor("_Color", new Color(1.9f, 1.25f, 0.18f, 1f)));
     }
 
     // the charges: gold in every world
@@ -632,29 +653,6 @@ public static class HubRaceBuilder
             material.SetFloat("_FadeStart", layout.FadeStart);
             material.SetFloat("_FadeEnd", layout.FadeEnd);
         }
-        return material;
-    }
-
-    // URP Unlit. Alpha below 1 = see-through.
-    private static Material FlatMaterial(string name, Color color)
-    {
-        string path = MaterialPath(name);
-        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (material != null) return material;
-
-        material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-        material.SetColor("_BaseColor", color);
-        if (color.a < 1f)
-        {
-            material.SetFloat("_Surface", 1f);
-            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            material.SetFloat("_ZWrite", 0f);
-            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            material.SetOverrideTag("RenderType", "Transparent");
-            material.renderQueue = (int)RenderQueue.Transparent;
-        }
-        AssetDatabase.CreateAsset(material, path);
         return material;
     }
 
@@ -803,6 +801,15 @@ public static class HubRaceBuilder
                     if (plain != null) Object.DestroyImmediate(plain.gameObject);
                     contents.GetComponent<HubRaceHud>().Card = BuildCard(contents.transform);
                 });
+            else if (HasOldIcon())
+                Change(path, contents =>
+                {
+                    HubRaceCard card = contents.GetComponent<HubRaceHud>().Card;
+                    Transform atom = card.transform.Find("Atom");
+                    int order = atom != null ? atom.GetSiblingIndex() : 0;
+                    if (atom != null) Object.DestroyImmediate(atom.gameObject);
+                    AddRingIcon(card).SetSiblingIndex(order);
+                });
             return prefab;
         }
 
@@ -870,13 +877,7 @@ public static class HubRaceBuilder
             };
         }
 
-        // the big atom on the right
-        RectTransform icon = Place("Atom", root, new Vector2(470f, 20f), new Vector2(380f, 380f));
-        icon.gameObject.AddComponent<CanvasRenderer>();
-        card.AtomIcon = icon.gameObject.AddComponent<ProgressIconGraphic>();
-        card.AtomIcon.raycastTarget = false;
-        card.AtomIcon.LineWidth = 0.02f;
-        card.AtomIcon.GlowAlpha = 0.12f;
+        AddRingIcon(card);
 
         // the buttons
         card.Buttons = new HubRaceCard.Button[3];
@@ -903,9 +904,61 @@ public static class HubRaceBuilder
         Bar("KeysLine", root, new Vector2(Left, -394f), new Vector2(150f, 3f), 1f);
         card.KeysText = CardText("Keys", root, new Vector2(Left, -432f), new Vector2(1200f, 40f), "Montserrat_Medium_SDF", 28f, 0f, Color.white, true);
 
+        StickLeft(root);
         card.Tinted = s_tinted.ToArray();
         root.gameObject.SetActive(false);
         return card;
+    }
+
+    // The positions above are written from the middle of a 1920 x 1080 screen. The left column is tied to the left edge of the panel instead:
+    // nothing changes in 16:9, and on a narrower screen (3:2, 4:3) the texts stay inside. The ring stays where it is.
+    public static void StickLeft(RectTransform card)
+    {
+        const float HalfPanel = (1920f - 72f) * 0.5f;
+        foreach (RectTransform part in card)
+        {
+            bool column = part.pivot.x == 0f || part.name.StartsWith("Button");
+            if (!column || part.anchorMin.x != 0.5f || part.anchorMax.x != 0.5f) continue;
+
+            part.anchorMin = new Vector2(0f, part.anchorMin.y);
+            part.anchorMax = new Vector2(0f, part.anchorMax.y);
+            part.anchoredPosition += new Vector2(HalfPanel, 0f);
+            if (part.name != "Title") continue;
+
+            // as wide as the panel, with the same margin on both sides: a long race name gets smaller
+            float margin = part.anchoredPosition.x;
+            part.anchorMax = new Vector2(1f, part.anchorMax.y);
+            part.offsetMin = new Vector2(margin, part.offsetMin.y);
+            part.offsetMax = new Vector2(-margin, part.offsetMax.y);
+        }
+    }
+
+    // the big ring on the right, like a travel ring: a thin edge, a thick core, a thin edge
+    private static RectTransform AddRingIcon(HubRaceCard card)
+    {
+        RectTransform icon = Place("Ring", card.transform, new Vector2(470f, 20f), new Vector2(360f, 360f));
+
+        RectTransform light = Place("Glow", icon, Vector2.zero, new Vector2(620f, 620f));
+        light.gameObject.AddComponent<CanvasRenderer>();
+        CoreChipGraphic glow = light.gameObject.AddComponent<CoreChipGraphic>();
+        glow.Shape = CoreChipGraphic.ChipShape.Glow;
+        glow.GlowSize = light.sizeDelta;
+        glow.GlowCore = 0f;
+        glow.color = new Color(1f, 0.75f, 0.2f, 0.05f);
+        glow.raycastTarget = false;
+        card.RingGlow = glow;
+
+        float[] sizes = { 360f, 328f, 252f }, lines = { 3f, 22f, 3f };
+        card.RingIcon = new ShopRing[sizes.Length];
+        for (int i = 0; i < sizes.Length; i++)
+        {
+            RectTransform rect = Place("Line" + (i + 1), icon, Vector2.zero, new Vector2(sizes[i], sizes[i]));
+            rect.gameObject.AddComponent<CanvasRenderer>();
+            card.RingIcon[i] = rect.gameObject.AddComponent<ShopRing>();
+            card.RingIcon[i].LineWidth = lines[i];
+            card.RingIcon[i].raycastTarget = false;
+        }
+        return icon;
     }
 
     private static RectTransform Place(string name, Transform parent, Vector2 position, Vector2 size)

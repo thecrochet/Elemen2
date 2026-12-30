@@ -1,7 +1,7 @@
 using TMPro;
 using UnityEngine;
 
-// The screen of a hub race: the time left and the atom count. The card (offer, pause, result) is HubRaceCard.
+// The screen of a hub race: the time left and the charges taken. The card (offer, pause, result) is HubRaceCard.
 // It only draws: HubRace reads the buttons and decides.
 public class HubRaceHud : MonoBehaviour
 {
@@ -61,7 +61,7 @@ public class HubRaceHud : MonoBehaviour
 
     public void SetCount(int taken, int total)
     {
-        if (CountText != null) CountText.SetText("ATOMS {0} / {1}", taken, total);
+        if (CountText != null) CountText.SetText("CHARGES {0} / {1}", taken, total);
     }
 
     // "60.00"

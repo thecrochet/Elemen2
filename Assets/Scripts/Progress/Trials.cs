@@ -53,7 +53,7 @@ public static class Trials
             {
                 case Kind.Tutorial: p.Value = One(SaveFile.IsTutorialDone(SaveFile.Current)); break;
                 case Kind.Power: p.Value = One(PowerSave.Has(trial.Power)); break;
-                case Kind.RaceAtom: p.Value = One(trial.Race != null && NoteLibrary.IsRecovered(trial.Race.NoteNumber)); break;
+                case Kind.RaceAtom: p.Value = One(trial.Race != null && trial.Race.HasBest); break;   // the race is won (it gives no atom any more)
                 case Kind.CleanLevel: p.Value = One(trial.World != null && TrialRun.IsClean(trial.World.SceneName(trial.Level - 1))); break;
                 case Kind.CleanChain: p.Value = TrialRun.Chain; break;
                 case Kind.Deaths: p.Value = TrialRun.Deaths; break;

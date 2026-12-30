@@ -13,7 +13,7 @@
 10. **`LevelManager` Scene Wrap:** Wraps back to build index `0` after the last scene in `EditorBuildSettings`.
 11. **Build Settings (checked Dec 24 2026):** Boot, HUB, W0_Tutorial, MainMenu, W1_L01 to W1_L16 and W1_CINE_ENDING are listed. The shop and the menu totals only count scenes in Build Settings, so every new playable level must be added (by the user).
 12. **Diamond Ids:** only `Id` 0, 1 and 2 count (3 per level). Use the Renumber button on a Diamond, never type Ids.
-13. **Atom Note Numbers:** every placed `Atom` needs a unique `NoteNumber` from 1 to 30 across the whole game (0 = not set). Placed on Dec 24 2026: 1 (W1_L04), 5 (W1_L07), 11 and 12 (HUB), and 4 in W1_L16, which the user is removing (no atoms in boss levels).
+13. **Atom Note Numbers:** every placed `Atom` needs a unique `NoteNumber` from 1 to 30 across the whole game (0 = not set). Placed on Dec 24 2026: 1 (W1_L04), 5 (W1_L07), and 4 in W1_L16, which the user is removing (no atoms in boss levels). Notes 11, 12, 28, 29 and 30 belong to the secret portals of the hub (not placed in `HUB.unity` on Dec 29 2026). The hub race gives the travel ring, not an atom.
 14. **Folders that differ only by capitals:** `Assets/PREFABS` and `Assets/Prefabs`, `Assets/SCRIPTS` and `Assets/Scripts`, `Prefabs/LEVEL` and `Prefabs/Level`. Windows shows each pair as one folder. Do not move or delete without a task.
 15. **Awkward prefab names:** `DashWall_ChainRow 1`, `GroundPoundChainRow 2`, `MovingPlatform 1`, `DasWall_weak`, `Block_Green Variant`. Do not rename without a task.
 

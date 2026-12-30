@@ -28,14 +28,19 @@ public class HubRaceCard : MonoBehaviour
     public TMP_Text TitleText;
     public TMP_Text HeaderText;
     public TMP_Text KeysText;
-    [Tooltip("The big atom on the right: bright when its note is in the archive, a grey outline when it is not.")]
-    public ProgressIconGraphic AtomIcon;
+    [Tooltip("The big ring on the right: gold when the travel ring of the race is online, thin and grey when it is not.")]
+    public ShopRing[] RingIcon = new ShopRing[0];
+    [Tooltip("The soft light behind it, only when it is online.")]
+    public Graphic RingGlow;
     public Row[] Rows = new Row[0];
     public Button[] Buttons = new Button[0];
     [Tooltip("Brackets, lines, halos: they take the world's color and keep their own transparency.")]
     public Graphic[] Tinted = new Graphic[0];
 
     [Header("Look")]
+    [Tooltip("The travel rings are gold in every world.")]
+    public Color RingOnline = new Color(1f, 0.82f, 0.25f, 1f);
+    public Color RingOffline = new Color(0.45f, 0.47f, 0.53f, 0.7f);
     public Color DimColor = new Color(0.55f, 0.57f, 0.64f, 1f);
     [Tooltip("Text of the selected button: 0 = the world color, 1 = white.")]
     [Range(0f, 1f)] public float SelectedWhiten = 0.55f;
@@ -71,7 +76,7 @@ public class HubRaceCard : MonoBehaviour
     }
 
     // labels and values: one per row (a missing one hides the row)
-    public void Show(string alert, string title, string header, string[] labels, string[] values, bool atomFound, string[] options, string keys)
+    public void Show(string alert, string title, string header, string[] labels, string[] values, bool ringOnline, string[] options, string keys)
     {
         gameObject.SetActive(true);
         SetGlow();
@@ -80,7 +85,9 @@ public class HubRaceCard : MonoBehaviour
         SetText(TitleText, title);
         SetText(HeaderText, header);
         SetText(KeysText, keys);
-        if (AtomIcon != null) AtomIcon.Set(atomFound, _color);
+        foreach (ShopRing line in RingIcon)
+            if (line != null) line.color = ringOnline ? RingOnline : RingOffline;
+        if (RingGlow != null) RingGlow.enabled = ringOnline;
 
         for (int i = 0; i < Rows.Length; i++)
         {

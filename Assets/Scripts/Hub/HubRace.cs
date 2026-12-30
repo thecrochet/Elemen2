@@ -4,22 +4,26 @@ using KinematicCharacterController;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 
 // HubRace: runs the races of the hub. ONE in the scene, on HUB_RACES (made by Elemento > Hub > Build Races).
 //
-//   Off -> (card, SEAL) -> Suck -> Arrive -> Ready -> Running -> Shot -> AtomReady -> Won
+//   Off -> (card, SEAL) -> Suck -> Arrive -> Ready -> Running -> Shot -> SparkReady -> Won
 //                                                            \-> Lost (0.00)
 //
 // SEAL: the hole sucks the ball in and closes, the dark, a hole opens in the sky of the race, the ball falls to the start.
 // In these pictures only the DRAWN ball moves (BallVisuals, as in HubVoidFade): the character stands still, so nothing fights its controller.
-// Once the atom is owned the hole is shut by a hatch (HubRacePortal), SEAL is called BREACH, and LEAVE shuts it again behind the ball.
-// The clock waits for the first input after the landing. All the mini atoms are needed, in any order.
-// The last one wins the race: the clock stops for good, the best time is saved, the game freezes and the camera shows the real atom
+// Once the race is won the hole is shut by a hatch (HubRacePortal), SEAL is called BREACH, and LEAVE shuts it again behind the ball.
+// The clock waits for the first input after the landing. All the charges are needed, in any order.
+// The last one wins the race: the clock stops for good, the best time is saved, the game freezes and the camera shows the big spark
 // being formed at the start (Shot). Then the player goes to touch it, with no time limit and no danger.
-// A death puts the ball back at the last atom taken and the clock keeps running.
+// The touch: the spark goes through the ball, shoots up, and the travel ring (HubRing) is born above. That is the reward: no story note.
+// Race already won: the spark goes into the ball and the ring is back with one flash.
+// (An "atom" in the names below is a charge: the names are the ones of the data.)
+// A death puts the ball back at the last charge taken and the clock keeps running.
 //
-// It also drives the look: the darker hub, the 8 lights of HubLightDirector (they follow the closest missing atoms),
-// and the guide: it always goes on from the LAST atom taken (see AimPath).
+// It also drives the look: the darker hub, the 8 lights of HubLightDirector (they follow the closest missing charges),
+// and the guide: it always goes on from the LAST charge taken (see AimPath).
 //
 // Everything it borrows (loadout, controls, time, camera, lights, pause menu, portals, checkpoints, return point) is given back by ONE method, Cleanup().
 // It is safe to call twice, and it runs whatever ends the race: LEAVE, an error, a scene change, Stop Play.
@@ -29,7 +33,7 @@ public class HubRace : MonoBehaviour
 {
     public static HubRace Instance { get; private set; }
 
-    public enum RaceState { Off, Suck, Arrive, Ready, Running, Shot, AtomReady, Won, Lost }
+    public enum RaceState { Off, Suck, Arrive, Ready, Running, Shot, SparkReady, Won, Lost }
 
     [Serializable]
     public class Track
@@ -37,19 +41,21 @@ public class HubRace : MonoBehaviour
         public HubRaceData Data;
         [Tooltip("Everything that exists only during the race. Inactive in the scene.")]
         public GameObject Root;
-        [Tooltip("The mini atoms, in the order of the data.")]
+        [Tooltip("The charges, in the order of the data.")]
         public Transform[] Atoms;
-        [Tooltip("The real atom, inactive until every mini atom is taken.")]
-        public Atom RealAtom;
-        [Tooltip("The lights that fly to the middle when every mini atom is taken.")]
+        [Tooltip("The big spark, inactive until every charge is taken. It is only a drawing: HubRace sees the ball touch it.")]
+        public Transform Spark;
+        [Tooltip("The lightning between the ball and the ring, when the ring is born.")]
+        public HubArc[] Arcs = new HubArc[0];
+        [Tooltip("The tails of the charges when they fly to the middle.")]
         public GameObject Comets;
-        [Tooltip("The tall soft light above the real atom.")]
+        [Tooltip("The tall soft light above the big spark.")]
         public GameObject Column;
         [Tooltip("The hole in the sky the ball comes out of.")]
         public GameObject SkyHole;
         [Tooltip("The sheet of light over the floor: the rings and the wave of the arrival.")]
         public GameObject Wave;
-        [Tooltip("Switched off once every mini atom is taken (Off When Won in the data).")]
+        [Tooltip("Switched off once every charge is taken (Off When Won in the data).")]
         public GameObject[] Dangers = new GameObject[0];
     }
 
@@ -65,18 +71,22 @@ public class HubRace : MonoBehaviour
     [Min(0f)] public float ResultDelay = 0.6f;
     [Tooltip("The result card ignores the buttons this long, so the last jump does not choose RETRY.")]
     [Min(0f)] public float ResultInputDelay = 0.35f;
-    [Tooltip("Width of the real atom, in units (the ball is 1). What the ball touches and the look of an atom already owned follow it.")]
-    [Min(0.5f)] public float RealAtomSize = 1.4f;
-    [Tooltip("The atom is already owned (a ghost): color of its core. Darker than the first time, brighter than its rings.")]
-    [ColorUsage(false, true)] public Color GhostCore = new Color(1.05f, 1.12f, 1.2f);
-    [Tooltip("The ghost: light on the rim of its core.")]
-    [ColorUsage(false, true)] public Color GhostRim = new Color(1.5f, 1.6f, 1.7f);
-    [Tooltip("The ghost: strength of the glow around its core (0 = none).")]
-    [Range(0f, 0.3f)] public float GhostGlow = 0.12f;
-    [Tooltip("Height of the middle of the real atom above the start point.")]
-    public float RealAtomHeight = 1f;
-    [Tooltip("The pitch of the sound goes up by this for each mini atom taken (0.02 = 60 % higher at the last one).")]
-    [Range(0f, 0.05f)] public float MiniAtomPitch = 0.02f;
+    [Tooltip("The pitch of the sound goes up by this for each charge taken (0.02 = 60 % higher at the last one).")]
+    [FormerlySerializedAs("MiniAtomPitch")] [Range(0f, 0.05f)] public float ChargePitch = 0.02f;
+
+    [Header("The big spark, and the ring that is born")]
+    [Tooltip("Width of the big spark, in units (the ball is 1).")]
+    [Min(0.5f)] public float SparkSize = 1.8f;
+    [Tooltip("Height of its middle above the start point.")]
+    public float SparkHeight = 1.05f;
+    [Tooltip("It is touched when the middle of the ball is closer than this to its middle.")]
+    [Min(0.2f)] public float SparkReach = 1.35f;
+    [Tooltip("First time: seconds for the spark to go through the ball, shoot up, and for the ring to be complete.")]
+    [Min(0.1f)] public float BirthTime = 0.5f;
+    [Tooltip("First time: seconds to look at the ring before the result card.")]
+    [Min(0f)] public float BirthLook = 0.9f;
+    [Tooltip("Race already won: seconds for the spark to go into the ball. The card comes after Result Delay.")]
+    [Min(0.05f)] public float AbsorbTime = 0.25f;
 
     [Header("Sucked in, after SEAL (seconds)")]
     [Tooltip("The edge stretches toward the ball and pulls it.")]
@@ -122,22 +132,22 @@ public class HubRace : MonoBehaviour
     [Min(0.1f)] public float ThrowTime = 0.6f;
     [Tooltip("How high the ball goes on its way.")]
     [Min(0f)] public float ThrowHeight = 1.8f;
-    [Tooltip("The first LEAVE with the atom: the camera turns to the hatch while it is sealed, if the player touches nothing (bigger = faster, 0 = never).")]
+    [Tooltip("The first LEAVE after the race is won: the camera turns to the hatch while it is sealed, if the player touches nothing (bigger = faster, 0 = never).")]
     [Min(0f)] public float SealTurn = 3f;
 
     [Header("The race is won: the camera shot (seconds)")]
     public CinemachineCamera ShotCamera;
     [Tooltip("From the ball to the middle.")]
     [Min(0.1f)] public float ShotMove = 0.9f;
-    [Tooltip("The camera stays on the real atom.")]
+    [Tooltip("The camera stays on the big spark.")]
     [Min(0.1f)] public float ShotHold = 1.2f;
-    [Tooltip("Back behind the ball, turned toward the atom.")]
+    [Tooltip("Back behind the ball, turned toward the spark.")]
     [Min(0.1f)] public float ShotBack = 0.9f;
-    [Tooltip("The whole shot is this much shorter when the atom is already owned.")]
+    [Tooltip("The whole shot is this much shorter when the race was already won.")]
     [Range(0.2f, 1f)] public float ShotOwnedScale = 0.5f;
-    [Tooltip("Distance from the camera to the real atom.")]
+    [Tooltip("Distance from the camera to the big spark.")]
     [Min(1f)] public float ShotDistance = 7f;
-    [Tooltip("Height of the camera above the real atom.")]
+    [Tooltip("Height of the camera above the big spark.")]
     public float ShotHeight = 2.2f;
     [Tooltip("The camera goes up this much on its way (part of the distance).")]
     [Range(0f, 0.5f)] public float ShotArc = 0.12f;
@@ -149,8 +159,8 @@ public class HubRace : MonoBehaviour
     [Range(0f, 1f)] public float OtherAtomLight = 0.3f;
     [Tooltip("Seconds for a light to leave an atom, and to come up on the next one.")]
     [Min(0.02f)] public float LightFade = 0.3f;
-    [Tooltip("The light of the real atom, once it is there.")]
-    [Min(1f)] public float RealAtomLightRadius = 16f;
+    [Tooltip("The light of the big spark, once it is there.")]
+    [FormerlySerializedAs("RealAtomLightRadius")] [Min(1f)] public float SparkLightRadius = 16f;
 
     [Header("The guide (0 to 1)")]
     [Tooltip("The next 3 missing atoms after the last one taken.")]
@@ -175,7 +185,6 @@ public class HubRace : MonoBehaviour
 
     private const float FloorGap = 0.05f;      // the ball stands this far above a floor position
     private const float LandTimeout = 2f;      // safety: never stay without controls
-    private const float AtomPrefabSize = 1.11f;   // width of Atom.prefab at scale 1: the rings (1) and the electrons on them
 
     private Track _track;
     private HubRaceData _data;
@@ -193,6 +202,13 @@ public class HubRace : MonoBehaviour
     private bool _frozen;
     private float _resultLeft;
     private bool _newBest;
+
+    // the end of the race
+    private HubRing _ring;           // the travel ring this race gives (null = none in the scene)
+    private bool _first;             // the ring is not born yet: the long ending
+    private float _grown;            // the big spark: 0 = not there, 1 = formed
+    private float _wonTime;
+    private bool _born;
 
     // the dark dip
     private Dip _dip;             // what happens in the dark
@@ -272,7 +288,6 @@ public class HubRace : MonoBehaviour
     private readonly float[] _closestDistance = new float[FloorLights];
     private Renderer[] _looks = new Renderer[0];
     private MaterialPropertyBlock _block;
-    private MaterialPropertyBlock _atomBlock;   // the paler core and glow of a ghost
     private HubSocketGlow[] _glows = new HubSocketGlow[0];
     private IResettable[] _extras = new IResettable[0];
     private float _nextLights;
@@ -285,11 +300,6 @@ public class HubRace : MonoBehaviour
     private static readonly int ShotId = Shader.PropertyToID("_HubRaceShot");
     private static readonly int CentreId = Shader.PropertyToID("_HubRaceCentre");
     private static readonly int BallId = Shader.PropertyToID("_HubRaceBall");
-    private static readonly int CoreColorId = Shader.PropertyToID("_CoreColor");
-    private static readonly int RimColorId = Shader.PropertyToID("_RimColor");
-    private static readonly int SwirlId = Shader.PropertyToID("_SwirlAmount");
-    private static readonly int HaloStrengthId = Shader.PropertyToID("_HaloStrength");
-    private static readonly int WaveStrengthId = Shader.PropertyToID("_WaveStrength");
     private static readonly int WaveId = Shader.PropertyToID("_HubRaceWave");
     private static readonly int RingsId = Shader.PropertyToID("_HubRacePull");
     private static readonly int BorderId = Shader.PropertyToID("_HubRaceBorder");
@@ -335,15 +345,11 @@ public class HubRace : MonoBehaviour
                            Player.RunAction, Player.GravityFlipAction, Player.GlideAction };
         _actionWasOn = new bool[_actions.Length];
         _block = new MaterialPropertyBlock();
-        _atomBlock = new MaterialPropertyBlock();
         if (Player.PlayerCamera != null) _axis = Player.PlayerCamera.GetComponent<CinemachineInputAxisController>();
         if (_axis != null)
             foreach (var controller in _axis.Controllers)
                 if (_look == null && controller.Input != null && controller.Input.InputAction != null) _look = controller.Input.InputAction.action;
         if (ShotCamera != null) ShotCamera.gameObject.SetActive(false);
-
-        foreach (Track track in Tracks)
-            if (track.RealAtom != null) track.RealAtom.Taken += Win;
     }
 
     private void OnEnable()
@@ -421,13 +427,18 @@ public class HubRace : MonoBehaviour
                 TimeLeft = Mathf.Max(0f, TimeLeft - dt);
                 Hud.SetTime(TimeLeft);
                 TakeAtoms();
-                if (State != RaceState.Running) break;   // the last atom: won, even at 0.00
+                if (State != RaceState.Running) break;   // the last charge: won, even at 0.00
                 if (TimeLeft <= 0f) Lose();
                 else Tick10();
                 break;
 
+            case RaceState.SparkReady:
+                if (Player.CurrentState != CharacterState.Dead && (Player.BallCenterPosition - Middle).sqrMagnitude < SparkReach * SparkReach) Win();
+                break;
+
             case RaceState.Won:
             case RaceState.Lost:
+                if (State == RaceState.Won) TickWon(slow);
                 _resultLeft -= dt;
                 if (_resultLeft <= 0f) OpenResult();
                 break;
@@ -451,7 +462,7 @@ public class HubRace : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // THE ATOMS
+    // THE CHARGES
     // ------------------------------------------------------------------
     private void TakeAtoms()
     {
@@ -467,7 +478,7 @@ public class HubRace : MonoBehaviour
             _lastTaken = i;
             Taken++;
             _track.Atoms[i].gameObject.SetActive(false);
-            Sfx.Play(SfxType.MiniAtom, 1f + MiniAtomPitch * (Taken - 1));
+            Sfx.Play(SfxType.MiniAtom, 1f + ChargePitch * (Taken - 1));
             Hud.SetCount(Taken, _taken.Length);
             AimPath();
 
@@ -477,7 +488,9 @@ public class HubRace : MonoBehaviour
 
         if (Taken < _taken.Length) return;
 
-        // the race is won: this is the run time
+        // the race is won: this is the run time. A ring that was never born (won, then RETRY before the touch) still has its long ending.
+        _ring = HubRing.Of(_data);
+        _first = _ring != null ? !_ring.IsWon : !_data.HasBest;
         _newBest = _data.SaveTime(_data.TimeLimit - TimeLeft);
         BeginShot();
     }
@@ -491,7 +504,7 @@ public class HubRace : MonoBehaviour
         Sfx.Play(SfxType.RaceTick);
     }
 
-    // the floor position of the next missing atom on the trail after this one (none left: the start, where the real atom is)
+    // the floor position of the next missing atom on the trail after this one (none left: the start, where the big spark is)
     private Vector3 Next(int index)
     {
         for (int step = 1; step <= _taken.Length; step++)
@@ -513,12 +526,69 @@ public class HubRace : MonoBehaviour
         return _data.Atoms.Length > 0 ? Facing(_data.StartPoint, _data.Atoms[0].Position) : Quaternion.identity;
     }
 
+    // the ball touches the big spark
     private void Win()
     {
-        if (State != RaceState.AtomReady) return;
         State = RaceState.Won;
-        Shader.SetGlobalVector(ShotId, Vector4.zero);   // the column goes out with the atom
+        _wonTime = 0f;
+        _born = false;
         End();
+        if (_first)
+        {
+            _resultLeft = BirthTime + BirthLook;
+            Sfx.Play(SfxType.CableExit);
+        }
+        else if (_ring != null) _ring.ComeBack();
+    }
+
+    private void TickWon(float dt)
+    {
+        _wonTime += dt;
+        float time = _first ? BirthTime : AbsorbTime, t = Mathf.Clamp01(_wonTime / time);
+        Vector3 ball = Player.BallCenterPosition;
+
+        if (!_first || _ring == null)
+        {
+            // into the ball
+            DrawSpark(Vector3.Lerp(Middle, ball, Smooth(t * 1.4f)), 1f - Smooth(t));
+        }
+        else
+        {
+            // through the ball, then up: the lightning goes first, the ring opens when it arrives
+            Vector3 top = _ring.Middle;
+            float hit = Mathf.Clamp01(t / 0.25f), up = Mathf.Clamp01((t - 0.2f) / 0.4f);
+            DrawSpark(Vector3.Lerp(Vector3.Lerp(Middle, ball, hit), top, up * up), Mathf.Lerp(1f, 0.45f, hit) * (1f - Smooth((up - 0.6f) / 0.4f)));
+
+            if (!_born && t >= 0.2f)
+            {
+                _born = true;
+                _ring.Born(BirthTime * 0.8f);
+                for (int i = 0; i < _track.Arcs.Length; i++)
+                    if (_track.Arcs[i] != null) _track.Arcs[i].Strike(ball, ArcEnd(top, i), BirthTime * 1.3f);
+            }
+            else if (_born)
+                for (int i = 0; i < _track.Arcs.Length; i++)
+                    if (_track.Arcs[i] != null) _track.Arcs[i].Move(ball, ArcEnd(top, i));
+        }
+
+        // the column goes out, what is left of the light belongs to the ring
+        Shader.SetGlobalVector(ShotId, new Vector4(1f, 1f - Smooth(t), 0f, 0f));
+        _grown = Mathf.Lerp(1f, _first ? 0.7f : 0.4f, t);
+    }
+
+    // on the axis the ring turns around, so the lightning always ends on its tube: twice at the bottom, once at the top
+    private static Vector3 ArcEnd(Vector3 ring, int index)
+    {
+        return ring + new Vector3(index == 1 ? 0.3f : index == 2 ? -0.2f : 0f, index == 0 ? 1.3f : -1.35f, 0f);
+    }
+
+    private void DrawSpark(Vector3 place, float size)
+    {
+        if (_track.Spark == null) return;
+        bool shown = size > 0.01f;
+        if (_track.Spark.gameObject.activeSelf != shown) _track.Spark.gameObject.SetActive(shown);
+        _track.Spark.position = place;
+        _track.Spark.localScale = Vector3.one * (SparkSize * size);
     }
 
     private void Lose()
@@ -544,7 +614,7 @@ public class HubRace : MonoBehaviour
         if (!CanOpen()) return;
 
         _track = Array.Find(Tracks, track => track.Data == portal.Data);
-        if (_track == null || _track.Root == null || _track.RealAtom == null || _track.Atoms == null
+        if (_track == null || _track.Root == null || _track.Spark == null || _track.Atoms == null
             || _track.Atoms.Length != portal.Data.Atoms.Length)
         {
             Debug.LogWarning("HubRace: " + portal.Data.name + " is not built. Run Elemento > Hub > Build Races.", this);
@@ -558,8 +628,8 @@ public class HubRace : MonoBehaviour
         _motor.BaseVelocity = Vector3.zero;   // it does not keep rolling when the card closes
         TakeMenu();
 
-        OpenCard(Card.Offer, "", new[] { "TIME LIMIT", "ATOM", "BEST TIME" },
-            new[] { LevelProgress.FormatTime(_data.TimeLimit), AtomWord(), BestWord() }, portal.Sealed ? BreachOptions : OfferOptions,
+        OpenCard(Card.Offer, "", new[] { "TIME LIMIT", "RING", "BEST TIME" },
+            new[] { LevelProgress.FormatTime(_data.TimeLimit), RingWord(), BestWord() }, portal.Sealed ? BreachOptions : OfferOptions,
             portal.Sealed ? "ENTER / A = BREACH      ESC / B = CANCEL" : "ENTER / A = SEAL      ESC / B = CANCEL");
     }
 
@@ -617,19 +687,27 @@ public class HubRace : MonoBehaviour
         {
             _taken[i] = false;
             _track.Atoms[i].position = _data.AtomPosition(i);   // the data can be tuned without a new build
+            _track.Atoms[i].localScale = Vector3.one;           // the end of the race makes them smaller
             _track.Atoms[i].gameObject.SetActive(true);
         }
 
         foreach (GameObject danger in _track.Dangers)
             if (danger != null) danger.SetActive(true);   // before RespawnAt, which puts them back as new
 
-        _track.RealAtom.gameObject.SetActive(false);
-        _track.RealAtom.transform.position = Middle;
-        _track.RealAtom.transform.localScale = Vector3.one * AtomScale;
+        EndingOff();
+        if (_ring != null) _ring.HideInRace();   // RETRY from the result card
         ShowShotLights(false);
         AimPath();
         Hud.SetTime(TimeLeft);
         Hud.SetCount(0, _taken.Length);
+    }
+
+    private void EndingOff()
+    {
+        _grown = 0f;
+        if (_track.Spark != null) _track.Spark.gameObject.SetActive(false);
+        foreach (HubArc arc in _track.Arcs)
+            if (arc != null) arc.Stop();
     }
 
     // The Restart button. true = we took care of it.
@@ -717,7 +795,8 @@ public class HubRace : MonoBehaviour
             if (extra as Component != null) extra.ResetObject();
         _extras = new IResettable[0];
 
-        if (_track.RealAtom != null) _track.RealAtom.gameObject.SetActive(false);
+        EndingOff();
+        _ring = null;   // it stays above the hatch by itself
         if (_track.Root != null) _track.Root.SetActive(false);
         ShowHubThings();
         if (_portal != null) _portal.Hidden = false;
@@ -811,12 +890,12 @@ public class HubRace : MonoBehaviour
     // ------------------------------------------------------------------
     // THE CARD (the same way as LevelSelectTerminal: the game is frozen, the pause menu is off)
     // ------------------------------------------------------------------
-    private string AtomWord() => NoteLibrary.IsRecovered(_data.NoteNumber) ? "FOUND" : "MISSING";
+    private string RingWord() => _data.HasBest ? "ONLINE" : "OFFLINE";
     private string BestWord() => _data.HasBest ? LevelProgress.FormatTime(_data.BestTime) : "--";
 
     private void OpenPause()
     {
-        OpenCard(Card.Pause, "PAUSED", new[] { "TIME LEFT", "ATOMS", "BEST TIME" },
+        OpenCard(Card.Pause, "PAUSED", new[] { "TIME LEFT", "CHARGES", "BEST TIME" },
             new[] { LevelProgress.FormatTime(TimeLeft), Taken + " / " + _taken.Length, BestWord() }, PauseOptions,
             "ENTER / A = SELECT      ESC / B = RESUME");
     }
@@ -825,12 +904,12 @@ public class HubRace : MonoBehaviour
     {
         const string keys = "ENTER / A = SELECT      ESC / B = LEAVE";
         if (State == RaceState.Won)
-            OpenCard(Card.Result, "ATOM SECURED", new[] { "TIME", "BEST TIME", "ATOM" },
-                new[] { LevelProgress.FormatTime(_data.TimeLimit - TimeLeft), BestWord() + (_newBest ? "   <size=60%>NEW BEST</size>" : ""), AtomWord() },
+            OpenCard(Card.Result, "RING ONLINE", new[] { "TIME", "BEST TIME", "RING" },
+                new[] { LevelProgress.FormatTime(_data.TimeLimit - TimeLeft), BestWord() + (_newBest ? "   <size=60%>NEW BEST</size>" : ""), RingWord() },
                 ResultOptions, keys);
         else
-            OpenCard(Card.Result, "TIME OUT", new[] { "ATOMS", "BEST TIME", "ATOM" },
-                new[] { Taken + " / " + _taken.Length, BestWord(), AtomWord() }, ResultOptions, keys);
+            OpenCard(Card.Result, "TIME OUT", new[] { "CHARGES", "BEST TIME", "RING" },
+                new[] { Taken + " / " + _taken.Length, BestWord(), RingWord() }, ResultOptions, keys);
         _cardInputAt = Time.unscaledTime + ResultInputDelay;
     }
 
@@ -844,7 +923,7 @@ public class HubRace : MonoBehaviour
         _cardInputAt = 0f;
         _frozen = true;
         Time.timeScale = 0f;
-        Hud.Card.Show("RACE // " + _data.Id, _data.RaceName, header, labels, values, NoteLibrary.IsRecovered(_data.NoteNumber), options, keys);
+        Hud.Card.Show("RACE // " + _data.Id, _data.RaceName, header, labels, values, _data.HasBest, options, keys);
         Sfx.Play(SfxType.MenuOpen);
     }
 
@@ -1049,10 +1128,9 @@ public class HubRace : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // THE SHOT: every mini atom is taken. The game is frozen (the ball too, even in the air), so everything here runs on its own clock.
+    // THE SHOT: every charge is taken. The game is frozen (the ball too, even in the air), so everything here runs on its own clock.
     // ------------------------------------------------------------------
-    private Vector3 Middle => _data.StartPoint + Vector3.up * RealAtomHeight;
-    private float AtomScale => RealAtomSize / AtomPrefabSize;
+    private Vector3 Middle => _data.StartPoint + Vector3.up * SparkHeight;
 
     private void BeginShot()
     {
@@ -1064,51 +1142,37 @@ public class HubRace : MonoBehaviour
         foreach (GameObject danger in _track.Dangers)
             if (danger != null) danger.SetActive(false);
 
-        bool owned = NoteLibrary.IsRecovered(_data.NoteNumber);
-        _track.RealAtom.gameObject.SetActive(true);
-        _track.RealAtom.Arm(owned);
-        DressRealAtom(owned);
-        _track.RealAtom.transform.localScale = Vector3.zero;
+        // all the charges are back for a moment, to fly in
+        for (int i = 0; i < _taken.Length; i++) _miniTarget[i] = 0.7f;
+        if (_track.Column != null && _track.Column.TryGetComponent(out Renderer column)) column.sortingOrder = -1;   // behind the spark
         ShowShotLights(true);
         Sfx.Play(SfxType.RaceWin);
 
         _shotTime = 0f;
-        _shotSpeed = owned ? 1f / Mathf.Max(ShotOwnedScale, 0.05f) : 1f;
+        _shotSpeed = _first ? 1f : 1f / Mathf.Max(ShotOwnedScale, 0.05f);
         ShotCameraOn();
     }
 
-    // Atom.Arm hides everything but the rings and the electrons of a ghost. A ghost keeps its core and a faint glow:
-    // the same parts, at the same size, with their own materials, only paler (property blocks: the materials are never changed).
-    private void DressRealAtom(bool ghost)
+    // the charges at the head of the comets: the same way as Comet() in HubRaceTrail.shader (change both or none)
+    private void FlyCharges(float shot)
     {
-        Transform atom = _track.RealAtom.transform;
-        Renderer core = Part(atom, "Nucleus"), glow = Part(atom, "Glow");
-        if (core != null)
+        Vector3 eye = ShotCamera != null ? ShotCamera.transform.position : Middle;
+        for (int i = 0; i < _taken.Length; i++)
         {
-            core.enabled = true;
-            _atomBlock.Clear();
-            _atomBlock.SetColor(CoreColorId, GhostCore);
-            _atomBlock.SetColor(RimColorId, GhostRim);
-            _atomBlock.SetFloat(SwirlId, 0.1f);   // almost plain: a solid core, no dark patches
-            core.SetPropertyBlock(ghost ? _atomBlock : null);
-        }
-        if (glow != null)
-        {
-            glow.enabled = true;
-            _atomBlock.Clear();
-            _atomBlock.SetFloat(HaloStrengthId, GhostGlow);
-            _atomBlock.SetFloat(WaveStrengthId, 0f);
-            glow.SetPropertyBlock(ghost ? _atomBlock : null);
-        }
+            float id = i / (float)_taken.Length;
+            float t = Mathf.Clamp01(shot * 1.45f - id * 0.25f), k = t * t * (3f - 2f * t), hump = 4f * k * (1f - k), a = id * 40f + k * 5f;
+            GameObject charge = _track.Atoms[i].gameObject;
+            bool shown = t > 0f && t < 1f;
+            if (charge.activeSelf != shown) charge.SetActive(shown);
+            if (!shown) continue;
 
-        // the light column is drawn before the atom: never over its rings
-        if (_track.Column != null && _track.Column.TryGetComponent(out Renderer column)) column.sortingOrder = -1;
-    }
-
-    private static Renderer Part(Transform atom, string part)
-    {
-        Transform found = atom.Find(part);
-        return found != null ? found.GetComponent<Renderer>() : null;
+            Vector3 place = Vector3.Lerp(_data.AtomPosition(i), Middle, k);
+            place.y += hump * (4f + 5f * Mathf.Repeat(id * 7.31f, 1f));
+            place += new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (hump * 2.5f);
+            _track.Atoms[i].position = place;
+            // smaller on arrival, so they do not pile up, and never a huge one against the camera
+            _track.Atoms[i].localScale = Vector3.one * (Mathf.Lerp(1f, 0.45f, k) * Smooth((Vector3.Distance(place, eye) - 1.5f) / 7f));
+        }
     }
 
     // our camera takes over, at the exact view of the game. false = there is no camera
@@ -1149,13 +1213,13 @@ public class HubRace : MonoBehaviour
     {
         if (!TakeCamera()) return;
 
-        // in front of the real atom, on the side the camera comes from
+        // in front of the big spark, on the side the camera comes from
         Vector3 side = Vector3.ProjectOnPlane(_shotFrom - Middle, Vector3.up);
         side = side.sqrMagnitude > 0.01f ? side.normalized : Vector3.back;
         _shotAt = Middle + side * ShotDistance + Vector3.up * ShotHeight;
         _shotAtTurn = Quaternion.LookRotation(Middle - _shotAt, Vector3.up);
 
-        // where the shot ends: behind the ball, turned toward the atom. We read this view now, and aim the game camera again
+        // where the shot ends: behind the ball, turned toward the spark. We read this view now, and aim the game camera again
         // when the time runs (EndShot): with a stopped time its orbit adds the same turn at every update and drifts away.
         _shotToward = Vector3.ProjectOnPlane(Middle - Player.BallCenterPosition, Vector3.up);
         if (_shotToward.sqrMagnitude < 1f) _shotToward = _shotFromTurn * Vector3.forward;
@@ -1227,17 +1291,12 @@ public class HubRace : MonoBehaviour
             ShotCamera.transform.SetPositionAndRotation(place, turn);
         }
 
-        // the lights arrive while the camera holds, the atom grows out of them
-        float formed = ShotMove + ShotHold * 0.35f;
-        Transform atom = _track.RealAtom.transform;
-        float grown = Mathf.Clamp01((_shotTime - formed * 0.85f) / 0.35f);
-        atom.localScale = Vector3.one * (AtomScale * grown * (1f + 0.35f * Mathf.Sin(grown * Mathf.PI)));
-        Shader.SetGlobalVector(ShotId, new Vector4(Mathf.Clamp01(_shotTime / formed), grown, 0f, 0f));
-
-        // its electrons run on the game clock, which is stopped
-        Transform[] pivots = _track.RealAtom.ElectronPivots;
-        for (int i = 0; pivots != null && i < pivots.Length; i++)
-            if (pivots[i] != null) pivots[i].Rotate(0f, 0f, _track.RealAtom.ElectronSpeed * (1f + 0.25f * i) * dt, Space.Self);
+        // the charges arrive while the camera holds, the big spark grows out of them
+        float formed = ShotMove + ShotHold * 0.35f, shot = Mathf.Clamp01(_shotTime / formed);
+        FlyCharges(shot);
+        _grown = Mathf.Clamp01((_shotTime - formed * 0.85f) / 0.35f);
+        DrawSpark(Middle, _grown * (1f + 0.35f * Mathf.Sin(_grown * Mathf.PI)));
+        Shader.SetGlobalVector(ShotId, new Vector4(shot, _grown, 0f, 0f));
 
         if (_shotTime >= holdEnd + ShotBack) Unfreeze();   // EndShot on the next frame: the first one where the time runs
     }
@@ -1253,10 +1312,12 @@ public class HubRace : MonoBehaviour
     {
         if (_shotCameraOn) CutCamera(_shotToward);
         ShotCameraOff();
-        _track.RealAtom.transform.localScale = Vector3.one * AtomScale;
+        FlyCharges(1f);   // none is left behind
+        _grown = 1f;
+        DrawSpark(Middle, 1f);
         Shader.SetGlobalVector(ShotId, new Vector4(1f, 1f, 0f, 0f));
         if (_track.Comets != null) _track.Comets.SetActive(false);
-        State = RaceState.AtomReady;
+        State = RaceState.SparkReady;
         ControlsOn();
     }
 
@@ -1744,8 +1805,8 @@ public class HubRace : MonoBehaviour
 
         if (State == RaceState.Arrive) return;   // dark: only the light of the wave (see TickArrive)
 
-        bool atomThere = State == RaceState.Shot || State == RaceState.AtomReady;
-        if (atomThere)
+        bool sparkThere = State == RaceState.Shot || State == RaceState.SparkReady || State == RaceState.Won;
+        if (sparkThere)
         {
             for (int i = 0; i < FloorLights; i++) _lightKeep[i] = false;
         }
@@ -1762,7 +1823,7 @@ public class HubRace : MonoBehaviour
             bool keep = _lightKeep[i] && atom >= 0 && !_taken[atom];
             _lightPower[i] = Mathf.MoveTowards(_lightPower[i], keep ? PowerOn(atom) : 0f, step);
 
-            if (_lightPower[i] <= 0f && !keep && !atomThere)
+            if (_lightPower[i] <= 0f && !keep && !sparkThere)
             {
                 _lightAtom[i] = atom = FreeAtom();
                 _lightKeep[i] = atom >= 0;
@@ -1771,10 +1832,8 @@ public class HubRace : MonoBehaviour
             director.SetRaceLight(i, place, AtomLightRadius, _lightPower[i]);
         }
 
-        // the real atom has the first light for itself, once the old ones are out
-        if (!atomThere) return;
-        float grown = _track.RealAtom.transform.localScale.x / AtomScale;
-        if (grown > 0f) director.SetRaceLight(0, Middle, RealAtomLightRadius, AtomLight * Mathf.Min(grown, 1f));
+        // the big spark has the first light for itself, once the old ones are out
+        if (sparkThere && _grown > 0f) director.SetRaceLight(0, Middle, SparkLightRadius, AtomLight * _grown);
     }
 
     private float PowerOn(int atom) => NextRank(atom) >= 0 ? AtomLight : AtomLight * OtherAtomLight;

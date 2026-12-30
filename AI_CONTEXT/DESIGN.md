@@ -40,7 +40,7 @@ Status tags: `[LOCKED]` decided, do not change · `[OPEN]` undecided, ask · `[B
 - **Control Prompts:** Show `TutorialSIgn_*` / `ControlPrompt` only when a new input appears.
 - **Stars (players see "Chips"; called Cores before END1b, the code keeps Stars):** 0–3, depend only on finish time. Stars unlock secret levels and the secret world. Worlds open by beating the previous boss; boss doors need no stars.
 - **Diamonds:** currency for ball skins in the Hub shop. Exactly 3 in every level, hidden or hard to reach. Saved when the level is finished.
-- **Atoms:** narrative explanation pieces. 30 in total, each gives one story note and one piece of a large atom; collecting them also unlocks rewards. Mostly in levels (saved on finish), a few in the hub (saved on pickup), none in boss levels.
+- **Atoms:** narrative explanation pieces. 30 in total, each gives one story note and one piece of a large atom; collecting them also unlocks rewards. Mostly in levels (saved on finish), a few in the secret portals of the hub (notes 11, 12, 28, 29 and 30, saved on pickup), none in boss levels. A hub race gives no atom: its reward is the travel ring of its world.
 - **World 1 (Fire) Structure:** Tutorial + 16 levels: 15 levels + the boss at `1-16` (user decision Dec 18 2026). Dash is introduced at `1-6`.
 
 ## Tutorial exceptions (`Tutorial/W0_Tutorial.unity` only) [LOCKED 2026-12-12]

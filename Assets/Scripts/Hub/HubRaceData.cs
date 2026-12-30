@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 
 // One asset per hub race: everything that changes from one world to the other is here, not in code.
+// The "atoms" of this file are the electric charges to take (the name stays: it is saved in the asset). The reward is the travel ring (HubRing > Race).
 // Create it with: right-click in the Project window > Create > Elemento > Hub Race.
 // After changing blocks, walls, extras or atoms, run Elemento > Hub > Build Races (with HUB.unity open).
 // Atom positions are read when the race starts: you can move them (handles in the Scene view while this asset is selected) and press Play
@@ -12,15 +13,15 @@ public class HubRaceData : ScriptableObject
     [Serializable]
     public struct AtomPoint
     {
-        [Tooltip("The floor under the mini atom (it is drawn Atom Height above).")]
+        [Tooltip("The floor under the charge (it is drawn Atom Height above).")]
         public Vector3 Position;
-        [Tooltip("Where the ball comes back after a death, once this atom is taken: a solid floor.")]
+        [Tooltip("Where the ball comes back after a death, once this charge is taken: a solid floor.")]
         public Vector3 ReturnPoint;
-        [Tooltip("Taken when the middle of the ball is closer than this. 0 = Pickup Radius. Smaller for an atom inside a flame, so it cannot be taken from the side.")]
+        [Tooltip("Taken when the middle of the ball is closer than this. 0 = Pickup Radius. Smaller for a charge inside a flame, so it cannot be taken from the side.")]
         [Min(0f)] public float Reach;
-        [Tooltip("The mini atom is drawn this much higher than the others: above a raised fire jet (its collar is 0.4 high).")]
+        [Tooltip("The charge is drawn this much higher than the others: above a raised fire jet (its collar is 0.4 high).")]
         [Min(0f)] public float Lift;
-        [Tooltip("Floor points the light on the ground goes through on the way to this atom (a step, a corner). Usually empty.")]
+        [Tooltip("Floor points the light on the ground goes through on the way to this charge (a step, a corner). Usually empty.")]
         public Vector3[] Via;
     }
 
@@ -53,7 +54,7 @@ public class HubRaceData : ScriptableObject
         public Vector3 Size;
         [Tooltip("Fire Jet only: shifts its rhythm (seconds).")]
         public float TimeOffset;
-        [Tooltip("A danger: switched off once every mini atom is taken.")]
+        [Tooltip("A danger: switched off once every charge is taken.")]
         public bool OffWhenWon;
     }
 
@@ -66,15 +67,13 @@ public class HubRaceData : ScriptableObject
     public WorldData World;
     [Tooltip("The Id of the HubLock that must be revealed before the vortex shows (Fire, Earth, Air, Water).")]
     public string LockId = "Fire";
-    [Tooltip("Seconds to take every mini atom. The clock stops at the last one.")]
+    [Tooltip("Seconds to take every charge. The clock stops at the last one.")]
     [Min(1f)] public float TimeLimit = 60f;
     [Tooltip("Powers that work during the race, even if the player owns more. The wall jump is a base skill: it always works.")]
     public PowerMask AllowedPowers = PowerMask.None;
-    [Tooltip("The story note given by the real atom (1 to 30).")]
-    [Range(0, 30)] public int NoteNumber = 12;
 
     [Header("Place")]
-    [Tooltip("Floor position of the start, of the vortex and of the real atom.")]
+    [Tooltip("Floor position of the start, of the vortex and of the big spark.")]
     public Vector3 StartPoint;
     [Tooltip("The hole in the sky opens at this height above the start (under the ceiling). The ball comes out of it.")]
     [Min(0f)] public float DropHeight = 28f;
@@ -84,9 +83,9 @@ public class HubRaceData : ScriptableObject
     [Header("Track")]
     [Tooltip("In trail order. The player can take them in any order.")]
     public AtomPoint[] Atoms = new AtomPoint[0];
-    [Tooltip("Height of a mini atom above its floor position.")]
+    [Tooltip("Height of a charge above its floor position.")]
     public float AtomHeight = 1f;
-    [Tooltip("A mini atom is taken when the middle of the ball is closer than this.")]
+    [Tooltip("A charge is taken when the middle of the ball is closer than this.")]
     [Min(0.1f)] public float PickupRadius = 1.2f;
 
     [Header("Built by Elemento > Hub > Build Races")]
