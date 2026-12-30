@@ -160,8 +160,9 @@ public class AutoPause : MonoBehaviour
 
         // the time is stopped by our own countdown: the menu may open again
         if (!_counting && Time.timeScale == 0f) return false;   // a card, the shop or the level select is open
+        bool onMap = HubMap.Instance != null && HubMap.Instance.LetMenuOpen();   // the travel map of the hub: the ball has no controls there
         if (!_menu.isActiveAndEnabled) return false;            // a cinematic switched the menu off
-        if (!PlayerHasControl()) return false;
+        if (!onMap && !PlayerHasControl()) return false;
 
         _menu.Open();   // it refuses by itself when the level is finished
         if (!_menu.IsPaused) return false;

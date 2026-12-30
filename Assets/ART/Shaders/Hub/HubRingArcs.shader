@@ -91,11 +91,13 @@ Shader "Elemento/Hub/HubRingArcs"
 
                 // divided by the slope, so the steep parts are not thicker (the ring is about 3.5 times longer than the way around the tube)
                 float slope = ((b - a) * _Height * 2.0 * _Teeth + 0.25 / _Span) / 3.5;
-                float d = abs(frac(uv.y - around - zigzag + 0.5) - 0.5) / sqrt(1.0 + slope * slope);
+                float away = abs(frac(uv.y - around - zigzag + 0.5) - 0.5);
+                float d = away / sqrt(1.0 + slope * slope);
 
                 float fade = lerp(saturate((1.0 - age) * 4.0), sin(age * 3.14159), _Calm);
                 float stroke = saturate((max(_Line, pixel * 0.75) - d) / pixel + 0.5);
-                return float2(stroke, exp(-d * 26.0)) * ends * fade;
+                // the soft light uses the plain distance: the slope jumps from one zigzag to the next, and that showed as square patches
+                return float2(stroke, exp(-away * 26.0)) * ends * fade;
             }
 
             half4 frag(Varyings IN) : SV_Target

@@ -1,8 +1,8 @@
 # CURRENT_TASK: Hub travel rings (Claude Code)
 
 Mode: claude-code-build
-Branch: `fast-travel` (914efef on Dec 29 2026). Steps R1, R2, R3, ONE PER SESSION. The user confirms the step in the chat. Do only that step, report, stop.
-Version 8 (Dec 29, night). **R1 is DONE** (report of Dec 29): do not run it again. **Next = R2.** It replaces every earlier version and `HUB_CABLE_LOOK_TASK.md`.
+Branch: `fast-travel` (R1 is commit 2b6a4d0). Steps R1, R2, R3, ONE PER SESSION. The user confirms the step in the chat. Do only that step, report, stop.
+Version 10 (Dec 29, night). **R1 and R2 are DONE** (reports of Dec 29): do not run them again. **Next = R3, the last one.** It replaces every earlier version and `HUB_CABLE_LOOK_TASK.md`.
 Written by reading files, never tested in Unity. If the project disagrees with this file, trust the project and say so.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
@@ -71,6 +71,10 @@ Pictures to match, in `AI_CONTEXT/hub_refs/`: `hub_ring_travel.png`, `race_charg
 - The last ring used is remembered until the game closes.
 - Not checked in R1: keyboard. Check it here.
 
+## Two small ring fixes, first [USER]
+- A ring is HIDDEN until its race is won. No grey ring in the world any more. On the map its contact is grey, with no ring and no trace. When the race is won it appears and grows with the wake-up of today.
+- Faint square patches can be seen around the arcs of the ring, close up. Likely cause in `HubRingArcs.shader`: the soft light uses the distance divided by the slope, and the slope jumps from one zigzag piece to the next. Use the plain distance for the soft light, keep the divided one for the line.
+
 ## What happens (times in the Inspector)
 1. IN, about 0.35 s: arcs pull the ball to the middle of the ring, it turns into electricity, the light fills the picture.
 2. MAP. [USER] The player chooses where to go. The ball waits on its own ring. Stick, d-pad or arrows / WASD: the frame jumps to the nearest lit ring in that direction, and the whole way to it brightens (see "The CPU on the map"). A / Enter / Space: go. B / Esc: out of the ring he came in.
@@ -96,7 +100,7 @@ Without the time to choose, a trip is about 1.3 s.
 - One or two meshes, one unlit shader, no collider. States are a few floats: world lit or dark, trace live or dead.
 - The rings on the map come from the `HubRing` objects of the scene: a new ring appears by itself. Its trace has 45 degree bends and goes to its contact on the CPU.
 - While the map is open the camera draws only the map. It must cost less than the normal hub view: give the numbers.
-- A closed world: dark outline, grey ring, cannot be chosen. No text except the two keys at the bottom (same style as the level list): the world names will change.
+- A closed world: dark outline, grey contact, cannot be chosen. No text except the two keys at the bottom (same style as the level list): the world names will change.
 - Secret portals, diamonds and race vortexes are NOT on the map. North is up, always. No camera turn, no shake.
 - The menu is off while the map is open (as `LevelSelectTerminal` does). The music goes on.
 - `GameSettings.Flashes` off: soft fades, no flicker, no bright flash.
@@ -124,7 +128,7 @@ Without the time to choose, a trip is about 1.3 s.
 - [USER] Winning a hub race gives no story atom any more. Its reward is the travel ring. The story atoms of the races go to the secret portals: notes 11, 12, 28, 29, 30, one each. Those levels do not exist yet: only free the notes, place nothing.
 - [USER] The 30 mini atoms become 30 electric charges, look A ION ORB: a ring, a white core, small moving arcs. Gold in every world. The blocks, walls and trail keep the world color.
 - [USER] Race already won: the same ending, shorter, the spark goes into the ball and the ring only flashes.
-- [USER] No atom on the sealed vortex any more: an electric SHARD (a gold 3D lightning bolt) floats over it as its lock, and a bolt is drawn on the seal.
+- [USER] No atom over the sealed vortex any more, and nothing else that floats there. ONE lightning bolt, flat, drawn ON the seal itself, as large as its inner circle, easy to read from the play camera. Ring above, bolt on the seal: never a third icon in the picture. The race can still be replayed (BREACH).
 
 ## The charge
 - One flat quad that faces the camera, one shader, one shared material, arcs in the shader. No script per charge, no Unity light. Keep the instancing and `_Light` of `HubRaceAtom.shader` (next 3 bright, later ones faint). Never thinner than about a pixel and a half. Flashes off: slow arcs.
@@ -132,12 +136,12 @@ Without the time to choose, a trip is about 1.3 s.
 
 ## The end of the race
 1. 30th charge: the clock stops, the best time is saved, the charges fly to the centre (the comets of today).
-2. The big spark waits above the vortex with the light column of today, no time limit. The dead ring is shown again above it, with no trigger. The two must not overlap.
-3. Touch: it goes through the ball and shoots up into the ring, which lights up, about 0.5 s. Then the result card.
-4. LEAVE: the vortex shuts, the shard appears, the ring is lit. The wake-up plays once, never twice.
+2. The big spark waits above the vortex with the light column of today, no time limit. Nothing above it: the ring is still hidden.
+3. Touch: it goes through the ball and shoots up, and the ring is born at that place, about 0.5 s. [USER] Then the result card.
+4. LEAVE: the vortex shuts, the bolt lights up on the seal, the ring is lit. The wake-up plays once, never twice.
 5. Leaving before touching the spark: the race counts as won, the ring wakes up as in R1.
 
-The shard keeps the moves of the atom of today (it goes up when the ball comes near, the hatch half opens). At its highest it stays clearly under the ring at full size (its lowest point is about 2.25 u above the floor). In R1 the atom touched it.
+The hatch still half opens when the ball comes near. The bolt is part of the blades and opens with them: it does not rise.
 
 ## Words
 - `ATOMS 12 / 30` becomes `CHARGES 12 / 30`. `ATOM SECURED` becomes `RING ONLINE`. The `ATOM` line of the card becomes `RING`: `OFFLINE` or `ONLINE`.
@@ -148,10 +152,10 @@ The shard keeps the moves of the atom of today (it goes up when the ball comes n
 An old save that owns note 12 keeps it. An old save with a best time and no note 12 is now sealed, with its ring lit.
 
 ## Files you may touch
-The files above, `Race_Fire.asset`, the prefabs in `Assets/Prefabs/Hub/Race/`, `TrialCatalog.asset`, `HubRing.cs`, `HUB.unity` through the builder. New: the charge shader and material, the shard mesh. Do not delete the old atom shader, mesh or materials: list them as unused.
+The files above, `Race_Fire.asset`, the prefabs in `Assets/Prefabs/Hub/Race/`, `TrialCatalog.asset`, `HubRing.cs`, `HUB.unity` through the builder. New: the charge shader and material. Do not delete the old atom shader, mesh or materials: list them as unused.
 
 ## Done when
-1. Full race on a new save: the 5 steps in order, ring lit, no note given.
+1. Full race on a REAL new save, really won: the 5 steps in order, the hidden ring appears, no note given. Then one trip through the map from it. (R2 only simulated both.)
 2. Race already won: shorter ending, best time updated, no second wake-up.
 3. Leave before touching the spark, then Stop and Play: sealed, ring lit.
 4. Lose on time, retry, die in the lava: same as before.

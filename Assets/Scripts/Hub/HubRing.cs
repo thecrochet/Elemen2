@@ -4,18 +4,17 @@ using UnityEngine;
 
 // HubRing: one travel ring of the hub. Jump into a lit ring, come out of another one.
 //
-//   NOT SHOWN  its world is not revealed yet (same rule as the race vortex), or a race is running
-//   DEAD       small and grey, nothing catches the ball
-//   WAKING     once, when the player is back in the hub after winning the race: the light runs around the ring
+//   NOT SHOWN  its race is not won yet, or a race is running
+//   WAKING     once, when the player is back in the hub after winning the race: it appears and the light runs around it
 //   LIT        gold, with small arcs. It is small from far and grows when the ball comes near (only the look: see Size)
 //
 // Race empty = always lit (the lobby, the shop). A new ring is only one more object: every ring adds itself to All.
-// The catch zone is a distance from the middle, not a collider: a dead or hidden ring has nothing that could trigger.
+// The catch zone is a distance from the middle, not a collider: a hidden ring has nothing that could trigger.
 //
-// THE TRIP uses the fade of HubVoidFade. In the dark the ball is held in the middle of the other ring, then it is thrown to "Landing":
+// THE TRIP belongs to HubMap: a ring only says when a ball jumps in (HubMap.Open), and throws the ball out when asked (ThrowOut), to "Landing":
 // the speed is worked out from the real gravity, so moving Landing by hand is enough to change the throw.
 // Made by Elemento > Hub > Build Travel Rings.
-[DefaultExecutionOrder(100)]   // after HubRace (hidden in the same frame as the race starts) and HubVoidFade (the ball has just been moved)
+[DefaultExecutionOrder(100)]   // after HubRace (hidden in the same frame as the race starts), HubVoidFade and HubMap (the ball has just been moved)
 [DisallowMultipleComponent]
 public class HubRing : MonoBehaviour
 {
@@ -46,7 +45,7 @@ public class HubRing : MonoBehaviour
     [Header("Size (only the look, the catch zone never changes)")]
     [Tooltip("Width of the ring in its mesh, tube included. Do not change it without a new mesh.")]
     [Min(0.1f)] public float MeshSize = 3.5f;
-    [Tooltip("Width when the ball is far, and always when the ring is dead (units).")]
+    [Tooltip("Width when the ball is far (units).")]
     [Min(0.1f)] public float SmallSize = 1.2f;
     [Tooltip("Width when the ball is near (units).")]
     [Min(0.1f)] public float FullSize = 3.5f;
@@ -79,8 +78,6 @@ public class HubRing : MonoBehaviour
     [Header("Coming out")]
     [Tooltip("Speed upward of the throw. More = a higher and longer flight. The rest is worked out from Landing.")]
     [Min(0f)] public float ThrowUp = 0f;
-    [Tooltip("Color of the dark dip during the trip.")]
-    public Color TripColor = new Color(1f, 0.82f, 0.25f);
 
     private enum Power { Dead, Waking, Lit }
     private Power _power;
@@ -100,11 +97,8 @@ public class HubRing : MonoBehaviour
     private Vector3 _lastBall;
     private MaterialPropertyBlock _block;
 
-    private enum Trip { None, Dark, Held }
-    private Trip _trip;              // on the ring the ball is going TO
-    private System.Action _throw;    // made once: no garbage
-
-    private static string s_lastId = "";   // the last ring taken to the lobby (until the game closes)
+    // the last ring he left that is not the lobby (until the game closes)
+    public static string LastId { get; private set; } = "";
 
     private static readonly int PowerId = Shader.PropertyToID("_Power");
     private static readonly int WakeId = Shader.PropertyToID("_Wake");
@@ -127,7 +121,7 @@ public class HubRing : MonoBehaviour
     private static void ResetStatics()
     {
         All.Clear();
-        s_lastId = "";
+        LastId = "";
     }
 
     private void OnEnable()
@@ -138,7 +132,6 @@ public class HubRing : MonoBehaviour
     private void OnDisable()
     {
         All.Remove(this);
-        if (_trip != Trip.None) DropBall();
     }
 
     private void Start()
@@ -167,11 +160,10 @@ public class HubRing : MonoBehaviour
         }
 
         _block = new MaterialPropertyBlock();
-        _throw = Throw;
 
         // won before (or no race): lit at once, no animation
         _power = Race == null || Race.HasBest ? Power.Lit : Power.Dead;
-        _shown = CanShow(Racing());
+        _shown = Allowed(Racing()) && CanShow();
         _size = WantedSize();
         _ready = true;
         DrawSize();
@@ -187,11 +179,10 @@ public class HubRing : MonoBehaviour
 
         float dt = Time.deltaTime;
         UpdatePower(dt);
-        if (_trip != Trip.None) UpdateArrival();
         Rearm();
 
         Vector3 ball = _player.BallCenterPosition;
-        if (CanCatch() && Crossed(_lastBall, ball)) Leave();
+        if (CanCatch() && Crossed(_lastBall, ball) && HubMap.Instance != null) HubMap.Instance.Open(this);   // not now = the ball goes through
         _lastBall = ball;
 
         if (!_shown) return;
@@ -212,7 +203,6 @@ public class HubRing : MonoBehaviour
     private void UpdatePower(float dt)
     {
         bool racing = Racing();
-        bool shown = CanShow(racing);
 
         if (racing) _raced = true;
         else if (_raced)
@@ -226,25 +216,33 @@ public class HubRing : MonoBehaviour
             }
         }
 
+        bool allowed = Allowed(racing);
+        bool appears = false;
+        if (_power == Power.Waking)
+        {
+            if (allowed)
+            {
+                appears = _wake < 0f;
+                _wake += dt;
+                appears &= _wake >= 0f;
+            }
+            // a new race started in the middle of the animation: it was seen, it does not play twice. Before it: it plays after that race
+            else _power = _wake >= 0f ? Power.Lit : Power.Dead;
+        }
+
+        bool shown = allowed && CanShow();
         if (shown != _shown)
         {
             _shown = shown;
             _dirty = true;
-            _size = WantedSize();
-
-            // a new race started in the middle of the animation: it was seen, it does not play twice
-            if (!shown && _power == Power.Waking) _power = Power.Lit;
+            _size = appears ? 0f : WantedSize();   // the new ring grows out of nothing
             if (!shown) DrawLight();
         }
 
         if (_power != Power.Waking || !_shown) return;
 
-        bool waited = _wake < 0f;
-        _wake += dt;
-        if (_wake < 0f) return;
-
         _dirty = true;
-        if (waited) Sfx.PlayAt(SfxType.CableEnter, Middle);
+        if (appears) Sfx.PlayAt(SfxType.CableEnter, Middle);
         if (_wake < WakeTime) return;
 
         _power = Power.Lit;
@@ -263,9 +261,15 @@ public class HubRing : MonoBehaviour
         return false;
     }
 
-    private bool CanShow(bool racing)
+    private bool Allowed(bool racing)
     {
         return !racing && (Race == null || (Lock != null && Lock.IsRevealed));
+    }
+
+    // nothing at all in the world before the race is won
+    private bool CanShow()
+    {
+        return _power == Power.Lit || (_power == Power.Waking && _wake >= 0f);
     }
 
     // ------------------------------------------------------------------
@@ -273,7 +277,7 @@ public class HubRing : MonoBehaviour
     // ------------------------------------------------------------------
     private float WantedSize()
     {
-        if (_power == Power.Dead || (_power == Power.Waking && _wake < 0f) || _player == null) return SmallSize;
+        if (_player == null) return SmallSize;
         if (_hold) return FullSize;
 
         float far = Mathf.InverseLerp(GrowEnd, Mathf.Max(GrowStart, GrowEnd + 0.01f), Vector3.Distance(_player.BallCenterPosition, Middle));
@@ -320,8 +324,9 @@ public class HubRing : MonoBehaviour
     // ------------------------------------------------------------------
     private bool CanCatch()
     {
-        if (!IsLit || !_armed || _trip != Trip.None || Time.timeScale == 0f) return false;
+        if (!IsLit || !_armed || Time.timeScale == 0f) return false;
         if (HubVoidFade.Instance != null && HubVoidFade.Instance.IsRunning) return false;
+        if (HubMap.Instance != null && HubMap.Instance.IsOpen) return false;
 
         CharacterState state = _player.CurrentState;
         return state == CharacterState.Default || state == CharacterState.Dashing || state == CharacterState.GroundPound;
@@ -338,84 +343,44 @@ public class HubRing : MonoBehaviour
         return (closest - Middle).sqrMagnitude < CatchRadius * CatchRadius;
     }
 
-    private void Leave()
+    // HubMap calls it when the ring has caught the ball
+    public void TakeIn()
     {
-        HubRing to = Destination();
-        if (to == null || HubVoidFade.Instance == null) return;
-
-        // false = not now (an unlock shot, the title): the ball simply goes through
-        if (!HubVoidFade.Instance.TravelTo(to.Exit, to.TripColor, to._throw)) return;
-
-        if (!IsLobby) s_lastId = Id;
-        to._trip = Trip.Dark;
-        to._armed = false;
         Flash();
         Sfx.PlayAt(SfxType.CableEnter, Middle);
     }
 
-    // Before the map (step R2): a world or the shop leads to the lobby. The lobby leads to the last ring used, or to the shop.
-    private HubRing Destination()
+    // The ball has really left through this ring
+    public void Remember()
     {
-        HubRing always = null;
-        for (int i = 0; i < All.Count; i++)
-        {
-            HubRing ring = All[i];
-            if (ring == this || !ring.IsLit) continue;
-            if (!IsLobby)
-            {
-                if (ring.IsLobby) return ring;
-                continue;
-            }
-            if (ring.Id == s_lastId) return ring;
-            if (ring.Race == null) always = ring;
-        }
-        return always;
+        if (!IsLobby) LastId = Id;
     }
 
     // ------------------------------------------------------------------
-    // COMING OUT (on the ring the ball goes to)
+    // COMING OUT (HubMap calls it)
     // ------------------------------------------------------------------
-    private void UpdateArrival()
+    // What was done so far is kept, and a later fall comes back to the floor in front of this ring
+    public void ThrowOut()
     {
-        HubVoidFade fade = HubVoidFade.Instance;
-        bool running = fade != null && fade.IsRunning;
+        _armed = false;
+        _hold = true;
+        _size = FullSize;
+        _dirty = true;
 
-        if (_trip == Trip.Dark)
-        {
-            if (_player.CurrentState == CharacterState.Dead && running) return;   // still leaving the other ring
-            if (!running)
-            {
-                DropBall();   // the trip was cut short
-                return;
-            }
-
-            // HubVoidFade has just put the ball at Exit, in the dark, with the camera behind it. A later fall comes back to the floor.
-            _trip = Trip.Held;
-            _hold = true;
-            _size = FullSize;
-            if (RespawnManager.Instance != null) RespawnManager.Instance.SetReturnPoint(Landing.position, Landing.rotation);
-            _player.BeginScriptedExit();
-        }
-
-        if (!running)
-        {
-            DropBall();
-            return;
-        }
-        _player.MoveBallCenterTo(Middle);
-    }
-
-    // The fade calls it when the ball starts to come back
-    private void Throw()
-    {
-        if (_trip == Trip.None || _player == null) return;
-        _trip = Trip.None;
-
-        _player.Respawn(Exit.position, Exit.rotation, _player.CurrentPower, true);   // it also ends the scripted hold
+        HubTravel.Place(_player, Exit);
+        if (RespawnManager.Instance != null) RespawnManager.Instance.SetReturnPoint(Landing.position, Landing.rotation);
         _motor.BaseVelocity = ThrowVelocity();
         _lastBall = _player.BallCenterPosition;
         Flash();
         Sfx.PlayAt(SfxType.CableExit, Middle);
+    }
+
+    // Something ended the trip early: straight on the floor, never in the air over the vortex
+    public void PutOnFloor()
+    {
+        _armed = false;
+        HubTravel.Place(_player, Landing);
+        _lastBall = _player.BallCenterPosition;
     }
 
     // The speed that brings the ball from Exit to Landing. The controls are off: Jump counts as released on the way up.
@@ -429,18 +394,9 @@ public class HubRing : MonoBehaviour
         return Vector3.ProjectOnPlane(Landing.position - Exit.position, Vector3.up) / time + Vector3.up * ThrowUp;
     }
 
-    // Something ended the trip early: never leave the ball held in the air, or falling into the vortex under the ring
-    private void DropBall()
-    {
-        _trip = Trip.None;
-        if (_player == null || Landing == null || !_player.gameObject.scene.isLoaded) return;
-        if (_player.CurrentState == CharacterState.Dead) return;   // it did not leave the other ring: HubVoidFade gives it back
-        HubTravel.Place(_player, Landing);
-    }
-
     private void Rearm()
     {
-        if (_armed || _trip != Trip.None || !_motor.GroundingStatus.IsStableOnGround) return;
+        if (_armed || !_motor.GroundingStatus.IsStableOnGround) return;
         _hold = false;
         if ((_player.BallCenterPosition - Middle).sqrMagnitude > RearmDistance * RearmDistance) _armed = true;
     }
