@@ -2,7 +2,7 @@
 
 Mode: claude-code-build
 Branch: `fast-travel` (914efef on Dec 29 2026). Steps R1, R2, R3, ONE PER SESSION. The user confirms the step in the chat. Do only that step, report, stop.
-Version 7 (Dec 29, night). **It replaces versions 5 and 6 and `HUB_CABLE_LOOK_TASK.md`: ignore both.**
+Version 8 (Dec 29, night). **R1 is DONE** (report of Dec 29): do not run it again. **Next = R2.** It replaces every earlier version and `HUB_CABLE_LOOK_TASK.md`.
 Written by reading files, never tested in Unity. If the project disagrees with this file, trust the project and say so.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
@@ -35,6 +35,7 @@ Pictures to match, in `AI_CONTEXT/hub_refs/`: `hub_ring_travel.png`, `race_charg
   The core and the edge come from the angle between normal and view, with the part along the ring removed first (mesh tangent): the core always faces the camera.
 - Small electric arcs crawl on it (shader, on an extra low mesh). [USER] It turns slowly on itself, like a Sonic ring. The ball can enter from any side.
 - States: NOT SHOWN (its world is not revealed), DEAD (dull grey, clearly readable, no trigger), WAKING (once, about 1 s: the core lights up around the ring, a short burst), LIT.
+- [USER, during R1] A lit ring is small when the ball is far (about 1.2 u wide) and grows to its full size (3.5 u) when the ball comes near, like the race vortex. It starts at about 12 u and is full at about 6 u, soft but fast, all in the Inspector. Its middle and its catch zone never change. A dead ring stays small. It is at full size when the ball comes out of it.
 - Which race lights it is a field. Empty = always lit.
 - Hidden, with no trigger, as soon as `HubRace.State` is not Off. Back once the ball has landed from LEAVE. A ring just lit by a race wakes up then, once. Already won in the save: lit at load, no animation.
 - Under 5 000 triangles, no Unity light, no texture, 0 garbage per frame, no particles while nothing happens. Web build is the target.
@@ -61,6 +62,14 @@ Pictures to match, in `AI_CONTEXT/hub_refs/`: `hub_ring_travel.png`, `race_charg
 
 ---------------------------------------------------------------------------------------------------
 # STEP R2: the map
+
+## What R1 left (report of Dec 29, trust the project if it differs)
+- `HubRing.cs`: rings register themselves in a static list, sizes, states, catch by distance, landing point, throw. `HubRingBuilder.cs`. Three rings: Fire, lobby (exit toward the CPU cube), shop.
+- Landings, throws, sizes and positions are tested and may have been tuned by the user: keep them.
+- The trip is a stand-in made with `HubVoidFade.TravelTo`. R2 replaces it for the rings only. The travel between LEVEL PORTALS (level list) keeps the fade, with no map.
+- `LaunchFromPad` ignores Z: the ring sets the speed of the ball itself.
+- The last ring used is remembered until the game closes.
+- Not checked in R1: keyboard. Check it here.
 
 ## What happens (times in the Inspector)
 1. IN, about 0.35 s: arcs pull the ball to the middle of the ring, it turns into electricity, the light fills the picture.
@@ -91,7 +100,14 @@ Without the time to choose, a trip is about 1.3 s.
 - Secret portals, diamonds and race vortexes are NOT on the map. North is up, always. No camera turn, no shake.
 - The menu is off while the map is open (as `LevelSelectTerminal` does). The music goes on.
 - `GameSettings.Flashes` off: soft fades, no flicker, no bright flash.
-- Anything that interrupts it (scene change, script disabled, focus lost) gives the ball, the camera and the controls back.
+- Anything that interrupts it (scene change, script disabled) gives the ball, the camera and the controls back: the ball ends on solid floor, at the ring it came in or, once the current has left, at the other one.
+- Focus lost or gamepad unplugged: the usual auto-pause opens over the map. Resume goes back to the map, with the same choice.
+- The press that closes a menu, or that jumped into the ring, must not also choose a destination.
+
+## Files you may touch
+- New: `Assets/Scripts/Hub/HubMap.cs`, `Editor/HubMapBuilder.cs`, its shader, materials, meshes and prefab, and what its two key hints need.
+- Edit: `HubRing.cs`, `HubRingBuilder.cs`, `HubRing.prefab`, the ring shaders, `HUB.unity` through the builder. `AutoPause.cs`: only if the pause over the map needs it.
+- `HubVoidFade.cs`, `CC_ELEMENTO.cs`, `RespawnManager.cs`, `HubLayout.asset`: read only. If one must change, stop and ask.
 
 ## Done when
 1. New save, from the lobby: straight to the shop, no choice. Fire won: choice between two.
@@ -121,7 +137,7 @@ Without the time to choose, a trip is about 1.3 s.
 4. LEAVE: the vortex shuts, the shard appears, the ring is lit. The wake-up plays once, never twice.
 5. Leaving before touching the spark: the race counts as won, the ring wakes up as in R1.
 
-The shard keeps the moves of the atom of today (it goes up when the ball comes near, the hatch half opens). At its highest it stays under the ring.
+The shard keeps the moves of the atom of today (it goes up when the ball comes near, the hatch half opens). At its highest it stays clearly under the ring at full size (its lowest point is about 2.25 u above the floor). In R1 the atom touched it.
 
 ## Words
 - `ATOMS 12 / 30` becomes `CHARGES 12 / 30`. `ATOM SECURED` becomes `RING ONLINE`. The `ATOM` line of the card becomes `RING`: `OFFLINE` or `ONLINE`.
