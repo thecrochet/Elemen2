@@ -24,8 +24,6 @@ using UnityEditor;
 //    +- NodeEnd       the same
 //    +- Spark         a Quad (M_Cable_Spark), shown in place of the ball during the ride
 //
-// HUB CABLES (HubCableLink): Ride Time, Ease Length, Locked Ride, End Control Lock and Face Camera. All OFF in a level.
-//
 // The movement itself is in CC_ELEMENTO (state "Cable"). This script only knows the path, the numbers and the look.
 [ExecuteAlways]
 [RequireComponent(typeof(LineRenderer))]
@@ -66,22 +64,6 @@ public class ElectricCable : MonoBehaviour, IResettable
     [Tooltip("The small hop added when it pops out of a flat end (10 = about half a unit high with Jump held).")]
     [Min(0f)] public float EndHop = 10f;
 
-    [Header("Long rides (the hub). 0 / OFF = a normal level cable")]
-    [Tooltip("Seconds from one end to the other, whatever the length: the speed is worked out and Speed is not used. 0 = use Speed.")]
-    [Min(0f)] public float RideTime = 0f;
-
-    [Tooltip("Only with Ride Time: slower over this distance (units) at both ends. The whole ride still takes Ride Time.")]
-    [Min(0f)] public float EaseLength = 0f;
-
-    [Tooltip("ON = no U-turn and no jump out: the ride always goes to the other end.")]
-    public bool LockedRide = false;
-
-    [Tooltip("Seconds without steering after the ball pops out of an end, so it always lands at the same place.")]
-    [Min(0f)] public float EndControlLock = 0f;
-
-    [Tooltip("ON = the two nodes and the spark turn to the camera (3D scenes). OFF = they stay flat on the play plane.")]
-    public bool FaceCamera = false;
-
     [Header("Look")]
     [Tooltip("Size of the two node pictures (units). The catch zone follows it.")]
     [Min(0.5f)] public float NodeSize = 2f;
@@ -103,16 +85,6 @@ public class ElectricCable : MonoBehaviour, IResettable
     // the real length of the cable, corners included (units)
     public float Length { get; private set; }
 
-    // the speed in the middle of the ride (units per second)
-    public float CruiseSpeed => RideTime > 0f ? (Length + 2f * Ease * (EaseCost - 1f)) / RideTime : Speed;
-
-    // someone is in the cable, and which way the ride started (true = toward the end node)
-    public bool IsRidden => _rider != null;
-    public bool TowardEnd { get; private set; }
-
-    // the ball came out of an end by itself (true = the end node). Not after a jump out or a death.
-    public event System.Action<bool> Arrived;
-
     // false for a moment after the ball left
     public bool CanCatch => Length > 0.01f && Time.time >= _readyTime;
 
@@ -122,10 +94,6 @@ public class ElectricCable : MonoBehaviour, IResettable
     private static readonly int WidthId = Shader.PropertyToID("_RibbonWidth");
 
     private const int CornerSteps = 8;
-
-    private const float EaseStart = 0.35f;     // part of the cruise speed at the very end of the cable
-    private const float EaseCost = 1.6151f;    // time to cross the slow part, compared with cruise speed: ln(1 / 0.35) / (1 - 0.35)
-    private float Ease => Mathf.Min(EaseLength, Length * 0.5f);
 
     // the rounded path (local space), and the distance from the start to each of its points
     private readonly List<Vector3> _path = new List<Vector3>(64);
@@ -141,7 +109,6 @@ public class ElectricCable : MonoBehaviour, IResettable
     private BallVisuals _ball;
     private float _head;             // where the light is on the cable
     private float _ride;             // 0 = nobody, 1 = someone is riding (fades out)
-    private float _drawn = -1f;      // only this much of the cable is drawn (see DrawUpTo). -1 = all of it
 
     // ------------------------------------------------------------------
     // SETUP
@@ -217,7 +184,10 @@ public class ElectricCable : MonoBehaviour, IResettable
         _line.useWorldSpace = false;
         _line.textureMode = LineTextureMode.Stretch;
         _line.widthMultiplier = LineWidth;
-        SetLine(_line, _drawn);
+        _line.positionCount = _path.Count;
+
+        for (int i = 0; i < _path.Count; i++)
+            _line.SetPosition(i, _path[i]);
 
         if (_path.Count > 0)
         {
@@ -232,24 +202,6 @@ public class ElectricCable : MonoBehaviour, IResettable
         }
 
         ApplyLook();
-    }
-
-    // Draws the path, all of it (-1) or only its first units
-    private void SetLine(LineRenderer line, float upTo)
-    {
-        if (upTo < 0f || upTo >= Length || _path.Count < 2)
-        {
-            line.positionCount = _path.Count;
-            for (int i = 0; i < _path.Count; i++) line.SetPosition(i, _path[i]);
-            return;
-        }
-
-        int last = 1;
-        while (last < _path.Count - 1 && _along[last] < upTo) last++;
-
-        line.positionCount = last + 1;
-        for (int i = 0; i < last; i++) line.SetPosition(i, _path[i]);
-        line.SetPosition(last, Vector3.Lerp(_path[last - 1], _path[last], Mathf.InverseLerp(_along[last - 1], _along[last], upTo)));
     }
 
     private void AddCorner(Vector3 before, Vector3 corner, Vector3 after)
@@ -305,23 +257,10 @@ public class ElectricCable : MonoBehaviour, IResettable
         tangent = transform.TransformDirection(b - a).normalized;
     }
 
-    // How fast is the ride here? (always Speed when Ride Time is 0)
-    public float SpeedAt(float distance)
-    {
-        if (RideTime <= 0f) return Speed;
-
-        float ease = Ease;
-        if (ease <= 0.01f) return CruiseSpeed;
-
-        float fromEnd = Mathf.Min(distance, Length - distance);
-        return CruiseSpeed * Mathf.Lerp(EaseStart, 1f, fromEnd / ease);
-    }
-
     // The ball just entered
     public void BeginRide(CC_ELEMENTO rider, bool fromStart)
     {
         _rider = rider;
-        TowardEnd = fromStart;
         _head = fromStart ? 0f : Length;
         _ride = 1f;
 
@@ -344,41 +283,8 @@ public class ElectricCable : MonoBehaviour, IResettable
 
         if (!atTheEnd) return;
 
-        bool isEnd = distance > Length * 0.5f;
-        ElectricCableNode node = isEnd ? EndNode : StartNode;
+        ElectricCableNode node = distance > Length * 0.5f ? EndNode : StartNode;
         if (node != null) node.Flash();
-        Arrived?.Invoke(isEnd);
-    }
-
-    // ------------------------------------------------------------------
-    // USED BY HubCableLink
-    // ------------------------------------------------------------------
-    // The light runs along the cable: only its first units are drawn, with the charge at the tip
-    public void DrawUpTo(float distance)
-    {
-        _drawn = Mathf.Clamp(distance, 0.1f, Length);
-        _head = _drawn;
-        _ride = 1f;
-        SetLine(_line, _drawn);
-        ApplyLook();
-    }
-
-    // The whole cable again (the charge at the tip fades out by itself)
-    public void DrawAll()
-    {
-        if (_drawn < 0f) return;
-        _drawn = -1f;
-        SetLine(_line, -1f);
-        ApplyLook();
-    }
-
-    // The same path on another line (the dead wire)
-    public void CopyPathTo(LineRenderer line)
-    {
-        line.useWorldSpace = false;
-        line.textureMode = LineTextureMode.Stretch;
-        line.widthMultiplier = LineWidth;
-        SetLine(line, -1f);
     }
 
     // ------------------------------------------------------------------
@@ -401,17 +307,10 @@ public class ElectricCable : MonoBehaviour, IResettable
 
         if (_rider != null)
         {
-            _head = Mathf.MoveTowards(_head, _rider.CableDistance, CruiseSpeed * 1.5f * Time.deltaTime);
+            _head = Mathf.MoveTowards(_head, _rider.CableDistance, Speed * 1.5f * Time.deltaTime);
 
             if (_ball != null)
-            {
                 Spark.transform.position = _ball.BallMesh.position;
-                if (FaceCamera) ElectricCableNode.TurnToCamera(Spark.transform);
-            }
-        }
-        else if (_drawn >= 0f)
-        {
-            return;   // DrawUpTo has already done it
         }
         else if (_ride > 0f)
         {
@@ -432,7 +331,7 @@ public class ElectricCable : MonoBehaviour, IResettable
         _line.GetPropertyBlock(_block);
         _block.SetFloat(HeadId, _head);
         _block.SetFloat(RideId, _ride);
-        _block.SetFloat(LengthId, Mathf.Max(_drawn >= 0f ? _drawn : Length, 0.1f));
+        _block.SetFloat(LengthId, Mathf.Max(Length, 0.1f));
         _block.SetFloat(WidthId, LineWidth);
         _line.SetPropertyBlock(_block);
     }
@@ -447,7 +346,7 @@ public class ElectricCable : MonoBehaviour, IResettable
         DrawNodeCheck(_path[_path.Count - 1]);
 
         Handles.Label(transform.TransformPoint(_path[0]) + Vector3.up * (NodeSize * 0.5f + 0.5f),
-            Length.ToString("0.0") + " u, " + (RideTime > 0f ? RideTime : Length / Speed).ToString("0.00") + " s");
+            Length.ToString("0.0") + " u, " + (Length / Speed).ToString("0.00") + " s");
     }
 
     private void DrawNodeCheck(Vector3 localPoint)

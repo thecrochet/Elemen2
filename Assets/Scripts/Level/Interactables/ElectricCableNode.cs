@@ -1,4 +1,3 @@
-using Unity.Cinemachine;
 using UnityEngine;
 
 // One end of an ElectricCable: the door. The ball that touches it goes into the cable.
@@ -21,12 +20,6 @@ public class ElectricCableNode : MonoBehaviour
     public bool IsStart;
 
     private static readonly int FlashId = Shader.PropertyToID("_Flash");
-    private static readonly int ColorAId = Shader.PropertyToID("_ColorA");
-    private static readonly int ColorBId = Shader.PropertyToID("_ColorB");
-    private static readonly int FillId = Shader.PropertyToID("_FillColor");
-    private static readonly int SpeedId = Shader.PropertyToID("_Speed");
-
-    private static Transform s_camera;   // the game camera, shared by every node
 
     private MaterialPropertyBlock _block;
     private float _flashTimer;
@@ -61,45 +54,6 @@ public class ElectricCableNode : MonoBehaviour
     {
         if (Picture == null || FlashTime <= 0f || !GameSettings.Flashes) return;
         _flashTimer = FlashTime;
-    }
-
-    // No power: a grey ring that does not move. Lit = the colors of its material again. (HubCableLink)
-    public void SetDead(bool dead, Color color)
-    {
-        if (Picture == null) return;
-
-        _block ??= new MaterialPropertyBlock();
-        _block.Clear();
-
-        if (dead)
-        {
-            _block.SetColor(ColorAId, color);
-            _block.SetColor(ColorBId, color);
-            _block.SetColor(FillId, Color.black);
-            _block.SetFloat(SpeedId, 0f);
-        }
-
-        Picture.SetPropertyBlock(_block);
-    }
-
-    // A Quad seen from the side disappears: it takes the direction of the camera
-    public static void TurnToCamera(Transform picture)
-    {
-        if (s_camera == null)
-        {
-            // (the camera of the hub has no MainCamera tag: ask Cinemachine)
-            CinemachineBrain brain = CinemachineBrain.ActiveBrainCount > 0 ? CinemachineBrain.GetActiveBrain(0) : null;
-            Camera main = brain != null ? brain.OutputCamera : Camera.main;
-            if (main == null) return;
-            s_camera = main.transform;
-        }
-
-        picture.rotation = s_camera.rotation;
-    }
-
-    private void LateUpdate()
-    {
-        if (Cable != null && Cable.FaceCamera && Picture != null && Picture.enabled) TurnToCamera(Picture.transform);
     }
 
     // the flash fades out (nothing happens here the rest of the time)

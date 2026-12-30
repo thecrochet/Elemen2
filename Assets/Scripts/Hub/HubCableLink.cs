@@ -1,3 +1,4 @@
+#if false   // SWITCHED OFF (step R1): replaced by HubRing. Nothing uses this file any more, it can be deleted.
 using Unity.Cinemachine;
 using UnityEngine;
 
@@ -286,3 +287,5 @@ public class HubCableLink : MonoBehaviour
     }
 #endif
 }
+
+#endif

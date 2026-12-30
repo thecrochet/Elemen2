@@ -1,3 +1,4 @@
+#if false   // SWITCHED OFF (step R1): replaced by HubRing. Nothing uses this file any more, it can be deleted.
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.Text;
@@ -163,4 +164,6 @@ public static class HubCableLinkBuilder
         EditorUtility.DisplayDialog("Build Fire Cable", message, "OK");
     }
 }
+#endif
+
 #endif

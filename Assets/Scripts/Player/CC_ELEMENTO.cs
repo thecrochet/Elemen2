@@ -1777,9 +1777,6 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             return;
         }
 
-        // a locked ride (the hub): a jump press is forgotten, or it would jump back into the node at the end
-        if (_cable.LockedRide) _jumpBufferTimer = 0f;
-
         // JUMP: leaves the cable, except inside a wall (the press waits as long as a normal buffered jump)
         if (_jumpBufferTimer > 0f && !IsInsideSolid())
         {
@@ -1800,13 +1797,13 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         // or a U-turn in the cable would trap it.
         Vector3 push = ReadCablePush(out bool isNew);
 
-        if (isNew && !_cable.LockedRide && Vector3.Dot(push, tangent * _cableDirection) < -0.5f)
+        if (isNew && Vector3.Dot(push, tangent * _cableDirection) < -0.5f)
         {
             _cableDirection = -_cableDirection;
             Vfx.PlayTinted(VfxType.DashStart, BallCenter, Quaternion.identity, PowerUpType.None);
         }
 
-        _cableDistance += _cableDirection * _cable.SpeedAt(_cableDistance) * deltaTime;
+        _cableDistance += _cableDirection * _cable.Speed * deltaTime;
 
         if (_cableDistance <= 0f || _cableDistance >= _cable.Length)
         {
@@ -1837,7 +1834,7 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (jumped)
         {
             // a full jump + part of the cable's speed
-            Vector3 side = Vector3.ProjectOnPlane(travel, up) * Mathf.Min(cable.CruiseSpeed, cable.JumpKeepSpeed);
+            Vector3 side = Vector3.ProjectOnPlane(travel, up) * Mathf.Min(cable.Speed, cable.JumpKeepSpeed);
             currentVelocity = side + up * (JumpStrength * cable.JumpScale);
 
             // that speed is allowed for a moment (same system as a gust lane or a tilted pad; landing ends it)
@@ -1856,11 +1853,8 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             currentVelocity = travel * cable.EndSpeed + up * (cable.EndHop * flat);
 
             // a jump pressed a hair too late still works (coyote time)
-            _jumpConsumed = cable.LockedRide;
-            _coyoteTimer = cable.LockedRide ? 0f : CoyoteTime;
-
-            // no steering for a moment, so the ball lands where the cable throws it (the same lock as a wall jump)
-            if (cable.EndControlLock > 0f) _wallJumpLockTimer = cable.EndControlLock;
+            _jumpConsumed = false;
+            _coyoteTimer = CoyoteTime;
         }
 
         _jumpedThisFrame = true;
