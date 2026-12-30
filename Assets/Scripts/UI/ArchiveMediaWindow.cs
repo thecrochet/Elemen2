@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UnityEngine.Video;
 
-// The popup window of the ARCHIVE: it opens over the archive page when you choose a recovered
-// Voice, Video or Image note (Text notes still use the reader page).
+// The media page of the ARCHIVE: it opens when you choose a recovered Voice, Video or Image note
+// (Text notes still use the reader page). Its title and its button names are written on the slate by the CabinetMenu.
 //
 //   Voice : live neon oscilloscope + the caption under it
 //   Video : the Code-Visual film, its voice, a thin live waveform under it + the caption
@@ -21,7 +21,7 @@ using UnityEngine.Video;
 // Everything runs on unscaled time: the game is frozen (Time.timeScale = 0) while the menu is open,
 // and the menu pauses all sound (AudioListener.pause), so the Voice Source ignores that pause.
 //
-// SETUP: GameObject > Elemento > UI > Archive Media Window builds it inside your Cabinet Menu and fills these slots.
+// SETUP: Elemento > UI > Pause Menu Slate (Sectors, Archive, Controls) draws it and fills these slots.
 [DisallowMultipleComponent]
 public class ArchiveMediaWindow : MonoBehaviour
 {
@@ -85,6 +85,10 @@ public class ArchiveMediaWindow : MonoBehaviour
     public string ErrorText = "FILE CORRUPTED: THE VIDEO CANNOT PLAY";
 
     public bool IsOpen { get; private set; }
+
+    // the media ended: A / Space plays it again. Changed = it became true or false (the menu writes the button names again)
+    public bool CanReplay => _state == State.Ended;
+    public System.Action Changed;
 
     private enum State { Closed, Loading, Playing, Ended, Still }
 
@@ -520,7 +524,9 @@ public class ArchiveMediaWindow : MonoBehaviour
 
     private void SetStatus(State state, string text)
     {
+        bool before = CanReplay;
         _state = state;
+        if (CanReplay != before) Changed?.Invoke();
 
         if (StatusText == null) return;
         StatusText.text = text;

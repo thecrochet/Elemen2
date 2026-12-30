@@ -33,6 +33,25 @@ public static class ButtonPrompt
     {
         InputSystem.onActionChange -= OnActionChange;
         InputSystem.onActionChange += OnActionChange;
+        InputSystem.onDeviceChange -= OnDeviceChange;
+        InputSystem.onDeviceChange += OnDeviceChange;
+    }
+
+    // The last gamepad was unplugged: the names go to the keyboard at once, without waiting for a key.
+    // Not during this event but just after it: AutoPause hears the same event and must still see that a pad was in use.
+    private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
+    {
+        if (change != InputDeviceChange.Removed && change != InputDeviceChange.Disconnected) return;
+        if (!UsingGamepad || !(device is Gamepad)) return;
+
+        InputSystem.onAfterUpdate -= PadGone;
+        InputSystem.onAfterUpdate += PadGone;
+    }
+
+    private static void PadGone()
+    {
+        InputSystem.onAfterUpdate -= PadGone;
+        if (UsingGamepad && Gamepad.all.Count == 0) SetDevice(false);
     }
 
     // Called by the Input System when an action is used. It creates no garbage.

@@ -93,6 +93,8 @@ public class MainMenu : MonoBehaviour
 
     [Header("Slate: the button names")]
     public string SelectWord = "SELECT";
+    [Tooltip("The question page (ARE YOU SURE?).")]
+    public string ConfirmWord = "CONFIRM";
     public string ChangeWord = "CHANGE";
     public string BackWord = "BACK";
 
@@ -592,7 +594,7 @@ public class MainMenu : MonoBehaviour
 
             default:
                 Slate.Write(CornerWord, PagesPath, QuestionTitle, QuestionSubtitle);
-                Slate.SetKeys(choose, new MenuSlate.Key(Slate.BackKey, BackWord, LeaveConfirm));
+                Slate.SetKeys(new MenuSlate.Key(Slate.ChooseKey, ConfirmWord), new MenuSlate.Key(Slate.BackKey, BackWord, LeaveConfirm));
                 break;
         }
     }

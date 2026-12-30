@@ -13,14 +13,14 @@ using UnityEngine.UI;
 // Pages: main menu, ARCHIVE (the 30 notes and the big atom), a note reader, ISOTOPES (code name: powers, PowersPanel), TRANSMUTATIONS (code name:
 // isotopes, IsotopesPanel), SECTORS (code name: cores, Chips, Diamonds and best times per world), TRIALS (TrialsPanel), CONTROLS (ControlsPanel),
 // OPTIONS and an "are you sure?" page. It also shows the small "file recovered" message while you play.
-// THE SLATE: the pages of the list Slate Pages are drawn on one shared MenuSlate, like TRIALS. The other ones still have the old terminal look.
-// ARCHIVE: Text notes open the reader page. Voice, Video and Image notes open the Archive Media Window (a popup).
+// THE SLATE: the pages of the list Slate Pages are drawn on one shared MenuSlate, like TRIALS. SECTORS wears the colour of its world.
+// ARCHIVE: Text notes open the reader page. Voice, Video and Image notes open the Archive Media Window (also a page of the slate).
 //
 // PAUSE: while the menu is open the game is FROZEN (Time.timeScale = 0, kept at 0 even if another script
 // tries to restart it) and the ball's buttons (move, jump, dash...) are switched off. Both come back when it closes.
 //
 // Put it on the menu CANVAS (never on the Cabinet child, which is hidden while you play).
-// Elemento > UI > Pause Menu Slate draws the pages of the slate and fills their slots.
+// Elemento > UI > Pause Menu Slate, and Pause Menu Slate (Sectors, Archive, Controls), draw the pages of the slate and fill their slots.
 // The buttons are connected by this script, so their On Click lists stay empty on purpose.
 public class CabinetMenu : MonoBehaviour
 {
@@ -35,15 +35,22 @@ public class CabinetMenu : MonoBehaviour
     {
         public Page Page;
         public string Title = "TITLE";
-        [Tooltip("Main page: {0} = where we are. Powers: {0} = the powers that are yours, {1} = all of them.")]
+        [Tooltip("Main page: {0} = where we are. Powers: {0} = the powers that are yours, {1} = all of them. Sectors: {0} = the world. "
+                 + "Archive: {0} = the files found, {1} = all of them. Reader and Media: {0} = the title of the note (and in Title, {0} = its number).")]
         public string Subtitle = "";
-        [Tooltip("Upper right corner. {0} = the folder of this level (or of the hub).")]
+        [Tooltip("Upper right corner. {0} = the folder of this level (or of the hub). Sectors: the folder of the world.")]
         public string Path = "{0}";
 
         [Header("Button names (empty = not shown)")]
         public string SelectWord = "SELECT";
+        [Tooltip("Media: only shown when the media has ended, with the Replay button.")]
         public string ConfirmWord = "";
         public string ChangeWord = "";
+        [Tooltip("Q / LB, and E / RB. The mouse can click them.")]
+        public string PreviousWord = "";
+        public string NextWord = "";
+        [Tooltip("Q and E together, with one word. A click = the next one.")]
+        public string BothWord = "";
         [Tooltip("The mouse can click this one.")]
         public string BackWord = "BACK";
     }
@@ -63,7 +70,8 @@ public class CabinetMenu : MonoBehaviour
 
         public int Count => Data != null ? Data.LevelCount : LevelCount;
         public string Prefix => Data != null && !string.IsNullOrEmpty(Data.ScenePrefix) ? Data.ScenePrefix : ScenePrefix;
-        public string Title => "C:\\" + (Data != null ? Data.Title : Name);
+        public string Label => Data != null ? Data.Title : Name;
+        public string Folder => Data != null ? Data.Folder : "C:\\" + Name;
 
         // level: 1, 2, 3...
         public string Scene(int level) => Prefix + level.ToString("00");
@@ -101,7 +109,12 @@ public class CabinetMenu : MonoBehaviour
         new SlatePage { Page = Page.Main, Title = "PAUSED", Subtitle = "{0}", ConfirmWord = "OPEN", BackWord = "RESUME" },
         new SlatePage { Page = Page.Powers, Title = "ISOTOPES", Subtitle = "{0} OF {1} STABILIZED", Path = "C:\\ISOTOPES", ConfirmWord = "INSTRUCTIONS" },
         new SlatePage { Page = Page.Options, Title = "OPTIONS", Subtitle = "SYSTEM SETTINGS", Path = "C:\\OPTIONS", SelectWord = "", ChangeWord = "CHANGE" },
-        new SlatePage { Page = Page.Confirm, Title = "WARNING", Subtitle = "ARE YOU SURE?", ConfirmWord = "CONFIRM" }
+        new SlatePage { Page = Page.Confirm, Title = "WARNING", Subtitle = "ARE YOU SURE?", ConfirmWord = "CONFIRM" },
+        new SlatePage { Page = Page.Cores, Title = "SECTORS", Subtitle = "{0}", SelectWord = "", BothWord = "CHANGE SECTOR" },
+        new SlatePage { Page = Page.Archive, Title = "ARCHIVE", Subtitle = "{0} OF {1} FILES", Path = "C:\\ARCHIVE", ConfirmWord = "OPEN" },
+        new SlatePage { Page = Page.Reader, Title = "FILE_{0}", Subtitle = "{0}", Path = "C:\\ARCHIVE", SelectWord = "", PreviousWord = "PREVIOUS", NextWord = "NEXT" },
+        new SlatePage { Page = Page.Media, Title = "FILE_{0}", Subtitle = "{0}", Path = "C:\\ARCHIVE", SelectWord = "", ConfirmWord = "REPLAY" },
+        new SlatePage { Page = Page.Controls, Title = "CONTROLS", Subtitle = "GAMEPAD AND KEYS", Path = "C:\\CONTROLS", SelectWord = "" }
     };
 
     [Header("Options texts (slate)")]
@@ -119,6 +132,14 @@ public class CabinetMenu : MonoBehaviour
 
     // seconds the "file recovered" message stays on screen
     [Min(0f)] public float ToastTime = 2.5f;
+
+    [Tooltip("The subtitle when the 30 files are found.")]
+    public string CompleteSubtitle = "ATOM COMPLETE";
+    [Tooltip("The selected file. {0} = its number.")]
+    public string FileFormat = "FILE_{0}";
+    public string CorruptedWord = "[CORRUPTED]";
+    public Color CorruptedColor = new Color(1f, 0.35f, 0.85f, 1f);
+    public string LocationWord = "LOCATION:";
 
     [Header("Cores page")]
     [Tooltip("On = the totals only count levels that are in the Build Settings, so they grow by themselves as you build levels.")]
@@ -167,11 +188,16 @@ public class CabinetMenu : MonoBehaviour
     public Button ReaderBackButton;
     public Button NextNoteButton;
 
-    // the popup for Voice / Video / Image notes. Empty = every note opens the text reader.
+    // the page for Voice / Video / Image notes. Empty = every note opens the text reader.
     public ArchiveMediaWindow MediaWindow;
 
     public TMP_Text ArchiveTitleText;
     public TMP_Text PreviewText;
+    [Tooltip("The line under it: the title of the file, or where it is hidden.")]
+    public TMP_Text PreviewInfoText;
+    [Tooltip("The bar of the files found out of 30, and the small mark at its end.")]
+    public Image FilesBar;
+    public RectTransform FilesBarMark;
     public TMP_Text NoteTitleText;
     public TMP_Text NoteBodyText;
     public CanvasGroup ToastGroup;
@@ -249,6 +275,9 @@ public class CabinetMenu : MonoBehaviour
     public bool IsPaused => _page != Page.Closed;
 
     private Color _ink = Color.white;
+    private readonly List<Button> _onPage = new List<Button>();
+    private readonly HashSet<Button> _linked = new HashSet<Button>();   // their arrows are set by LinkArrows
+    private int _linkUntil;   // a page that just opened: its lines find their place in the next frames
     private Color _inkScreen = Color.black;
 
     // what a button says. Value and bar: only on the slate
@@ -337,6 +366,15 @@ public class CabinetMenu : MonoBehaviour
         WebBuild.HideQuit(QuitButton);
         Hook(PreviousWorldButton, () => ChangeWorld(-1), null);
         Hook(NextWorldButton, () => ChangeWorld(1), null);
+        if (SectorsPanel != null && SectorsPanel.WorldButtons != null)
+        {
+            for (int i = 0; i < SectorsPanel.WorldButtons.Length; i++)
+            {
+                int world = i;   // its own copy for the click below
+                SectorsPanel.WorldButtons[i].onClick.AddListener(() => GoToWorld(world));
+            }
+        }
+        if (MediaWindow != null) MediaWindow.Changed = () => { if (_page == Page.Media) WriteSlate(LookOf(_page)); };
         Hook(BackButton, () => Show(Page.Main, CoresButton), SfxType.MenuBack);
         Hook(YesButton, () => _confirmedAction?.Invoke());
         Hook(NoButton, () => Show(Page.Main, _confirmCaller), SfxType.MenuBack);
@@ -406,6 +444,8 @@ public class CabinetMenu : MonoBehaviour
         TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
         SetRow(button, OnSlate(button) ? Slate.NameOf(button) : label != null ? label.text : "");
 
+        if (button.navigation.mode == Navigation.Mode.None) return;   // a button name of the slate: only the mouse uses it
+
         // hovering with the mouse selects the button, so mouse and gamepad share one highlight
         EventTrigger trigger = button.gameObject.AddComponent<EventTrigger>();
         EventTrigger.Entry entry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
@@ -456,8 +496,8 @@ public class CabinetMenu : MonoBehaviour
             }
         }
 
-        if (BigAtom != null) BigAtom.color = TextColor;
-        if (MediaWindow != null) MediaWindow.ApplyColors(TextColor, ScreenColor);
+        if (BigAtom != null && !OnSlate(BigAtom)) BigAtom.color = TextColor;
+        if (MediaWindow != null && !OnSlate(MediaWindow)) MediaWindow.ApplyColors(TextColor, ScreenColor);
 
         if (ToastText != null && Slate == null)   // with a slate, the message has its look in the prefab
         {
@@ -526,6 +566,7 @@ public class CabinetMenu : MonoBehaviour
                          (pad != null && pad.leftShoulder.wasPressedThisFrame)) ChangeWorld(-1);
                 else if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
                          (pad != null && pad.rightShoulder.wasPressedThisFrame)) ChangeWorld(1);
+                else if (HorizontalPress(keyboard, pad) is int side && side != 0) ChangeWorld(side);
                 break;
 
             case Page.Archive:
@@ -540,6 +581,7 @@ public class CabinetMenu : MonoBehaviour
                          (pad != null && pad.leftShoulder.wasPressedThisFrame)) ChangeNote(-1);
                 else if ((keyboard != null && keyboard.eKey.wasPressedThisFrame) ||
                          (pad != null && pad.rightShoulder.wasPressedThisFrame)) ChangeNote(1);
+                else if (HorizontalPress(keyboard, pad) is int turn && turn != 0) ChangeNote(turn);
                 break;
 
             case Page.Media:
@@ -679,6 +721,7 @@ public class CabinetMenu : MonoBehaviour
     {
         EventSystem events = EventSystem.current;
         GameObject selected = events != null ? events.currentSelectedGameObject : null;
+        if (selected != _shownSelection || Time.frameCount <= _linkUntil) LinkArrows(selected);
         if (selected == _shownSelection) return;
 
         // the cursor went from one button to another (a page that just opened has no "from": silent)
@@ -691,6 +734,12 @@ public class CabinetMenu : MonoBehaviour
         {
             if (OnSlate(pair.Key))
             {
+                if (SlotNumber(pair.Key.gameObject) > 0)
+                {
+                    Slate.WriteSquare(pair.Key, pair.Value.Name, !_dim.Contains(pair.Key), pair.Key.gameObject == selected);
+                    continue;
+                }
+
                 Slate.WriteRow(pair.Key, pair.Value.Name, pair.Value.Value, pair.Value.Bar, pair.Key.gameObject == selected);
                 continue;
             }
@@ -803,12 +852,13 @@ public class CabinetMenu : MonoBehaviour
 
         if (look != null) Slate.Open();
         else if (Slate != null) Slate.Close();
+        if (look != null && page != Page.Cores) Slate.SetWorld(null);   // leaving SECTORS: the cyan comes back
 
         SetActive(BootPage, page == Page.Boot);
         SetActive(MainPage, page == Page.Main);
         SetActive(CoresPage, page == Page.Cores);
         SetActive(ConfirmPage, page == Page.Confirm);
-        SetActive(ArchivePage, page == Page.Archive || page == Page.Media);   // the popup opens over the archive
+        SetActive(ArchivePage, page == Page.Archive || (page == Page.Media && look == null));   // not on the slate: a popup over the archive
         SetActive(ReaderPage, page == Page.Reader);
         SetActive(PowersPage, page == Page.Powers);
         SetActive(OptionsPage, page == Page.Options);
@@ -826,7 +876,7 @@ public class CabinetMenu : MonoBehaviour
         if (page == Page.Powers) FillPowersPage();
         if (page == Page.Options) FillOptionsPage();
         if (page == Page.Controls && ControlsPanel != null)
-            ControlsPanel.Show(FindFirstObjectByType<CC_ELEMENTO>(), TextColor);
+            ControlsPanel.Show(FindFirstObjectByType<CC_ELEMENTO>(), InkOf(ControlsPanel));
         if (page == Page.Media) OpenMediaWindow();
         if (page == Page.Isotopes && IsotopesPanel != null)
             IsotopesPanel.Show(() => GoBack(Page.Main, IsotopesButton));
@@ -835,6 +885,7 @@ public class CabinetMenu : MonoBehaviour
         if (look != null) WriteSlate(look);
 
         _shownSelection = null;
+        _linkUntil = Time.frameCount + 3;
         Select(select != null ? select : DefaultButton(page));
         RefreshButtonLabels();
     }
@@ -862,18 +913,59 @@ public class CabinetMenu : MonoBehaviour
     private void WriteSlate(SlatePage look)
     {
         FindPlace();
-        bool powers = look.Page == Page.Powers && PowersPanel != null;
-        string subtitle = powers ? string.Format(look.Subtitle, PowersPanel.Stabilized, PowersPanel.Powers.Length) : string.Format(look.Subtitle, _place);
+        string title = look.Title, subtitle, path = _placePath;
+
+        switch (look.Page)
+        {
+            case Page.Powers when PowersPanel != null:
+                subtitle = string.Format(look.Subtitle, PowersPanel.Stabilized, PowersPanel.Powers.Length);
+                break;
+
+            case Page.Cores when HasWorlds:
+                subtitle = string.Format(look.Subtitle, Worlds[_world].Label);
+                path = Worlds[_world].Folder;
+                break;
+
+            case Page.Archive:
+                int files = NoteLibrary.RecoveredCount();
+                subtitle = files == NoteLibrary.NoteCount ? CompleteSubtitle : string.Format(look.Subtitle, files, NoteLibrary.NoteCount);
+                break;
+
+            case Page.Reader:
+            case Page.Media:
+                NoteLibrary.Note note = Notes != null ? Notes.Get(_note) : null;
+                title = string.Format(look.Title, _note.ToString("00"));
+                subtitle = string.Format(look.Subtitle, note != null ? note.Title : "");
+                break;
+
+            default:
+                subtitle = string.Format(look.Subtitle, _place);
+                break;
+        }
 
         Slate.SetNotice(_notice);
-        Slate.Write(CornerWord, string.Format(look.Path, _placePath), look.Title, subtitle);
+        Slate.Write(CornerWord, string.Format(look.Path, path), title, subtitle);
 
         List<MenuSlate.Key> keys = new List<MenuSlate.Key>();
         if (!string.IsNullOrEmpty(look.SelectWord)) keys.Add(new MenuSlate.Key(Slate.SelectKey, look.SelectWord));
-        if (!string.IsNullOrEmpty(look.ConfirmWord)) keys.Add(new MenuSlate.Key(Slate.ChooseKey, look.ConfirmWord));
+        if (look.Page == Page.Media)
+        {
+            if (MediaWindow != null && MediaWindow.CanReplay) keys.Add(new MenuSlate.Key(Slate.ReplayKey, look.ConfirmWord, MediaWindow.Replay));
+        }
+        else if (!string.IsNullOrEmpty(look.ConfirmWord)) keys.Add(new MenuSlate.Key(Slate.ChooseKey, look.ConfirmWord));
         if (!string.IsNullOrEmpty(look.ChangeWord)) keys.Add(new MenuSlate.Key(Slate.ChangeKey, look.ChangeWord));
+        if (!string.IsNullOrEmpty(look.PreviousWord)) keys.Add(new MenuSlate.Key(Slate.PreviousKey, look.PreviousWord, () => Turn(-1)));
+        if (!string.IsNullOrEmpty(look.NextWord)) keys.Add(new MenuSlate.Key(Slate.NextKey, look.NextWord, () => Turn(1)));
+        if (!string.IsNullOrEmpty(look.BothWord)) keys.Add(new MenuSlate.Key(Slate.BothKey, look.BothWord, () => Turn(1)));
         if (!string.IsNullOrEmpty(look.BackWord)) keys.Add(new MenuSlate.Key(Slate.BackKey, look.BackWord, LeavePage));
         Slate.SetKeys(keys.ToArray());
+    }
+
+    // a click on the name of Q / LB or E / RB
+    private void Turn(int step)
+    {
+        if (_page == Page.Cores) ChangeWorld(step);
+        else if (_page == Page.Reader) ChangeNote(step);
     }
 
     // a click on the name of the Back button: the same as Esc / B
@@ -884,6 +976,11 @@ public class CabinetMenu : MonoBehaviour
             case Page.Main: Close(); break;
             case Page.Powers: GoBack(Page.Main, PowersButton); break;
             case Page.Confirm: GoBack(Page.Main, _confirmCaller); break;
+            case Page.Cores: GoBack(Page.Main, CoresButton); break;
+            case Page.Archive: GoBack(Page.Main, ArchiveButton); break;
+            case Page.Controls: GoBack(Page.Main, ControlsButton); break;
+            case Page.Reader:
+            case Page.Media: GoBack(Page.Archive, Slot(_note)); break;
             case Page.Options:
                 CloseOptions();
                 Sfx.Play(SfxType.MenuBack);
@@ -1093,6 +1190,14 @@ public class CabinetMenu : MonoBehaviour
 
         int count = NoteLibrary.RecoveredCount();
 
+        if (FilesBar != null)
+        {
+            RectTransform fill = FilesBar.rectTransform;
+            float end = ((RectTransform)fill.parent).rect.width * count / NoteLibrary.NoteCount;
+            fill.sizeDelta = new Vector2(end, fill.sizeDelta.y);
+            if (FilesBarMark != null) FilesBarMark.anchoredPosition = new Vector2(end, FilesBarMark.anchoredPosition.y);
+        }
+
         if (ArchiveTitleText != null)
             ArchiveTitleText.text = count == NoteLibrary.NoteCount
                 ? "ARCHIVE : ATOM COMPLETE"
@@ -1104,6 +1209,11 @@ public class CabinetMenu : MonoBehaviour
     {
         if (BigAtom != null) BigAtom.Refresh(number);
         if (PreviewText == null) return;
+        if (PreviewInfoText != null)
+        {
+            WritePreview(number);
+            return;
+        }
 
         if (number == 0)
         {
@@ -1120,6 +1230,30 @@ public class CabinetMenu : MonoBehaviour
         else
             PreviewText.text = file + " [CORRUPTED]\n"
                                + (note != null ? "LOCATION: " + PlaceLabel(note.HiddenIn) : "LOCATION: ?");
+    }
+
+    // on the slate: 2 lines under the atom
+    private void WritePreview(int number)
+    {
+        if (number == 0)
+        {
+            PreviewText.text = PreviewInfoText.text = "";
+            return;
+        }
+
+        NoteLibrary.Note note = Notes != null ? Notes.Get(number) : null;
+        string file = string.Format(FileFormat, number.ToString("00"));
+
+        if (NoteLibrary.IsRecovered(number))
+        {
+            PreviewText.text = file + NoteLibrary.Extension(note != null ? note.Type : NoteLibrary.MediaType.Text);
+            PreviewInfoText.text = note != null ? note.Title : "NO TEXT YET";
+            return;
+        }
+
+        PreviewText.text = file + " <color=#" + ColorUtility.ToHtmlStringRGB(CorruptedColor) + ">" + CorruptedWord + "</color>";
+        PreviewInfoText.text = "<color=#" + ColorUtility.ToHtmlStringRGB(Slate.TextColor * 0.65f) + ">" + LocationWord + "</color> "
+                               + (note != null ? PlaceLabel(note.HiddenIn) : "?");
     }
 
     // the Worlds list is in the order of the enum, after Hub (Fire, Earth, Air, Water)
@@ -1168,7 +1302,11 @@ public class CabinetMenu : MonoBehaviour
             // a Voice / Video / Image note opens its window instead of the text page
             NoteLibrary.Note note = Notes != null ? Notes.Get(number) : null;
             if (MediaWindow != null && note != null && note.Type != NoteLibrary.MediaType.Text) Show(Page.Media);
-            else FillReaderPage();
+            else
+            {
+                FillReaderPage();
+                if (LookOf(_page) != null) WriteSlate(LookOf(_page));
+            }
             return;
         }
     }
@@ -1402,10 +1540,18 @@ public class CabinetMenu : MonoBehaviour
     // ------------------------------------------------------------------
     private void ChangeWorld(int step)
     {
-        if (Worlds == null || Worlds.Length == 0) return;
+        if (HasWorlds) GoToWorld((_world + step + Worlds.Length) % Worlds.Length);
+    }
 
-        _world = (_world + step + Worlds.Length) % Worlds.Length;
+    private bool HasWorlds => Worlds != null && Worlds.Length > 0;
+
+    private void GoToWorld(int world)
+    {
+        if (!HasWorlds || world < 0 || world >= Worlds.Length || world == _world) return;
+
+        _world = world;
         FillCoresPage();
+        if (LookOf(_page) != null) WriteSlate(LookOf(_page));
         Sfx.Play(SfxType.MenuMove);
     }
 
@@ -1440,6 +1586,53 @@ public class CabinetMenu : MonoBehaviour
     }
 
     // The color of the whole screen: the menu's own, or the one of the world on the SECTORS page
+    // The arrows only go to a button of this menu. Unity's own choice goes to any button of the scene:
+    // the ones of the level-end card are invisible, but on, and the cursor left the menu.
+    // Same rule as Unity: the closest button in that direction. Only for the selected button, when it changes.
+    private void LinkArrows(GameObject selected)
+    {
+        if (selected == null || Cabinet == null || !selected.transform.IsChildOf(Cabinet.transform)) return;
+        if (!selected.TryGetComponent(out Button button)) return;
+        if (button.navigation.mode != Navigation.Mode.Automatic && !_linked.Contains(button)) return;   // it has its own links
+
+        _linked.Add(button);
+        Cabinet.GetComponentsInChildren(false, _onPage);
+        button.navigation = new Navigation
+        {
+            mode = Navigation.Mode.Explicit,
+            selectOnUp = Closest(button, Vector2.up),
+            selectOnDown = Closest(button, Vector2.down),
+            selectOnLeft = Closest(button, Vector2.left),
+            selectOnRight = Closest(button, Vector2.right)
+        };
+    }
+
+    private Button Closest(Button from, Vector2 way)
+    {
+        RectTransform rect = (RectTransform)from.transform;
+        Vector2 edge = rect.rect.center + Vector2.Scale(rect.rect.size * 0.5f, way);
+        Vector3 start = rect.TransformPoint(edge);
+        Vector3 direction = rect.TransformDirection(way);
+
+        Button best = null;
+        float bestScore = 0f;
+        foreach (Button button in _onPage)
+        {
+            if (button == from || !button.IsInteractable() || button.navigation.mode == Navigation.Mode.None) continue;
+
+            RectTransform other = (RectTransform)button.transform;
+            Vector3 path = other.TransformPoint(other.rect.center) - start;
+            float along = Vector3.Dot(direction, path);
+            if (along <= 0f) continue;
+
+            float score = along / path.sqrMagnitude;
+            if (score <= bestScore) continue;
+            bestScore = score;
+            best = button;
+        }
+        return best;
+    }
+
     private void SetInk(Color ink, Color screen)
     {
         _ink = ink;
@@ -1468,7 +1661,7 @@ public class CabinetMenu : MonoBehaviour
             }
         }
 
-        if (CoresPage == null) return;
+        if (CoresPage == null || OnSlate(CoresPage.transform)) return;
 
         foreach (Button button in CoresPage.GetComponentsInChildren<Button>(true))
         {
@@ -1492,24 +1685,27 @@ public class CabinetMenu : MonoBehaviour
 
         Color ink = world.Data != null ? world.Data.Color : TextColor;
         ink.a = 1f;
-        Color screen = world.Data != null ? Color.Lerp(Color.black, ink, WorldScreenTint) : ScreenColor;
-        screen.a = ScreenColor.a;
+        Slate.SetWorld(ink, WorldScreenTint);
+        SectorsPanel.Show(Slate, ink, scenes.ToArray(), best, world.Data);
 
-        SetInk(ink, screen);
-        SectorsPanel.Show(world.Title, ink, scenes.ToArray(), best, world.Data);
-
-        // the buttons take the new color
-        _shownSelection = null;
-        RefreshButtonLabels();
+        // the small squares: is something already played there?
+        Color[] colors = new Color[Worlds.Length];
+        bool[] started = new bool[Worlds.Length];
+        for (int i = 0; i < Worlds.Length; i++)
+        {
+            colors[i] = Worlds[i].Data != null ? Worlds[i].Data.Color : TextColor;
+            foreach (string scene in Levels(Worlds[i])) started[i] |= SaveFile.GetFloat("BestTime_" + scene, -1f) >= 0f;
+        }
+        SectorsPanel.ShowWorlds(colors, started, _world);
     }
 
     private void FillCoresPage()
     {
-        if (Worlds == null || Worlds.Length == 0) return;
+        if (!HasWorlds) return;
 
         World world = Worlds[_world];
 
-        if (SectorsPanel != null)
+        if (SectorsPanel != null && OnSlate(SectorsPanel))
         {
             FillSectors(world);
             return;

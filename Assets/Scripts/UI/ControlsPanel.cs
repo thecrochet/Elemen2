@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -8,9 +7,10 @@ using UnityEngine.InputSystem;
 //
 // - The button of each line is READ from your Input Actions: change a binding there and the drawing follows.
 // - A line with a Power stays "???" until the player has discovered that power (gate, NEW POWER card or boss).
-// - Two lines on the same button (JUMP and DOUBLE JUMP on A) share one text block.
+// - Two lines on the same button (JUMP and DOUBLE JUMP on A) stand one under the other, on the same line of the drawing.
+// - The color of a power is on its button, its line and its text.
 //
-// SETUP: GameObject > Elemento > UI > Menu Upgrade builds it. Every word is in the Entries list: no code needed.
+// SETUP: Elemento > UI > Pause Menu Slate (Sectors, Archive, Controls) builds it. Every word is in the Entries list: no code needed.
 public class ControlsPanel : MonoBehaviour
 {
     [System.Serializable]
@@ -28,7 +28,7 @@ public class ControlsPanel : MonoBehaviour
         [Tooltip("The small line under the label. Empty = the keyboard keys, read from the action.")]
         public string SmallText = "";
 
-        [Tooltip("Color of the button and its line. Alpha 0 = the menu's color.")]
+        [Tooltip("Color of the button, its line and its text. Alpha 0 = the menu's color.")]
         public Color Accent = new Color(0f, 0f, 0f, 0f);
     }
 
@@ -63,23 +63,36 @@ public class ControlsPanel : MonoBehaviour
     [Min(8f)] public float SmallSize = 19f;
     [Range(0f, 1f)] public float SmallAlpha = 0.6f;
     [Range(0f, 1f)] public float UnknownAlpha = 0.4f;
+    [Tooltip("A label with no Accent.")]
+    public Color LabelColor = Color.white;
 
     [Header("Parts (filled by the builder)")]
     public GamepadGraphic Pad;
+    [Tooltip("One per label.")]
     public TMP_Text[] Texts;
+    [Tooltip("One per small line (the key), in the other font.")]
+    public TMP_Text[] SmallTexts;
     public Letter[] Letters;
+
+    private struct Words
+    {
+        public string Label, Small;
+        public Color LabelColor, SmallColor;
+    }
 
     // everything written next to one button
     private class Block
     {
         public string Control;
         public GamepadGraphic.Spot Spot;
-        public readonly StringBuilder Text = new StringBuilder();
+        public readonly List<Words> Lines = new List<Words>();
         public float Height;
         public float Y;
         public bool Known;
         public Color Color;
     }
+
+    private int _next, _nextSmall;   // the texts already used
 
     // Called by CabinetMenu when the page opens (never every frame)
     public void Show(CC_ELEMENTO player, Color textColor)
@@ -97,13 +110,13 @@ public class ControlsPanel : MonoBehaviour
         PlaceColumn(left);
         PlaceColumn(right);
 
-        int next = 0;
-        foreach (Block block in left) WriteSide(block, -1f, ref next);
-        foreach (Block block in right) WriteSide(block, 1f, ref next);
-        foreach (Block block in bottom) WriteBottom(block, ref next);
+        _next = _nextSmall = 0;
+        foreach (Block block in left) WriteSide(block, -1f);
+        foreach (Block block in right) WriteSide(block, 1f);
+        foreach (Block block in bottom) WriteBottom(block);
 
-        for (int i = next; Texts != null && i < Texts.Length; i++)
-            if (Texts[i] != null) Texts[i].gameObject.SetActive(false);
+        HideFrom(Texts, _next);
+        HideFrom(SmallTexts, _nextSmall);
 
         ShowLetters(blocks, textColor);
     }
@@ -140,25 +153,19 @@ public class ControlsPanel : MonoBehaviour
                 if (entry.Accent.a > 0f) block.Color = entry.Accent;
             }
 
-            if (block.Text.Length > 0) block.Text.Append('\n');
-
-            if (!known)
+            Words words = new Words { Label = UnknownLabel, Small = "", LabelColor = Faded(textColor, UnknownAlpha) };
+            if (known)
             {
-                block.Text.Append(Alpha(UnknownAlpha)).Append(UnknownLabel);
-                block.Height += LabelSize * 1.25f;
-                continue;
+                bool accent = entry.Accent.a > 0f;
+                words.Label = entry.Label;
+                words.Small = !string.IsNullOrEmpty(entry.SmallText) ? entry.SmallText : ShowKeyboardKeys ? Keys(entry.Action) : "";
+                words.LabelColor = accent ? entry.Accent : LabelColor;
+                words.SmallColor = Faded(accent ? entry.Accent : textColor, SmallAlpha);
             }
 
-            block.Text.Append(Alpha(1f)).Append(entry.Label);
-            block.Height += LabelSize * 1.25f;
-
-            string small = !string.IsNullOrEmpty(entry.SmallText) ? entry.SmallText
-                         : ShowKeyboardKeys ? Keys(entry.Action) : "";
-            if (small.Length == 0) continue;
-
-            block.Text.Append("\n<size=").Append(Mathf.RoundToInt(SmallSize)).Append('>')
-                 .Append(Alpha(SmallAlpha)).Append(small).Append("</size>");
-            block.Height += SmallSize * 1.25f;
+            block.Lines.Add(words);
+            block.Height += LabelSize * LineHeight;
+            if (words.Small.Length > 0) block.Height += SmallSize * LineHeight;
         }
 
         foreach (Block block in blocks)
@@ -167,9 +174,18 @@ public class ControlsPanel : MonoBehaviour
         return blocks;
     }
 
-    private static string Alpha(float alpha)
+    private const float LineHeight = 1.25f;   // of the size of the text
+
+    private static Color Faded(Color color, float alpha)
     {
-        return "<alpha=#" + Mathf.RoundToInt(Mathf.Clamp01(alpha) * 255f).ToString("X2") + ">";
+        color.a = alpha;
+        return color;
+    }
+
+    private static void HideFrom(TMP_Text[] texts, int first)
+    {
+        for (int i = first; texts != null && i < texts.Length; i++)
+            if (texts[i] != null) texts[i].gameObject.SetActive(false);
     }
 
     // "<Gamepad>/leftStick/up" -> "leftStick". null = no gamepad button.
@@ -242,54 +258,57 @@ public class ControlsPanel : MonoBehaviour
         foreach (Block block in column) block.Y += shift;
     }
 
-    private void WriteSide(Block block, float side, ref int next)
+    private void WriteSide(Block block, float side)
     {
-        TMP_Text text = NextText(ref next);
-        if (text == null) return;
-
-        RectTransform rect = text.rectTransform;
-        rect.pivot = new Vector2(side < 0f ? 1f : 0f, 0.5f);
-        rect.sizeDelta = new Vector2(rect.sizeDelta.x, block.Height);
-        rect.anchoredPosition = new Vector2(side * TextX, block.Y);
-        text.alignment = side < 0f ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
-        text.text = block.Text.ToString();
+        WriteLines(block, side * TextX, block.Y + block.Height * 0.5f, side < 0f ? 1f : 0f,
+                   side < 0f ? TextAlignmentOptions.Right : TextAlignmentOptions.Left);
 
         Pad.Use(block.Control, block.Color);
         Pad.AddWire(block.Spot, new Vector2(side * ElbowX, block.Y), new Vector2(side * (TextX - 16f), block.Y), block.Color);
     }
 
-    private void WriteBottom(Block block, ref int next)
+    private void WriteBottom(Block block)
     {
-        TMP_Text text = NextText(ref next);
-        if (text == null) return;
-
         float x = Mathf.Sign(block.Spot.Position.x) * BottomText.x;
-
-        RectTransform rect = text.rectTransform;
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.sizeDelta = new Vector2(rect.sizeDelta.x, block.Height);
-        rect.anchoredPosition = new Vector2(x, BottomText.y + block.Height);
-        text.alignment = TextAlignmentOptions.Center;
-        text.text = block.Text.ToString();
-
         float top = BottomText.y + block.Height;
+        WriteLines(block, x, top, 0.5f, TextAlignmentOptions.Center);
+
         Pad.Use(block.Control, block.Color);
         Pad.AddWire(block.Spot, new Vector2(x, top + 34f), new Vector2(x, top + 10f), block.Color);
     }
 
-    private TMP_Text NextText(ref int next)
+    // one under the other, from the top
+    private void WriteLines(Block block, float x, float top, float pivot, TextAlignmentOptions align)
     {
-        if (Texts == null || next >= Texts.Length || Texts[next] == null)
+        foreach (Words words in block.Lines)
         {
-            Debug.LogWarning("ControlsPanel: not enough texts for all the buttons (duplicate one and add it to Texts).", this);
-            return null;
+            Write(Texts, ref _next, words.Label, words.LabelColor, LabelSize, x, ref top, pivot, align);
+            if (words.Small.Length > 0) Write(SmallTexts, ref _nextSmall, words.Small, words.SmallColor, SmallSize, x, ref top, pivot, align);
+        }
+    }
+
+    private void Write(TMP_Text[] texts, ref int next, string words, Color color, float size, float x, ref float top, float pivot, TextAlignmentOptions align)
+    {
+        float height = size * LineHeight;
+        top -= height;
+
+        if (texts == null || next >= texts.Length || texts[next] == null)
+        {
+            Debug.LogWarning("ControlsPanel: not enough texts for all the buttons (duplicate one and add it to Texts or Small Texts).", this);
+            return;
         }
 
-        TMP_Text text = Texts[next++];
+        TMP_Text text = texts[next++];
         text.gameObject.SetActive(true);
-        text.fontSize = LabelSize;
-        text.color = Color.white * Pad.color;
-        return text;
+        text.text = words;
+        text.color = color;
+        text.fontSize = size;
+        text.alignment = align;
+
+        RectTransform rect = text.rectTransform;
+        rect.pivot = new Vector2(pivot, 0f);
+        rect.sizeDelta = new Vector2(rect.sizeDelta.x, height);
+        rect.anchoredPosition = new Vector2(x, top);
     }
 
     // A, B, X, Y, LT, RT... on the buttons: bright when the button is used

@@ -1,14 +1,14 @@
 # CURRENT_TASK: One look for every menu, and a hub that wakes up (Claude Code)
 
 Mode: claude-code-build
-**M1 and M1B are DONE: do not run them again. Next = M2**, on the branch `title-uniformity` (it must hold the commit of M1B), then M3, M4.
+**M1, M1B and M2 are DONE: do not run them again. Next = M3**, on the branch `title-uniformity` (it must hold the commit of M2), then M4.
 Steps M1, M1B, M2, M3, M4, ONE PER SESSION. The user confirms the step in the chat. Do only that step, report, stop.
 Start from a `main` that holds the branch `menu-titles-bosses` (the new names, step N1, done) and the corrected `HubPortal.cs`: it must contain `IsTravelling`, `MarkReached` AND `DemoEndCard.TakesPortal`. If one is missing, stop and say so.
 World, place and boss names come from `WorldData` (`Title`, `PlaceName`, `BossName`, `Folder`), never typed. The menus already say EKA-87, the 6th power is TEMPORAL REFLUX: keep both.
 Written by reading `menu-titles-bosses` at 6d54794 (Dec 30), never tested in Unity. If the project disagrees with this file, trust the project and say so.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
-Pictures to match, in `AI_CONTEXT/hub_refs/`: `menu_1_title.png`, `menu_2_files.png`, `menu_3_main.png`, `menu_4_powers.png`, `menu_5_options.png`, `menu_6b_grid_reveal.png` (it replaces `menu_6_wake_up.png`), `menu_7_sectors_fire.png`, `menu_7b_sectors_earth.png`, `menu_8_level_list.png`. They show the look and the order. The numbers in them are examples. In `menu_6` and `menu_8` the hub is only a sketch: the light matters, not the shapes.
+Pictures to match, in `AI_CONTEXT/hub_refs/`: `menu_1_title.png`, `menu_2_files.png`, `menu_3_main.png`, `menu_4_powers.png`, `menu_5_options.png`, `menu_6b_grid_reveal.png` (it replaces `menu_6_wake_up.png`), `menu_7_sectors_fire.png`, `menu_7b_sectors_earth.png`, `menu_8_level_list.png`, `menu_9_archive.png`, `menu_10_controls.png`. They show the look and the order. The numbers in them are examples. In `menu_6` and `menu_8` the hub is only a sketch: the light matters, not the shapes.
 `[USER]` = decided. `[DEFAULT]` = proposed: ask the user about every one of the step before you start.
 
 ## Why (from the user, Dec 29)
@@ -208,10 +208,15 @@ Done when: every page in the hub and in 2 levels, next to its picture and next t
 | Page | Title // subtitle | Path | Content |
 |---|---|---|---|
 | Sectors | `SECTORS // ` world name | the world's `Folder` | [USER] in the world's colour, see below |
-| Archive | `ARCHIVE // 1 OF 30 FILES` | `C:\ARCHIVE` | big atom left, 30 squares right (like the squares of the periodic table), preview in a NOTE box |
+| Archive | `ARCHIVE // 1 OF 30 FILES` | `C:\ARCHIVE` | `menu_9`, see below |
 | Reader | `FILE_01 // ` its title | `C:\ARCHIVE` | the text in one box, previous / next in the button names |
 | Media window | same title | `C:\ARCHIVE` | same frame and fonts. Picture, voice line, replay: as today |
-| Controls | `CONTROLS // GAMEPAD AND KEYS` | `C:\CONTROLS` | the drawn gamepad, its lines and texts inside 1390, `???` kept |
+| Controls | `CONTROLS // GAMEPAD AND KEYS` | `C:\CONTROLS` | `menu_10`, see below |
+
+**Left from M2, do them first (small):**
+- The question page of the title still says `[A] SELECT`: it must say `[ENTER] CONFIRM` / `[A] CONFIRM`, like the one of the pause menu (value on `MainMenu` or `TitleScreen 1.prefab`).
+- After the pad is unplugged, the button names stay `[A]` / `[B]` until a key is pressed: they must switch to the keyboard names at once, in every menu.
+- Not tested in M2: a power that is offline in a level, a power partly charged, the Media window, the menu without QUIT (web). Test them here.
 
 **Sectors** (`menu_7`, `menu_7b`). Same slate as everywhere, but this page wears the colour of its world (`WorldData.Color`): frame, corners, title glow, lines, icons, small texts, and a very dark tint of it in the background. World name, played levels and times stay white. Atoms stay white.
 - Rows are boxes like in TRIALS, 2 columns of 10, up to 20 levels. All 3 chips = brighter box. Not played = dim. The boss row also shows its `BossName`.
@@ -219,7 +224,24 @@ Done when: every page in the hub and in 2 levels, next to its picture and next t
 - Today the outer border stays cyan around an orange page: gone. Check it with the pale Air colour too: it must not look like the normal cyan pages.
 - The colour is set on the slate's own copies of the materials: leaving the page gives the cyan back.
 
-Files: `CabinetMenu.cs`, `SectorsPanel.cs`, `ControlsPanel.cs`, `GamepadGraphic.cs`, `ArchiveMediaWindow.cs`, `OscilloscopeGraphic.cs`, `AtomGraphic.cs`, the shared slate and its builder, `ElementoMenu.prefab`.
+**Archive** (`menu_9`, picture given by the user) [USER].
+- Left: one tall box with the atom, and under it a line, then the text of the selected file. Right: 6 x 5 squares, all inside the content area.
+- The atom stays `AtomGraphic`: recovered pieces bright, missing ones clearly visible but dim (more than `Missing Alpha` 0.14 today), the piece of the selected file white and thicker.
+- Text: `FILE_07 [CORRUPTED]` with the bracket in pink, `LOCATION: HARDDRIVE`. A recovered file: its name with its extension, then its title.
+- [DEFAULT] The small bar at the bottom = recovered files out of 30.
+- Squares: missing = dark, dim, `??`; recovered = blue, white border, its number. Selected = purple fill, pink border, small `>`, white text. The text (`07` or `??`) still says whether it is recovered.
+- Subtitle in white like the other pages, even if the picture has it in cyan. 30 found: `ATOM COMPLETE`, as today.
+
+**Controls** (`menu_10`, picture given by the user) [USER].
+- Same drawn gamepad, richer: `GamepadGraphic` draws the double outline, the shoulder shapes, the double rings of the sticks, the small panel lines and a soft glow. By code, no picture imported. The pink curve under the pad too.
+- The used buttons are filled and bright, the others are dim. The colour of a power is on its button, its line and its text (DASH orange; GROUND POUND green #4DFF6E). `???` stays for what is not discovered.
+- The lines never cross a button or a letter. Texts in the fonts of the slate (the picture has another one): label in Rajdhani, key in ShareTechMono.
+- Same slate as every page (1480 x 960), not the wider frame of the picture, and simple corners. Title `CONTROLS // GAMEPAD AND KEYS`. Nothing can be selected here: only `[ESC] BACK` in the button names.
+- The buttons are still READ from the Input Actions: changing a binding moves the line. Everything is redrawn only when the page opens.
+
+**Sectors, a world with no built level** [DEFAULT, the answer of the user in the session wins]: `NO SECTOR FOUND`, `Count Only Built Levels` stays on.
+
+Files: `MainMenu.cs`, `ButtonPrompt.cs`, `TitleScreen 1.prefab` (only for the points left from M2), `CabinetMenu.cs`, `SectorsPanel.cs`, `ControlsPanel.cs`, `GamepadGraphic.cs`, `ArchiveMediaWindow.cs`, `OscilloscopeGraphic.cs`, `AtomGraphic.cs`, the shared slate and its builder, `ElementoMenu.prefab`.
 
 Done when: same list as M2 for these pages, with an empty save and a full one. Then one picture of all the menus side by side: they must look like one family.
 List the old parts nothing uses any more. Do not delete them.

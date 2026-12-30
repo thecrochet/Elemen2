@@ -4,7 +4,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using static SkinShopBuilder;
 
-// EDITOR ONLY. Elemento > UI > Title Menu Slates, and Elemento > UI > Pause Menu Slate (second half of this file).
+// EDITOR ONLY. Elemento > UI > Title Menu Slates, Elemento > UI > Pause Menu Slate (second part of this file),
+// and Elemento > UI > Pause Menu Slate (Sectors, Archive, Controls) (last part).
 // Puts the save files, the options and the question of the title on one dark slate (MenuSlate), the same as TRIALS.
 // Says what it changes and asks first. It can run again: the objects are drawn again, the values of MenuSlate, MainMenu and of the
 // 3 option scripts stay. BuildSlate() and BuildOptionRow() are made for the other menus too.
@@ -242,7 +243,16 @@ public static class MenuSlateBuilder
         Label(c, "Lab_Right", "\u00a9 LAB SYSTEM v2.4 // STABLE", 834f, 917f, 600f, 30f, 17f, s_mono, Cyan, TextAlignmentOptions.Right, 1f);
 
         BuildKeys(slate, c);
+        Tint(slate);
         return slate;
+    }
+
+    // what takes the colour of a world on SECTORS
+    private static void Tint(MenuSlate slate)
+    {
+        string[] names = { "Left_Word", "Path_Word", "Top_Line", "Lab_Left", "Lab_Right" };
+        slate.Tinted = System.Array.ConvertAll(names, name => slate.Content.transform.Find(name).GetComponent<Graphic>());
+        EditorUtility.SetDirty(slate);
     }
 
     // the button names. The mouse can click them, the arrows cannot choose them
@@ -379,6 +389,8 @@ public static class MenuSlateBuilder
 
         // the pages leave the slate while it is drawn again
         foreach (GameObject page in new[] { menu.MainPage, menu.PowersPage, menu.OptionsPage, menu.ConfirmPage }) page.transform.SetParent(screen, false);
+        Transform[] others = System.Array.FindAll(MorePages(menu), page => page != null && page.IsChildOf(screen) && menu.Slate != null && page.IsChildOf(menu.Slate.transform));
+        foreach (Transform page in others) page.SetParent(screen, false);
 
         menu.Slate = BuildSlate(screen, menu.Slate);
         menu.Slate.LeftText.text = menu.CornerWord;
@@ -398,6 +410,7 @@ public static class MenuSlateBuilder
         menu.OptionsBackButton = null;
 
         BuildQuestion(menu.ConfirmPage, content, "RETURN TO HUB?", out menu.QuestionText, out menu.YesButton, out menu.NoButton);
+        foreach (Transform page in others) page.SetParent(content, false);   // the pages of the other menu item: not drawn again
         BuildToast(menu);
         if (menu.IsotopesPanel != null) NewWords(menu.IsotopesPanel);
 
@@ -615,6 +628,421 @@ public static class MenuSlateBuilder
         panel.PathText.text = panel.PathWord;
         panel.TitleText.text = panel.TitleWord;
         EditorUtility.SetDirty(panel);
+    }
+
+    // ------------------------------------------------------------------
+    // THE PAUSE MENU, PART 2: SECTORS, ARCHIVE, READER, MEDIA, CONTROLS
+    // ------------------------------------------------------------------
+    private const string CoreWorld = "Assets/Data/Worlds/World_Core.asset";
+    private const float BoxHeight = 674f;   // the height of the content of a page
+    private static readonly Color Rule = new Color(Cyan.r, Cyan.g, Cyan.b, 0.35f);
+    private static readonly Color Pink = new Color(1f, 0.35f, 0.85f, 1f);
+
+    [MenuItem("Elemento/UI/Pause Menu Slate (Sectors, Archive, Controls)")]
+    private static void BuildMore()
+    {
+        string problem = MoreProblem();
+        if (problem != null)
+        {
+            EditorUtility.DisplayDialog("Pause Menu Slate (Sectors, Archive, Controls)", problem, "OK");
+            return;
+        }
+
+        string message =
+            "This will change " + PausePrefab + " (the player menu of the hub and of every level):\n\n" +
+            "- CoresPage (SECTORS), ArchivePage, ReaderPage, MediaWindow and ControlsPage: moved onto the slate, the objects inside are drawn again\n" +
+            "- first time only: the old objects of these pages go in OldPages (new, switched off, never in a build). Nothing is deleted\n" +
+            "- first time only: 5 lines in Slate Pages, World_Core in Worlds, the sizes of the Controls page, GROUND POUND in green\n\n" +
+            "The other values of the scripts stay. The other pages are not touched. No new asset.\n" +
+            "Ctrl+Z does not undo a prefab file.";
+        if (!EditorUtility.DisplayDialog("Put SECTORS, ARCHIVE and CONTROLS on the slate?", message, "Create", "Cancel")) return;
+
+        GameObject root = PrefabUtility.LoadPrefabContents(PausePrefab);
+        try
+        {
+            BuildMoreInto(root);
+            PrefabUtility.SaveAsPrefabAsset(root, PausePrefab, out bool saved);
+            if (saved) Debug.Log("Pause Menu Slate (Sectors, Archive, Controls): done, in " + PausePrefab);
+            else Debug.LogError("Pause Menu Slate (Sectors, Archive, Controls): the prefab could not be saved.");
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
+    private static string MoreProblem()
+    {
+        string problem = PauseProblem();
+        if (problem != null) return problem;
+
+        CabinetMenu menu = AssetDatabase.LoadAssetAtPath<GameObject>(PausePrefab).GetComponent<CabinetMenu>();
+        if (menu.Slate == null) return "Run Elemento > UI > Pause Menu Slate first.";
+        foreach (Transform page in MorePages(menu)) if (page == null) return "The CabinetMenu has an empty slot: Cores, Archive, Reader or Controls Page, or Media Window.";
+        if (menu.SectorsPanel == null || menu.ControlsPanel == null || menu.ControlsPanel.Pad == null || menu.BigAtom == null)
+            return "The CabinetMenu has an empty slot: Sectors Panel, Controls Panel (or its Pad) or Big Atom.";
+        if (menu.MediaWindow.VoiceSource == null || menu.MediaWindow.VideoPlayer == null || menu.MediaWindow.Oscilloscope == null)
+            return "The Media Window has an empty slot: Voice Source, Video Player or Oscilloscope.";
+        return AssetDatabase.LoadMainAssetAtPath(CoreWorld) == null ? "Not found: " + CoreWorld : null;
+    }
+
+    private static Transform[] MorePages(CabinetMenu menu)
+    {
+        return new[]
+        {
+            menu.CoresPage != null ? menu.CoresPage.transform : null,
+            menu.ArchivePage != null ? menu.ArchivePage.transform : null,
+            menu.ReaderPage != null ? menu.ReaderPage.transform : null,
+            menu.MediaWindow != null ? menu.MediaWindow.transform : null,
+            menu.ControlsPage != null ? menu.ControlsPage.transform : null
+        };
+    }
+
+    // root = the content of the menu prefab
+    internal static void BuildMoreInto(GameObject root)
+    {
+        LoadArt();
+        CabinetMenu menu = root.GetComponent<CabinetMenu>();
+        Transform content = menu.Slate.Content.transform;
+        bool first = !menu.CoresPage.transform.IsChildOf(content);
+        Tint(menu.Slate);
+
+        // the scripts with tuned values leave the pages while they are drawn again
+        Transform[] tuned = { menu.SectorsPanel.transform, menu.BigAtom.transform, menu.ControlsPanel.transform, menu.ControlsPanel.Pad.transform, menu.MediaWindow.Oscilloscope.transform };
+        foreach (Transform part in tuned) part.SetParent(root.transform, false);
+        if (first)
+        {
+            KeepOld(menu, root.transform);
+            AddLines(menu);
+        }
+
+        BuildSectors(menu, content);
+        BuildArchive(menu, content, first);
+        BuildReader(menu, content);
+        BuildMedia(menu, content);
+        BuildControls(menu, content, first);
+
+        foreach (Transform page in MorePages(menu)) SetLayer(page, content.gameObject.layer);
+        EditorUtility.SetDirty(menu);
+    }
+
+    // the old objects of the pages: kept, switched off, outside of the Cabinet so the menu never goes through them
+    private static void KeepOld(CabinetMenu menu, Transform root)
+    {
+        Transform old = Ui("OldPages", root);
+        old.gameObject.tag = "EditorOnly";   // Unity's own tag: not in a build
+        old.gameObject.SetActive(false);
+
+        foreach (Transform page in MorePages(menu)) Empty(page, old);
+        Empty(menu.SectorsPanel.transform, old);
+        Empty(menu.ControlsPanel.transform, old);
+
+        // these slots have no object any more: the title, the corner and the button names of the slate do it
+        menu.WorldTitleText = menu.TotalText = menu.LeftColumnText = menu.RightColumnText = null;
+        menu.ArchiveTitleText = menu.NoteTitleText = null;
+        menu.BackButton = menu.ArchiveBackButton = menu.ReaderBackButton = menu.ControlsBackButton = null;
+        menu.PreviousNoteButton = menu.NextNoteButton = null;
+        menu.SectorsPanel.TitleText = null;
+        menu.SectorsPanel.LeftColumn = null;
+        menu.MediaWindow.Panel = null;
+        menu.MediaWindow.TitleText = null;
+        menu.MediaWindow.CloseButton = null;
+        if (menu.MediaWindow.TryGetComponent(out Image dim)) dim.enabled = false;   // the slate is behind it now
+    }
+
+    private static void Empty(Transform page, Transform old)
+    {
+        if (page.childCount == 0) return;
+        RectTransform box = Full(page.name, old);
+        while (page.childCount > 0) page.GetChild(0).SetParent(box, false);
+    }
+
+    private static void AddLines(CabinetMenu menu)
+    {
+        CabinetMenu.Page[] pages = { CabinetMenu.Page.Cores, CabinetMenu.Page.Archive, CabinetMenu.Page.Reader, CabinetMenu.Page.Media, CabinetMenu.Page.Controls };
+        CabinetMenu.SlatePage[] fresh = DefaultLines();
+        foreach (CabinetMenu.Page page in pages)
+            if (!System.Array.Exists(menu.SlatePages, line => line.Page == page))
+                ArrayUtility.Add(ref menu.SlatePages, System.Array.Find(fresh, line => line.Page == page));
+
+        WorldData core = Load<WorldData>(CoreWorld);
+        if (!System.Array.Exists(menu.Worlds, world => world.Data == core))
+            ArrayUtility.Add(ref menu.Worlds, new CabinetMenu.World { Data = core, Name = "CORE", ScenePrefix = core.ScenePrefix, LevelCount = core.LevelCount });
+    }
+
+    // the words written in the script
+    private static CabinetMenu.SlatePage[] DefaultLines()
+    {
+        GameObject empty = new GameObject("Words") { hideFlags = HideFlags.HideAndDontSave };
+        empty.SetActive(false);
+        CabinetMenu.SlatePage[] lines = empty.AddComponent<CabinetMenu>().SlatePages;
+        Object.DestroyImmediate(empty);
+        return lines;
+    }
+
+    // a part with a tuned script goes back in its page. x and y = its middle
+    private static void Put(Transform part, Transform parent, float x, float y, float width, float height)
+    {
+        RectTransform rect = (RectTransform)part;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(x, -y);
+        rect.sizeDelta = new Vector2(width, height);
+        rect.localScale = Vector3.one;
+        rect.gameObject.SetActive(true);
+    }
+
+    private static TMP_Text Shrink(TMP_Text text, float smallest)
+    {
+        text.enableAutoSizing = true;   // a long one gets smaller
+        text.fontSizeMax = text.fontSize;
+        text.fontSizeMin = smallest;
+        return text;
+    }
+
+    // ---- SECTORS ----
+    private static void BuildSectors(CabinetMenu menu, Transform content)
+    {
+        Transform page = Move(menu.CoresPage, content);
+        SectorsPanel panel = menu.SectorsPanel;
+        panel.transform.SetParent(page, false);
+        Stretch(panel.transform);
+        Transform p = panel.transform;
+
+        // the totals
+        SectorMarks chip = Marks(p, "Chip", SectorMarks.MarkShape.Chip, 65f, 176f, 35f, 35f);
+        SectorMarks diamond = Marks(p, "Diamond", SectorMarks.MarkShape.Diamond, 275f, 176f, 36f, 36f);
+        foreach (SectorMarks mark in new[] { chip, diamond }) mark.Count = mark.Filled = 1;
+        ProgressIconGraphic atom = Middle("Atom", p, 486f, 176f, 40f, 40f).gameObject.AddComponent<ProgressIconGraphic>();
+        atom.raycastTarget = false;
+        atom.color = Color.white;
+        panel.Tinted = new Graphic[] { chip, diamond };
+        panel.ChipsText = Total(p, "Chips", 103f);
+        panel.DiamondsText = Total(p, "Diamonds", 313f);
+        panel.AtomsText = Total(p, "Atoms", 522f);
+
+        // the worlds
+        menu.PreviousWorldButton = KeyName(p, "Previous", 1177f, out panel.PreviousText, TextAlignmentOptions.Right);
+        menu.NextWorldButton = KeyName(p, "Next", 1385f, out panel.NextText, TextAlignmentOptions.Right);
+        int count = menu.Worlds.Length;
+        panel.WorldButtons = new Button[count];
+        panel.WorldFrames = new Image[count];
+        panel.WorldFills = new Image[count];
+        for (int i = 0; i < count; i++)
+        {
+            RectTransform root = Middle("World" + (i + 1), p, 1402f - 30f * (count - i), 175f, 30f, 40f);
+            Image touch = root.gameObject.AddComponent<Image>();
+            touch.color = Color.clear;
+            panel.WorldFills[i] = Line(root, "Fill", 2f, 7f, 26f, 26f, Color.white);
+            Box2(root, "Frame", 6f, 11f, 18f, 18f, s_frame, Color.white);
+            panel.WorldFrames[i] = root.Find("Frame").GetComponent<Image>();
+            panel.WorldButtons[i] = Clickable(root, touch);
+        }
+
+        panel.Rows = new SectorsPanel.Row[20];
+        for (int i = 0; i < panel.Rows.Length; i++)
+            panel.Rows[i] = SectorRow(p, i, i < 10 ? ContentX : 750f, 213f + 62f * (i % 10));
+
+        panel.EmptyText = Label(p, "Empty", "", ContentX, 440f, ContentWidth, 80f, 40f, s_text, Color.white, TextAlignmentOptions.Center, 6f);
+        EditorUtility.SetDirty(panel);
+    }
+
+    private static TMP_Text Total(Transform parent, string name, float x)
+    {
+        return Label(parent, name, "0 / 0", x, 156f, 160f, 40f, 30f, s_text, Color.white, TextAlignmentOptions.Left, 3f);
+    }
+
+    private static Button KeyName(Transform parent, string name, float x, out TMP_Text text, TextAlignmentOptions align)
+    {
+        text = Label(parent, name, "[Q]", x, 156f, 50f, 38f, 20f, s_mono, Cyan, align, 1f);
+        text.raycastTarget = true;
+        return Clickable(text.transform, text);
+    }
+
+    // for the mouse only: the arrows cannot choose it
+    private static Button Clickable(Transform part, Graphic graphic)
+    {
+        Button button = part.gameObject.AddComponent<Button>();
+        button.targetGraphic = graphic;
+        button.transition = Selectable.Transition.None;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        return button;
+    }
+
+    private static SectorsPanel.Row SectorRow(Transform parent, int index, float x, float y)
+    {
+        const float width = 685f, height = 53f, middle = height * 0.5f;
+        RectTransform root = At("Row" + (index + 1).ToString("00"), parent, x, y, width, height);
+        SectorsPanel.Row row = new SectorsPanel.Row { Root = root.gameObject };
+
+        row.Back = Line(root, "Back", 0f, 0f, width, height, Color.black);
+        row.Frame = Border(root, width, height);
+        row.Name = Label(root, "Name", (index + 1).ToString("00"), 21f, 0f, 55f, height, 28f, s_text, Color.white, TextAlignmentOptions.Left, 3f);
+        row.Extra = Shrink(Label(root, "Extra", "", 84f, 0f, 178f, height, 20f, s_mono, Color.white, TextAlignmentOptions.Left, 1f), 12f);
+        row.Chips = Marks(root, "Chips", SectorMarks.MarkShape.Chip, 322f, middle, 28f, 36f);
+        row.Diamonds = Marks(root, "Diamonds", SectorMarks.MarkShape.Diamond, 440f, middle, 28f, 32f);
+        row.Atom = Middle("Atom", root, 517f, middle, 32f, 32f).gameObject.AddComponent<ProgressIconGraphic>();
+        row.Atom.raycastTarget = false;
+        row.Time = Label(root, "Time", "-:--.--", 543f, 0f, 120f, height, 23f, s_mono, Color.white, TextAlignmentOptions.Right, 1f);
+        return row;
+    }
+
+    // ---- ARCHIVE ----
+    private static void BuildArchive(CabinetMenu menu, Transform content, bool first)
+    {
+        const float width = 560f, inside = 502f, square = 118f;
+        Transform page = Move(menu.ArchivePage, content);
+
+        RectTransform box = Framed(page, "File", ContentX, ContentY, width, BoxHeight);
+        box.Find("Frame").GetComponent<Image>().color = new Color(Cyan.r, Cyan.g, Cyan.b, 0.75f);
+        Put(menu.BigAtom.transform, box, width * 0.5f, 252f, 462f, 462f);
+        menu.BigAtom.raycastTarget = false;
+        if (first)
+        {
+            menu.BigAtom.color = Cyan;
+            menu.BigAtom.MissingAlpha = 0.2f;
+        }
+
+        Line(box, "Rule", 1f, 508f, width - 2f, 1.5f, Rule);
+        menu.PreviewText = Shrink(Label(box, "Name", "FILE_01", 29f, 526f, inside, 56f, 42f, s_text, Color.white, TextAlignmentOptions.Left, 2f), 24f);
+        menu.PreviewInfoText = Shrink(Label(box, "Info", "LOCATION:", 29f, 582f, inside, 34f, 22f, s_mono, Color.white, TextAlignmentOptions.Left, 1f), 14f);
+        Image bar = Line(box, "Bar", 29f, 631f, inside, 8f, BarBack);
+        menu.FilesBar = Line(bar.transform, "Fill", 0f, 0f, 0f, 8f, Cyan);
+        menu.FilesBarMark = Middle("Mark", bar.transform, 0f, 4f, 3f, 20f);
+        Image mark = menu.FilesBarMark.gameObject.AddComponent<Image>();
+        mark.color = Pink;
+        mark.raycastTarget = false;
+
+        Transform list = Full("Slots", page);
+        menu.SlotButtons = new Button[NoteLibrary.NoteCount];
+        for (int i = 0; i < menu.SlotButtons.Length; i++)
+        {
+            RectTransform root = At("Slot" + (i + 1).ToString("00"), list, 662f + 131f * (i % 6), ContentY + 139f * (i / 6), square, square);
+            Image back = Line(root, "Back", 0f, 0f, square, square, Color.black);
+            back.raycastTarget = true;
+            Box2(root, "Frame", 0f, 0f, square, square, s_frame, Color.white);
+            Label(root, "Cursor", ">", 13f, 0f, 24f, square, 26f, s_text, Color.white, TextAlignmentOptions.Left, 0f).enabled = false;
+            Label(root, "Name", "??", 0f, 0f, square, square, 38f, s_text, Color.white, TextAlignmentOptions.Center, 2f);
+            menu.SlotButtons[i] = root.gameObject.AddComponent<Button>();
+            menu.SlotButtons[i].targetGraphic = back;
+            menu.SlotButtons[i].transition = Selectable.Transition.None;
+        }
+    }
+
+    // ---- READER ----
+    private static void BuildReader(CabinetMenu menu, Transform content)
+    {
+        Transform page = Move(menu.ReaderPage, content);
+        RectTransform box = Framed(page, "Text", ContentX, ContentY, ContentWidth, BoxHeight);
+        TMP_Text body = Shrink(Label(box, "Body", "", 45f, 36f, ContentWidth - 90f, BoxHeight - 72f, 34f, s_mono, Color.white, TextAlignmentOptions.TopLeft, 0f), 24f);
+        body.textWrappingMode = TextWrappingModes.Normal;
+        body.lineSpacing = 12f;
+        menu.NoteBodyText = body;
+    }
+
+    // ---- MEDIA ----
+    private static void BuildMedia(CabinetMenu menu, Transform content)
+    {
+        const float height = 548f, captionY = 716f, captionHeight = 78f;
+        ArchiveMediaWindow window = menu.MediaWindow;
+        Transform page = Move(window.gameObject, content);
+
+        // everything stays inside this box
+        RectTransform box = Framed(page, "Media", ContentX, ContentY, ContentWidth, height);
+        RectTransform area = At("Area", box, 2f, 2f, ContentWidth - 4f, height - 4f);
+        window.VideoImage = Inside("Video", area, area.sizeDelta).AddComponent<RawImage>();
+        window.PictureImage = Inside("Picture", area, area.sizeDelta - Vector2.one * 20f).AddComponent<Image>();
+        window.PictureImage.preserveAspect = true;
+        window.PictureImage.raycastTarget = false;
+
+        RectTransform wave = (RectTransform)window.Oscilloscope.transform;
+        wave.SetParent(area, false);
+        wave.anchorMin = wave.anchorMax = wave.pivot = new Vector2(0.5f, 0.5f);
+        wave.anchoredPosition = Vector2.zero;
+        wave.sizeDelta = new Vector2(1300f, 420f);
+        window.Oscilloscope.color = Cyan;
+
+        RectTransform caption = Framed(page, "Caption", ContentX, captionY, ContentWidth, captionHeight);
+        window.CaptionText = Shrink(Label(caption, "Words", "", 24f, 6f, ContentWidth - 48f, captionHeight - 12f, 28f, s_text, Color.white, TextAlignmentOptions.Center, 1f), 16f);
+        window.CaptionText.textWrappingMode = TextWrappingModes.Normal;
+        window.StatusText = Label(page, "Status", "", ContentX, 802f, ContentWidth, 30f, 20f, s_mono, Cyan, TextAlignmentOptions.Center, 1f);
+
+        // the button names of the slate say it
+        New(ref window.EndedText, "A / SPACE : REPLAY      B / ESC : CLOSE", "> END OF FILE");
+        New(ref window.ImageText, "B / ESC : CLOSE", "");
+        EditorUtility.SetDirty(window);
+    }
+
+    // its place counts from the middle: the film moves it
+    private static GameObject Inside(string name, Transform parent, Vector2 size)
+    {
+        RectTransform rect = Ui(name, parent);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = size;
+        return rect.gameObject;
+    }
+
+    // ---- CONTROLS ----
+    private static void BuildControls(CabinetMenu menu, Transform content, bool first)
+    {
+        Transform page = Move(menu.ControlsPage, content);
+        ControlsPanel panel = menu.ControlsPanel;
+        GamepadGraphic pad = panel.Pad;
+        Clear(panel.transform);
+        Put(panel.transform, page, Width * 0.5f, ContentY + BoxHeight * 0.5f - 28f, ContentWidth, BoxHeight);
+        Put(pad.transform, panel.transform, ContentWidth * 0.5f, BoxHeight * 0.5f, ContentWidth, BoxHeight);
+        pad.raycastTarget = false;
+
+        if (first)
+        {
+            panel.TextX = 432f;
+            panel.ElbowX = 394f;
+            panel.ColumnTop = 300f;
+            panel.ColumnBottom = -290f;
+            panel.BottomText = new Vector2(112f, -245f);
+            pad.Zoom = 0.86f;
+            pad.UsedFill = 0.1f;
+            foreach (ControlsPanel.Entry entry in panel.Entries)
+                if (entry.NeedsPower && entry.Power == PowerUpType.Earth) entry.Accent = new Color(0.302f, 1f, 0.431f, 1f);   // #4DFF6E
+        }
+
+        string[,] letters =
+        {
+            { "buttonSouth", "A" }, { "buttonEast", "B" }, { "buttonWest", "X" }, { "buttonNorth", "Y" },
+            { "leftTrigger", "LT" }, { "rightTrigger", "RT" }, { "leftShoulder", "LB" }, { "rightShoulder", "RB" }
+        };
+        panel.Letters = new ControlsPanel.Letter[letters.GetLength(0)];
+        for (int i = 0; i < panel.Letters.Length; i++)
+        {
+            TMP_Text letter = PadText(panel.transform, "Letter_" + letters[i, 1], letters[i, 1], 60f, 40f, 24f, s_text, TextAlignmentOptions.Center);
+            GamepadGraphic.TryGetSpot(letters[i, 0], out GamepadGraphic.Spot spot);
+            letter.rectTransform.anchoredPosition = spot.Position * pad.Zoom;
+            panel.Letters[i] = new ControlsPanel.Letter { Control = letters[i, 0], Text = letter };
+        }
+
+        // ControlsPanel places them when the page opens
+        panel.Texts = new TMP_Text[12];
+        panel.SmallTexts = new TMP_Text[12];
+        for (int i = 0; i < panel.Texts.Length; i++)
+        {
+            panel.Texts[i] = PadText(panel.transform, "Label" + (i + 1).ToString("00"), "", 290f, 38f, panel.LabelSize, s_text, TextAlignmentOptions.Left);
+            panel.SmallTexts[i] = PadText(panel.transform, "Key" + (i + 1).ToString("00"), "", 290f, 24f, panel.SmallSize, s_mono, TextAlignmentOptions.Left);
+            panel.Texts[i].characterSpacing = 3f;
+            panel.Texts[i].gameObject.SetActive(false);
+            panel.SmallTexts[i].gameObject.SetActive(false);
+        }
+        EditorUtility.SetDirty(panel);
+        EditorUtility.SetDirty(pad);
+    }
+
+    // the drawing counts from its middle
+    private static TMP_Text PadText(Transform parent, string name, string words, float width, float height, float size, TMP_FontAsset font, TextAlignmentOptions align)
+    {
+        TMP_Text text = Label(parent, name, words, 0f, 0f, width, height, size, font, Color.white, align, 0f);
+        text.rectTransform.anchorMin = text.rectTransform.anchorMax = text.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        return text;
     }
 
     private static RectTransform Framed(Transform parent, string name, float x, float y, float width, float height)

@@ -9,9 +9,11 @@ using UnityEngine.UI;
 //
 //   Open() / Close()      -> show it (it lights up like an old screen only when it was closed)
 //   Write(), SetKeys()    -> the words. SetAccent() = another colour (red to erase, amber to copy), null = the normal one
+//   SetWorld()            -> the page wears the colour of a world (SECTORS): frame, title glow, corners, lines, small texts. null = cyan again
 //   SetPass()             -> the camera flies through it: it grows, its texts and its dark screen thin out
 //   SetNotice()           -> a warning in place of the subtitle ("CONTROLLER DISCONNECTED"), null = the subtitle again
 //   WriteRow()            -> a line of a page: name, value, bar. Used by MainMenu, CabinetMenu and the option lines made at Play
+//   WriteSquare()         -> a square of the ARCHIVE
 //
 // Nothing is written while nothing changes. Built by Elemento > UI > Title Menu Slates and Pause Menu Slate.
 public class MenuSlate : MonoBehaviour
@@ -46,6 +48,11 @@ public class MenuSlate : MonoBehaviour
     public KeyName ChooseKey = new KeyName { Keyboard = "ENTER", Gamepad = "A" };
     public KeyName ChangeKey = new KeyName { Keyboard = "LEFT / RIGHT", Gamepad = "STICK" };
     public KeyName BackKey = new KeyName { Keyboard = "ESC", Gamepad = "B" };
+    public KeyName PreviousKey = new KeyName { Keyboard = "Q", Gamepad = "LB" };
+    public KeyName NextKey = new KeyName { Keyboard = "E", Gamepad = "RB" };
+    [Tooltip("Two buttons with one word. The brackets in the middle are written here: Q] [E gives [Q] [E].")]
+    public KeyName BothKey = new KeyName { Keyboard = "Q] [E", Gamepad = "LB] [RB" };
+    public KeyName ReplayKey = new KeyName { Keyboard = "SPACE", Gamepad = "A" };
 
     [Header("Colours")]
     public Color SlashColor = new Color(0.373f, 0.89f, 1f, 1f);
@@ -61,6 +68,14 @@ public class MenuSlate : MonoBehaviour
     [Tooltip("With an accent: how much of it the dark screen takes.")]
     [Range(0f, 0.3f)] public float AccentScreen = 0.035f;
 
+    [Header("Squares (ARCHIVE)")]
+    public Color FoundBack = new Color(0.075f, 0.455f, 0.655f, 1f);
+    public Color FoundLine = Color.white;
+    public Color FoundText = Color.white;
+    public Color MissingBack = new Color(0.006f, 0.02f, 0.035f, 1f);
+    public Color MissingLine = new Color(0.07f, 0.24f, 0.36f, 1f);
+    public Color MissingText = new Color(0.13f, 0.45f, 0.6f, 1f);
+
     [Header("The hub behind it")]
     [Tooltip("How much the dark screen hides what is behind it. 0.996 = nothing is seen (the normal slate). The title menu lets the faint hub through.")]
     [Range(0f, 1f)] public float ScreenOpacity = 0.996f;
@@ -70,6 +85,10 @@ public class MenuSlate : MonoBehaviour
     [Min(0f)] public float BootTime = 0.35f;
     [Tooltip("Room between the title and the subtitle.")]
     [Min(0f)] public float TitleGap = 24f;
+    [Tooltip("A subtitle that is too long gets smaller, down to this size.")]
+    [Min(10f)] public float SmallestSubtitle = 24f;
+    [Tooltip("Room kept free on each side of the title.")]
+    [Min(0f)] public float TitleMargin = 45f;
 
     [Header("Parts (made by the builder)")]
     public CanvasGroup Group;
@@ -81,6 +100,8 @@ public class MenuSlate : MonoBehaviour
     public TMP_Text SubtitleText;
     public Button[] KeyButtons;
     public TMP_Text[] KeyTexts;
+    [Tooltip("The corners, the line under the title and the lab lines: they take the colour of the world on SECTORS.")]
+    public Graphic[] Tinted;
 
     private static readonly int FrameSizeId = Shader.PropertyToID("_FrameSize");
     private static readonly int MarkGapId = Shader.PropertyToID("_MarkGap");
@@ -105,6 +126,9 @@ public class MenuSlate : MonoBehaviour
     private Material _titleLook;
     private Color _lineColor, _screenColor, _glowColor, _subtitleColor;
     private Color? _accent;
+    private Color? _world;
+    private Color[] _tintedColors;   // their normal colours
+    private float _subtitleSize;
     private string _subtitle = "";
     private string _notice;
     private float _time;
@@ -217,6 +241,7 @@ public class MenuSlate : MonoBehaviour
         _glowColor = _titleLook.GetColor(GlowColorId);
         TitleText.fontSharedMaterial = _titleLook;
         _subtitleColor = SubtitleText.color;
+        _subtitleSize = SubtitleText.fontSize;
     }
 
     private void Animate()
@@ -259,14 +284,46 @@ public class MenuSlate : MonoBehaviour
     {
         MakeLook();
         if (_accent == accent) return;
+        Paint(accent, 0.6f, accent.HasValue ? Color.Lerp(_screenColor, accent.Value, AccentScreen) : _screenColor);
+    }
+
+    // The whole page in the colour of a world, the title stays white. null = the normal colours.
+    // screenTint = how much of the colour goes in the dark background
+    public void SetWorld(Color? world, float screenTint = 0f)
+    {
+        MakeLook();
+        if (_world == world) return;
+        _world = world;
+
+        Paint(world, 0f, world.HasValue ? Color.Lerp(Color.black, world.Value, screenTint) : _screenColor);
+        foreach (Button button in KeyButtons)   // the mouse is on a button name
+        {
+            ColorBlock colors = button.colors;
+            colors.highlightedColor = colors.pressedColor = world ?? TextColor;
+            button.colors = colors;
+        }
+        if (Tinted == null) return;
+
+        if (_tintedColors == null) _tintedColors = Array.ConvertAll(Tinted, part => part != null ? part.color : Color.white);
+        for (int i = 0; i < Tinted.Length; i++)
+        {
+            if (Tinted[i] == null) continue;
+            Color tint = world ?? _tintedColors[i];
+            tint.a = _tintedColors[i].a;
+            Tinted[i].color = tint;
+        }
+    }
+
+    private void Paint(Color? accent, float titleTint, Color screen)
+    {
         _accent = accent;
 
         Color glow = accent ?? _glowColor;
         glow.a = _glowColor.a;
         _titleLook.SetColor(GlowColorId, glow);
-        TitleText.color = accent.HasValue ? Color.Lerp(Color.white, accent.Value, 0.6f) : Color.white;
+        TitleText.color = accent.HasValue ? Color.Lerp(Color.white, accent.Value, titleTint) : Color.white;
         _look.SetColor(LineColorId, accent ?? _lineColor);
-        _look.SetColor(ScreenColorId, accent.HasValue ? Color.Lerp(_screenColor, accent.Value, AccentScreen) : _screenColor);
+        _look.SetColor(ScreenColorId, screen);
         WriteTitle();
     }
 
@@ -278,8 +335,16 @@ public class MenuSlate : MonoBehaviour
         SubtitleText.color = warns ? NoticeColor : _subtitleColor;
 
         // the two parts of the title are centred together
+        float width = ((RectTransform)transform).rect.width;
+        SubtitleText.fontSize = _subtitleSize;
         float left = TitleText.preferredWidth, right = SubtitleText.preferredWidth;
-        float start = (((RectTransform)transform).rect.width - left - TitleGap - right) * 0.5f;
+        float room = width - 2f * TitleMargin - left - TitleGap;
+        if (right > room)
+        {
+            SubtitleText.fontSize = Mathf.Max(SmallestSubtitle, Mathf.Floor(_subtitleSize * room / right));
+            right = SubtitleText.preferredWidth;
+        }
+        float start = (width - left - TitleGap - right) * 0.5f;
         Place(TitleText.rectTransform, start, left);
         Place(SubtitleText.rectTransform, start + left + TitleGap, right);
     }
@@ -358,6 +423,19 @@ public class MenuSlate : MonoBehaviour
         row.Bar.enabled = row.Fill.enabled = bar >= 0f;
         row.Fill.color = selected ? ChosenLine : TextColor;
         row.Fill.rectTransform.sizeDelta = new Vector2(row.Bar.rectTransform.sizeDelta.x * Mathf.Clamp01(bar), row.Fill.rectTransform.sizeDelta.y);
+    }
+
+    // found = its blue, with its number. The selected one looks like a selected row: its words still say if it is found
+    public void WriteSquare(Button button, string words, bool found, bool selected)
+    {
+        Row row = Find(button);
+        if (row.Name == null) return;
+
+        row.Back.color = selected ? ChosenBack : found ? FoundBack : MissingBack;
+        row.Frame.color = selected ? ChosenLine : found ? FoundLine : MissingLine;
+        row.Cursor.enabled = selected;
+        row.Name.text = words;
+        row.Name.color = selected ? Color.white : found ? FoundText : MissingText;
     }
 
     private Row Find(Button button)
