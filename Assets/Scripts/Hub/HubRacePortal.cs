@@ -7,8 +7,8 @@ using UnityEngine;
 // Like GravityShaft, it checks every frame if the ball is over it instead of using trigger events:
 // a teleport, a respawn or a frozen game can never leave it in a wrong state.
 //
-// THE HATCH: once the atom of the race is owned, a metal iris shuts the hole, with the atom as its lock. The race can still be played:
-//   the ball comes near   the lock goes up, the blades open to about half (_near)
+// THE HATCH: once the atom of the race is owned, a metal iris shuts the hole, with a flat lightning bolt drawn on it. The race can still be played:
+//   the ball comes near   the blades open to about half (_near), each one takes its piece of the bolt with it
 //   BREACH                they are torn open (_tear), then HubRace plays the suck-in
 //   LEAVE                 HubRace calls Shut(): the first time it is the sealing (_seal), later a simple shut
 // It only draws. Every movement goes on from where the last one was, so it can be cut at any moment.
@@ -49,18 +49,12 @@ public class HubRacePortal : MonoBehaviour
     [Header("The hatch (the atom of the race is owned)")]
     [Tooltip("The iris, a child of Visual (made by Elemento > Hub > Build Races).")]
     public Renderer Iris;
-    [Tooltip("The atom of the lock, a child of Visual.")]
-    public Renderer Sign;
     [Tooltip("How far the blades open when the ball is near (1 = all the way).")]
     [Range(0.1f, 0.9f)] public float HalfOpen = 0.5f;
     [Tooltip("Seconds to open to half, and to go back. It starts at Near Distance.")]
     [Min(0.05f)] public float HalfTime = 0.5f;
     [Tooltip("The ball must go this much farther than Near Distance before it shuts again.")]
     [Min(0f)] public float NearMargin = 0.7f;
-    [Tooltip("The atom goes up this much.")]
-    [Min(0f)] public float SignRise = 1.7f;
-    [Tooltip("The atom turns: degrees per second.")]
-    public float SignSpin = 45f;
     [Tooltip("BREACH: seconds to tear the blades open, before the suck-in.")]
     [Min(0.05f)] public float BreachTime = 0.25f;
     [Tooltip("LEAVE with a race already sealed: seconds to shut.")]
@@ -92,7 +86,7 @@ public class HubRacePortal : MonoBehaviour
     private float _tear;           // 1 = wide open: nothing left to see
     private float _seal = -1f;     // the sealing: 0 to 1, -1 = not running
     private float _inLine;         // the blocks of the rim: 1 = a clean ring
-    private float _lit;            // the atom of the lock, from the nucleus outward
+    private float _lit;            // the bolt, from its tip down
     private float _flash;
     private bool _awake;           // the ball is near
     private bool _asleep;          // just shut behind the ball: it waits until the ball goes away
@@ -102,7 +96,7 @@ public class HubRacePortal : MonoBehaviour
     {
         Renderer look = Visual != null ? Visual.GetComponent<Renderer>() : null;
         if (look != null) Hole = new HubRaceHole(look) { Open = 0f };
-        if (Iris != null && Sign != null) _hatch = new HubRaceHatch(Iris, Sign);
+        if (Iris != null) _hatch = new HubRaceHatch(Iris);
     }
 
     private void Start()
@@ -224,7 +218,7 @@ public class HubRacePortal : MonoBehaviour
 
         if (_seal >= 0f)
         {
-            // the blocks, the blades, then the atom
+            // the blocks, the blades, then the bolt
             _seal += dt / SealTime;
             float slam = Mathf.Clamp01((_seal - SealBlades) / (SealHit - SealBlades));
             _inLine = Mathf.Clamp01(_seal / SealHit);
@@ -260,7 +254,6 @@ public class HubRacePortal : MonoBehaviour
     {
         if (_hatch == null) return;
         Iris.enabled = Sealed && (_tear < 1f || _seal >= 0f);
-        Sign.enabled = Sealed && _tear < 1f && _lit > 0f;
         if (!Sealed) return;
 
         float up = Mathf.SmoothStep(0f, 1f, _near), closed = 1f - _tear;
@@ -269,9 +262,6 @@ public class HubRacePortal : MonoBehaviour
         _hatch.Opening = Mathf.Lerp(HalfOpen * up, 1f, _tear);
         _hatch.Seams = Mathf.Max(up, _tear);
         _hatch.Flash = _flash * _flash * SeamFlash;
-        _hatch.Rise = SignRise * up;
-        _hatch.Standing = up;
-        _hatch.Turn = Mathf.Repeat(_hatch.Turn + SignSpin * Mathf.Deg2Rad * up * dt, Mathf.PI * 4f);   // 2 turns: the electrons use 2.5 of it
         _hatch.Lit = _lit;
         _hatch.Light = closed * closed * closed;
 
@@ -352,33 +342,28 @@ public sealed class HubRaceHatch
     public float Opening;          // 0 = shut, 1 = the blades are gone
     public float Seams;            // 0 = dim, 1 = lit
     public float Flash;
-    public float Rise;             // the atom: how high, 0 = engraved to 1 = standing, how far it has turned (radians)
-    public float Standing;
-    public float Turn;
-    public float Lit;              // 0 to 1, from the nucleus outward
+    public float Lit;              // the bolt: 0 to 1, from its tip down
     public float Light;
     public float Ring;             // the ring on the floor: its radius and its light
     public float RingLight;
 
     private static readonly int IrisId = Shader.PropertyToID("_Iris");
-    private static readonly int SignId = Shader.PropertyToID("_Sign");
+    private static readonly int BoltId = Shader.PropertyToID("_Bolt");
     private static readonly int LookId = Shader.PropertyToID("_Look");
 
-    private readonly Renderer _iris, _sign;
+    private readonly Renderer _iris;
     private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
 
-    public HubRaceHatch(Renderer iris, Renderer sign)
+    public HubRaceHatch(Renderer iris)
     {
         _iris = iris;
-        _sign = sign;
     }
 
     public void Draw()
     {
         _block.SetVector(IrisId, new Vector4(Radius, Opening, Seams, Flash));
-        _block.SetVector(SignId, new Vector4(Rise, Standing, Turn, Lit));
-        _block.SetVector(LookId, new Vector4(1f - Mathf.Clamp01(Opening * 7f), Light, Ring, RingLight));   // the plate of the lock leaves first
+        _block.SetVector(BoltId, new Vector4(Lit, Light, 0f, 0f));
+        _block.SetVector(LookId, new Vector4(0f, 0f, Ring, RingLight));
         _iris.SetPropertyBlock(_block);
-        _sign.SetPropertyBlock(_block);
     }
 }

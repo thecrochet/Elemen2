@@ -1,9 +1,9 @@
-// HubRaceHatch: the metal iris that shuts the hole of a hub race once its atom is owned, and the atom engraved on its lock.
-// The meshes are made by Elemento > Hub > Build Races. Each corner says what it draws (TEXCOORD0.x):
-//   0, 1, 2  the SIGN: nucleus, orbits, electrons (HubRace_HatchSign). It lies flat on the lock, or stands above it as a hologram.
-//   3        the IRIS (HubRace_Hatch): a flat square, the 8 blades are drawn in it, so any opening is always clean
+// HubRaceHatch: the metal iris that shuts the hole of a hub race once the race is won, with ONE flat lightning bolt drawn on it.
+// The mesh is made by Elemento > Hub > Build Races (HubRace_Hatch). Each corner says what it draws (TEXCOORD0.x):
+//   3        the IRIS: a flat square, the 8 blades are drawn in it, so any opening is always clean
 //   4        the RING of light that runs over the floor when the hatch is sealed
-// HubRaceHatch.Draw (in HubRacePortal.cs) sends the shape and the movement. The colors and the look are in the 2 materials.
+// The bolt belongs to the blades: each one keeps its own piece of it, so it breaks and slides away with them. It never stands up.
+// HubRaceHatch.Draw (in HubRacePortal.cs) sends the shape and the movement. The colors and the look are in the material.
 Shader "Elemento/Hub/HubRaceHatch"
 {
     Properties
@@ -16,22 +16,21 @@ Shader "Elemento/Hub/HubRaceHatch"
         _SeamWidth ("Seam Width (world units)", Range(0.002, 0.08)) = 0.016
         _Curve ("Blades: Curve (radians)", Range(0, 2.5)) = 1.0
         _Twist ("Blades: Turn While They Open (radians)", Range(0, 2)) = 0.8
-        _Plate ("Lock Plate Radius (world units)", Range(0.1, 2)) = 0.82
 
-        [Header(Atom sign)]
-        [HDR] _Color ("Sign Color (HDR)", Color) = (1.5, 1.55, 1.65, 1)
-        _SignSize ("Sign Size (1 = 0.9 wide)", Range(0.3, 4)) = 1.4
-        _Engraved ("Light When Engraved (hologram = 1)", Range(0, 1)) = 0.6
-        _Orbit ("Orbit Light (nucleus = 1)", Range(0, 1)) = 0.7
-        _MinWidth ("Smallest Line (part of the distance)", Range(0, 0.004)) = 0.0009
+        [Header(Bolt)]
+        [HDR] _BoltColor ("Bolt Color (HDR)", Color) = (3.0, 2.2, 0.55, 1)
+        [HDR] _BoltGlow ("Circle And Soft Light (HDR)", Color) = (2.2, 1.4, 0.18, 1)
+        _BoltSize ("Radius Of Its Circle (part of the hatch)", Range(0.2, 0.9)) = 0.6
+        _BoltWide ("Bolt Width (1 = normal)", Range(0.5, 2)) = 1.25
+        _BoltDark ("Metal Inside The Circle", Range(0, 1)) = 0.35
 
         [Header(Blending)]
-        [Enum(Off, 0, On, 1)] _ZWrite ("Hides What Is Behind (iris only)", Float) = 1
+        [Enum(Off, 0, On, 1)] _ZWrite ("Hides What Is Behind", Float) = 1
 
         [Header(Set by the script)]
         _Iris ("Radius, opening (0 to 1), light of the seams, flash", Vector) = (2.2, 0, 0, 0)
-        _Sign ("Height, standing (0 to 1), turn, lit from the nucleus (0 to 1)", Vector) = (0, 0, 0, 1)
-        _Look ("Lock plate (0 to 1), light of the sign, ring radius, ring light", Vector) = (1, 1, 0, 0)
+        _Bolt ("Bolt: lit from the top (0 to 1), light", Vector) = (1, 1, 0, 0)
+        _Look ("(empty), (empty), ring radius, ring light", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -55,20 +54,19 @@ Shader "Elemento/Hub/HubRaceHatch"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Metal;
                 float4 _Seam;
-                float4 _Color;
+                float4 _BoltColor;
+                float4 _BoltGlow;
                 float4 _Iris;
-                float4 _Sign;
+                float4 _Bolt;
                 float4 _Look;
                 float _Sheen;
                 float _SeamDim;
                 float _SeamWidth;
                 float _Curve;
                 float _Twist;
-                float _Plate;
-                float _SignSize;
-                float _Engraved;
-                float _Orbit;
-                float _MinWidth;
+                float _BoltSize;
+                float _BoltWide;
+                float _BoltDark;
                 float _ZWrite;
             CBUFFER_END
 
@@ -77,68 +75,27 @@ Shader "Elemento/Hub/HubRaceHatch"
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float3 normalOS   : NORMAL;      // sign: out of the thin part
-                float2 part       : TEXCOORD0;   // x = what it draws (see above). sign: y = radius of the thin part
-                float3 axis       : TEXCOORD1;   // electron: the axis of its orbit
+                float2 part       : TEXCOORD0;   // x = what it draws (see above)
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 posWS      : TEXCOORD0;
-                float3 place      : TEXCOORD1;   // xz = from the middle (world units), y = light of the sign
+                float3 place      : TEXCOORD1;   // xz = from the middle (world units)
                 float  part       : TEXCOORD2;
             };
 
-            float3 Turned(float3 p, float3 axis, float angle)
-            {
-                float s, c;
-                sincos(angle, s, c);
-                return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1.0 - c);
-            }
-
-            // flat on the lock (the atom seen from the front, laid down), or standing
-            float3 Stand(float3 p)
-            {
-                p.z *= lerp(0.03, 1.0, _Sign.y);
-                p = Turned(p, float3(1, 0, 0), (1.0 - _Sign.y) * HALF_PI);
-                return Turned(p, float3(0, 1, 0), _Sign.z);
-            }
-
             Varyings vert(Attributes IN)
             {
+                // the ring is not there most of the time: no square at all
+                float size = IN.part.x < 3.5 ? _Iris.x + 0.1 : (_Look.w > 0.001 ? _Look.z + 1.5 : 0.0);
+
                 Varyings OUT;
                 OUT.part = IN.part.x;
-                OUT.place = 0;
-
-                if (IN.part.x > 2.5)
-                {
-                    // the ring is not there most of the time: no square at all
-                    float size = IN.part.x < 3.5 ? _Iris.x + 0.1 : (_Look.w > 0.001 ? _Look.z + 1.5 : 0.0);
-                    float3 p = float3(IN.positionOS.x * size, IN.positionOS.y, IN.positionOS.z * size);
-                    OUT.place = p;
-                    OUT.posWS = TransformObjectToWorld(p);
-                    OUT.positionCS = TransformWorldToHClip(OUT.posWS);
-                    return OUT;
-                }
-
-                float3 n = IN.normalOS;
-                float3 middle = IN.positionOS.xyz - n * IN.part.y;   // the line in the middle of the thin part
-                float away = length(middle.xy) / 0.45;               // on the lock: 0 = nucleus, 1 = the end of an orbit
-                if (IN.part.x > 1.5)
-                {
-                    middle = Turned(middle, IN.axis, _Sign.z * 2.5);   // the electrons run only while it turns
-                    n = Turned(n, IN.axis, _Sign.z * 2.5);
-                }
-
-                float3 origin = TransformObjectToWorld(float3(0, _Sign.x + 0.03, 0));
-                float width = IN.part.y * _SignSize * lerp(1.25, 0.8, _Sign.y);
-                width = max(width, distance(GetCameraPositionWS(), origin) * _MinWidth);
-                OUT.posWS = origin + TransformObjectToWorldDir(Stand(middle), false) * _SignSize + TransformObjectToWorldDir(Stand(n), false) * width;
+                OUT.place = float3(IN.positionOS.x * size, IN.positionOS.y, IN.positionOS.z * size);
+                OUT.posWS = TransformObjectToWorld(OUT.place);
                 OUT.positionCS = TransformWorldToHClip(OUT.posWS);
-
-                float lit = smoothstep(away - 0.1, away + 0.25, _Sign.w * 1.3);
-                OUT.place.y = lit * _Look.y * lerp(_Engraved, 1.0, _Sign.y) * (IN.part.x > 0.5 && IN.part.x < 1.5 ? _Orbit : 1.0);
                 return OUT;
             }
 
@@ -146,6 +103,25 @@ Shader "Elemento/Hub/HubRaceHatch"
             float Line(float away, float width, float px)
             {
                 return 1.0 - smoothstep(width, width + px * 1.5, abs(away));
+            }
+
+            // distance to the bolt (below 0 = inside). It fits in a circle of radius 1, its tip is toward +y.
+            float Bolt(float2 p)
+            {
+                const float2 corners[6] = { float2(0.22, 0.95), float2(-0.46, -0.13), float2(-0.05, -0.13),
+                                            float2(-0.22, -0.95), float2(0.46, 0.13), float2(0.05, 0.13) };
+                p.x /= _BoltWide;
+                float best = 1e3, inside = 1.0;
+                for (int i = 0; i < 6; i++)
+                {
+                    float2 a = corners[i], b = corners[i == 0 ? 5 : i - 1];
+                    float2 e = b - a, w = p - a;
+                    float2 away = w - e * saturate(dot(w, e) / dot(e, e));
+                    best = min(best, dot(away, away));
+                    bool3 side = bool3(p.y >= a.y, p.y < b.y, e.x * w.y > e.y * w.x);
+                    if (all(side) || !any(side)) inside = -inside;
+                }
+                return inside * sqrt(best);
             }
 
             half4 Iris(Varyings IN)
@@ -207,23 +183,35 @@ Shader "Elemento/Hub/HubRaceHatch"
                 col *= 1.0 - 0.5 * fine * (1.0 - smoothstep(0.03, 0.05, rivet));
                 col += _Seam.rgb * light * 0.3 * fine * (Line(rivet - 0.045, 0.004, px) + 0.35 * Line(own - 0.17 * radius, 0.003, px));
 
-                // the lock
-                float plate = _Plate * _Look.x;
-                float sign = _Look.y * _Sign.w * (1.0 - _Sign.y);
-                float on = 1.0 - smoothstep(plate - px, plate, r);
-                on *= step(0.02, plate);
-                col *= 1.0 - 0.6 * exp(-max(r - plate, 0.0) * 9.0) * _Look.x;
-                float3 disc = _Metal.rgb * 0.9 + _Color.rgb * (Line(r - plate + 0.035, 0.014, px) * 0.45 * sign * _Engraved * 1.5 + Line(r - plate + 0.10, 0.004, px) * 0.12 * sign);
-                disc += _Color.rgb * exp(-r * r * 5.0) * 0.05 * sign;
-                col = lerp(col, disc, on);
-                col += _Color.rgb * exp(-r * 2.2) * 0.02 * sign * (1.0 - on);
+                // The bolt. Where was this piece of blade when the hatch was shut? There we read the picture: shut, it is whole; open, it goes with the blades.
+                float2 shut = q - facing * open;
+                float2 last = float2(facing.x + facing.y, facing.y - facing.x) * 0.70711;   // the blade before this one (45 degrees back)
+                float seen = 1.0 - smoothstep(-px, px, dot(shut, last));                     // what it covered when shut has no picture
+                if (_Iris.y < 0.001) seen = 1.0;
+                float s0, c0;
+                sincos(-_Curve * length(shut) / radius, s0, c0);
+                shut = float2(shut.x * c0 + shut.y * s0, -shut.x * s0 + shut.y * c0);
+
+                float circle = _BoltSize * radius, from = length(shut);
+                float2 at0 = shut / circle;
+                float bolt = Bolt(at0 * 1.06) * circle;
+                float lit = smoothstep(0.0, 0.12, _Bolt.x * 1.15 - (0.5 - at0.y * 0.5));   // from its tip down
+                float power = lit * _Bolt.y * seen;
+
+                float room = 1.0 - smoothstep(circle - px, circle, from);
+                col *= lerp(1.0, _BoltDark, room * _Bolt.y);
+                float fill = 1.0 - smoothstep(-px * 0.5, px, bolt);
+                float glow = exp(-max(bolt, 0.0) * 5.5) * 0.3 * room + exp(-abs(from - circle) * 9.0) * 0.12;
+                glow *= lerp(1.0, 0.3, saturate(_Iris.y * 2.0));   // open: the pieces of the bolt stay clear
+                col += _BoltGlow.rgb * (Line(from - circle, 0.028, px) * 0.8 + glow) * power;
+                col = lerp(col, _BoltColor.rgb * (1.0 + 0.35 * _Iris.w), fill * power);
+                col += _BoltColor.rgb * fill * seen * 0.03;   // not lit yet: engraved
 
                 return half4(col * solid, solid);
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                if (IN.part < 2.5) return half4(_Color.rgb * IN.place.y, 0);
                 if (IN.part < 3.5) return Iris(IN);
 
                 // the ring: a sharp front, a soft light behind it

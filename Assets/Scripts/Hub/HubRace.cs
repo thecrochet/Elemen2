@@ -279,6 +279,7 @@ public class HubRace : MonoBehaviour
     private int _lastTaken;       // the trail starts again from this atom, -1 = none yet
     private int _tick;            // the last second that ticked
     private bool _lookOn;
+    private float _clock;         // the arcs of the charges: it also runs during the shot, when the game is frozen
 
     private static readonly int PathId = Shader.PropertyToID("_HubRaceLight");
     private static readonly int ShotId = Shader.PropertyToID("_HubRaceShot");
@@ -292,6 +293,7 @@ public class HubRace : MonoBehaviour
     private static readonly int WaveId = Shader.PropertyToID("_HubRaceWave");
     private static readonly int RingsId = Shader.PropertyToID("_HubRacePull");
     private static readonly int BorderId = Shader.PropertyToID("_HubRaceBorder");
+    private static readonly int ClockId = Shader.PropertyToID("_HubRaceClock");
     private static readonly int LightId = Shader.PropertyToID("_Light");
     private static readonly int LightOneId = Shader.PropertyToID("_LightOne");   // the same, for GPU instancing
 
@@ -1700,6 +1702,8 @@ public class HubRace : MonoBehaviour
 
     private void UpdateLook(float dt)
     {
+        if (Time.timeScale > 0f || State == RaceState.Shot) _clock = Mathf.Repeat(_clock + dt, 600f);
+        Shader.SetGlobalVector(ClockId, new Vector4(_clock, GameSettings.Flashes ? 0f : 1f, 0f, 0f));
         Shader.SetGlobalVector(BallId, Player.BallCenterPosition);
         UpdatePath(dt);
         UpdateMinis(dt);
