@@ -11,6 +11,10 @@ using UnityEngine;
 //   3) the HALO around the ball: always on.
 //   4) 8 short lights, shared out like this: music 3, conductor pads 2, electric arcs 2, burst when a world opens 1.
 //
+// THE TITLE: while TitleScreen is up the hub is HELD dark, the worlds opened in the save too. When the player goes in, WakeUp() lights
+// the lobby, then the opened worlds one after the other. Only the light: the save and HubLock.IsRevealed never change, nothing is played.
+// With no title (back from a level, a race, the shop) everything is lit at once.
+//
 // TO TEST: press Play, then move "Test Opened Worlds" (0 to 5). -1 = the real number.
 [DefaultExecutionOrder(10)]   // its LateUpdate runs after the scripts that ask for light
 [DisallowMultipleComponent]
@@ -39,11 +43,26 @@ public class HubLightDirector : MonoBehaviour
     [Min(0.1f)] public float RiseTime = 3f;
 
     [Header("Title screen (PRESS START)")]
-    [Tooltip("While the title screen is up, the hub is lit at least this much (0 to 1, same scale as 'Alive'), so the CPU cube, the aurora " +
-             "and the lobby read behind the logo. Never saved. 0 = off.")]
-    [Range(0f, 1f)] public float TitleMinimumAlive = 0.35f;
-    [Tooltip("Seconds to fall back to the real light once the player gets control.")]
+    [Tooltip("While the title screen is up, the hub is lit at least this much (0 to 1, same scale as 'Alive'). Never saved. 0 = off: the hub is dark.")]
+    [Range(0f, 1f)] public float TitleMinimumAlive = 0f;
+    [Tooltip("Seconds to fall back to the real light once the player gets control (only with a Title Minimum Alive).")]
     [Min(0.05f)] public float TitleFadeBack = 1f;
+    [Tooltip("How much of Lobby Light stays behind the title.")]
+    [Range(0f, 1f)] public float TitleLobby = 0.3f;
+    [Tooltip("How much of the background props stays behind the title (the glow of the horizon, the dust, the pillars).")]
+    [Range(0f, 1f)] public float TitleBackground = 0.05f;
+
+    [Header("Waking up (seconds after the player goes in from the title)")]
+    [Tooltip("The lobby rises to its real light in this time, with the halo of the ball.")]
+    [Min(0.05f)] public float LobbyWakeTime = 0.8f;
+    [Tooltip("The first opened world starts to light up.")]
+    [Min(0f)] public float FirstWorldTime = 1f;
+    [Tooltip("Then the next one, this much later. Closed worlds are skipped.")]
+    [Min(0f)] public float WorldGap = 0.35f;
+    [Tooltip("The order of the worlds: the Id of their HubLock (the one of Aether is Core).")]
+    public string[] WorldOrder = { "Fire", "Earth", "Air", "Water", "Core" };
+    [Tooltip("How much of Open Flash (HubSocketGlow) a world keeps when it wakes up: several come in a row. Always 0 with Flashes off.")]
+    [Range(0f, 1f)] public float WakeFlash = 0.3f;
 
     [Header("In the dark")]
     [Tooltip("Outlines of a world that is still closed. 0 = invisible, 0.01 = a silhouette you can guess, 1 = the normal look.")]
@@ -94,6 +113,47 @@ public class HubLightDirector : MonoBehaviour
 
     private float _realAlive;     // what the opened worlds give
     private float _titleFloor;    // 0 = no title, TitleMinimumAlive = title screen up
+
+    // ---- behind the title ----
+    private enum Stage { Unknown, Held, Waking, Lit }
+
+    // what the zone light cannot dim (portals asleep, race hatch, rings, signs, shop, diamonds...): not drawn until its turn
+    private struct Hidden
+    {
+        public Renderer Renderer;
+        public int World;    // the index of its lock, -1 = the lobby
+    }
+
+    private Stage _stage;
+    private float _wakeClock;
+    private float _lobbyTurn;
+    private float[] _turns = new float[0];           // when each lock gets its light back (same order as Locks)
+    private bool[] _awake = new bool[0];
+    private bool[] _swapped = new bool[0];           // the closed look (sleeping portal, dark CPU face) is shown instead of the open one
+    private readonly List<Hidden> _hiddenByTitle = new List<Hidden>();
+    private bool _lobbyAwake;
+
+    // 0 = the title is up, 1 = the lobby has its real light
+    public float TitleLight
+    {
+        get
+        {
+            Decide();
+            if (_stage == Stage.Lit) return 1f;
+            return _stage == Stage.Held ? 0f : Mathf.SmoothStep(0f, 1f, _wakeClock / LobbyWakeTime);
+        }
+    }
+
+    // true = keep this world dark for now, even if it is open in the save. HubSocketGlow and HubBgQuadrantGlow ask it.
+    public bool IsHeld(HubLock hubLock)
+    {
+        Decide();
+        if (_stage == Stage.Lit) return false;
+        if (_stage == Stage.Held) return true;
+
+        int index = System.Array.IndexOf(Locks, hubLock);
+        return index >= 0 && !_awake[index];
+    }
 
     private static readonly int OnId = Shader.PropertyToID("_ElementoDark");
     private static readonly int WorldId = Shader.PropertyToID("_ElementoDarkWorld");
@@ -179,11 +239,163 @@ public class HubLightDirector : MonoBehaviour
         _opened = CountOpened();
         _realAlive = TargetAlive();
         _titleFloor = TitleScreen.Current != null ? TitleMinimumAlive : 0f;
-        Alive = Mathf.Max(_realAlive, _titleFloor);
+        Decide();
+        if (_stage == Stage.Held) HoldDark();
+        Alive = Mathf.Max(_realAlive * TitleLight, _titleFloor);
+    }
+
+    // ------------------------------------------------------------------
+    // THE TITLE: held dark, then waking up
+    // ------------------------------------------------------------------
+    // The first script that asks decides it (their Start can run before this one). Every TitleScreen has answered in its Awake.
+    private void Decide()
+    {
+        if (_stage != Stage.Unknown) return;
+        _stage = TitleScreen.Current != null ? Stage.Held : Stage.Lit;
+        _awake = new bool[Locks.Length];
+        _swapped = new bool[Locks.Length];
+        _turns = new float[Locks.Length];
+    }
+
+    private void HoldDark()
+    {
+        // an opened world looks closed. The same objects as a reveal, but no event, no sound, nothing saved.
+        for (int i = 0; i < Locks.Length; i++)
+        {
+            if (Locks[i] == null || !Locks[i].IsRevealed) continue;
+            _swapped[i] = true;
+            Switch(Locks[i].ShowOnReveal, false);
+            Switch(Locks[i].HideOnReveal, true);
+        }
+
+        FindBackground();
+        Darken(Background);
+        SendDim(TitleBackground);
+
+        Transform title = TitleScreen.Current.transform;
+        foreach (Renderer item in FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            Material material = item.sharedMaterial;
+            if (material == null || material.HasProperty(ZoneId) || item.forceRenderingOff) continue;
+
+            Transform place = item.transform;
+            if (place.IsChildOf(title) || item.GetComponent<HubAurora>() != null) continue;   // the aurora follows Alive
+            if (Player != null && place.IsChildOf(Player.transform)) continue;        // the title draws the ball itself
+            if (Background != null && place.IsChildOf(Background)) continue;           // dimmed above
+            if (place.GetComponentInParent<CabinetMenu>(true) != null) continue;
+
+            item.forceRenderingOff = true;
+            _hiddenByTitle.Add(new Hidden { Renderer = item, World = WorldOf(place) });
+        }
+    }
+
+    // the world whose folder holds it (World_Fire, World_Earth...), -1 = none
+    private int WorldOf(Transform place)
+    {
+        for (int i = 0; i < Locks.Length; i++)
+            if (Locks[i] != null && place.root == Locks[i].transform.root) return i;
+        return -1;
+    }
+
+    private static void Switch(GameObject[] objects, bool on)
+    {
+        if (objects == null) return;
+        foreach (GameObject item in objects)
+            if (item != null) item.SetActive(on);
+    }
+
+    // TitleScreen, at the first moment of the dive
+    public void WakeUp()
+    {
+        Decide();
+        if (_stage != Stage.Held) return;
+
+        _stage = Stage.Waking;
+        _wakeClock = 0f;
+        _lobbyAwake = false;
+        _lobbyTurn = LobbyWakeTime;
+
+        // a closed world has no turn: its sleeping portal comes back with the lobby
+        for (int i = 0; i < Locks.Length; i++) _turns[i] = _swapped[i] ? -1f : LobbyWakeTime;
+
+        float turn = FirstWorldTime;
+        foreach (string id in WorldOrder)
+            for (int i = 0; i < Locks.Length; i++)
+                if (_turns[i] < 0f && Locks[i].Id == id) { _turns[i] = turn; turn += WorldGap; }
+        for (int i = 0; i < Locks.Length; i++)          // a world missing in the list comes last
+            if (_turns[i] < 0f) { _turns[i] = turn; turn += WorldGap; }
+    }
+
+    private void UpdateTitle(float dt)
+    {
+        if (_stage == Stage.Lit) return;
+        if (_stage == Stage.Held)
+        {
+            if (TitleScreen.Current == null) EndTitle(true);   // the title went away without going in: nothing stays dark
+            return;
+        }
+
+        _wakeClock += dt;
+        bool busy = _wakeClock < LobbyWakeTime;
+        if (!_lobbyAwake && _wakeClock >= _lobbyTurn)
+        {
+            _lobbyAwake = true;
+            Draw(-1);
+        }
+
+        for (int i = 0; i < Locks.Length; i++)
+        {
+            if (!_awake[i])
+            {
+                if (_wakeClock < _turns[i]) { busy = true; continue; }
+                _awake[i] = true;
+                if (_swapped[i]) Switch(Locks[i].ShowOnReveal, true);
+                Draw(i);
+            }
+            if (!_swapped[i]) continue;
+
+            // both are on together for a moment, like at a reveal: nothing blinks
+            if (_wakeClock < _turns[i] + Locks[i].RevealOverlap) { busy = true; continue; }
+            _swapped[i] = false;
+            Switch(Locks[i].HideOnReveal, false);
+        }
+
+        if (!busy) EndTitle(true);
+        else if (_sentDim < 1f) SendDim(Mathf.Lerp(TitleBackground, 1f, TitleLight));
+    }
+
+    // Everything as the save says, at once. Safe to call at any moment.
+    private void EndTitle(bool swapBack)
+    {
+        _stage = Stage.Lit;
+        for (int i = 0; i < _swapped.Length; i++)
+        {
+            if (!_swapped[i] || Locks[i] == null) continue;
+            _swapped[i] = false;
+            if (!swapBack) continue;
+            Switch(Locks[i].ShowOnReveal, true);
+            Switch(Locks[i].HideOnReveal, false);
+        }
+
+        foreach (Hidden hidden in _hiddenByTitle)
+            if (hidden.Renderer != null) hidden.Renderer.forceRenderingOff = false;
+        _hiddenByTitle.Clear();
+        if (!InRace) Lighten();
+    }
+
+    private void Draw(int world)
+    {
+        for (int i = _hiddenByTitle.Count - 1; i >= 0; i--)
+        {
+            if (_hiddenByTitle[i].World != world) continue;
+            if (_hiddenByTitle[i].Renderer != null) _hiddenByTitle[i].Renderer.forceRenderingOff = false;
+            _hiddenByTitle.RemoveAt(i);
+        }
     }
 
     private void OnDisable()
     {
+        if (_stage != Stage.Lit) EndTitle(gameObject.scene.isLoaded);
         Lighten();
         ListenTo(null);
         foreach (HubLock hubLock in Locks)
@@ -236,14 +448,17 @@ public class HubLightDirector : MonoBehaviour
 
         Lighten();
         if (!on) return;
-        if (Background == null)
-        {
-            GameObject props = GameObject.Find("HUB_BG_PROPS");
-            if (props != null) Background = props.transform;
-        }
+        FindBackground();
         Darken(Background);
         Darken(raceBlocks);
-        SendDim();
+        SendDim(RaceDim);
+    }
+
+    private void FindBackground()
+    {
+        if (Background != null) return;
+        GameObject props = GameObject.Find("HUB_BG_PROPS");
+        if (props != null) Background = props.transform;
     }
 
     private void Darken(Transform root)
@@ -276,23 +491,24 @@ public class HubLightDirector : MonoBehaviour
         _sentDim = -1f;
     }
 
-    private void SendDim()
+    // the race and the title use it, never together
+    private void SendDim(float dim)
     {
-        _sentDim = RaceDim;
+        _sentDim = dim;
         foreach (KeyValuePair<Material, Material> pair in _darkCopies)
         {
             Material real = pair.Key, copy = pair.Value;
             if (real.HasProperty(ZoneId))   // the neon blocks: the light of their zone. The halo and the lights still show them.
             {
                 float zone = real.GetFloat(ZoneId);
-                if (zone >= 0f) copy.SetFloat(ZoneId, zone * RaceDim);
+                if (zone >= 0f) copy.SetFloat(ZoneId, zone * dim);
                 continue;
             }
 
             foreach (int id in ColorIds)
             {
                 if (!real.HasProperty(id)) continue;
-                Color color = real.GetColor(id) * RaceDim;
+                Color color = real.GetColor(id) * dim;
                 color.a = real.GetColor(id).a;
                 copy.SetColor(id, color);
             }
@@ -309,6 +525,7 @@ public class HubLightDirector : MonoBehaviour
 
     private void UpdateLights(float dt)
     {
+        float title = TitleLight;   // no light behind the title
         for (int i = 0; i < FlashCount; i++)
         {
             float power = _lights[i].Strength;
@@ -321,7 +538,7 @@ public class HubLightDirector : MonoBehaviour
                 power *= _lights[i].Soft ? swell * swell : k * k;
             }
 
-            _flashPower[i] = new Vector4(power, 0f, 0f, 0f);
+            _flashPower[i] = new Vector4(power * title, 0f, 0f, 0f);
         }
 
         Shader.SetGlobalVectorArray(FlashPosId, _flashPos);
@@ -382,26 +599,29 @@ public class HubLightDirector : MonoBehaviour
         Vector3 ball = Player != null ? Player.transform.position + Player.transform.up * BallCenterHeight : Vector3.zero;
 
         FindEngine();
-        if (InRace && _sentDim != RaceDim) SendDim();   // moved in the Inspector
+        if (InRace && _sentDim != RaceDim) SendDim(RaceDim);   // moved in the Inspector
 
         _opened = CountOpened();   // the burst comes from OnRevealed
 
         // RiseTime is for ONE world
         _realAlive = Mathf.MoveTowards(_realAlive, TargetAlive(), dt / (RiseTime * Mathf.Max(1, Locks.Length)));
 
-        // the title screen holds a minimum light, which fades away when it hands the controls over
+        UpdateTitle(dt);
+        float title = TitleLight;
+
+        // the title screen can hold a minimum light, which fades away when it hands the controls over
         float floorTarget = TitleScreen.Current != null ? TitleMinimumAlive : 0f;
         _titleFloor = Mathf.MoveTowards(_titleFloor, floorTarget, TitleMinimumAlive * dt / TitleFadeBack);
-        float alive = Mathf.Max(_realAlive, _titleFloor);
         float dim = InRace ? RaceDim : 1f;
-        Alive = alive * dim;
+        Alive = Mathf.Max(_realAlive * title, _titleFloor) * dim;
 
-        float lobby = Mathf.Lerp(LobbyLight, LobbyLightAlive, alive) * dim;
+        float behindTitle = Mathf.Lerp(LobbyLight * TitleLobby, LobbyLightAlive, _titleFloor);
+        float lobby = Mathf.Lerp(behindTitle, Mathf.Lerp(LobbyLight, LobbyLightAlive, Mathf.Max(_realAlive, _titleFloor)), title) * dim;
 
         Shader.SetGlobalFloat(OnId, 1f);
         Shader.SetGlobalVector(WorldId, new Vector4(lobby, FaintOutline, 0f, lobby));
         Shader.SetGlobalVector(TintId, Vector4.zero);   // no tint: every world keeps its own color
-        Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, Player != null ? HaloStrength * HaloScale : 0f));
+        Shader.SetGlobalVector(HaloId, new Vector4(ball.x, ball.y, ball.z, Player != null ? HaloStrength * HaloScale * title : 0f));
         Shader.SetGlobalVector(HaloSizeId, new Vector4(HaloInner, Mathf.Max(HaloOuter, HaloInner + 0.01f), 0f, 0f));
         Shader.SetGlobalVector(FlashTintId, Vector4.zero);   // tutorial only (lights one whole prop)
         Shader.SetGlobalVector(PropGlowId, Vector4.zero);    // tutorial only (faint glow of the props)

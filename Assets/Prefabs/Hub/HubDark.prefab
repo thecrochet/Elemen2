@@ -137,6 +137,11 @@ MonoBehaviour:
   Keystone: {fileID: 0}
   Pile: {fileID: 0}
   CollapseSpeed: 22
+  Riders: []
+  RiderGravity: 30
+  RiderTilt: 35
+  RiderGround: 1
+  RiderBurst: {fileID: 0}
 --- !u!1 &1699160991180931233
 GameObject:
   m_ObjectHideFlags: 0
@@ -494,8 +499,20 @@ MonoBehaviour:
   LobbyLight: 0.06
   LobbyLightAlive: 0.9
   RiseTime: 3
-  TitleMinimumAlive: 0.35
+  TitleMinimumAlive: 0
   TitleFadeBack: 1
+  TitleLobby: 0.3
+  TitleBackground: 0.05
+  LobbyWakeTime: 0.8
+  FirstWorldTime: 2
+  WorldGap: 0.8
+  WorldOrder:
+  - Fire
+  - Earth
+  - Air
+  - Water
+  - Core
+  WakeFlash: 0.1
   FaintOutline: 0.01
   HaloInner: 3
   HaloOuter: 9
@@ -503,12 +520,15 @@ MonoBehaviour:
   BallCenterHeight: 0.5
   BurstStrength: 0.7
   BurstRadius: 30
+  WorldBurstRadius: 45
   BurstTime: 2.5
   GlimmerChance: 0.7
   GlimmerStrength: 0.35
   GlimmerRadius: 7
   GlimmerTime: 1.8
   GlimmerDistance: {x: 10, y: 24}
+  RaceDim: 0.08
+  Background: {fileID: 0}
   TestOpenedWorlds: -1
 --- !u!1 &3246300580481927036
 GameObject:
@@ -780,6 +800,7 @@ MonoBehaviour:
   Jag: 0.05
   Rise: 0.15
   ShapesPerSecond: 18
+  Tremble: 0.15
 --- !u!1 &4270389240999018874
 GameObject:
   m_ObjectHideFlags: 0
@@ -829,6 +850,12 @@ MonoBehaviour:
   FallTime: 0.8
   FallDistance: 14
   Sound: 17
+  WaitForShot: 0
+  LandBurst: {fileID: 0}
+  LandSound: 14
+  LandLight: 0
+  LandLightRadius: 16
+  LandLightSeconds: 0.8
 --- !u!1 &4281954126755167162
 GameObject:
   m_ObjectHideFlags: 0
@@ -1601,6 +1628,7 @@ MonoBehaviour:
   Jag: 0.05
   Rise: 0.15
   ShapesPerSecond: 18
+  Tremble: 0.15
 --- !u!1 &6380112823670924679
 GameObject:
   m_ObjectHideFlags: 0
@@ -1760,6 +1788,7 @@ MonoBehaviour:
   Jag: 0.05
   Rise: 0.15
   ShapesPerSecond: 18
+  Tremble: 0.15
 --- !u!1 &6682359304709791263
 GameObject:
   m_ObjectHideFlags: 0
@@ -2262,6 +2291,7 @@ MonoBehaviour:
   Arcs:
   - {fileID: 3283622387562732020}
   - {fileID: 8371361100161549950}
+  Build: {fileID: 0}
   ArcTime: 1.6
   RiseTime: 1.2
   RiseFrom: 10
@@ -2729,6 +2759,7 @@ MonoBehaviour:
   Jag: 0.05
   Rise: 0.15
   ShapesPerSecond: 18
+  Tremble: 0.15
 --- !u!1 &7881923376379666055
 GameObject:
   m_ObjectHideFlags: 0

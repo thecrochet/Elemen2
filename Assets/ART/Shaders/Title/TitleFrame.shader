@@ -4,6 +4,7 @@
 //   - ruler ticks: top and bottom rails (75% of the width), left and right only in the middle third
 //   - outside the frame: charcoal with a vignette, a little paper noise and a faint cyan spill
 //   - inside the frame: an optional dark veil from the top (the floor at the bottom stays visible)
+//   - the look of the menu slates (EKA-87 since M1): inner frame and dots off, bright corners, a faint grid inside
 // The GEOMETRY of the frame lives in this material (centre, half size, inset, in SCREEN HEIGHTS): TitleReveal reads the
 // same numbers to land its traced lines exactly on these lines. Change them here, both scenes follow.
 // The animated values (_Draw, _Detail, _Background, _InsideDim, _Pass, _Alpha, _Black) are set by TitleFrame.cs on its
@@ -30,7 +31,17 @@ Shader "Elemento/Title/TitleFrame"
         _CoreColor ("Hot core colour", Color) = (0.91, 1, 1, 1)
         _AxisAlpha ("Crosshair strength", Range(0, 1)) = 0.22
         _TickAlpha ("Ticks strength", Range(0, 1)) = 0.55
+        _InnerAlpha ("Inner frame strength, 0 is one line only", Range(0, 1)) = 1
+        _DotAlpha ("Glow dots strength", Range(0, 1)) = 1
         _DetailAlpha ("Inner details strength, crosshairs ticks dots overshoot (TitleFrame.cs)", Range(0, 1)) = 1
+
+        [Header(Bright corners and grid  canvas units)]
+        _CornerColor ("Corner colour", Color) = (0.25, 0.8, 1, 1)
+        _CornerLength ("Corner length (0 = none)", Float) = 0
+        _CornerWidth ("Corner width", Float) = 3
+        _GridColor ("Grid colour", Color) = (0.25, 0.8, 1, 1)
+        _GridCell ("Grid cell (every 5th line is stronger)", Float) = 20
+        _GridAlpha ("Grid strength (0 = none)", Range(0, 0.2)) = 0
 
         [Header(Background)]
         _BgCenter ("Charcoal, centre", Color) = (0.125, 0.141, 0.145, 1)
@@ -84,7 +95,15 @@ Shader "Elemento/Title/TitleFrame"
                 half4 _CoreColor;
                 float _AxisAlpha;
                 float _TickAlpha;
+                float _InnerAlpha;
+                float _DotAlpha;
                 float _DetailAlpha;
+                half4 _CornerColor;
+                float _CornerLength;
+                float _CornerWidth;
+                half4 _GridColor;
+                float _GridCell;
+                float _GridAlpha;
                 half4 _BgCenter;
                 half4 _BgEdge;
                 float _Noise;
@@ -138,6 +157,13 @@ Shader "Elemento/Title/TitleFrame"
                 return length(float2(du, dv));
             }
 
+            // one family of grid lines, about 1 pixel wide. x = canvas units from the corner of the frame
+            float GridLines(float2 x, float cell)
+            {
+                float2 d = abs(x - cell * round(x / cell));
+                return 1.0 - smoothstep(0.3, 1.1, min(d.x, d.y));
+            }
+
             half4 frag(Varyings IN) : SV_Target
             {
                 float H = _RectSize.y;
@@ -153,9 +179,9 @@ Shader "Elemento/Title/TitleFrame"
                 // ---- the double frame ----
                 // (drawn without and with the corner overshoots: _DetailAlpha only makes the overshoots lighter)
                 half3 plain = NeonTube(RectLines(p, c, hs, 0.0, _Draw), _LineWidth, _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength);
-                plain += NeonTube(RectLines(p, c, hs - inset, 0.0, _Draw), _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * 0.8;
+                plain += NeonTube(RectLines(p, c, hs - inset, 0.0, _Draw), _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * (0.8 * _InnerAlpha);
                 half3 light = NeonTube(RectLines(p, c, hs, over, _Draw), _LineWidth, _Glow, _LineColor.rgb, _CoreColor.rgb, _GlowStrength);
-                light += NeonTube(RectLines(p, c, hs - inset, over * 0.6, _Draw), _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * 0.8;
+                light += NeonTube(RectLines(p, c, hs - inset, over * 0.6, _Draw), _LineWidth * 0.8, _Glow * 0.8, _LineColor.rgb, _CoreColor.rgb, _GlowStrength) * (0.8 * _InnerAlpha);
                 light = lerp(plain, light, _DetailAlpha);
                 light *= step(0.0005, _Draw);   // not drawn yet: no dots at the middle of the sides
 
@@ -179,7 +205,14 @@ Shader "Elemento/Title/TitleFrame"
                 float2 q = p - c;
                 float dDot = min(min(length(q - float2(0, hs.y)), length(q + float2(0, hs.y))),
                                  min(length(q - float2(hs.x, 0)), length(q + float2(hs.x, 0))));
-                light += _CoreColor.rgb * exp(-dDot / 4.0) * 0.9 * _Detail * _DetailAlpha;
+                light += _CoreColor.rgb * exp(-dDot / 4.0) * 0.9 * _Detail * _DetailAlpha * _DotAlpha;
+
+                // ---- bright corners: they grow from each corner along both sides ----
+                float cornerLength = _CornerLength * _Pass * _Detail;
+                float2 k = hs - abs(q);      // 0, 0 = the corner, positive = towards the middle of the sides
+                float dCorner = min(TitleSegment(k, float2(0, 0), float2(cornerLength, 0)), TitleSegment(k, float2(0, 0), float2(0, cornerLength)));
+                float cornerLine = 1.0 - smoothstep(_CornerWidth * 0.5 - 0.6, _CornerWidth * 0.5 + 0.6, dCorner);
+                light += _CornerColor.rgb * cornerLine * step(0.5, cornerLength);
 
                 // ---- ruler ticks, hanging inside the inner frame ----
                 float2 inner = hs - inset;
@@ -198,6 +231,12 @@ Shader "Elemento/Title/TitleFrame"
                 float2 box = abs(q) - hs;
                 float sd = length(max(box, 0.0)) + min(max(box.x, box.y), 0.0);
                 float outside = smoothstep(-1.0, 1.0, sd);
+
+                // the faint grid, from the top left corner of the frame
+                float2 cellPlace = float2(q.x + hs.x, hs.y - q.y) / max(_Pass, 0.01);
+                float cell = max(_GridCell, 4.0);
+                float grid = GridLines(cellPlace, cell) * 0.5 + GridLines(cellPlace, cell * 5.0) * 0.5;
+                light += _GridColor.rgb * (grid * _GridAlpha * _Detail * (1.0 - outside));
 
                 float2 screen = p / max(_RectSize.xy * 0.5, 1.0);
                 float vignette = saturate(length(screen * float2(0.85, 1.0)) * 0.75);

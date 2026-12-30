@@ -16,7 +16,7 @@ public class StickSensitivityRow : MonoBehaviour
     [Tooltip("The option line to copy. Empty = the child named FlashButton.")]
     public Button LineToCopy;
 
-    [Tooltip("The BACK button of the page (it does not move). Empty = the child named OptionsBackButton.")]
+    [Tooltip("The BACK button of the page (it does not move). Empty = the child named OptionsBackButton. Not needed on a MenuSlate.")]
     public Button BackButton;
 
     public string Label = "STICK SENSITIVITY";
@@ -24,6 +24,7 @@ public class StickSensitivityRow : MonoBehaviour
 
     private Button _row;
     private TMP_Text _text;
+    private MenuSlate _slate;   // the page is on a slate: it draws the line (name, value, bar)
     private Color _textColor = Color.white;
     private Color _darkColor = Color.black;
 
@@ -43,7 +44,8 @@ public class StickSensitivityRow : MonoBehaviour
         if (LineToCopy == null) LineToCopy = FindButton("FlashButton");
         if (BackButton == null) BackButton = FindButton("OptionsBackButton");
 
-        if (LineToCopy == null || BackButton == null)
+        _slate = GetComponentInParent<MenuSlate>(true);
+        if (LineToCopy == null || (BackButton == null && _slate == null))
         {
             Debug.LogWarning("StickSensitivityRow: fill Line To Copy and Back Button (or put this script on the OptionsPage).", this);
             enabled = false;
@@ -148,6 +150,13 @@ public class StickSensitivityRow : MonoBehaviour
         _shownKind = kind;
         _shownLevel = level;
         _shownSelected = selected;
+
+        if (_slate != null)
+        {
+            if (kind < 0) _slate.WriteRow(_row, Label, NoPadText, -1f, selected);
+            else _slate.WriteRow(_row, Label + " (" + StickSettings.NameOf((StickSettings.PadKind)kind) + ")", level.ToString(), (float)level / StickSettings.Max, selected);
+            return;
+        }
 
         if (_text == null) return;
 

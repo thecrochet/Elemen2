@@ -10,6 +10,8 @@ using UnityEngine;
 //     the halo of the ball still lights it. What cannot be dimmed (signs, wind, particles...) is hidden until the lock opens.
 // Shared materials are never edited.
 //
+// Behind the title screen an open world stays closed (dark) until HubLightDirector gives its turn. Then it rises as at a reveal.
+//
 // Spread (optional): the world lights up from one place to the other instead of all together. Each object starts later the farther
 // it is from "Spread From". One object = one light: a big floor slab lights in one go.
 public class HubSocketGlow : MonoBehaviour
@@ -72,6 +74,8 @@ public class HubSocketGlow : MonoBehaviour
     private float _elapsed;   // seconds since the reveal
     private bool _done;       // every object is fully lit
     private bool _inRace;
+    private bool _held;       // open, but the title is up: dark until its turn
+    private float _flash = 1f;   // part of Open Flash: less when the hub wakes up
     private float _sentDim = 1f;   // the race dim of the last Apply
     private readonly List<float> _hiddenFar = new List<float>();   // spread: same as Target.Far, for each hidden object
 
@@ -88,7 +92,8 @@ public class HubSocketGlow : MonoBehaviour
         MeasureSpread();
 
         // already open (saved): lit at once, no fade. HubLock reads the save in its Awake.
-        _blend = Lock != null && Lock.IsRevealed ? 1f : 0f;
+        _held = HeldByTitle;
+        _blend = Lock != null && Lock.IsRevealed && !_held ? 1f : 0f;
         _done = _blend >= 1f;
         _elapsed = _done ? LongAgo : 0f;
         if (_blend < 1f) ShowHidden(false);
@@ -98,9 +103,17 @@ public class HubSocketGlow : MonoBehaviour
     // one value for the whole race: Race Dim on the HubLightDirector
     private float RaceDim => _inRace && HubLightDirector.Instance != null ? HubLightDirector.Instance.RaceDim : 1f;
 
+    private bool HeldByTitle => Lock != null && HubLightDirector.Instance != null && HubLightDirector.Instance.IsHeld(Lock);
+
     private void Update()
     {
         if (_sentDim != RaceDim) Apply();   // moved in the Inspector during a race
+        if (_held)
+        {
+            if (HeldByTitle) return;
+            _held = false;
+            if (Lock.IsRevealed && HubLightDirector.Instance != null) _flash = HubLightDirector.Instance.WakeFlash;
+        }
         if (_done || Lock == null || !Lock.IsRevealed) return;
 
         bool spreads = Spreads;
@@ -131,6 +144,8 @@ public class HubSocketGlow : MonoBehaviour
     public void ResetLit(bool lit)
     {
         if (_block == null) return;   // Start has not run yet
+        _held = false;
+        _flash = 1f;
         _blend = lit ? 1f : 0f;
         _done = lit;
         _elapsed = lit ? LongAgo : 0f;
@@ -277,7 +292,7 @@ public class HubSocketGlow : MonoBehaviour
         if (blend > 0f && blend < 1f)
         {
             float left = 1f - blend;
-            zone += OpenFlash * left * left * left * (GameSettings.Flashes ? 1f : 0f);
+            zone += OpenFlash * _flash * left * left * left * (GameSettings.Flashes ? 1f : 0f);
         }
         zone *= RaceDim;
     }

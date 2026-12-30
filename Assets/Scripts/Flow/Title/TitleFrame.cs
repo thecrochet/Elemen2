@@ -3,8 +3,8 @@ using UnityEngine.UI;
 
 // TitleFrame: the look of the HUB title screen, on its overlay canvas (Screen Space Overlay, Canvas Scaler matched on
 // the HEIGHT, so 1 canvas unit = 1 pixel of a 1080 p screen, like the frame shader).
-//   - FrameImage: a full-screen Image with M_Title_Frame (the frame, crosshairs, ticks, charcoal, veil)
-//   - Content: the texts (the big "EKA-87", its halo copy, the corner "87"). They grow with the frame when the camera
+//   - FrameImage: a full-screen Image with M_Title_Frame (the frame, its corners, the grid, the dark around it, the veil)
+//   - Content: the texts (the big "EKA-87", its halo copy, and the small ones: "87", the path, the 2 lab lines). They grow with the frame when the camera
 //     passes through it.
 // TitleScreen drives it with the Set... calls below; this script only turns numbers into the look (no garbage).
 public class TitleFrame : MonoBehaviour
@@ -16,7 +16,7 @@ public class TitleFrame : MonoBehaviour
     public RectTransform Content;
     [Tooltip("The big title \"EKA-87\" and its glow copy.")]
     public CanvasGroup TitleGroup;
-    [Tooltip("The small \"87\" in the top left corner of the frame.")]
+    [Tooltip("The small texts in the corners: \"87\", the path, the 2 lab lines.")]
     public CanvasGroup CornerGroup;
 
     private static readonly int DrawId = Shader.PropertyToID("_Draw");

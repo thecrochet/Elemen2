@@ -14,13 +14,14 @@ public class CameraShakeRow : MonoBehaviour
     [Tooltip("The option line to copy. Empty = the child named FlashButton.")]
     public Button LineToCopy;
 
-    [Tooltip("The BACK button of the page (it does not move). Empty = the child named OptionsBackButton.")]
+    [Tooltip("The BACK button of the page (it does not move). Empty = the child named OptionsBackButton. Not needed on a MenuSlate.")]
     public Button BackButton;
 
     public string Label = "CAMERA SHAKE";
 
     private Button _row;
     private TMP_Text _text;
+    private MenuSlate _slate;   // the page is on a slate: it draws the line (name, value, bar)
     private Color _textColor = Color.white;
     private Color _darkColor = Color.black;
 
@@ -39,7 +40,8 @@ public class CameraShakeRow : MonoBehaviour
         if (LineToCopy == null) LineToCopy = FindButton("FlashButton");
         if (BackButton == null) BackButton = FindButton("OptionsBackButton");
 
-        if (LineToCopy == null || BackButton == null)
+        _slate = GetComponentInParent<MenuSlate>(true);
+        if (LineToCopy == null || (BackButton == null && _slate == null))
         {
             Debug.LogWarning("CameraShakeRow: fill Line To Copy and Back Button (or put this script on the OptionsPage).", this);
             enabled = false;
@@ -140,6 +142,12 @@ public class CameraShakeRow : MonoBehaviour
         if (level == _shownLevel && selected == _shownSelected) return;
         _shownLevel = level;
         _shownSelected = selected;
+
+        if (_slate != null)
+        {
+            _slate.WriteRow(_row, Label, level > 0 ? level.ToString() : "OFF", (float)level / GameSettings.MaxCameraShake, selected);
+            return;
+        }
 
         if (_text == null) return;
 

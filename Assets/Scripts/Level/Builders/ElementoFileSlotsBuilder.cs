@@ -5,132 +5,42 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
-// EDITOR ONLY. Elemento > UI > Add File Slots To Title Menu
-// Builds the page with the 3 save files in the title prefab (the prefab that has a TitleScreen AND a MainMenu):
-// one row per file (ball with its skin, progress bar, chips, diamonds, atoms) and COPY / ERASE / OPTIONS / QUIT.
-// Says what it creates and asks first.
-// Run it again to rebuild: only its own objects (FilesPage, FilesBackdrop, FileBalls) are replaced, so your changes inside them are lost.
+// EDITOR ONLY. The page with the 3 save files of the title: one row per file (ball with its skin, progress bar, chips, diamonds, atoms)
+// and COPY / ERASE / OPTIONS / QUIT. It is placed on the slate of the title menu by Elemento > UI > Title Menu Slates (MenuSlateBuilder),
+// which asks first. The old menu item only says where to go: it cannot bring the old look back.
 public static class ElementoFileSlotsBuilder
 {
     private const string PageName = "FilesPage";
-    private const string BackdropName = "FilesBackdrop";
     private const string BallsName = "FileBalls";
-    private const string FontPath = "Assets/ART/Fonts/TMP/Rajdhani_SemiBold_SDF.asset";
+    private const string Art = "Assets/Prefabs/UI/PowerCard/Art/";
     private const string MaterialPath = "Assets/ART/Materials/UI/M_UI_BallPicture.mat";
-    private const string ShaderName = "Elemento/UI/BallPicture";
-    private const float TitleStrength = 0.25f;
 
-    // canvas 1920 x 1080, from the centre. The inner frame of the title is 1334 x 730: everything stays inside.
-    private const float RowWidth = 1240f;
-    private const float RowHeight = 156f;
-    private const float RowStep = 176f;
-    private const float FirstRow = 172f;
-    private const float ActionY = -306f;
+    // the slate is 1480 x 960, positions from its centre. The content goes from x -695 to 695
+    private const float RowWidth = 1390f;
+    private const float RowHeight = 172f;
+    private const float RowStep = 186f;
+    private const float FirstRow = 222f;
+    private const float ActionY = -294f;
+    private const float ActionWidth = 326f;
+    private const float ActionStep = 354.6667f;
 
     private static TMP_FontAsset s_Font;
+    private static Sprite s_Frame;
     private static Material s_BallMaterial;
     private static Color s_Tint;
 
     [MenuItem("Elemento/UI/Add File Slots To Title Menu")]
     private static void Build()
     {
-        if (Application.isPlaying)
-        {
-            EditorUtility.DisplayDialog("File slots", "Stop Play mode first.", "OK");
-            return;
-        }
-
-        string path = FindTitlePrefab();
-        if (path == null)
-        {
-            EditorUtility.DisplayDialog("File slots", "No prefab with a TitleScreen and a MainMenu was found. Nothing was changed.", "OK");
-            return;
-        }
-
-        GameObject root = PrefabUtility.LoadPrefabContents(path);
-
-        try
-        {
-            MainMenu menu = root.GetComponentInChildren<MainMenu>(true);
-
-            if (menu.MainPage == null)
-            {
-                EditorUtility.DisplayDialog("File slots", "The MainMenu of " + path + " has no Main Page link. " +
-                                            "Nothing was changed.", "OK");
-                return;
-            }
-
-            s_Font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
-            Shader shader = Shader.Find(ShaderName);
-            SkinCatalog catalog = FindCatalog();
-
-            if (s_Font == null || shader == null || catalog == null)
-            {
-                EditorUtility.DisplayDialog("File slots", "Missing: " + (s_Font == null ? FontPath + "  " : "") +
-                                            (shader == null ? "the shader " + ShaderName + "  " : "") +
-                                            (catalog == null ? "a Skin Catalog" : "") + "\nNothing was changed.", "OK");
-                return;
-            }
-
-            Transform oldPage = menu.MainPage.transform.parent.Find(PageName);
-            Transform oldBackdrop = menu.MainPage.transform.parent.Find(BackdropName);
-            Transform oldBalls = root.transform.Find(BallsName);
-            TitleScreen title = root.GetComponentInChildren<TitleScreen>(true);
-            s_BallMaterial = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-
-            string message =
-                "Prefab: " + path + "\n\n" +
-                "This creates inside it:\n" +
-                "- " + PageName + ": a title, 3 file rows (ball, progress bar, chips, diamonds, atoms), COPY / ERASE / OPTIONS / QUIT, a message line\n" +
-                "- " + BackdropName + ": the dark layer behind the files, the options and the question\n" +
-                "- " + BallsName + ": one ball and one camera, far below the hub, for the pictures of the skins\n" +
-                (s_BallMaterial == null ? "- the material " + MaterialPath + "\n" : "") + "\n" +
-                "The colors and brightness you changed on MainMenu are kept.\n" +
-                "It fills the links of the MainMenu script (Save files page), and sets:\n" +
-                "- Title Screen > Menu Title Strength: " + title.MenuTitleStrength.ToString("0.##") + " -> " + TitleStrength.ToString("0.##") + " (EKA-87 is seen through the dark layer: faint)\n\n" +
-                (oldPage != null || oldBackdrop != null || oldBalls != null ? "The " + PageName + " / " + BackdropName + " / " + BallsName + " already there are DELETED and built again.\n" : "") +
-                "Nothing else is changed. Ctrl+Z does not undo a prefab file: commit first.";
-
-            if (!EditorUtility.DisplayDialog("Build the save files page?", message, "Create", "Cancel")) return;
-
-            if (s_BallMaterial == null)
-            {
-                s_BallMaterial = new Material(shader);
-                AssetDatabase.CreateAsset(s_BallMaterial, MaterialPath);
-            }
-
-            if (oldPage != null) Object.DestroyImmediate(oldPage.gameObject);
-            if (oldBackdrop != null) Object.DestroyImmediate(oldBackdrop.gameObject);
-            if (oldBalls != null) Object.DestroyImmediate(oldBalls.gameObject);
-
-            title.MenuTitleStrength = TitleStrength;
-            EditorUtility.SetDirty(title);
-            CreatePage(menu);
-            CreateBalls(menu, root.transform, catalog);
-            EditorUtility.SetDirty(menu);
-
-            PrefabUtility.SaveAsPrefabAsset(root, path, out bool saved);
-            if (saved) Debug.Log("File slots: " + PageName + " and " + BallsName + " added to " + path + ".", AssetDatabase.LoadAssetAtPath<GameObject>(path));
-            else Debug.LogError("File slots: the prefab could not be saved.");
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(root);
-        }
+        EditorUtility.DisplayDialog("File slots", "The save files are now on the slate of the title menu.\n\nUse Elemento > UI > Title Menu Slates. Nothing was changed.", "OK");
     }
 
-    private static string FindTitlePrefab()
+    // what is missing in the project, null = nothing
+    public static string Problem()
     {
-        foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Prefabs" }))
-        {
-            string path = AssetDatabase.GUIDToAssetPath(guid);
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-
-            if (prefab != null && prefab.GetComponentInChildren<TitleScreen>(true) != null
-                               && prefab.GetComponentInChildren<MainMenu>(true) != null) return path;
-        }
-
-        return null;
+        foreach (string path in new[] { MaterialPath, Art + "PC_Rajdhani_SemiBold_SDF.asset", Art + "T_PC_Frame.png" })
+            if (AssetDatabase.LoadMainAssetAtPath(path) == null) return "Not found: " + path;
+        return FindCatalog() == null ? "No Skin Catalog was found." : null;
     }
 
     private static SkinCatalog FindCatalog()
@@ -147,110 +57,107 @@ public static class ElementoFileSlotsBuilder
     // ------------------------------------------------------------------
     // THE PAGE
     // ------------------------------------------------------------------
-    public static void CreatePage(MainMenu menu)
+    // parent = the content of the slate. An older page is replaced
+    public static void CreatePage(MainMenu menu, Transform parent)
     {
-        s_Tint = menu.TextColor;
+        s_Tint = menu.Slate.TextColor;
+        s_Font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Art + "PC_Rajdhani_SemiBold_SDF.asset");
+        s_Frame = AssetDatabase.LoadAssetAtPath<Sprite>(Art + "T_PC_Frame.png");
+        s_BallMaterial = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
 
-        // inside the inner frame of the title, behind every page
-        RectTransform backdrop = Box(BackdropName, menu.MainPage.transform.parent, 0f, 0f, 1332f, 728f);
-        backdrop.SetSiblingIndex(0);
-        Image dark = backdrop.gameObject.AddComponent<Image>();
-        dark.color = new Color(0f, 0f, 0f, menu.BackdropAlpha);
-        dark.raycastTarget = false;
-        backdrop.gameObject.SetActive(false);
-        menu.Backdrop = dark;
+        if (menu.FilesPage != null) Object.DestroyImmediate(menu.FilesPage);
 
-        RectTransform page = Box(PageName, menu.MainPage.transform.parent, 0f, 0f, 0f, 0f);
-        page.SetSiblingIndex(menu.MainPage.transform.GetSiblingIndex() + 1);
+        RectTransform page = Box(PageName, parent, 0f, 0f, 0f, 0f);
         page.anchorMin = Vector2.zero;
         page.anchorMax = Vector2.one;
         page.offsetMin = Vector2.zero;
         page.offsetMax = Vector2.zero;
 
         menu.FilesPage = page.gameObject;
-        menu.FilesTitleText = Text("FilesTitle", page, menu.PickTitle, 50f, 0f, 318f, 1000f, 60f, TextAlignmentOptions.Center);
-        menu.FilesTitleText.characterSpacing = 6f;
-        menu.FilesStatusText = Text("FilesStatus", page, "", 24f, 0f, 272f, RowWidth, 30f, TextAlignmentOptions.Center);
+        menu.FilesTitleText = null;   // the slate writes the title
+        menu.FilesStatusText = Text("FilesStatus", page, "", 22f, 0f, 327f, RowWidth, 28f, TextAlignmentOptions.Center);
+        menu.FilesStatusText.color = new Color(1f, 0.76f, 0.2f, 1f);
 
         menu.FileRows = new FileRow[SaveFile.Count];
         menu.FileButtons = new Button[SaveFile.Count];
 
         for (int i = 0; i < SaveFile.Count; i++)
         {
-            menu.FileRows[i] = CreateRow(page, i + 1, FirstRow - RowStep * i);
+            menu.FileRows[i] = CreateRow(menu, page, i + 1, FirstRow - RowStep * i);
             menu.FileButtons[i] = menu.FileRows[i].GetComponent<Button>();
         }
 
-        menu.CopyButton = CreateAction(page, "CopyButton", MenuShapeGraphic.ShapeType.Copy, "COPY", -333f);
-        menu.EraseButton = CreateAction(page, "EraseButton", MenuShapeGraphic.ShapeType.Trash, "ERASE", -111f);
-        menu.FilesOptionsButton = CreateAction(page, "FilesOptionsButton", MenuShapeGraphic.ShapeType.Gear, "OPTIONS", 111f);
-        menu.FilesQuitButton = CreateAction(page, "FilesQuitButton", MenuShapeGraphic.ShapeType.Power, "QUIT", 333f);
+        menu.CopyButton = CreateAction(page, "CopyButton", MenuShapeGraphic.ShapeType.Copy, "COPY", -1.5f);
+        menu.EraseButton = CreateAction(page, "EraseButton", MenuShapeGraphic.ShapeType.Trash, "ERASE", -0.5f);
+        menu.FilesOptionsButton = CreateAction(page, "FilesOptionsButton", MenuShapeGraphic.ShapeType.Gear, "OPTIONS", 0.5f);
+        menu.FilesQuitButton = CreateAction(page, "FilesQuitButton", MenuShapeGraphic.ShapeType.Power, "QUIT", 1.5f);
 
         page.gameObject.SetActive(false);   // the script shows it after PRESS START
     }
 
-    private static FileRow CreateRow(Transform page, int number, float y)
+    private static FileRow CreateRow(MainMenu menu, Transform page, int number, float y)
     {
         RectTransform root = Box("File" + number + "Button", page, 0f, y, RowWidth, RowHeight);
         root.gameObject.AddComponent<CanvasGroup>();
         FileRow row = root.gameObject.AddComponent<FileRow>();
 
-        row.Panel = Shape("Panel", root, MenuShapeGraphic.ShapeType.Panel, 0f, 0f, RowWidth, RowHeight, 1.5f);
-        MakeButton(root, row.Panel);
+        row.Back = Panel(root, out row.Frame);
+        MakeButton(root, row.Back);
+        row.Cursor = Text("Cursor", root, ">", 40f, -662f, 0f, 30f, 60f, TextAlignmentOptions.Center);
+        row.Cursor.enabled = false;
 
-        row.Ring = Shape("Ring", root, MenuShapeGraphic.ShapeType.Ring, -520f, 0f, 128f, 128f, 2f);
-        row.EmptyBall = Shape("EmptyBall", root, MenuShapeGraphic.ShapeType.WireBall, -520f, 0f, 100f, 100f, 1.3f);
+        row.Ring = Shape("Ring", root, MenuShapeGraphic.ShapeType.Ring, -560f, 0f, 138f, 138f, 2f);
+        row.EmptyBall = Shape("EmptyBall", root, MenuShapeGraphic.ShapeType.WireBall, -560f, 0f, 108f, 108f, 1.3f);
 
-        row.Ball = Box("Ball", root, -520f, 0f, 112f, 112f).gameObject.AddComponent<RawImage>();
+        row.Ball = Box("Ball", root, -560f, 0f, 120f, 120f).gameObject.AddComponent<RawImage>();
         row.Ball.material = s_BallMaterial;
         row.Ball.raycastTarget = false;
         row.Ball.enabled = false;   // shown once its picture is drawn
 
-        row.NameText = Text("Name", root, "FILE " + number, 42f, -340f, 0f, 160f, 60f, TextAlignmentOptions.Left);
-        row.EmptyText = Text("Empty", root, "NEW GAME", 34f, -60f, 0f, 400f, 60f, TextAlignmentOptions.Left);
+        row.NameText = Text("Name", root, string.Format(menu.EntryName, number), 44f, -350f, 0f, 220f, 60f, TextAlignmentOptions.Left);
+        row.EmptyText = Text("Empty", root, menu.NewGameText, 36f, -20f, 0f, 400f, 60f, TextAlignmentOptions.Left);
 
         RectTransform progress = Box("Progress", root, 0f, 0f, RowWidth, RowHeight);
         row.Progress = progress.gameObject;
-        row.Bar = Shape("Bar", progress, MenuShapeGraphic.ShapeType.Bar, -95f, 0f, 330f, 20f, 1.2f);
-        row.PercentText = Text("Percent", progress, "0%", 34f, 112f, 0f, 90f, 60f, TextAlignmentOptions.Right);
+        row.Bar = Shape("Bar", progress, MenuShapeGraphic.ShapeType.Bar, -40f, 0f, 360f, 20f, 1.2f);
+        row.PercentText = Text("Percent", progress, "0%", 36f, 190f, 0f, 90f, 60f, TextAlignmentOptions.Right);
 
-        Image divider = Box("Divider", progress, 190f, 0f, 1.5f, 96f).gameObject.AddComponent<Image>();
+        Image divider = Box("Divider", progress, 262f, 0f, 1.5f, 104f).gameObject.AddComponent<Image>();
         divider.color = new Color(s_Tint.r, s_Tint.g, s_Tint.b, 0.4f);
         divider.raycastTarget = false;
 
-        row.ChipIcon = Shape("ChipIcon", progress, MenuShapeGraphic.ShapeType.Chip, 248f, 0f, 40f, 40f, 2.2f);
-        row.ChipsText = Text("Chips", progress, "0", 34f, 313f, 0f, 74f, 60f, TextAlignmentOptions.Left);
-        row.DiamondIcon = Shape("DiamondIcon", progress, MenuShapeGraphic.ShapeType.Diamond, 384f, 0f, 40f, 40f, 2.2f);
-        row.DiamondsText = Text("Diamonds", progress, "0", 34f, 446f, 0f, 74f, 60f, TextAlignmentOptions.Left);
-        row.AtomIcon = Box("AtomIcon", progress, 514f, 0f, 42f, 42f).gameObject.AddComponent<ProgressIconGraphic>();
+        row.ChipIcon = Shape("ChipIcon", progress, MenuShapeGraphic.ShapeType.Chip, 318f, 0f, 40f, 40f, 2.2f);
+        row.ChipsText = Text("Chips", progress, "0", 36f, 385f, 0f, 74f, 60f, TextAlignmentOptions.Left);
+        row.DiamondIcon = Shape("DiamondIcon", progress, MenuShapeGraphic.ShapeType.Diamond, 456f, 0f, 40f, 40f, 2.2f);
+        row.DiamondsText = Text("Diamonds", progress, "0", 36f, 520f, 0f, 74f, 60f, TextAlignmentOptions.Left);
+        row.AtomIcon = Box("AtomIcon", progress, 590f, 0f, 42f, 42f).gameObject.AddComponent<ProgressIconGraphic>();
         row.AtomIcon.raycastTarget = false;
         row.AtomIcon.LineWidth = 0.05f;
         row.AtomIcon.GlowAlpha = 0.2f;
-        row.AtomsText = Text("Atoms", progress, "0", 34f, 577f, 0f, 70f, 60f, TextAlignmentOptions.Left);
+        row.AtomsText = Text("Atoms", progress, "0", 36f, 655f, 0f, 70f, 60f, TextAlignmentOptions.Left);
 
         return row;
     }
 
-    private static Button CreateAction(Transform page, string name, MenuShapeGraphic.ShapeType icon, string word, float x)
+    private static Button CreateAction(Transform page, string name, MenuShapeGraphic.ShapeType icon, string word, float place)
     {
-        RectTransform root = Box(name, page, x, ActionY, 196f, 52f);
+        RectTransform root = Box(name, page, place * ActionStep, ActionY, ActionWidth, 64f);
         root.gameObject.AddComponent<CanvasGroup>();
         FileActionButton action = root.gameObject.AddComponent<FileActionButton>();
 
-        action.Panel = Shape("Panel", root, MenuShapeGraphic.ShapeType.Panel, 0f, 0f, 196f, 52f, 1.8f);
-        action.Panel.Cut = 10f;
-        action.Panel.BackAlpha = 0.85f;
+        action.Back = Panel(root, out action.Frame);
         action.Icon = Shape("Icon", root, icon, -46f, 0f, 34f, 34f, 2f);
         action.Label = Text("Label", root, word, 31f, 20f, 0f, 120f, 40f, TextAlignmentOptions.Center);
 
-        return MakeButton(root, action.Panel);
+        return MakeButton(root, action.Back);
     }
 
     // ------------------------------------------------------------------
     // THE BALLS (far below the hub: no other camera sees them)
     // ------------------------------------------------------------------
-    private static void CreateBalls(MainMenu menu, Transform root, SkinCatalog catalog)
+    public static void CreateBalls(MainMenu menu, Transform root)
     {
+        SkinCatalog catalog = FindCatalog();
         GameObject home = new GameObject(BallsName);
         home.transform.SetParent(root, false);
         home.transform.localPosition = new Vector3(0f, -900f, 0f);
@@ -304,6 +211,20 @@ public static class ElementoFileSlotsBuilder
         rect.sizeDelta = new Vector2(width, height);
         rect.anchoredPosition = new Vector2(x, y);
         return rect;
+    }
+
+    // the fill and the thin border of a box, the same as a line of TRIALS
+    private static Image Panel(RectTransform root, out Image frame)
+    {
+        Image back = Box("Back", root, 0f, 0f, root.sizeDelta.x, root.sizeDelta.y).gameObject.AddComponent<Image>();
+        back.color = Color.black;
+
+        frame = Box("Frame", root, 0f, 0f, root.sizeDelta.x, root.sizeDelta.y).gameObject.AddComponent<Image>();
+        frame.sprite = s_Frame;
+        frame.type = Image.Type.Sliced;
+        frame.fillCenter = false;
+        frame.raycastTarget = false;
+        return back;
     }
 
     private static MenuShapeGraphic Shape(string name, Transform parent, MenuShapeGraphic.ShapeType shape,

@@ -13,6 +13,7 @@ using UnityEngine.InputSystem;
 //      (TitleReveal, Title Over World: PRESS START was already pressed over the tutorial, 1 to 4 are skipped)
 //   4) from the tutorial: PRESS START goes straight in. From Boot: the 3 save files (MainMenu). The file already loaded
 //      goes in; another file loads the hub again and dives (RequestDive); an empty file loads the tutorial
+//      Behind all this the hub is dark (HubLightDirector holds it). Going in wakes it up: the lobby, then the opened worlds.
 //   5) going in: the real ball materializes on the floor (glitch shell), the camera dives forward through the frame in
 //      one move and lands on the gameplay camera's own view; then the gameplay camera takes over and control starts.
 //
@@ -64,9 +65,11 @@ public class TitleScreen : MonoBehaviour
     [Min(0.1f)] public float DiveTime = 2f;
 
     [Header("Look")]
-    [Tooltip("Strength of the big title while a menu page (not PRESS START) is open.")]
-    [Range(0f, 1f)] public float MenuTitleStrength = 0.15f;
+    [Tooltip("Strength of the big title while a menu page (not PRESS START) is open. 0 = hidden by the slate of the page.")]
+    [Range(0f, 1f)] public float MenuTitleStrength = 0f;
     [Min(0.05f)] public float MenuDimTime = 0.25f;
+    [Tooltip("Strength of the grid on the floor (Floor Grid). The hub is dark behind the title: almost nothing.")]
+    [Range(0f, 1f)] public float GridStrength = 0.1f;
     [Tooltip("How big the frame grows while the camera passes through it.")]
     [Min(1f)] public float PassScale = 3.5f;
     [Tooltip("Size of the glitch shell compared to the ball.")]
@@ -292,13 +295,14 @@ public class TitleScreen : MonoBehaviour
         if (_diveOnly)
         {
             ShowComplete();
+            Frame.SetTitle(0f, 0f);   // a file was chosen: the name does not come back
             for (float t = 0f; t < BlackFadeTime; t += Time.unscaledDeltaTime)
             {
                 Frame.SetBackground(1f, 1f, 1f - Smooth(t / BlackFadeTime));
                 yield return null;
             }
             Frame.SetBackground(1f, 1f, 0f);
-            yield return Dive(1f);
+            yield return Dive(0f);
             HandOver();
             yield break;
         }
@@ -369,7 +373,7 @@ public class TitleScreen : MonoBehaviour
         {
             float target = Menu.IsOnStartPage ? 1f : MenuTitleStrength;
             shown = Mathf.MoveTowards(shown, target, Time.unscaledDeltaTime / MenuDimTime);
-            Frame.SetTitle(shown, Mathf.Max(shown, 0.5f));
+            Frame.SetTitle(shown, shown);
             yield return null;
         }
 
@@ -386,6 +390,8 @@ public class TitleScreen : MonoBehaviour
     // The ball materializes, the camera dives through the frame onto the gameplay view
     private IEnumerator Dive(float titleStart)
     {
+        if (HubLightDirector.Instance != null) HubLightDirector.Instance.WakeUp();
+
         Vector3 center = _ball != null && _ball.BallMesh != null ? _ball.BallMesh.position : Player.BallCenterPosition;
         if (BallShell != null)
         {
@@ -399,7 +405,6 @@ public class TitleScreen : MonoBehaviour
         Quaternion fromRotation = TitleCamera.transform.rotation;
         float fromFov = TitleCamera.Lens.FieldOfView;
         bool glitch = GameSettings.Flashes;
-        float corner = Mathf.Max(titleStart, 0.5f);
 
         for (float t = 0f; ; t += Time.deltaTime)
         {
@@ -424,7 +429,7 @@ public class TitleScreen : MonoBehaviour
             Frame.SetLines(1f, 1f - Smooth(d / 0.3f), 1f - Smooth((d - 0.45f) / 0.4f));
             Frame.SetBackground(1f - Smooth(d / 0.55f), 1f - Smooth(d / 0.4f), 0f);
             float title = 1f - Smooth(d / 0.35f);
-            Frame.SetTitle(titleStart * title, corner * title);
+            Frame.SetTitle(titleStart * title, titleStart * title);
             SetGrid(1f - Smooth((d - 0.3f) / 0.6f));
 
             if (m >= 1f && d >= 1f) break;
@@ -478,7 +483,7 @@ public class TitleScreen : MonoBehaviour
     // ------------------------------------------------------------------
     private void SetGrid(float fade)
     {
-        if (_grid != null) _grid.SetFloat(FadeId, fade);
+        if (_grid != null) _grid.SetFloat(FadeId, fade * GridStrength);
     }
 
     private void SetShell(float appear, float glitch, float fade)

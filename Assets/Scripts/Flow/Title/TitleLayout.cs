@@ -12,6 +12,8 @@ public static class TitleLayout
     private static readonly int AxisExtendId = Shader.PropertyToID("_AxisExtend");
     private static readonly int TickStepId = Shader.PropertyToID("_TickStep");
     private static readonly int TickLengthId = Shader.PropertyToID("_TickLength");
+    private static readonly int InnerAlphaId = Shader.PropertyToID("_InnerAlpha");
+    private static readonly int DotAlphaId = Shader.PropertyToID("_DotAlpha");
 
     // The frame measured in canvas units (0 = middle of the screen), the same way the TitleFrame shader measures it
     public struct Frame
@@ -24,6 +26,8 @@ public static class TitleLayout
         public float TickStep;      // ruler: space between two ticks
         public float TickLength;    // ruler: length of a small tick (a big one, every 5th, is 1.9 times longer)
         public float TickGap;       // ruler: the ticks hang this far inside the inner rectangle
+        public bool HasInner;       // false = one line only (the look of the menu slates)
+        public bool HasDots;        // glow dots where the crosshairs cross the frame
 
         public Vector2 InnerHalf => Half - Vector2.one * Inset;
     }
@@ -34,6 +38,7 @@ public static class TitleLayout
         Vector2 center = Vector2.zero;
         Vector2 half = new Vector2(0.64f, 0.36f);
         float inset = 0.022f, overshoot = 0.014f, axisExtend = 0.07f, tickStep = 0.0085f, tickLength = 0.008f;
+        bool inner = true, dots = true;
 
         if (material != null)
         {
@@ -44,6 +49,8 @@ public static class TitleLayout
             axisExtend = material.GetFloat(AxisExtendId);
             tickStep = material.GetFloat(TickStepId);
             tickLength = material.GetFloat(TickLengthId);
+            inner = !material.HasProperty(InnerAlphaId) || material.GetFloat(InnerAlphaId) > 0f;
+            dots = !material.HasProperty(DotAlphaId) || material.GetFloat(DotAlphaId) > 0f;
         }
 
         return new Frame
@@ -56,6 +63,8 @@ public static class TitleLayout
             TickStep = Mathf.Max(tickStep * height, 1f),
             TickLength = tickLength * height,
             TickGap = 0.006f * height,      // the same gap as the TitleFrame shader
+            HasInner = inner,
+            HasDots = dots,
         };
     }
 }

@@ -11,8 +11,8 @@ using UnityEngine.UI;
 //      a constant speed, horizontal first to the side of the frame, then up and down, turn 90 degrees at the corners and
 //      meet at the middle of the top and bottom edges.
 // End Mode = Title Over World (POLISH3): no freeze at 2), no black, the HUB stays hidden until Start is pressed.
-//   4) the frame is closed: the live world dims to a faint skyline behind it (World Dim), the inner frame draws on, the
-//      name fades in, then PRESS START. The camera drifts very slowly. The ceremony's own exit timer is stopped here.
+//   4) the frame is closed: the live world dims to a faint skyline behind it (World Dim), the inner frame draws on (if the
+//      material has one: _InnerAlpha above 0), the bright corners grow, the name fades in, then PRESS START. The camera drifts very slowly. The ceremony's own exit timer is stopped here.
 //   5) Start: the picture is frozen (title included: nothing seems to happen), the HUB is switched on UNDER it, with the
 //      same frame and the same name at the same place. Then the frozen picture dissolves: only the world behind changes.
 // End Mode = Fade To Black:
@@ -498,11 +498,24 @@ public class TitleReveal : MonoBehaviour
         float b = Path(right, c.x + hs.x, c, hs, 0f, TitleTrace.Style.Outer, true);
         outerClosed = Mathf.Max(a, b);
 
+        // one line only: nothing more to trace, the TitleFrame grows its own corners
+        if (!f.HasInner && !details)
+        {
+            end = outerClosed;
+            Trace.Build();
+            Trace.SetTime(0f, 1f, 1f);
+            return;
+        }
+
         // 5a) inner frame, the same way, from the same heights on its sides
         float start = outerClosed + StepDelay;
-        a = Path(new Vector2(c.x - inner.x, left.y), c.x - inner.x, c, inner, start, TitleTrace.Style.Inner, false);
-        b = Path(new Vector2(c.x + inner.x, right.y), c.x + inner.x, c, inner, start, TitleTrace.Style.Inner, false);
-        float innerClosed = Mathf.Max(a, b);
+        float innerClosed = outerClosed;
+        if (f.HasInner)
+        {
+            a = Path(new Vector2(c.x - inner.x, left.y), c.x - inner.x, c, inner, start, TitleTrace.Style.Inner, false);
+            b = Path(new Vector2(c.x + inner.x, right.y), c.x + inner.x, c, inner, start, TitleTrace.Style.Inner, false);
+            innerClosed = Mathf.Max(a, b);
+        }
 
         // 5b) crosshairs, corner overshoots and their faint extensions, glow dots, ruler ticks: all together
         start = innerClosed + StepDelay;
@@ -543,10 +556,13 @@ public class TitleReveal : MonoBehaviour
         float end = start;
 
         // glow dots where the crosshairs cross the frame
-        Trace.Dot(c + new Vector2(0f, hs.y), start);
-        Trace.Dot(c - new Vector2(0f, hs.y), start);
-        Trace.Dot(c + new Vector2(hs.x, 0f), start);
-        Trace.Dot(c - new Vector2(hs.x, 0f), start);
+        if (f.HasDots)
+        {
+            Trace.Dot(c + new Vector2(0f, hs.y), start);
+            Trace.Dot(c - new Vector2(0f, hs.y), start);
+            Trace.Dot(c + new Vector2(hs.x, 0f), start);
+            Trace.Dot(c - new Vector2(hs.x, 0f), start);
+        }
 
         // crosshairs: from the middle of each edge, inward to the centre and outward past the frame
         for (int sign = -1; sign <= 1; sign += 2)
@@ -572,6 +588,7 @@ public class TitleReveal : MonoBehaviour
             end = Mathf.Max(end, Trace.Line(corner + new Vector2(sx * over, 0f), corner + new Vector2(sx * far, 0f), h, speed, TitleTrace.Style.Faint));
             end = Mathf.Max(end, Trace.Line(corner + new Vector2(0f, sy * over), corner + new Vector2(0f, sy * far), v, speed, TitleTrace.Style.Faint));
 
+            if (!f.HasInner) continue;
             Vector2 innerCorner = c + Vector2.Scale(s, inner);
             end = Mathf.Max(end, Trace.Line(innerCorner, innerCorner + new Vector2(sx * over * 0.6f, 0f), start, speed, TitleTrace.Style.Inner));
             end = Mathf.Max(end, Trace.Line(innerCorner, innerCorner + new Vector2(0f, sy * over * 0.6f), start, speed, TitleTrace.Style.Inner));

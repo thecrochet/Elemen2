@@ -30,34 +30,43 @@ Material:
     m_Ints: []
     m_Floats:
     - _Alpha: 1
-    - _AxisAlpha: 0.22
-    - _AxisExtend: 0.07
+    - _AxisAlpha: 0
+    - _AxisExtend: 0
     - _Background: 1
     - _Black: 0
+    - _CornerLength: 40
+    - _CornerWidth: 3
     - _Detail: 1
-    - _DimFrom: 0.12
-    - _DimTo: 0.38
+    - _DetailAlpha: 1
+    - _DimFrom: 0
+    - _DimTo: 0.001
+    - _DotAlpha: 0
     - _Draw: 1
-    - _Glow: 14
-    - _GlowStrength: 0.2
-    - _Inset: 0.022
+    - _Glow: 12
+    - _GlowStrength: 0.07
+    - _GridAlpha: 0.009
+    - _GridCell: 20
+    - _InnerAlpha: 0
+    - _Inset: 0
     - _InsideDim: 0.93
-    - _LineWidth: 2
-    - _Noise: 0.18
-    - _Overshoot: 0.014
+    - _LineWidth: 1.5
+    - _Noise: 0
+    - _Overshoot: 0
     - _Pass: 1
-    - _Spill: 0.025
+    - _Spill: 0.006
     - _SpillReach: 0.12
-    - _TickAlpha: 0.55
+    - _TickAlpha: 0
     - _TickLength: 0.008
     - _TickStep: 0.0085
     m_Colors:
-    - _BgCenter: {r: 0.12499998, g: 0.14099997, b: 0.14499995, a: 1}
-    - _BgEdge: {r: 0.06299998, g: 0.07499998, b: 0.07799999, a: 1}
+    - _BgCenter: {r: 0.01, g: 0.014, b: 0.02, a: 1}
+    - _BgEdge: {r: 0.006, g: 0.008, b: 0.012, a: 1}
     - _Center: {r: 0, g: 0, b: 0, a: 0}
-    - _CoreColor: {r: 0.91, g: 1, b: 1, a: 1}
-    - _HalfSize: {r: 0.64, g: 0.36, b: 0, a: 0}
-    - _LineColor: {r: 0, g: 0.898, b: 1, a: 1}
+    - _CoreColor: {r: 0.03, g: 0.08, b: 0.1, a: 1}
+    - _CornerColor: {r: 0.25, g: 0.8, b: 1, a: 1}
+    - _GridColor: {r: 0.25, g: 0.8, b: 1, a: 1}
+    - _HalfSize: {r: 0.685, g: 0.4445, b: 0, a: 0}
+    - _LineColor: {r: 0.14, g: 0.55, b: 0.72, a: 1}
     - _RectSize: {r: 1920, g: 1080, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

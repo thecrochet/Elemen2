@@ -2,21 +2,25 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// One line of the save file page: the ball with its skin, FILE 1, the progress bar, the chips, diamonds and atoms.
+// One line of the save file page: the ball with its skin, ENTRY 1, the progress bar, the chips, diamonds and atoms.
 // An empty file shows a wireframe ball. MainMenu fills it and tells it when it is selected. Nothing runs every frame.
-// Built by Elemento > UI > Add File Slots To Title Menu.
+// Built by Elemento > UI > Title Menu Slates.
 [RequireComponent(typeof(CanvasGroup))]
 public class FileRow : MonoBehaviour
 {
     public struct Data
     {
+        public string Name;        // ENTRY 1
         public bool Used;
         public int Percent, Chips, Diamonds, Atoms;
-        public string EmptyText;   // NEW GAME, or EMPTY while a file is copied or erased
+        public string EmptyText;   // NEW GAME, or EMPTY while an entry is copied or erased
     }
 
     [Header("Parts (filled by the builder)")]
-    public MenuShapeGraphic Panel;
+    public Image Back;
+    public Image Frame;
+    [Tooltip("The small > of the selected row.")]
+    public TMP_Text Cursor;
     public MenuShapeGraphic Ring;
     public RawImage Ball;
     public MenuShapeGraphic EmptyBall;
@@ -35,21 +39,19 @@ public class FileRow : MonoBehaviour
 
     [Header("Look")]
     [Tooltip("Brightness of a row that is not selected.")]
-    [Range(0f, 1f)] public float NormalAlpha = 0.8f;
+    [Range(0f, 1f)] public float NormalAlpha = 0.9f;
     [Tooltip("Brightness of a row that cannot be chosen now.")]
     [Range(0f, 1f)] public float DisabledAlpha = 0.22f;
-    [Range(0f, 1f)] public float SelectedFill = 0.07f;
-    [Range(0f, 1f)] public float NormalFill = 0.02f;
-    [Min(0f)] public float SelectedGlow = 14f;
-    public Color SelectedTextColor = new Color(0.91f, 1f, 1f, 1f);
+    public Color NameColor = Color.white;
+    public Color NumberColor = Color.white;
     [Tooltip("The atoms stay white in the whole game.")]
     public Color AtomColor = new Color(0.95f, 0.99f, 1f, 1f);
 
     private CanvasGroup _group;
 
-    public void Fill(int number, Data data)
+    public void Fill(Data data)
     {
-        NameText.text = "FILE " + number;
+        NameText.text = data.Name;
         Progress.SetActive(data.Used);
         EmptyText.gameObject.SetActive(!data.Used);
         EmptyBall.gameObject.SetActive(!data.Used);
@@ -64,17 +66,20 @@ public class FileRow : MonoBehaviour
         AtomsText.text = data.Atoms.ToString();
     }
 
-    // tint = the color of the menu. accent = the color of the selected row (red while erasing, amber while copying).
-    // copied = this is the file being copied: it keeps its color, but cannot be chosen.
-    public void Refresh(bool selected, bool available, Color tint, Color accent, bool copied = false)
+    // The slate gives the colours of the selected row (purple and pink, red while erasing, amber while copying).
+    // copied = this is the entry being copied: it keeps its colored border, but cannot be chosen.
+    public void Refresh(bool selected, bool available, MenuSlate slate, bool copied = false)
     {
         if (_group == null) _group = GetComponent<CanvasGroup>();
         _group.alpha = copied ? NormalAlpha : !available ? DisabledAlpha : selected ? 1f : NormalAlpha;
 
-        Color main = selected || copied ? accent : tint;
-        Color words = selected ? SelectedTextColor : tint;
+        Color tint = slate.TextColor;
+        Color main = selected || copied ? slate.ChosenLine : tint;
 
-        Panel.Set(main, fill: selected ? SelectedFill : NormalFill, glow: selected ? SelectedGlow : 0f, line: selected ? 2.6f : 1.5f);
+        Back.color = selected ? slate.ChosenBack : slate.RowBack;
+        Frame.color = selected || copied ? slate.ChosenLine : slate.RowLine;
+        Cursor.enabled = selected;
+        Cursor.color = slate.ChosenLine;
         Ring.Set(main);
         EmptyBall.Set(main);
         Bar.Set(main, glow: selected ? 8f : 0f);
@@ -82,11 +87,11 @@ public class FileRow : MonoBehaviour
         DiamondIcon.Set(tint);
         AtomIcon.Set(true, AtomColor);
 
-        NameText.color = words;
-        EmptyText.color = words;
-        PercentText.color = words;
-        ChipsText.color = SelectedTextColor;
-        DiamondsText.color = SelectedTextColor;
-        AtomsText.color = SelectedTextColor;
+        NameText.color = NameColor;
+        EmptyText.color = selected ? NameColor : tint;
+        PercentText.color = NumberColor;
+        ChipsText.color = NumberColor;
+        DiamondsText.color = NumberColor;
+        AtomsText.color = NumberColor;
     }
 }

@@ -6,14 +6,14 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// The title screen: PRESS START -> the 3 SAVE FILES, with COPY / ERASE / OPTIONS / QUIT under them.
+// The title screen: PRESS START -> the 3 SAVE FILES (the player reads ENTRY 1, 2, 3), with COPY / ERASE / OPTIONS / QUIT under them.
 //
 //   an empty file       -> a new game: the tutorial ("New Game Scene Name")
 //   a file in progress  -> plays at once: into the hub (or the tutorial again if it was never finished)
 //   COPY / ERASE        -> pick the file(s), erasing always asks first. Esc / B or CANCEL goes back.
 //
-// The files page is built by Elemento > UI > Add File Slots To Title Menu. Without it (Files Page empty) the old page
-// is used: NEW GAME / CONTINUE / OPTIONS / QUIT, on the last file played.
+// The files, the options and the question are on one dark slate (MenuSlate), built by Elemento > UI > Title Menu Slates.
+// Without it (Files Page empty) the old page is used: NEW GAME / CONTINUE / OPTIONS / QUIT, on the last file played.
 // The buttons are connected by this script, so their On Click lists stay empty on purpose.
 public class MainMenu : MonoBehaviour
 {
@@ -24,7 +24,9 @@ public class MainMenu : MonoBehaviour
     // Scene loaded by NEW GAME (for example your tutorial). Empty = the hub.
     public string NewGameSceneName = "";
 
-    [Header("Save files page (built by Elemento > UI > Add File Slots To Title Menu)")]
+    [Header("Save files page (built by Elemento > UI > Title Menu Slates)")]
+    [Tooltip("The dark slate that holds the files, the options and the question. Empty = the old look.")]
+    public MenuSlate Slate;
     [Tooltip("Empty = the old page (NEW GAME / CONTINUE) is used.")]
     public GameObject FilesPage;
     public TMP_Text FilesTitleText;
@@ -42,7 +44,7 @@ public class MainMenu : MonoBehaviour
     public FileRow[] FileRows;
     [Tooltip("The balls with the skin of each file.")]
     public FileBalls Balls;
-    [Tooltip("The dark layer behind the files, the options and the question.")]
+    [Tooltip("The old dark layer behind the pages. Not used with a Slate.")]
     public Graphic Backdrop;
 
     [Header("Save files texts")]
@@ -60,14 +62,48 @@ public class MainMenu : MonoBehaviour
     [Min(0.01f)] public float BackdropOpenTime = 0.25f;
     [Tooltip("How much red or amber the dark layer takes while erasing or copying.")]
     [Range(0f, 0.5f)] public float BackdropTint = 0.16f;
-    public string PickTitle = "SELECT A FILE";
-    public string CopyFromTitle = "COPY WHICH FILE?";
-    public string CopyToTitle = "COPY FILE {0} TO...";
-    public string EraseTitle = "ERASE WHICH FILE?";
+    [Tooltip("The name of a save. {0} = number.")]
+    public string EntryName = "ENTRY {0}";
+    public string PickTitle = "SELECT AN ENTRY";
+    public string CopyFromTitle = "COPY WHICH ENTRY?";
+    public string CopyToTitle = "COPY ENTRY {0} TO...";
+    public string EraseTitle = "ERASE WHICH ENTRY?";
+    [Tooltip("{0} = the entry that is copied, {1} = the one that is replaced.")]
+    [TextArea] public string CopyQuestion = "COPY ENTRY {0} OVER ENTRY {1}?\nENTRY {1} WILL BE LOST.";
+    [TextArea] public string EraseQuestion = "ERASE ENTRY {0}?\nALL ITS PROGRESS WILL BE LOST.";
+    public string CopyWord = "COPY";
+    public string EraseWord = "ERASE";
+    public string OptionsWord = "OPTIONS";
+    public string QuitWord = "QUIT";
+    public string CancelWord = "CANCEL";
     [Tooltip("Shown when a damaged file was replaced by its backup. {0} = number.")]
-    public string RestoredMessage = "FILE_0{0} CORRUPTED. BACKUP RESTORED.";
+    public string RestoredMessage = "ENTRY_0{0} CORRUPTED. BACKUP RESTORED.";
     [Tooltip("Shown when a file AND its backup were damaged. {0} = number.")]
-    public string LostMessage = "FILE_0{0} CORRUPTED. NO BACKUP FOUND.";
+    public string LostMessage = "ENTRY_0{0} CORRUPTED. NO BACKUP FOUND.";
+
+    [Header("Slate: titles and corners")]
+    public string CornerWord = "EKA-87";
+    public string FilesPath = "C:\\SAVES";
+    public string PagesPath = "C:\\EKA-87";
+    public string FilesTitle = "SAVES";
+    public string OptionsTitle = "OPTIONS";
+    public string OptionsSubtitle = "SYSTEM SETTINGS";
+    public string QuestionTitle = "WARNING";
+    public string QuestionSubtitle = "ARE YOU SURE?";
+
+    [Header("Slate: the button names")]
+    public string SelectWord = "SELECT";
+    public string ChangeWord = "CHANGE";
+    public string BackWord = "BACK";
+
+    [Header("Options texts")]
+    public string MasterWord = "MASTER VOLUME";
+    public string SfxWord = "SOUND EFFECTS";
+    public string MusicWord = "MUSIC";
+    public string TimerWord = "LEVEL TIMER";
+    public string FlashWord = "FLASHING EFFECTS";
+    public string OnWord = "ON";
+    public string OffWord = "OFF";
 
     [Header("Progress")]
     [Tooltip("The level lists of each world: used to count the total %, the chips and the diamonds.")]
@@ -160,7 +196,16 @@ public class MainMenu : MonoBehaviour
     private bool _startSwitchedOn;   // the pause action was off: we switch it off again when we leave
     private GameObject _shownSelection;
     private float _quitX;            // where QUIT stands (CANCEL takes the middle)
-    private readonly Dictionary<Button, string> _labels = new Dictionary<Button, string>();
+    private readonly Dictionary<Button, Line> _labels = new Dictionary<Button, Line>();
+
+    // what is written on a button. Bar: 0 to 1, under 0 = no bar (only a slate shows it)
+    private struct Line
+    {
+        public string Name, Value;
+        public float Bar;
+
+        public string OneText => string.IsNullOrEmpty(Value) ? Name : Name + "   " + Value;
+    }
 
     // ------------------------------------------------------------------
     // SETUP
@@ -263,7 +308,7 @@ public class MainMenu : MonoBehaviour
         if (sound.HasValue) button.onClick.AddListener(() => Sfx.Play(sound.Value));   // after the action: a new volume is heard at once
 
         TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
-        _labels[button] = label != null ? label.text : "";
+        SetRow(button, OnSlate(button) ? Slate.NameOf(button) : label != null ? label.text : "");
 
         // hovering with the mouse selects the button, so mouse and gamepad share one highlight
         EventTrigger trigger = button.gameObject.AddComponent<EventTrigger>();
@@ -282,6 +327,7 @@ public class MainMenu : MonoBehaviour
 
         foreach (TMP_Text text in GetComponentsInChildren<TMP_Text>(true))
         {
+            if (OnSlate(text)) continue;   // the slate has its own fonts and colours
             if (Font != null) text.font = Font;
             text.color = TextColor;
         }
@@ -289,7 +335,7 @@ public class MainMenu : MonoBehaviour
         // the selected button is a solid bar, the others are invisible
         foreach (Button button in GetComponentsInChildren<Button>(true))
         {
-            if (HasOwnLook(button)) continue;
+            if (OnSlate(button)) continue;
 
             ColorBlock colors = button.colors;
             Color clear = TextColor;
@@ -349,20 +395,11 @@ public class MainMenu : MonoBehaviour
                 break;
 
             case Page.Files:
-                if (back)
-                {
-                    if (_fileMode == FileMode.Play) GoTo(Page.Boot);
-                    else CancelFileMode();
-                    Sfx.Play(SfxType.MenuBack);
-                }
+                if (back) LeaveFiles();
                 break;
 
             case Page.Options:
-                if (back)
-                {
-                    CloseOptions();
-                    Sfx.Play(SfxType.MenuBack);
-                }
+                if (back) LeaveOptions();
                 else
                 {
                     int step = HorizontalPress(keyboard, pad);
@@ -376,16 +413,34 @@ public class MainMenu : MonoBehaviour
                 break;
 
             case Page.Confirm:
-                if (back)
-                {
-                    CloseConfirm();
-                    Sfx.Play(SfxType.MenuBack);
-                }
+                if (back) LeaveConfirm();
                 break;
         }
 
+        if (Slate != null) WatchDevice(keyboard, pad);   // the button names follow the device in use
         RecoverSelection(keyboard, pad);
         RefreshLabels();
+    }
+
+    // Esc / B, and a click on their name at the bottom of the slate
+    private void LeaveFiles()
+    {
+        if (_loading) return;
+        if (_fileMode == FileMode.Play) GoTo(Page.Boot);
+        else CancelFileMode();
+        Sfx.Play(SfxType.MenuBack);
+    }
+
+    private void LeaveOptions()
+    {
+        CloseOptions();
+        Sfx.Play(SfxType.MenuBack);
+    }
+
+    private void LeaveConfirm()
+    {
+        CloseConfirm();
+        Sfx.Play(SfxType.MenuBack);
     }
 
     // The page changes at the END of the frame, so the Enter / A press that leaves the
@@ -481,8 +536,9 @@ public class MainMenu : MonoBehaviour
 
         if (page != Page.Files && Balls != null) Balls.Close();
 
+        ShowSlate(page);
         SetStatus("");
-        if (QuestionText != null) QuestionText.color = AccentColor;
+        if (QuestionText != null && !OnSlate(QuestionText)) QuestionText.color = AccentColor;
         ShowBackdrop(page == Page.Files || page == Page.Options || page == Page.Confirm);
         if (page == Page.Main) FillMainPage();
         if (page == Page.Files) FillFilesPage();
@@ -492,6 +548,46 @@ public class MainMenu : MonoBehaviour
         Select(select != null ? select : DefaultButton(page));
         RefreshLabels();
     }
+
+    private bool OnSlate(Component part) => Slate != null && Slate.Holds(part);
+
+    // the title, the corners and the button names of the page
+    private void ShowSlate(Page page)
+    {
+        if (Slate == null) return;
+
+        if (page != Page.Files && page != Page.Options && page != Page.Confirm)
+        {
+            Slate.Close();
+            return;
+        }
+
+        Slate.Open();
+        Slate.SetAccent(_fileMode == FileMode.Play ? (Color?)null : AccentColor);
+
+        MenuSlate.Key choose = new MenuSlate.Key(Slate.ChooseKey, SelectWord);
+        switch (page)
+        {
+            case Page.Files:
+                Slate.Write(CornerWord, FilesPath, FilesTitle, FilesSubtitle);
+                Slate.SetKeys(choose, new MenuSlate.Key(Slate.BackKey, _fileMode == FileMode.Play ? BackWord : CancelWord, LeaveFiles));
+                break;
+
+            case Page.Options:
+                Slate.Write(CornerWord, PagesPath, OptionsTitle, OptionsSubtitle);
+                Slate.SetKeys(new MenuSlate.Key(Slate.ChangeKey, ChangeWord), new MenuSlate.Key(Slate.BackKey, BackWord, LeaveOptions));
+                break;
+
+            default:
+                Slate.Write(CornerWord, PagesPath, QuestionTitle, QuestionSubtitle);
+                Slate.SetKeys(choose, new MenuSlate.Key(Slate.BackKey, BackWord, LeaveConfirm));
+                break;
+        }
+    }
+
+    private string FilesSubtitle => _fileMode == FileMode.CopyFrom ? CopyFromTitle
+        : _fileMode == FileMode.CopyTo ? string.Format(CopyToTitle, _copyFrom)
+        : _fileMode == FileMode.Erase ? EraseTitle : PickTitle;
 
     private static void SetActive(GameObject go, bool active)
     {
@@ -565,14 +661,20 @@ public class MainMenu : MonoBehaviour
 
         RefreshFileParts(selected);
 
-        foreach (KeyValuePair<Button, string> pair in _labels)
+        foreach (KeyValuePair<Button, Line> pair in _labels)
         {
+            if (OnSlate(pair.Key))
+            {
+                Slate.WriteRow(pair.Key, pair.Value.Name, pair.Value.Value, pair.Value.Bar, pair.Key.gameObject == selected);
+                continue;
+            }
+
             TMP_Text label = pair.Key.GetComponentInChildren<TMP_Text>(true);
             if (label == null) continue;
 
             bool isSelected = pair.Key.gameObject == selected;
 
-            label.text = isSelected ? "> " + pair.Value : pair.Value;
+            label.text = isSelected ? "> " + pair.Value.OneText : pair.Value.OneText;
             label.color = isSelected ? dark : (pair.Key.interactable ? TextColor : dimmed);
         }
     }
@@ -658,14 +760,14 @@ public class MainMenu : MonoBehaviour
             case FileMode.CopyTo:
                 Sfx.Play(SfxType.MenuConfirm);
                 if (SaveFile.HasProgress(file))
-                    Ask("COPY FILE " + _copyFrom + " OVER FILE " + file + "?\nFILE " + file + " WILL BE LOST.", file, () => CopyTo(file));
+                    Ask(string.Format(CopyQuestion, _copyFrom, file), file, () => CopyTo(file));
                 else
                     CopyTo(file);
                 break;
 
             case FileMode.Erase:
                 Sfx.Play(SfxType.MenuConfirm);
-                Ask("ERASE FILE " + file + "?\nALL ITS PROGRESS WILL BE LOST.", file, () =>
+                Ask(string.Format(EraseQuestion, file), file, () =>
                 {
                     SaveFile.Erase(file);
                     SetFileMode(FileMode.Play, FileButton(file));
@@ -723,8 +825,8 @@ public class MainMenu : MonoBehaviour
             anyUsed |= used;
 
             FileRow.Data data = ReadFile(file, used, out skins[i]);
-            if (Row(i) != null) Row(i).Fill(file, data);
-            else SetRow(FileButtons[i], "FILE " + file + "   " + (used ? data.Percent + "%" : data.EmptyText));
+            if (Row(i) != null) Row(i).Fill(data);
+            else SetRow(FileButtons[i], data.Name, used ? data.Percent + "%" : data.EmptyText);
 
             if (FileButtons[i] != null)
                 FileButtons[i].interactable = picking || (_fileMode == FileMode.CopyTo ? file != _copyFrom : used);
@@ -739,9 +841,9 @@ public class MainMenu : MonoBehaviour
 
         if (picking)
         {
-            SetAction(CopyButton, MenuShapeGraphic.ShapeType.Copy, "COPY");
-            SetAction(EraseButton, MenuShapeGraphic.ShapeType.Trash, "ERASE");
-            SetAction(FilesOptionsButton, MenuShapeGraphic.ShapeType.Gear, "OPTIONS");
+            SetAction(CopyButton, MenuShapeGraphic.ShapeType.Copy, CopyWord);
+            SetAction(EraseButton, MenuShapeGraphic.ShapeType.Trash, EraseWord);
+            SetAction(FilesOptionsButton, MenuShapeGraphic.ShapeType.Gear, OptionsWord);
         }
 
         if (CopyButton != null) CopyButton.interactable = anyUsed;
@@ -750,9 +852,7 @@ public class MainMenu : MonoBehaviour
 
         if (FilesTitleText != null)
         {
-            FilesTitleText.text = _fileMode == FileMode.CopyFrom ? CopyFromTitle
-                : _fileMode == FileMode.CopyTo ? string.Format(CopyToTitle, _copyFrom)
-                : _fileMode == FileMode.Erase ? EraseTitle : PickTitle;
+            FilesTitleText.text = FilesSubtitle;
             FilesTitleText.color = AccentColor;
         }
 
@@ -769,7 +869,7 @@ public class MainMenu : MonoBehaviour
     private FileRow.Data ReadFile(int file, bool used, out Material skin)
     {
         skin = null;
-        FileRow.Data data = new FileRow.Data { Used = used, EmptyText = _fileMode == FileMode.Play ? NewGameText : EmptyText };
+        FileRow.Data data = new FileRow.Data { Name = string.Format(EntryName, file), Used = used, EmptyText = _fileMode == FileMode.Play ? NewGameText : EmptyText };
         if (!used) return data;
 
         // every script below reads this file, not the one being played
@@ -787,7 +887,7 @@ public class MainMenu : MonoBehaviour
     }
 
     // ---- the look of the files page ----
-    private bool HasRows => FileRows != null && FileRows.Length > 0;
+    private bool HasRows => Slate != null && FileRows != null && FileRows.Length > 0;
     private Color AccentColor => _fileMode == FileMode.Erase ? EraseColor : _fileMode == FileMode.Play ? TextColor : CopyColor;
 
     private void ShowBackdrop(bool show)
@@ -837,11 +937,11 @@ public class MainMenu : MonoBehaviour
 
         if (!FilesQuitButton.TryGetComponent(out FileActionButton action))
         {
-            SetRow(FilesQuitButton, quit ? "QUIT" : "CANCEL");
+            SetRow(FilesQuitButton, quit ? QuitWord : CancelWord);
             return;
         }
 
-        action.SetContent(quit ? MenuShapeGraphic.ShapeType.Power : MenuShapeGraphic.ShapeType.Cross, quit ? "QUIT" : "CANCEL");
+        action.SetContent(quit ? MenuShapeGraphic.ShapeType.Power : MenuShapeGraphic.ShapeType.Cross, quit ? QuitWord : CancelWord);
         RectTransform rect = (RectTransform)FilesQuitButton.transform;
         rect.anchoredPosition = new Vector2(quit ? _quitX : 0f, rect.anchoredPosition.y);
     }
@@ -857,17 +957,14 @@ public class MainMenu : MonoBehaviour
             if (FileButtons[i] == null || Row(i) == null) continue;
             bool isSelected = FileButtons[i].gameObject == selected;
             if (isSelected) chosen = i;
-            Row(i).Refresh(isSelected, FileButtons[i].interactable, TextColor, AccentColor,
-                           _fileMode == FileMode.CopyTo && i + 1 == _copyFrom);
+            Row(i).Refresh(isSelected, FileButtons[i].interactable, Slate, _fileMode == FileMode.CopyTo && i + 1 == _copyFrom);
         }
 
         if (Balls != null) Balls.Select(chosen);
 
-        Color dark = ScreenColor;
-        dark.a = 1f;
         foreach (Button button in new[] { CopyButton, EraseButton, FilesOptionsButton, FilesQuitButton })
             if (button != null && button.TryGetComponent(out FileActionButton action))
-                action.Refresh(button.gameObject == selected, button.interactable, TextColor, dark);
+                action.Refresh(button.gameObject == selected, button.interactable, Slate);
     }
 
     // web: COPY / ERASE / OPTIONS take the middle of the line, QUIT is not there
@@ -921,9 +1018,20 @@ public class MainMenu : MonoBehaviour
         StartCoroutine(DiveIntoHub());
     }
 
-    // the files go, the dark layer opens on the hub, then the title dives in
+    // the slate fades away over the black hub (or the old dark layer opens), then the title dives in
     private IEnumerator DiveIntoHub()
     {
+        if (Slate != null && Slate.IsOpen)
+        {
+            for (float t = 0f; t < BackdropOpenTime; t += Time.unscaledDeltaTime)
+            {
+                Slate.SetAlpha(1f - t / BackdropOpenTime);
+                yield return null;
+            }
+            if (Balls != null) Balls.Close();
+            Slate.Close();
+        }
+
         if (Backdrop != null && Backdrop.gameObject.activeSelf)
         {
             SetActive(FilesPage, false);
@@ -1002,22 +1110,36 @@ public class MainMenu : MonoBehaviour
     {
         _fullscreen = Screen.fullScreen;
 
-        SetRow(MasterButton, "MASTER VOLUME   " + GameSettings.Master);
-        SetRow(SfxButton, "SOUND EFFECTS   " + GameSettings.SfxVolume);
-        SetRow(MusicButton, "MUSIC   " + GameSettings.Music);
-        SetRow(FullscreenButton, GameSettings.FullscreenLabel(_fullscreen));
-        SetRow(TimerButton, "LEVEL TIMER   " + OnOff(GameSettings.ShowTimer));
-        SetRow(FlashButton, "FLASHING EFFECTS   " + OnOff(GameSettings.Flashes));
+        SetVolume(MasterButton, MasterWord, GameSettings.Master);
+        SetVolume(SfxButton, SfxWord, GameSettings.SfxVolume);
+        SetVolume(MusicButton, MusicWord, GameSettings.Music);
+        SetFullscreenRow();
+        SetRow(TimerButton, TimerWord, OnOff(GameSettings.ShowTimer));
+        SetRow(FlashButton, FlashWord, OnOff(GameSettings.Flashes));
 
         _shownSelection = null;   // forces the texts to be rewritten
         RefreshLabels();
     }
 
-    private static string OnOff(bool value) => value ? "ON" : "OFF";
+    private string OnOff(bool value) => value ? OnWord : OffWord;
 
-    private void SetRow(Button button, string label)
+    private void SetVolume(Button button, string label, int value)
     {
-        if (button != null) _labels[button] = label;
+        SetRow(button, label, value.ToString(), (float)value / GameSettings.MaxVolume);
+    }
+
+    // GameSettings gives the name and the value in one text, 3 spaces between them
+    private void SetFullscreenRow()
+    {
+        string label = GameSettings.FullscreenLabel(_fullscreen);
+        int cut = label.IndexOf("   ", System.StringComparison.Ordinal);
+        if (cut < 0) SetRow(FullscreenButton, label);
+        else SetRow(FullscreenButton, label.Substring(0, cut), label.Substring(cut + 3));
+    }
+
+    private void SetRow(Button button, string label, string value = "", float bar = -1f)
+    {
+        if (button != null) _labels[button] = new Line { Name = label, Value = value, Bar = bar };
     }
 
     private void ChangeOption(Button row, int step, bool wrap)
@@ -1038,7 +1160,7 @@ public class MainMenu : MonoBehaviour
         bool asked = _fullscreen;
         FillOptionsPage();
         _fullscreen = asked;
-        SetRow(FullscreenButton, GameSettings.FullscreenLabel(asked));
+        SetFullscreenRow();
         _shownSelection = null;
         RefreshLabels();
     }
