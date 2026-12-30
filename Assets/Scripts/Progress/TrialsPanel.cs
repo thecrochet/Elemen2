@@ -286,7 +286,7 @@ public class TrialsPanel : MonoBehaviour
             Trials.Progress p = _progress[index];
             int value = Mathf.Min(p.Value, p.Target);
             string state = _won[index] ? CompleteWord : string.Format(ProgressFormat, value, p.Target);
-            Rows[i].Write(trial.Name, string.Format(trial.Text, p.Target), state, _won[index] ? 1f : (float)value / p.Target, _won[index], this);
+            Rows[i].Write(trial.Name, Sentence(trial, p.Target), state, _won[index] ? 1f : (float)value / p.Target, _won[index], this);
         }
 
         bool longer = Lines > LinesShown;
@@ -299,6 +299,15 @@ public class TrialsPanel : MonoBehaviour
             ScrollHandle.anchoredPosition = new Vector2(0f, -(height - part) * _firstLine / (Lines - LinesShown));
         }
         ShowCursor();
+    }
+
+    // {0} = the number to reach, {1} = the name of the world, {2} = the name of its boss
+    private static string Sentence(TrialCatalog.Trial trial, int target)
+    {
+        // a race trial has no World of its own: the world of its race
+        WorldData world = trial.World != null ? trial.World : trial.Race != null ? trial.Race.World : null;
+
+        return string.Format(trial.Text, target, world != null ? world.Title : "", world != null ? world.BossName : "");
     }
 
     private void ShowCursor()

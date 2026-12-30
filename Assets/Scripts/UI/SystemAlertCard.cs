@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -40,6 +41,14 @@ public class SystemAlertCard : MonoBehaviour
 
     // how far the move stick must be pushed to count as "moving" (0 to 1)
     [Range(0.05f, 0.95f)] public float MoveDeadZone = 0.3f;
+
+    [Header("Words (optional)")]
+    [Tooltip("The world of this boss: the card writes the four texts from it when the level loads. Empty = the typed texts stay.")]
+    public WorldData World;
+    public TMP_Text SystemText;   // AlertLine
+    public TMP_Text TitleText;    // BossName
+    public TMP_Text SubText;      // BossLine1
+    public TMP_Text EscapeText;   // BossLine2
 
     [Header("Timing")]
     // seconds the card stays before it closes by itself
@@ -149,6 +158,9 @@ public class SystemAlertCard : MonoBehaviour
     {
         _group = GetComponent<CanvasGroup>();
 
+        // first: the texts must be there before anything measures them
+        WriteWords();
+
         // hidden until it opens (it never blocks clicks while hidden)
         _group.alpha = 0f;
         _group.blocksRaycasts = false;
@@ -172,6 +184,22 @@ public class SystemAlertCard : MonoBehaviour
             _backgroundMaterial.name = Background.material.name + " (card)";
             Background.material = _backgroundMaterial;
         }
+    }
+
+    private void WriteWords()
+    {
+        if (World == null) return;
+
+        Write(SystemText, World.AlertLine);
+        Write(TitleText, World.BossName);
+        Write(SubText, World.BossLine1);
+        Write(EscapeText, World.BossLine2);
+    }
+
+    // an empty field keeps the typed text
+    private static void Write(TMP_Text text, string value)
+    {
+        if (text != null && !string.IsNullOrEmpty(value)) text.text = value;
     }
 
     private void Start()

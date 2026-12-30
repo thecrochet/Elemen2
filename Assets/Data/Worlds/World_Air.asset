@@ -13,11 +13,17 @@ MonoBehaviour:
   m_Name: World_Air
   m_EditorClassIdentifier: Assembly-CSharp::WorldData
   AlertLine: SYSTEM ALERT // 003
-  Title: FAN
-  Subtitle: DUST
-  StatusLine: CONGESTED
-  Folder: C:\AIR
+  Title: COOLING SYSTEM
+  PlaceName: VENTSHAFT
+  Subtitle: AIRFLOW BLOCKED
+  UnlockLine: AIR DUCTS ONLINE
+  StatusLine: 'EXHAUST SPEED: MAXIMUM'
+  Folder: C:\VENTSHAFT
   Color: {r: 0.8117647, g: 0.8784314, b: 1, a: 1}
+  BossName: FAN.DRV
+  BossLine1: FOREIGN DEBRIS DETECTED
+  BossLine2: EXECUTING EXHAUST CYCLE
   LevelCount: 20
   ScenePrefix: W3_L
   LevelNames: []
+  Atoms: []

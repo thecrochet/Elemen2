@@ -13,11 +13,17 @@ MonoBehaviour:
   m_Name: World_Earrth
   m_EditorClassIdentifier: Assembly-CSharp::WorldData
   AlertLine: SYSTEM ALERT // 002
-  Title: DEFENDER
-  Subtitle: VIRUS
-  StatusLine: DETECTED
-  Folder: C:\EARTH
+  Title: FIREWALL
+  PlaceName: HARDDRIVE
+  Subtitle: VIRUS DETECTED
+  UnlockLine: DRIVE MOUNTED
+  StatusLine: 'THREAT LEVEL: SEVERE'
+  Folder: C:\HARDDRIVE
   Color: {r: 0.3019608, g: 1, b: 0.43137255, a: 1}
+  BossName: DEFENDER.BIN
+  BossLine1: VIRUS IDENTIFIED
+  BossLine2: QUARANTINE IN PROGRESS
   LevelCount: 20
   ScenePrefix: W2_L
   LevelNames: []
+  Atoms: []

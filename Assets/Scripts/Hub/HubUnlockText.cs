@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// HubUnlockText: the card of an unlock shot (left third of the screen): world Title (big, world colour), UnlockLine, Subtitle.
+// HubUnlockText: the card of an unlock shot (left third of the screen): world PlaceName (big, world colour), UnlockLine, Subtitle.
 // The texts come from the WorldData: nothing is typed in the code. Same family as the level list: Montserrat Bold / Medium
 // and ShareTechMono with their soft glow (no black outline), thin corner brackets, a soft dark band behind it.
 // It types itself fast, stays, then fades out. Flashes OFF: no flicker, only soft fades (it never flickers anyway).
@@ -34,7 +34,7 @@ public class HubUnlockText : MonoBehaviour
     [Range(0f, 1f)] public float BandAlpha = 0.55f;
     [Tooltip("Alpha of the brackets and lines.")]
     [Range(0f, 1f)] public float AccentAlpha = 0.8f;
-    [Tooltip("Colour of the UnlockLine and Subtitle (the Title takes the world colour).")]
+    [Tooltip("Colour of the UnlockLine and Subtitle (the big name takes the world colour).")]
     public Color Ink = new Color(0.92f, 0.95f, 1f, 1f);
 
     public bool IsShown => _state != 0;
@@ -57,7 +57,7 @@ public class HubUnlockText : MonoBehaviour
 
         Color color = world.Color;
         color.a = 1f;
-        Set(Title, world.Title, color, out _titleCount);
+        Set(Title, string.IsNullOrEmpty(world.PlaceName) ? world.Title : world.PlaceName, color, out _titleCount);
         Set(Line, world.UnlockLine, Ink, out _lineCount);
         Set(Subtitle, world.Subtitle, Ink, out _subCount);
 

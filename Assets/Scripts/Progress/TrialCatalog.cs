@@ -31,14 +31,14 @@ public class TrialCatalog : ScriptableObject
         [Tooltip("Unique, never change it: it is saved under Trial_<Id>.")]
         public string Id = "new_trial";
         public string Name = "NEW TRIAL";
-        [Tooltip("{0} = the number to reach.")]
+        [Tooltip("{0} = the number to reach, {1} = the world name, {2} = its boss name (World, or the world of Race).")]
         [TextArea(1, 2)] public string Text = "";
         public TrialKind Kind;
         [Tooltip("The number to reach. 0 = everything there is (all the chips of the world, all the diamonds...).")]
         [Min(0)] public int Target = 1;
 
         [Header("Only for the kinds that need it")]
-        [Tooltip("World Chips, Clean Level.")]
+        [Tooltip("World Chips, Clean Level. Also any kind whose Text uses {1} or {2}.")]
         public WorldData World;
         [Tooltip("Clean Level: 1 = the first level of the world.")]
         [Min(1)] public int Level = 1;

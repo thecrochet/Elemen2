@@ -923,7 +923,7 @@ public class HubRace : MonoBehaviour
         _cardInputAt = 0f;
         _frozen = true;
         Time.timeScale = 0f;
-        Hud.Card.Show("RACE // " + _data.Id, _data.RaceName, header, labels, values, _data.HasBest, options, keys);
+        Hud.Card.Show("RACE // " + (_data.World != null ? _data.World.Title : _data.Id), _data.RaceName, header, labels, values, _data.HasBest, options, keys);
         Sfx.Play(SfxType.MenuOpen);
     }
 

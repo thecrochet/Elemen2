@@ -943,7 +943,16 @@ public class CabinetMenu : MonoBehaviour
                                + (note != null ? note.Title : "NO TEXT YET");
         else
             PreviewText.text = file + " [CORRUPTED]\n"
-                               + (note != null ? "LOCATION: " + note.HiddenIn.ToString().ToUpperInvariant() : "LOCATION: ?");
+                               + (note != null ? "LOCATION: " + PlaceLabel(note.HiddenIn) : "LOCATION: ?");
+    }
+
+    // the Worlds list is in the order of the enum, after Hub (Fire, Earth, Air, Water)
+    private string PlaceLabel(NoteLibrary.Place place)
+    {
+        int index = (int)place - 1;
+        WorldData data = Worlds != null && index >= 0 && index < Worlds.Length ? Worlds[index].Data : null;
+
+        return data != null && !string.IsNullOrEmpty(data.PlaceName) ? data.PlaceName : place.ToString().ToUpperInvariant();
     }
 
     private void OpenNote(int number)

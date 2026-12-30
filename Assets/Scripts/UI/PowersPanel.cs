@@ -73,7 +73,7 @@ public class PowersPanel : MonoBehaviour
         new Power { Type = PowerUpType.Earth,  Name = "SEISMIC DROP",  Description = "GROUND POUND",        Accent = new Color(0.8f, 0.5f, 0.25f), HubLockId = "Earth" },
         new Power { Type = PowerUpType.Air,    Name = "VORTEX LIFT",   Description = "DOUBLE JUMP + GLIDE", Accent = new Color(0.8f, 0.95f, 1f),  HubLockId = "Air" },
         new Power { Type = PowerUpType.Water,  Name = "OSMOTIC SHIFT", Description = "GRAVITY INVERSION",   Accent = new Color(0.3f, 0.85f, 1f),  HubLockId = "Water" },
-        new Power { Type = PowerUpType.Aether, Name = "AETHER",        Description = "UNKNOWN",             Accent = new Color(0.6f, 0.2f, 1f) }
+        new Power { Type = PowerUpType.Aether, Name = "TEMPORAL REFLUX", Description = "REWIND BEFORE DEATH", Accent = new Color(0.6f, 0.2f, 1f) }
     };
 
     [Header("Locked rows")]

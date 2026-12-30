@@ -29,11 +29,11 @@ MonoBehaviour:
     Race: {fileID: 0}
     Power: 4
   - Id: firewall_down
-    Name: FIREWALL DOWN
-    Text: Beat the Fire boss
+    Name: COOLED DOWN
+    Text: Beat {2}
     Kind: 1
     Target: 1
-    World: {fileID: 0}
+    World: {fileID: 11400000, guid: 22d602f3ca1476f489e1be839dadd7af, type: 2}
     Level: 1
     Race: {fileID: 0}
     Power: 0
@@ -48,7 +48,7 @@ MonoBehaviour:
     Power: 4
   - Id: full_speed
     Name: FULL SPEED
-    Text: Get all {0} chips of World 1
+    Text: Get all {0} chips of {1}
     Kind: 3
     Target: 0
     World: {fileID: 11400000, guid: 22d602f3ca1476f489e1be839dadd7af, type: 2}
@@ -75,7 +75,7 @@ MonoBehaviour:
     Power: 4
   - Id: exhausted
     Name: EXHAUSTED
-    Text: Win the Fire race
+    Text: Win the {1} race
     Kind: 6
     Target: 1
     World: {fileID: 0}
@@ -111,7 +111,7 @@ MonoBehaviour:
     Power: 4
   - Id: cold_blooded
     Name: COLD BLOODED
-    Text: Beat the Fire boss without dying
+    Text: Beat {2} without dying
     Kind: 10
     Target: 1
     World: {fileID: 11400000, guid: 22d602f3ca1476f489e1be839dadd7af, type: 2}

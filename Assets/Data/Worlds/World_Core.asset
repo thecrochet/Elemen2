@@ -13,11 +13,17 @@ MonoBehaviour:
   m_Name: World_Core
   m_EditorClassIdentifier: Assembly-CSharp::WorldData
   AlertLine: SYSTEM ALERT // 005
-  Title: BSOD
+  Title: KERNEL ERROR
+  PlaceName: CPU
   Subtitle: FATAL SYSTEM ERROR
-  StatusLine: SYSTEM HALTED
-  Folder: C:\AETHER
+  UnlockLine: CORE UNLOCKED
+  StatusLine: AUTODESTRUCT SEQUENCE ENGAGED
+  Folder: C:\CPU
   Color: {r: 0.65, g: 0.35, b: 1, a: 1}
+  BossName: BSOD.SYS
+  BossLine1: FATAL ERROR SHUTDOWN
+  BossLine2: T-MINUS 3:00
   LevelCount: 1
   ScenePrefix: BSOD_L
   LevelNames: []
+  Atoms: []

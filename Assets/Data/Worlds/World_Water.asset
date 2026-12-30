@@ -13,11 +13,17 @@ MonoBehaviour:
   m_Name: World_Water
   m_EditorClassIdentifier: Assembly-CSharp::WorldData
   AlertLine: SYSTEM ALERT // 004
-  Title: CACHE PURGE
-  Subtitle: OVERLOAD
-  StatusLine: CLOGGED
-  Folder: C:\WATER
+  Title: CACHE CLEAR
+  PlaceName: MEMORY
+  Subtitle: MEMORY OVERFLOW
+  UnlockLine: BUFFER ALLOCATED
+  StatusLine: 'FLUSH STATUS: IMMINENT'
+  Folder: C:\MEMORY
   Color: {r: 0.3019608, g: 0.6509804, b: 1, a: 1}
+  BossName: PURGE.BAT
+  BossLine1: DELETING TEMP FILES
+  BossLine2: EVACUATION IRREVERSIBLE
   LevelCount: 20
   ScenePrefix: W4_L
   LevelNames: []
+  Atoms: []

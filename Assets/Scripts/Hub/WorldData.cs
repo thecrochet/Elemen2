@@ -17,13 +17,24 @@ public class WorldData : ScriptableObject
 
     [Header("Screen text")]
     public string AlertLine = "SYSTEM ALERT // 001";
-    public string Title = "OVERHEAT";
+    [Tooltip("The name of the WORLD only: level list, Sectors, race card, trials. The place and the boss have their own fields.")]
+    public string Title = "MELTDOWN";
+    [Tooltip("The name of the place: big on the card shown when the world opens in the hub, and on a lost note of the Archive. Empty = Title.")]
+    public string PlaceName = "";
     public string Subtitle = "THERMAL PROTECTION FAILURE";
     [Tooltip("The middle line of the card shown when this world opens in the hub (between Title and Subtitle).")]
     public string UnlockLine = "SYSTEM ACTIVATED";
     public string StatusLine = "PROCESS STATUS: CRITICAL";
-    public string Folder = "C:\\FIRE";
+    public string Folder = "C:\\HEATSINK";
     public Color Color = new Color(1f, 0.45f, 0.25f);
+
+    [Header("Boss (alert card, trials)")]
+    [Tooltip("Empty = the alert card keeps the title typed on it.")]
+    public string BossName = "";
+    [Tooltip("The line under the boss name on the alert card. Empty = the text typed on the card.")]
+    public string BossLine1 = "";
+    [Tooltip("The blinking line of the alert card. Empty = the text typed on the card.")]
+    public string BossLine2 = "";
 
     [Header("Levels")]
     [Min(1)] public int LevelCount = 20;

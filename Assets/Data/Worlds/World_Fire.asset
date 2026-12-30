@@ -13,11 +13,16 @@ MonoBehaviour:
   m_Name: World_Fire
   m_EditorClassIdentifier: Assembly-CSharp::WorldData
   AlertLine: SYSTEM ALERT // 001
-  Title: OVERHEAT
+  Title: MELTDOWN
+  PlaceName: HEATSINK
   Subtitle: THERMAL PROTECTION FAILURE
+  UnlockLine: SYSTEM ACTIVATED
   StatusLine: 'PROCESS STATUS: CRITICAL'
-  Folder: C:\FIRE
+  Folder: C:\HEATSINK
   Color: {r: 1, g: 0.45, b: 0.25, a: 1}
+  BossName: OVERHEAT.EXE
+  BossLine1: HEAT WAVE ARMED
+  BossLine2: ENGAGING ESCAPE SEQUENCE
   LevelCount: 16
   ScenePrefix: W1_L
   LevelNames: []
