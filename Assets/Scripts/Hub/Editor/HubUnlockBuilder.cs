@@ -287,7 +287,10 @@ public static class HubUnlockBuilder
         var tinted = new List<Graphic>();
         tinted.AddRange(Brackets(rect, 36f, 2f));
 
-        TMP_Text titleText = Text("Title", rect, new Vector2(36f, 52f), new Vector2(560f, 110f), links.Title, 96f);
+        TMP_Text titleText = Text("Title", rect, new Vector2(36f, 52f), new Vector2(560f, 122f), links.Title, 96f);
+        titleText.enableAutoSizing = true;
+        titleText.fontSizeMin = 40f;
+        titleText.fontSizeMax = 96f;
         titleText.fontSharedMaterial = links.TitleGlow;
         Image rule = Graphic<Image>("Rule", rect, new Vector2(36f, -6f), new Vector2(420f, 2f));
         rule.rectTransform.pivot = new Vector2(0f, 0.5f);

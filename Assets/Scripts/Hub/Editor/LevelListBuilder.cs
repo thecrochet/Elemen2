@@ -231,7 +231,10 @@ public static class LevelListBuilder
         terminal.AlertText.text = "SYSTEM ALERT // 001";
         Line("AlertLine", root, new Vector2(Left, 432f), new Vector2(110f, 3f), 1f);
 
-        terminal.TitleText = Text("Title", root, new Vector2(Left - 4f, 375f), new Vector2(1300f, 100f), s_title, 88f, TextAlignmentOptions.Left);
+        terminal.TitleText = Text("Title", root, new Vector2(Left - 4f, 375f), new Vector2(1300f, 112f), s_title, 88f, TextAlignmentOptions.Left);
+        terminal.TitleText.enableAutoSizing = true;
+        terminal.TitleText.fontSizeMin = 40f;
+        terminal.TitleText.fontSizeMax = 88f;
         terminal.TitleText.fontSharedMaterial = s_titleGlow;
         terminal.TitleText.characterSpacing = 40f;
         terminal.TitleText.text = "OVERHEAT";
@@ -320,6 +323,9 @@ public static class LevelListBuilder
         band.color = new Color(0f, 0f, 0f, 0.75f);
 
         TMP_Text title = Text("Title", rect, new Vector2(-700f, 0f), new Vector2(1400f, 110f), s_title, 84f, TextAlignmentOptions.Center, Ink);
+        title.enableAutoSizing = true;
+        title.fontSizeMin = 40f;
+        title.fontSizeMax = 84f;
         title.fontSharedMaterial = s_titleGlow;
         title.characterSpacing = 40f;
         title.text = "OVERHEAT";
