@@ -14,6 +14,7 @@
 // v5 - BALL GLOW
 //   The ball lights the blocks near it, in the color of its skin. The BallGlow script (on the Player) sends the numbers,
 //   BallGlow.hlsl (same folder) does the math. Set "Ball Glow" to 0 on a material that must ignore the ball (hazards).
+//   Only the faces turned toward the ball get light, and nothing under the floor the ball is on.
 //
 // v4 - SHAPES USE THE SAME MATERIAL AS THE BLOCKS (slopes, hexagon pads, pyramids...)
 //   A mesh built by the NeonShapeMesh script carries a hidden "I am a shape" mark (in its 4th UV channel).
@@ -427,7 +428,7 @@ Shader "Elemento/NeonGrid"
                 col += _EdgeColor.rgb * (music * _MusicFaces * 0.15 * depthDim);
 
                 // 10c) the light of the ball: soft on the faces, stronger on the lines (0 on props and on materials with Ball Glow = 0)
-                float3 ballGlow = BallGlow(IN.posWS, core + halo, _BallGlow * (1.0 - _LightGroup)) * depthDim;
+                float3 ballGlow = BallGlow(IN.posWS, IN.normalWS, core + halo, _BallGlow * (1.0 - _LightGroup)) * depthDim;
                 col += ballGlow;
 
                 // 11) Far objects melt into the black void

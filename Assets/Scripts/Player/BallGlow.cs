@@ -3,6 +3,8 @@ using UnityEngine;
 // The ball LIGHTS the blocks near it, in the color of the skin it wears (shop skins and element skins).
 // The glow grows as the ball gets close to a floor, a wall or a ceiling, and leaves a short trail of light at high speed.
 //
+// Only the faces turned toward the ball get light, and the floor under the ball stops it (nothing shines below).
+//
 // It is not a real Light: this script sends the ball's place and color to the block shaders
 // (Elemento/NeonGrid and Elemento/NeonGridHeatMelt), and each pixel works out its own light. Very cheap, also on the Web.
 //
@@ -30,6 +32,13 @@ public class BallGlow : MonoBehaviour
     [Tooltip("Multiplies Strength in the dark scenes (tutorial, dark hub, celebrations). They already have their own halo.")]
     [Range(0f, 2f)] public float DarkSceneStrength = 0.6f;
 
+    [Header("Where the light goes")]
+    [Tooltip("1 = only the surfaces that face the ball, and nothing under the floor it is on. 0 = everything around it, even behind and below (the old look).")]
+    [Range(0f, 1f)] public float SurfaceFocus = 1f;
+
+    [Tooltip("What counts as a floor that stops the light. Triggers and the ball itself are always ignored.")]
+    public LayerMask FloorLayers = ~0;
+
     [Header("Trail of light")]
     [Tooltip("Seconds the light stays behind the ball. Slow = almost nothing, dash = a streak. 0 = no trail.")]
     [Range(0f, 0.4f)] public float TrailTime = 0.08f;
@@ -53,13 +62,21 @@ public class BallGlow : MonoBehaviour
 
     private static readonly int GlowId = Shader.PropertyToID("_ElementoBallGlow");
     private static readonly int TailId = Shader.PropertyToID("_ElementoBallGlowTail");
+    private static readonly int FloorId = Shader.PropertyToID("_ElementoBallGlowFloor");
     private static readonly int LinesId = Shader.PropertyToID("_ElementoBallGlowLines");
     private static readonly int FacesId = Shader.PropertyToID("_ElementoBallGlowFaces");
     private static readonly int DarkId = Shader.PropertyToID("_ElementoDark");
 
     private const float TeleportDistance = 5f;   // a bigger jump in one frame is a respawn or a portal, not a movement
 
+    private const float FloorBlendTime = 0.06f;  // seconds to go from one floor to the next, so the light never pops at a ledge
+
+    private static readonly RaycastHit[] FloorHits = new RaycastHit[8];
+
     private BallVisuals _visuals;
+    private Collider _ownCollider;    // the ball's own collider, never a floor
+    private Vector3 _floorNormal = Vector3.up;
+    private float _floorPlace;        // the floor is every point where Dot(point, _floorNormal) = _floorPlace
     private Material _readSkin;       // the skin _skinColor was read from
     private Vector3 _skinColor;       // plain numbers (linear), brightest channel = 1
     private Vector3 _color;           // the color shown now, on its way to _skinColor
@@ -79,6 +96,7 @@ public class BallGlow : MonoBehaviour
     private void Awake()
     {
         _visuals = GetComponent<BallVisuals>();
+        _ownCollider = GetComponentInParent<Collider>();
 
         if (_visuals.BallRenderer == null || _visuals.BallMesh == null)
         {
@@ -124,6 +142,7 @@ public class BallGlow : MonoBehaviour
         _started = true;
 
         ReadSkin(WornSkin());
+        FindFloor(ball, restart, dt);
 
         if (restart)
         {
@@ -137,6 +156,40 @@ public class BallGlow : MonoBehaviour
         _tail = ball + Vector3.ClampMagnitude(_tail - ball, TrailMaxLength);
 
         _color = Vector3.Lerp(_color, _skinColor, 1f - Mathf.Exp(-ColorBlendSpeed * dt));
+    }
+
+    // the surface right under the ball: the light stops there
+    private void FindFloor(Vector3 ball, bool restart, float dt)
+    {
+        if (SurfaceFocus <= 0f) return;
+
+        // no floor in reach = a floor too far away to matter
+        Vector3 normal = Vector3.up;
+        float gap = Radius + 1f;
+        float nearest = Radius + 1f;
+
+        int count = Physics.RaycastNonAlloc(ball, Vector3.down, FloorHits, nearest, FloorLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = FloorHits[i];
+            if (hit.collider == _ownCollider || hit.distance >= nearest) continue;
+
+            nearest = hit.distance;
+            normal = hit.normal;
+            gap = Vector3.Dot(ball - hit.point, hit.normal);
+        }
+
+        if (!restart)
+        {
+            // compare with the last floor seen from HERE: on the same floor nothing changes, even at full speed
+            float blend = 1f - Mathf.Exp(-dt / FloorBlendTime);
+            float lastGap = Mathf.Min(Vector3.Dot(ball, _floorNormal) - _floorPlace, Radius + 1f);
+            gap = Mathf.Lerp(lastGap, gap, blend);
+            normal = Vector3.Slerp(_floorNormal, normal, blend).normalized;
+        }
+
+        _floorNormal = normal;
+        _floorPlace = Vector3.Dot(ball, normal) - gap;
     }
 
     // the skin you SEE: the shell when the Shell style shows one, otherwise the ball
@@ -185,7 +238,8 @@ public class BallGlow : MonoBehaviour
         Vector3 faces = _color * (FaceLight * power);
 
         Shader.SetGlobalVector(GlowId, new Vector4(_ball.x, _ball.y, _ball.z, Radius));
-        Shader.SetGlobalVector(TailId, _tail);
+        Shader.SetGlobalVector(TailId, new Vector4(_tail.x, _tail.y, _tail.z, SurfaceFocus));
+        Shader.SetGlobalVector(FloorId, new Vector4(_floorNormal.x, _floorNormal.y, _floorNormal.z, _floorPlace));
         Shader.SetGlobalVector(LinesId, lines);
         Shader.SetGlobalVector(FacesId, new Vector4(faces.x, faces.y, faces.z, 1f));
     }

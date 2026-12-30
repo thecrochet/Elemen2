@@ -1,13 +1,14 @@
 # CURRENT_TASK: One look for every menu, and a hub that wakes up (Claude Code)
 
 Mode: claude-code-build
-Four steps, M1, M2, M3, M4, ONE PER SESSION. The user confirms the step in the chat. Do only that step, report, stop.
+**M1 is DONE, except its light effect: do not run M1 again. Next = M1B**, on the branch `title-uniformity` (34dc5fa), then M2, M3, M4.
+Steps M1, M1B, M2, M3, M4, ONE PER SESSION. The user confirms the step in the chat. Do only that step, report, stop.
 Start from a `main` that holds the branch `menu-titles-bosses` (the new names, step N1, done) and the corrected `HubPortal.cs`: it must contain `IsTravelling`, `MarkReached` AND `DemoEndCard.TakesPortal`. If one is missing, stop and say so.
 World, place and boss names come from `WorldData` (`Title`, `PlaceName`, `BossName`, `Folder`), never typed. The menus already say EKA-87, the 6th power is TEMPORAL REFLUX: keep both.
 Written by reading `menu-titles-bosses` at 6d54794 (Dec 30), never tested in Unity. If the project disagrees with this file, trust the project and say so.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
-Pictures to match, in `AI_CONTEXT/hub_refs/`: `menu_1_title.png`, `menu_2_files.png`, `menu_3_main.png`, `menu_4_powers.png`, `menu_5_options.png`, `menu_6_wake_up.png`, `menu_7_sectors_fire.png`, `menu_7b_sectors_earth.png`, `menu_8_level_list.png`. They show the look and the order. The numbers in them are examples. In `menu_6` and `menu_8` the hub is only a sketch: the light matters, not the shapes.
+Pictures to match, in `AI_CONTEXT/hub_refs/`: `menu_1_title.png`, `menu_2_files.png`, `menu_3_main.png`, `menu_4_powers.png`, `menu_5_options.png`, `menu_6b_grid_reveal.png` (it replaces `menu_6_wake_up.png`), `menu_7_sectors_fire.png`, `menu_7b_sectors_earth.png`, `menu_8_level_list.png`. They show the look and the order. The numbers in them are examples. In `menu_6` and `menu_8` the hub is only a sketch: the light matters, not the shapes.
 `[USER]` = decided. `[DEFAULT]` = proposed: ask the user about every one of the step before you start.
 
 ## Why (from the user, Dec 29)
@@ -62,7 +63,7 @@ Why it is lit today: `HubLightDirector > Title Minimum Alive` 0.35 (`HubDark.pre
 - Check what reads `IsRevealed` or `ShowOnReveal` directly and may still shine: portals, CPU faces, race hatch, travel rings, aurora, motes, signs, shop, diamonds. Nothing may be brighter than a faint outline.
 - Goal: at first look the screen is black with a title. The shapes are only guessed.
 
-## 2. Waking up
+## 2. Waking up (REPLACED by step M1B: do not build this)
 Only when the player goes in from the title: `TitleScreen.Dive`, which is also used after another file was chosen (`RequestDive`).
 | Time | What happens |
 |---|---|
@@ -85,10 +86,10 @@ Only when the player goes in from the title: `TitleScreen.Dive`, which is also u
 
 ## 4. The files
 - [USER] A save is an ENTRY. Title `SAVES // SELECT AN ENTRY`, rows `ENTRY 1`, `COPY WHICH ENTRY?`, `COPY ENTRY 1 TO...`, `ERASE WHICH ENTRY?`, the questions, `ENTRY_01 CORRUPTED. BACKUP RESTORED.` Some of these words are typed in `MainMenu.cs` and `FileRow.cs`: make them fields.
-- Full slate, opaque: neither the hub nor the logo behind it (`Menu Title Strength` is 0.35 today, it goes to 0). This replaces the older choice "EKA-87 stays behind, fainter". `FilesBackdrop` is not needed any more.
+- (CHANGED by M1B: the hub now shows faintly through) Full slate, opaque: neither the hub nor the logo behind it (`Menu Title Strength` is 0.35 today, it goes to 0). This replaces the older choice "EKA-87 stays behind, fainter". `FilesBackdrop` is not needed any more.
 - Same rows as today (ball with its skin, bar, %, chips, diamonds, atoms, `NEW GAME`), same buttons WITH their icons. Diamonds are always losanges, atoms white.
 - Erasing stays red and copying stays amber: title, selected row, tint. The messages about a restored file keep their place.
-- `OPTIONS` and the question page of the title get the same slate. Path: `C:\EKA-87`.
+- `OPTIONS` and the question page of the title get the same slate. Corners: `EKA-87` left; right `C:\SAVES` on the saves page, `C:\EKA-87` on the options and question pages.
 
 ## Files you may touch
 `HubLightDirector.cs`, `HubSocketGlow.cs`, `HubBgQuadrantGlow.cs`, `TitleScreen.cs`, `TitleFrame.cs`, `TitleLayout.cs`, `TitleTrace.cs`, `TitleReveal.cs`, `MainMenu.cs`, `FileRow.cs`, `FileActionButton.cs`, `ElementoFileSlotsBuilder.cs`, `TitleFrame.shader` (the one in `Shaders/Title`), the materials of `Materials/Title`, `HubDark.prefab`, `TitleScreen 1.prefab`, `W0_Tutorial.unity` (title texts only).
@@ -102,6 +103,75 @@ The Options lines made at Play by `StickSensitivityRow`, `VibrationRow` and `Cam
 4. SAVE & RETURN TO MENU from a level, then in again. Back from a level: lit at once.
 5. Copy, erase, cancel, damaged file message, web build (no QUIT): nothing cut.
 6. 16:9, 16:10, 3:2. Frame time during the wake-up with all worlds open, against today. Console: 0 new errors or warnings.
+
+---------------------------------------------------------------------------------------------------
+# STEP M1B: the ball reveals the hub
+
+## Why
+M1 lights the lobby, then fades the worlds up one by one. The user wanted something else: "dark, ball initialize, world awakes and is revealed by light". [USER] A circle of light bursts out of the ball and uncovers the hub: the ground grid first, then the blocks. It replaces the slow rise and the turns of M1. The dark hub behind the title stays.
+Picture: `menu_6b_grid_reveal.png`, 8 moments of the entry from the title (0, 0.25, 0.55, 0.85, 1.2, 1.6, 2.4 and 3.6 s). The hub in it is a sketch, the light, the camera and the order are what matters.
+
+## A. Entering from the title: ONE CONTINUOUS SHOT, 3.6 s [USER]
+| Time | What happens |
+|---|---|
+| 0 | An entry is chosen. The camera starts to move at once |
+| 0 to 1.0 | It flies THROUGH the window: the whole page grows around it, texts and boxes get thinner as they come close, the frame leaves by the edges of the screen. Behind it: the faint hub, always there |
+| 0.2 to 1.0 | [USER] The ball appears in the dark hub, far ahead, in the middle of the window, with sparks around it. The small ball on the row does not move: it fades with the page |
+| to 1.15 | The camera comes down to the ball |
+| 1.15 | BURST, when the camera is close: the circle leaves the ball |
+| 1.15 to 3.2 | Without stopping, the camera goes back up to the gameplay view. The circle runs on the ground, slow at first, then faster: the lobby, then the worlds |
+| 3.2 | The camera lands: the player has control [USER]. If the landing time changes, control follows it |
+| 3.6 | The last far blocks are lit |
+- **NO fade to black, no cut, no jump, at any moment [USER].** The user liked the old dive and the end of the tutorial because they feel like one long take: keep that feeling. The screen is dark because the hub is dark, never because a black layer covers it.
+- **[USER] The hub is ALWAYS there behind the menu, even if faintly lit**: title, saves, options, question page, and during the whole flight. One hub, one light, from the title to the burst: no dip to black in between. This replaces "Full slate, opaque" of M1. The logo stays hidden behind the pages.
+  - Faint = the shapes of the lobby and of the worlds can be recognized, but the page is read first. Same look with 0, 2 or 5 worlds open. [USER] He chose the DARKEST of the 3 versions shown: the hub is barely there, seen on a second look, but never gone. Match the first pictures of `menu_6b`. Start from `HubLightDirector > Title Lobby` around 0.17 (0.3 today) and `Title Background` 0.05; if the far worlds are completely invisible, add one field for them.
+  - The slate lets it through: a new field on `MenuSlate`, `Screen Opacity`, sent to its own copy of the material (`_ScreenAlpha`, 0.996 today). Start around 0.35 for the title menu, default 0.996 for any other slate. NEVER change `M_UI_Iso_Slate` itself: the shop and the periodic table use it. The rows not selected (`Row Back`, alpha 0.85) also become lighter, around 0.4.
+  - Every text must stay easy to read over it. If not, make the hub fainter, not the page darker.
+- The camera path is one smooth curve (down, then up): no stop between the two halves, no sudden change of direction or speed.
+- What is left of the slate's background thins out with its texts and boxes, while they grow with the frame (`TitleFrame.SetPass`).
+- No skip [USER].
+
+**The three ways in**
+1. Same entry as the loaded hub: as above.
+2. Another entry (`RequestDive`): the hub must load again. Today it fades to black. Instead, freeze the last picture of the saves page on the screen during the load, the way `TitleReveal` does (`Freeze`, `Frozen`, `DontDestroyOnLoad`, wait for smooth frames), then start the same shot from it. The faint hub is in that picture too: the hub loaded under it must have the same light and the same view, so that the change is not seen. The music must not be cut harder than today. Measure how long the picture stays still.
+3. End of the tutorial: keep its shot exactly as it is up to the hand-over, then the same dive. No fade added.
+A NEW entry goes to the tutorial: unchanged.
+
+## B. Back from a level: short version, about 1.3 s [USER]
+- The hub opens with the same faint light as behind the menu, the ball is already there at its return point, whole. The burst starts at once from the ball, normal camera, the circle about 3 times faster.
+- [USER] Light first, THEN the level list opens (`HubArrival`, `ReopenLevelSelect`). The ball cannot move and the menu cannot open until then. Nothing may be left locked if the scene changes in the middle.
+- NOT after a fall into the void, a hub race, the shop, a travel ring or a travel between portals.
+- Other things that may start at an arrival (white fade of `HubFadeIn`, a world opening cinematic, a trial card, the demo end card): the reveal must never play over them. Say in the plan what happens in each case.
+
+## C. The circle
+- **Grid first, then blocks [USER].** At the front of the circle, the grid lines of the floors appear. The outlines and faces of the blocks appear a bit behind it (about 16 to 26 u on the sketch).
+- What is behind the front has its real light AT ONCE: no slow rise, no turn, no waiting. Discovered worlds simply light up when the circle reaches them.
+- **Closed worlds [USER]:** glimpsed while the bright front passes, then dark again as today. Faint: a promise, not a view.
+- Colour: the cyan of the menus (#8FE3FF family) [USER]. One value.
+- Sound: `SfxType.PowerOnWave`, reused, clearly quieter than in the ceremony, even quieter in the short version [USER]. `Sfx.Play` has no volume today: find the cleanest small way and say it. Check that it does not shake the camera (`CameraShake.OnSound`).
+- Flashes off: no burst flash and no bright front, only a soft edge that uncovers the hub. Same duration.
+
+## How (a suggestion, find better if you can)
+- `NeonGrid.shader` already has the wave of the ceremony (`_ElementoWave`, `PowerOnWave.cs`). It cannot be used as it is: it ADDS light, so it would light the closed worlds too, for good. What is needed is a MASK: outside the circle the faint light of the menu, unchanged, inside it the real light of the hub, plus the front.
+- So at the burst every world can take its real state in one go (zone light, `ShowOnReveal`, background), hidden by the mask, and the circle does the rest. This should remove most of the turn code of M1.
+- What has no zone light (rings, signs, portals, shop, diamonds...) is given back when the circle reaches its position, with the blocks.
+- Lava, motes, aurora, background props, ball glow: outside the circle nothing may be brighter than it was behind the menu.
+- The mask only exists in the hub, only during the reveal. Off = the shader gives exactly the picture of today, in the hub, in the levels, in the tutorial. The ceremony wave, the hub race and MarketingCam do not change.
+- Turns of M1 that nothing uses any more (`FirstWorldTime`, `WorldGap`, `WorldOrder`, `WakeFlash`...): remove the fields and the code. The user tuned them for the old version, the values are not needed.
+- Camera fields on `TitleScreen` (how close it comes, time of the lowest point, landing time). Fields on `HubLightDirector`, with tooltips: time of the burst, length of the reveal, speed-up, delay of the blocks, front length and strength, colour, strength of the glimpse, volume, and the same for the short version. A context menu "Test reveal (long / short)" in Play mode, to tune it without going through the title.
+
+## Files you may touch
+`HubLightDirector.cs`, `HubSocketGlow.cs`, `HubBgQuadrantGlow.cs`, `HubArrival.cs`, `HubMotes.cs`, `HubAurora.cs`, `TitleScreen.cs`, `TitleFrame.cs`, `TitleReveal.cs` (only to share its freeze), `MainMenu.cs`, `MenuSlate.cs`, `FileRow.cs`, `Sfx.cs` (volume only), `NeonGrid.shader`, `Lava.shader`, `HubDark.prefab`, `TitleScreen 1.prefab`. Anything else: ask first.
+
+## Done when
+1. Pictures at 0, 0.25, 0.55, 0.85, 1.2, 1.6, 2.4 and 3.6 s, next to `menu_6b`, with 0, 2 and 5 worlds open. With 0: only the lobby.
+2. For each of the three ways in: 12 pictures in a row between 0 and 1.3 s, and the position and speed of the camera frame by frame. The hub is visible in every one of them. No black picture, no cut, no jump, the speed never drops to 0.
+3. Back from a level of World 1: short version, then the list, 5 times, with buttons mashed. Then void fall, race, shop, ring: no reveal.
+4. Closed worlds: seen for a moment, dark after. Nothing brighter outside the circle than behind the menu.
+5. Reveal off: pictures of the hub, one level of World 1 and the tutorial identical to before. The ceremony wave still works.
+6. Flashes off. Alt-tab and pad unplugged in the middle: nothing stuck.
+7. Title, saves, options and question page at 16:9 and 3:2: the hub is there, every text is easy to read. The shop and the periodic table did not change.
+8. CPU frame time during the reveal against a normal hub view. 0 garbage per frame. Console: 0 new errors or warnings.
 
 ---------------------------------------------------------------------------------------------------
 # STEP M2: the pause menu, part 1
@@ -121,7 +191,7 @@ One shared slate behind the pages of `CabinetMenu`, with a list in the Inspector
 - [USER] **No chip counter in the lower left of the hub** (`CoreCounter` in `HUB.unity`): switched off, not deleted. The totals of the menu are enough. Check the travel map, the shop, the unlock shots and `MarketingCam`, which look for it.
 - **The new words** in the list (`RESUME, ARCHIVE, ISOTOPES, TRANSMUTATIONS, SECTORS, TRIALS...`), the periodic table page, the shop, the builders and the default values of the scripts. Longer words, so check:
   `TRANSMUTATIONS` is about 597 wide at 57 (the box is 330): title and subtitle must be centred together again. `TRANSMUTE.EXE` is about 596 wide at 62 (the box is 480, the money starts at 635): make the box wider and the text about 54. The 3D sign must stay on the building.
-  Trial COLLECTOR: `Own {0} isotopes` would now mean powers. [DEFAULT] `Own {0} samples`, like the counter STABLE SAMPLES.
+  Trial COLLECTOR: `Own {0} isotopes` would now mean powers. [USER] `Own {0} samples`, like the counter STABLE SAMPLES.
   [DEFAULT] The gate card keeps `// NEW POWER`.
 - 11 lines in a level, 9 in the hub, one less on the web: no hole, no overlap.
 - The `FILE RECOVERED` message gets the same colours and fonts.

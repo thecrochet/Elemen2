@@ -367,7 +367,7 @@ Shader "Elemento/NeonGridHeatMelt"
                 col += _HeatBurnColor.rgb * burn * (0.25 + rim * 1.5);
 
                 // the light of the ball: soft on the faces, stronger on the lines (0 on props and on materials with Ball Glow = 0)
-                float3 ballGlow = BallGlow(IN.posWS, core + halo, _BallGlow) * depthDim;
+                float3 ballGlow = BallGlow(IN.posWS, nWS, core + halo, _BallGlow) * depthDim;
                 col += ballGlow;
 
                 float fade = saturate((_FadeEnd - IN.camDist) / max(_FadeEnd - _FadeStart, 0.001));
