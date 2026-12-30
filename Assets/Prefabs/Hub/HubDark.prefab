@@ -501,18 +501,36 @@ MonoBehaviour:
   RiseTime: 3
   TitleMinimumAlive: 0
   TitleFadeBack: 1
-  TitleLobby: 0.3
+  TitleLobby: 0.17
+  FaintUpClose: 12
+  TitleWorlds: 0.3
+  TitleSky: 0.25
   TitleBackground: 0.05
-  LobbyWakeTime: 0.8
-  FirstWorldTime: 2
-  WorldGap: 0.8
-  WorldOrder:
-  - Fire
-  - Earth
-  - Air
-  - Water
-  - Core
-  WakeFlash: 0.1
+  RevealBurstTime: 1.15
+  RevealLength: 2.45
+  RevealReach: 480
+  RevealSpeedUp: 2.2
+  BlockDelay: 20
+  RevealEdge: 3
+  FrontLength: 14
+  FrontStrength: 5
+  FrontColor: {r: 0.561, g: 0.89, b: 1, a: 1}
+  Glimpse: 0.12
+  FrontOnBlocks: 0.2
+  BurstFlash: 1
+  BurstColor: {r: 1, g: 0.82, b: 0.4, a: 1}
+  BurstFlashTime: 0.35
+  BurstFlashRadius: 7
+  RingStrength: 4
+  RingWidth: 0.065
+  RingGrow: 0.012
+  RingStart: 0.9
+  SmallGlowRadius: 2.2
+  SmallGlowStrength: 0.4
+  ShortRevealLength: 1.15
+  ShortMaxWait: 1.5
+  RevealVolume: 0.35
+  ShortRevealVolume: 0.2
   FaintOutline: 0.01
   HaloInner: 3
   HaloOuter: 9

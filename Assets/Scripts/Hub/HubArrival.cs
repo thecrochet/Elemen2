@@ -1,9 +1,12 @@
 using System;
+using System.Collections;
 using KinematicCharacterController;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 // Coming back from a level: puts the ball beside that world's portal and can reopen its level list.
 // ONE per hub scene. Coming from anywhere else (tutorial, pressing Play) uses the normal spawn.
+// The hub is dark first: the ball reveals it (HubLightDirector, the short reveal), THEN the list opens. The ball and the pause menu wait.
 // Its Returns list is also the list of the worlds you can travel to, in order (LevelSelectTerminal, HubTravel).
 [DefaultExecutionOrder(-50)]   // runs before the RespawnManager saves the spawn position
 public class HubArrival : MonoBehaviour
@@ -21,6 +24,16 @@ public class HubArrival : MonoBehaviour
     public Transform SpawnPoint;          // the same object the RespawnManager uses
     public Return[] Returns;
     public bool ReopenLevelSelect = true;
+    [Tooltip("On = the ball reveals the dark hub first, then the level list opens. Off = lit at once.")]
+    public bool RevealFirst = true;
+
+    // what waits for the light
+    private bool _lit;
+    private bool _locked;
+    private InputAction[] _actions;
+    private bool[] _actionWasOn;
+    private Behaviour[] _menus;
+    private bool[] _menuWasOn;
 
     private void Awake()
     {
@@ -30,6 +43,12 @@ public class HubArrival : MonoBehaviour
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+    }
+
+    // the scene changes, or this object is switched off in the middle: nothing stays locked
+    private void OnDisable()
+    {
+        Unlock();
     }
 
     // the place of this world in Returns, -1 = not a world to travel to (or its point is missing)
@@ -104,6 +123,73 @@ public class HubArrival : MonoBehaviour
         if (Player.PlayerCamera != null)
             Player.PlayerCamera.PreviousStateIsValid = false;
 
+        // false = a world is opening right now (its own cinematic): no reveal
+        HubLightDirector lights = HubLightDirector.Instance;
+        if (RevealFirst && lights != null && lights.RevealShort(() => _lit = true))
+        {
+            Lock();
+            StartCoroutine(WaitForLight(entry, level));
+        }
+        else OpenList(entry, level);
+    }
+
+    private IEnumerator WaitForLight(Return entry, int level)
+    {
+        while (!_lit) yield return null;
+
+        // cut short by a world that opens: its cinematic found the controls off, it leaves them to us
+        while (HubUnlockDirector.Instance != null && HubUnlockDirector.Instance.IsPlaying) yield return null;
+
+        Unlock();
+        OpenList(entry, level);
+    }
+
+    // the ball, RESTART and the pause menu (Esc / Start)
+    private void Lock()
+    {
+        InputActionReference restart = RespawnManager.Instance != null ? RespawnManager.Instance.RestartAction : null;
+        InputActionReference[] used =
+        {
+            Player.MoveAction, Player.JumpAction, Player.DashAction, Player.GroundPoundAction,
+            Player.RunAction, Player.GravityFlipAction, Player.GlideAction, restart
+        };
+
+        _actions = new InputAction[used.Length];
+        _actionWasOn = new bool[used.Length];
+        for (int i = 0; i < used.Length; i++)
+        {
+            _actions[i] = used[i] != null ? used[i].action : null;
+            _actionWasOn[i] = _actions[i] != null && _actions[i].enabled;
+            if (_actionWasOn[i]) _actions[i].Disable();
+        }
+
+        PauseMenu[] pauses = FindObjectsByType<PauseMenu>(FindObjectsSortMode.None);
+        CabinetMenu[] cabinets = FindObjectsByType<CabinetMenu>(FindObjectsSortMode.None);
+        _menus = new Behaviour[pauses.Length + cabinets.Length];
+        pauses.CopyTo(_menus, 0);
+        cabinets.CopyTo(_menus, pauses.Length);
+        _menuWasOn = new bool[_menus.Length];
+        for (int i = 0; i < _menus.Length; i++)
+        {
+            _menuWasOn[i] = _menus[i].enabled;
+            _menus[i].enabled = false;
+        }
+        _locked = true;
+    }
+
+    private void Unlock()
+    {
+        if (!_locked) return;
+        _locked = false;
+
+        for (int i = 0; i < _actions.Length; i++)
+            if (_actionWasOn[i]) _actions[i].Enable();
+        for (int i = 0; i < _menus.Length; i++)
+            if (_menus[i] != null && _menuWasOn[i]) _menus[i].enabled = true;
+    }
+
+    private void OpenList(Return entry, int level)
+    {
         if (ReopenLevelSelect && LevelSelectTerminal.Instance != null)
         {
             // a finished level highlights the next one

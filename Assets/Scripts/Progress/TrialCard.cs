@@ -158,6 +158,7 @@ public class TrialCard : MonoBehaviour
         if (Time.timeScale == 0f) return false;
         if (_alert != null && _alert.gameObject.activeInHierarchy) return false;
         if (HubUnlockDirector.Instance != null && HubUnlockDirector.Instance.IsPlaying) return false;
+        if (HubLightDirector.Instance != null && HubLightDirector.Instance.IsRevealing) return false;   // the ball is revealing the hub
         return !InRace;
     }
 

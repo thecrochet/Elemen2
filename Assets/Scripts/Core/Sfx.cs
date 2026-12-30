@@ -179,6 +179,20 @@ public class Sfx : MonoBehaviour
         Instance._pitch = 1f;
     }
 
+    // The same sound, quieter: volume 0 to 1, the gamepad and the screen answer less too
+    public static void Play(SfxType type, float pitch, float volume)
+    {
+        CameraShake.OnSound(type);
+        if (Instance == null) return;
+
+        TellTheMusic(type);
+        GamepadRumble.Notify(type, volume);
+        CabinetGlass.Notify(type, volume);
+        Instance._pitch = pitch;
+        Instance.PlayInternal(type, volume, 0f, IsMenuSound(type));
+        Instance._pitch = 1f;
+    }
+
     public static void PlayAt(SfxType type, Vector3 position)
     {
         CameraShake.OnSound(type, position);   // some sounds also shake the camera (the list is on CameraRig)

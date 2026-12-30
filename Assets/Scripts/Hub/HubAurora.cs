@@ -51,6 +51,7 @@ public class HubAurora : MonoBehaviour
     {
         float alive = HubLightDirector.Instance != null ? HubLightDirector.Instance.Alive : 0f;
         float light = Mathf.Lerp(DimLight, AliveLight, alive);
+        if (HubLightDirector.Instance != null) light *= HubLightDirector.Instance.SkyLight;   // fainter behind the title
         if (Mathf.Approximately(light, _sent)) return;
 
         _sent = light;

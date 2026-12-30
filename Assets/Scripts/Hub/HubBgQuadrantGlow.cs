@@ -16,9 +16,6 @@ public class HubBgQuadrantGlow : MonoBehaviour
     [Tooltip("Multiplier applied to BaseEdgeColor once the quadrant lock is open.")]
     [Range(0f, 2f)] public float UnlockedMultiplier = 1.0f;
 
-    [Tooltip("Multiplier behind the title screen, for an open quadrant too. It rises to LockedMultiplier with the lobby.")]
-    [Range(0f, 2f)] public float TitleMultiplier = 0.05f;
-
     [Tooltip("Seconds to fade from LockedMultiplier to UnlockedMultiplier when the lock opens.")]
     [Min(0f)] public float FadeDuration = 1.8f;
 
@@ -30,8 +27,8 @@ public class HubBgQuadrantGlow : MonoBehaviour
     private int _edgeColorId;
     private bool _lit;
     private float _t;
-    private bool _title;      // the title is up, or the lobby is still rising
-    private float _sent;
+    private bool _covered;    // open, but the mask of the title covers the hub: it looks closed until the circle of light runs
+    private float _sent = -1f;
 
     private void Awake()
     {
@@ -46,10 +43,10 @@ public class HubBgQuadrantGlow : MonoBehaviour
     private void Start()
     {
         HubLightDirector director = HubLightDirector.Instance;
-        _title = director != null && director.TitleLight < 1f;
-        if (_title)
+        _covered = director != null && Lock != null && Lock.IsRevealed && director.Uncovered < 1f;
+        if (_covered)
         {
-            ApplyMultiplier(TitleMultiplier);
+            ApplyMultiplier(LockedMultiplier);
             return;
         }
 
@@ -63,20 +60,18 @@ public class HubBgQuadrantGlow : MonoBehaviour
 
     private void Update()
     {
-        float closed = LockedMultiplier;
-        if (_title)
+        if (_covered)
         {
             HubLightDirector director = HubLightDirector.Instance;
-            float light = director != null ? director.TitleLight : 1f;
-            closed = Mathf.Lerp(TitleMultiplier, LockedMultiplier, light);
+            float uncovered = director != null ? director.Uncovered : 1f;
+            float now = Mathf.Lerp(LockedMultiplier, UnlockedMultiplier, uncovered);
+            if (now != _sent) ApplyMultiplier(now);
+            if (uncovered < 1f) return;
 
-            if (Lock == null || !Lock.IsRevealed || (director != null && director.IsHeld(Lock)))
-            {
-                if (closed != _sent) ApplyMultiplier(closed);
-                if (light >= 1f && (Lock == null || !Lock.IsRevealed)) _title = false;
-                if (!_title && Lock == null) enabled = false;
-                return;
-            }
+            _covered = false;
+            _lit = true;
+            enabled = false;
+            return;
         }
 
         if (_lit || Lock == null || !Lock.IsRevealed)
@@ -93,7 +88,7 @@ public class HubBgQuadrantGlow : MonoBehaviour
 
         _t = Mathf.Min(1f, _t + Time.deltaTime / FadeDuration);
         float eased = Mathf.SmoothStep(0f, 1f, _t);
-        ApplyMultiplier(Mathf.Lerp(closed, UnlockedMultiplier, eased));
+        ApplyMultiplier(Mathf.Lerp(LockedMultiplier, UnlockedMultiplier, eased));
 
         if (_t >= 1f)
         {
@@ -105,7 +100,7 @@ public class HubBgQuadrantGlow : MonoBehaviour
     // Test Shot: back to closed (false) or fully lit (true) at once
     public void ResetLit(bool lit)
     {
-        _title = false;
+        _covered = false;
         _lit = lit;
         _t = lit ? 1f : 0f;
         ApplyMultiplier(lit ? UnlockedMultiplier : LockedMultiplier);

@@ -187,6 +187,35 @@ Shader "Elemento/NeonGrid"
             float4 _ElementoWaveLook;             // x = on, y = length of the bright front, z = strength of the front, w = 1: lit parts ignore the distance fade
             float4 _ElementoWaveTint;             // rgb = color of the front, a = how late a prop can wake up (world units)
 
+            // Globals, set by HubLightDirector (the hub wakes up: a circle of light leaves the ball). A MASK, it is not the wave above:
+            // outside the circle only the faint light of the menu, inside it the real light. _ElementoRevealLook.x never set = 0 = none of this runs.
+            float4 _ElementoReveal;               // xyz = the middle of the circle, w = its radius now
+            float4 _ElementoRevealLook;           // x = on, y = length of the bright front, z = strength of the front, w = the blocks come this far behind the floor grid
+            float4 _ElementoRevealTint;           // rgb = color of the front, a = light of a closed world while the front passes
+            float4 _ElementoRevealFaint;          // the faint light outside: x = lobby, y = worlds (a zone light), z = background props, w = soft edge (world units)
+
+            float4 _ElementoRevealGlow;           // x = radius of the small glow around the ball outside the circle, y = its strength, z = radius of the burst flash, w = the bright front on the blocks, compared to the grid
+            float4 _ElementoRevealFlash;          // rgb = the burst flash on the floor right now, a = the faint grid of the floors, compared to the faint blocks
+            float4 _ElementoRevealRing;           // rgb = the ring that runs on the floors with the edge of the circle (HDR), a = its half width now
+
+            // The ring: a thin line, white in the middle, and a soft glow on both sides
+            float3 RevealRing(float3 posWS)
+            {
+                float away = abs(distance(posWS.xz, _ElementoReveal.xz) - _ElementoReveal.w) / max(_ElementoRevealRing.a, 0.01);
+                float core = exp(-away * away * 3.0);
+                float glow = exp(-away * 0.9) * 0.3;
+                float white = max(_ElementoRevealRing.r, max(_ElementoRevealRing.g, _ElementoRevealRing.b));
+                return lerp(_ElementoRevealRing.rgb, white.xxx, core * 0.35) * (core + glow);
+            }
+
+            // x = uncovered (0 to 1), y = the bright front. Measured on the ground: a tall block lights up all together.
+            float2 RevealCircle(float3 posWS, float late)
+            {
+                float behind = _ElementoReveal.w - distance(posWS.xz, _ElementoReveal.xz) - late;
+                float lit = saturate(behind / max(_ElementoRevealFaint.w, 0.01));
+                return float2(lit, lit * exp(-max(behind, 0.0) / max(_ElementoRevealLook.y, 0.01)));
+            }
+
             // x = powered on (0 or 1), y = the bright front of the wave
             float2 PowerOnWave(float3 posWS)
             {
@@ -211,6 +240,11 @@ Shader "Elemento/NeonGrid"
                 return float2(lit, front);
             }
 
+            float HaloLight(float3 posWS)
+            {
+                return (1.0 - smoothstep(_ElementoDarkHaloSize.x, _ElementoDarkHaloSize.y, distance(posWS, _ElementoDarkHalo.xyz))) * _ElementoDarkHalo.w;
+            }
+
             // How much light this point of the world gets in the tutorial
             float TutorialLight(float3 posWS)
             {
@@ -220,8 +254,7 @@ Shader "Elemento/NeonGrid"
                 float light = lerp(faint, 1.0, world);
 
                 // the halo of the ball
-                float toBall = distance(posWS, _ElementoDarkHalo.xyz);
-                float halo = (1.0 - smoothstep(_ElementoDarkHaloSize.x, _ElementoDarkHaloSize.y, toBall)) * _ElementoDarkHalo.w;
+                float halo = HaloLight(posWS);
 
                 // the short flashes
                 float flash = 0.0;
@@ -431,6 +464,10 @@ Shader "Elemento/NeonGrid"
                 float3 ballGlow = BallGlow(IN.posWS, IN.normalWS, core + halo, _BallGlow * (1.0 - _LightGroup)) * depthDim;
                 col += ballGlow;
 
+                // the part of this color that is a floor grid line (hub reveal: the grid comes first, the blocks later)
+                float3 floorGrid = _GridColor.rgb * (grid * _GridAmount * top * pulse * depthDim * (1.0 + music));
+                floorGrid = saturate(floorGrid / max(col, 0.00001));
+
                 // 11) Far objects melt into the black void
                 float fade = saturate((_FadeEnd - IN.camDist) / max(_FadeEnd - _FadeStart, 0.001));
                 fade *= fade;
@@ -455,7 +492,34 @@ Shader "Elemento/NeonGrid"
                 // the tutorial's darkness (skipped in every other level)
                 if (_ElementoDark > 0.5)
                 {
-                    col *= max(TutorialLight(IN.posWS), wave.x);
+                    float light = max(TutorialLight(IN.posWS), wave.x);
+
+                    if (_ElementoRevealLook.x > 0.5)
+                    {
+                        float faint = _LightGroup > 0.5 ? _ElementoRevealFaint.z : _ZoneLight < 0.0 ? _ElementoRevealFaint.x : _ElementoRevealFaint.y;
+
+                        // the halo of the game is wide (it would light the floor before the burst): here only a small glow at the foot of the ball
+                        float toBall = distance(IN.posWS, _ElementoDarkHalo.xyz);
+                        float smallGlow = (1.0 - smoothstep(0.0, max(_ElementoRevealGlow.x, 0.01), toBall)) * _ElementoRevealGlow.y;
+                        float3 outside = max(faint * lerp(float3(1, 1, 1), _ElementoRevealFlash.aaa, floorGrid), smallGlow.xxx);
+
+                        float2 lines = RevealCircle(IN.posWS, 0.0);
+                        float2 blocks = RevealCircle(IN.posWS, _ElementoRevealLook.w);
+                        float3 lit = lerp(blocks.xxx, lines.xxx, floorGrid);
+                        float3 front = lerp(blocks.yyy, lines.yyy, floorGrid);
+                        float3 shine = front * lerp(_ElementoRevealGlow.www, float3(1, 1, 1), floorGrid);   // the blocks shine less: nothing beats the ring
+
+                        // a closed world is seen for a moment while the front passes, then it is dark again
+                        float3 seen = max(lerp(outside, light.xxx, lit), front * _ElementoRevealTint.a);
+                        col *= seen;
+                        col += (col * _ElementoRevealLook.z + 0.03 * depthDim * fade * min(seen, 1.0) * min(_ElementoRevealLook.z, 1.0)) * _ElementoRevealTint.rgb * shine;
+
+                        // the burst: a warm flash on the floor, and the ring that leaves the ball
+                        float flash = saturate(1.0 - toBall / max(_ElementoRevealGlow.z, 0.01));
+                        col += (_ElementoRevealFlash.rgb * (flash * flash) + RevealRing(IN.posWS)) * (top * depthDim * fade * reveal);
+                        light = 1.0;
+                    }
+                    col *= light;
                     col *= lerp(float3(1, 1, 1), _ElementoDarkTint.rgb, max(_ElementoDarkTint.a, wave.x));
 
                     if (_LightGroup > 0.5)

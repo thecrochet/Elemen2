@@ -2,6 +2,8 @@ using System.Collections;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using Elemento.Audio;
 
 // TitleScreen: the title of the game IS the hub, seen from afar inside the EKA-87 frame (CINE3).
 // It only plays when it is asked for (RequestTitle): by Boot (a save exists) or by the tutorial's world reveal
@@ -13,9 +15,10 @@ using UnityEngine.InputSystem;
 //      (TitleReveal, Title Over World: PRESS START was already pressed over the tutorial, 1 to 4 are skipped)
 //   4) from the tutorial: PRESS START goes straight in. From Boot: the 3 save files (MainMenu). The file already loaded
 //      goes in; another file loads the hub again and dives (RequestDive); an empty file loads the tutorial
-//      Behind all this the hub is dark (HubLightDirector holds it). Going in wakes it up: the lobby, then the opened worlds.
-//   5) going in: the real ball materializes on the floor (glitch shell), the camera dives forward through the frame in
-//      one move and lands on the gameplay camera's own view; then the gameplay camera takes over and control starts.
+//      Behind all this the hub is always there, very dark (the mask of HubLightDirector).
+//   5) going in is ONE shot: the camera flies through the frame, down to the ball that appears far ahead (glitch shell), a circle of
+//      light leaves the ball (HubLightDirector), the camera goes back up without stopping and lands on the gameplay camera's own
+//      view; then the gameplay camera takes over and control starts.
 //
 // While it plays: the ball is hidden (drawn at size 0) and its controls are off, the gameplay camera keeps computing
 // its view (so the dive can land on it) but does not read the mouse / stick, the pause menu is off
@@ -57,12 +60,36 @@ public class TitleScreen : MonoBehaviour
     [Min(0.5f)] public float WaitForReveal = 10f;
 
     [Header("Into the hub (seconds)")]
-    [Tooltip("The ball materializes.")]
+    [Tooltip("The ball starts to appear, far ahead in the dark.")]
+    [Min(0f)] public float BallAppearTime = 0.2f;
+    [Tooltip("The ball materializes in this time.")]
     [Min(0.05f)] public float MaterializeTime = 0.8f;
-    [Tooltip("The dive starts this long after the ball starts to appear.")]
-    [Min(0f)] public float DiveDelay = 0.5f;
-    [Tooltip("One continuous camera move from the title view to the gameplay view.")]
-    [Min(0.1f)] public float DiveTime = 2f;
+    [Tooltip("The camera is the closest to the ball. The burst of light comes at the same time: HubLightDirector > Reveal Burst Time.")]
+    [Min(0.1f)] public float LowPointTime = 1.15f;
+    [Tooltip("The camera lands on the gameplay view: the player has control.")]
+    [Min(0.2f)] public float LandingTime = 3.2f;
+
+    [Header("Into the hub: another entry (the hub loads again under the picture of the page)")]
+    [Tooltip("The picture stays until the new hub runs smoothly, but never longer than this after the load (real seconds).")]
+    [Min(0f)] public float SettleTimeout = 1.5f;
+    [Tooltip("The picture melts into the new hub, which shows the same page (seconds). The shot starts at the same moment.")]
+    [Min(0.01f)] public float PictureFadeTime = 0.1f;
+
+    [Header("The camera path (down to the ball, then up)")]
+    [Tooltip("How far from the ball the camera is at the closest point (world units).")]
+    [Min(1f)] public float CloseDistance = 5.8f;
+    [Tooltip("Its height above the middle of the ball at that point.")]
+    public float CloseHeight = 1.5f;
+    [Tooltip("The scoop: how fast the camera is already going up at the closest point (units per second). 0 = it would stop there for an instant.")]
+    [Range(0f, 12f)] public float Swing = 3f;
+    [Tooltip("The same to the side. Keep it very small.")]
+    [Range(-3f, 3f)] public float SwingSide = 0.3f;
+
+    [Header("The hub behind the title and the menus")]
+    [Tooltip("How much the title hides the hub OUTSIDE its frame. 1 = opaque.")]
+    [Range(0f, 1f)] public float CoverOutside = 0.35f;
+    [Tooltip("How much it hides the hub INSIDE its frame. 1 = the strength of the material. The slate of the pages adds its own (MenuSlate > Screen Opacity).")]
+    [Range(0f, 1f)] public float CoverInside = 0.15f;
 
     [Header("Look")]
     [Tooltip("Strength of the big title while a menu page (not PRESS START) is open. 0 = hidden by the slate of the page.")]
@@ -70,8 +97,20 @@ public class TitleScreen : MonoBehaviour
     [Min(0.05f)] public float MenuDimTime = 0.25f;
     [Tooltip("Strength of the grid on the floor (Floor Grid). The hub is dark behind the title: almost nothing.")]
     [Range(0f, 1f)] public float GridStrength = 0.1f;
-    [Tooltip("How big the frame grows while the camera passes through it.")]
-    [Min(1f)] public float PassScale = 3.5f;
+    [Tooltip("The page is a window this far in front of the camera (world units): it grows as the camera comes close. Smaller = it grows faster. Keep it above the length of the way to the ball.")]
+    [Min(25f)] public float WindowDistance = 38f;
+    [Tooltip("The texts and the boxes of the page have thinned out this long after the start (seconds).")]
+    [Min(0.1f)] public float PageThinTime = 0.8f;
+    [Tooltip("Sparks around the ball while it appears. Choose a small effect: a big one is cut by the floor.")]
+    public VfxType AppearSparks = VfxType.GlideOpen;
+    [Tooltip("The sparks come again after this time, until the ball is whole (seconds).")]
+    [Min(0.05f)] public float SparksEvery = 0.18f;
+    [Tooltip("The effect of the burst, when the circle of light leaves the ball. Not with Flashes off.")]
+    public VfxType BurstEffect = VfxType.GravityFlip;
+    [Tooltip("The ball flashes white at the burst: brightness of the flash (its colour and its time: HubLightDirector > Burst Color, Burst Flash Time). Not with Flashes off.")]
+    [Range(0f, 12f)] public float BallFlash = 4f;
+    [Tooltip("The flash grows to this size, compared to the ball.")]
+    [Range(1f, 3f)] public float BallFlashSize = 1.35f;
     [Tooltip("Size of the glitch shell compared to the ball.")]
     [Min(1f)] public float ShellSize = 1.08f;
 
@@ -90,6 +129,8 @@ public class TitleScreen : MonoBehaviour
     {
         s_Request = Origin.None;
         Current = null;
+        s_Picture = null;
+        s_Shot = null;
     }
 
     // Boot (fromTutorial = false) or the tutorial's world reveal (true) call this just before the hub loads
@@ -98,11 +139,41 @@ public class TitleScreen : MonoBehaviour
         s_Request = fromTutorial ? Origin.Tutorial : Origin.Boot;
     }
 
-    // The title menu chose ANOTHER save file: the hub loads again with that progress, and this time the ball and the
-    // camera go straight in, out of the black (no second PRESS START).
+    // The title menu chose ANOTHER save file: the hub loads again with that progress. The page on screen is frozen over the load, the
+    // new hub shows the same page under it, and the shot starts from there. Call it at the end of a frame, just before the load.
     public static void RequestDive()
     {
         s_Request = Origin.Dive;
+        DropPicture();
+
+        s_Picture = new GameObject("FrozenPage");
+        DontDestroyOnLoad(s_Picture);
+        Canvas canvas = s_Picture.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 30000;   // over everything
+
+        RawImage image = new GameObject("Picture").AddComponent<RawImage>();
+        image.raycastTarget = false;
+        image.rectTransform.SetParent(s_Picture.transform, false);
+        image.rectTransform.anchorMin = Vector2.zero;
+        image.rectTransform.anchorMax = Vector2.one;
+        image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+        TitleReveal.Capture(ref s_Shot, image);
+
+        Destroy(s_Picture, 20f);       // safety: a hub with no title would never take it away
+    }
+
+    private static GameObject s_Picture;     // the frozen page, alive through the load
+    private static RenderTexture s_Shot;
+
+    private static void DropPicture()
+    {
+        if (s_Picture != null) Destroy(s_Picture);
+        s_Picture = null;
+        if (s_Shot == null) return;
+        s_Shot.Release();
+        Destroy(s_Shot);
+        s_Shot = null;
     }
 
     // the title playing right now (null = none)
@@ -114,19 +185,22 @@ public class TitleScreen : MonoBehaviour
     private static readonly int FadeId = Shader.PropertyToID("_Fade");
     private static readonly int AppearId = Shader.PropertyToID("_Appear");
     private static readonly int GlitchId = Shader.PropertyToID("_Glitch");
+    private static readonly int CoreColorId = Shader.PropertyToID("_CoreColor");
+    private static readonly int RimColorId = Shader.PropertyToID("_RimColor");
 
     private bool _waitForReveal;     // the frame comes from the reveal's lines
     private bool _straightIn;        // PRESS START goes straight in (coming from the tutorial)
     private bool _frameFormed;
     private bool _complete;          // the reveal showed the whole title out of the black: no light-up
     private bool _startPressed;      // PRESS START was pressed over the tutorial world: straight to the ball and the dive
-    private bool _diveOnly;          // another save file was chosen: black, then the ball and the dive
+    private bool _diveOnly;          // another save file was chosen: the same page again, then the shot
     private bool _entering;
     private int _lateUpdates;
 
     private BallVisuals _ball;
     private float _ballScale = 1f;
     private float _ballSize = 1f;     // the drawn size of the ball (read before hiding it)
+    private MenuSlate _page;          // the open page, during the shot
     private Material _grid;
     private Material _shell;
     private CinemachineInputAxisController _axis;
@@ -160,6 +234,7 @@ public class TitleScreen : MonoBehaviour
 
         if (origin == Origin.None || !linked)
         {
+            DropPicture();
             Sleep();
             return;
         }
@@ -206,7 +281,7 @@ public class TitleScreen : MonoBehaviour
         Frame.SetPass(1f);
         Frame.SetTitle(0f, 0f);
         Frame.SetLines(0f, 0f, 1f);
-        Frame.SetBackground(1f, 1f, _waitForReveal ? 0f : 1f);
+        Frame.SetBackground(CoverOutside, CoverInside, _waitForReveal || _diveOnly ? 0f : 1f);
         Menu.gameObject.SetActive(false);
 
         if (FloorGrid != null) FloorGrid.enabled = true;
@@ -241,7 +316,11 @@ public class TitleScreen : MonoBehaviour
         // never leave them switched off, or the ball stays dead in the next scene. (Does nothing if already given back.)
         UnlockInput();
 
-        if (Current == this) Current = null;
+        if (Current == this)
+        {
+            Current = null;
+            if (_diveOnly) DropPicture();   // left in the middle
+        }
         if (Menu != null) Menu.EnterHubRequested -= EnterHub;
         if (_grid != null) Destroy(_grid);
         if (_shell != null) Destroy(_shell);
@@ -294,15 +373,30 @@ public class TitleScreen : MonoBehaviour
     {
         if (_diveOnly)
         {
+            // under the frozen picture: the same page, the same row
             ShowComplete();
-            Frame.SetTitle(0f, 0f);   // a file was chosen: the name does not come back
-            for (float t = 0f; t < BlackFadeTime; t += Time.unscaledDeltaTime)
+            Frame.SetTitle(MenuTitleStrength, MenuTitleStrength);
+            Menu.OpenOnFiles = true;
+            Menu.gameObject.SetActive(true);
+
+            // the first frames of the hub are long: the shot starts once they run smoothly. Real time, with a maximum.
+            int smooth = 0;
+            bool balls = false;
+            for (float t = 0f; (smooth < 3 || !balls) && t < SettleTimeout; t += Time.unscaledDeltaTime)
             {
-                Frame.SetBackground(1f, 1f, 1f - Smooth(t / BlackFadeTime));
                 yield return null;
+                smooth = Time.unscaledDeltaTime < 1f / 30f ? smooth + 1 : 0;
+                balls = Menu.DrawMissingBalls();
             }
-            Frame.SetBackground(1f, 1f, 0f);
-            yield return Dive(0f);
+
+            _page = Menu.Slate != null && Menu.Slate.IsOpen ? Menu.Slate : null;
+            if (_page == null) Menu.gameObject.SetActive(false);
+            QuietClosedWorlds();
+            Cursor.lockState = _cursorLock;
+            Cursor.visible = _cursorVisible;
+
+            StartCoroutine(MeltPicture());
+            yield return Dive(MenuTitleStrength);
             HandOver();
             yield break;
         }
@@ -321,12 +415,12 @@ public class TitleScreen : MonoBehaviour
             float time = Mathf.Max(BlackFadeTime, FrameDrawTime);
             for (float t = 0f; t < time; t += Time.deltaTime)
             {
-                Frame.SetBackground(1f, 1f, 1f - Smooth(t / BlackFadeTime));
+                Frame.SetBackground(CoverOutside, CoverInside, 1f - Smooth(t / BlackFadeTime));
                 Frame.SetLines(Smooth(t / FrameDrawTime), 0f, 1f);
                 SetGrid(Smooth(t / FrameDrawTime));
                 yield return null;
             }
-            Frame.SetBackground(1f, 1f, 0f);
+            Frame.SetBackground(CoverOutside, CoverInside, 0f);
         }
 
         SetGrid(1f);
@@ -379,7 +473,8 @@ public class TitleScreen : MonoBehaviour
 
         // ---- 4) into the hub ----
         Menu.EnterHubRequested -= EnterHub;
-        Menu.gameObject.SetActive(false);
+        _page = Menu.Slate != null && Menu.Slate.IsOpen ? Menu.Slate : null;   // the camera flies through this page
+        if (_page == null) Menu.gameObject.SetActive(false);
         Cursor.lockState = _cursorLock;
         Cursor.visible = _cursorVisible;
 
@@ -387,11 +482,31 @@ public class TitleScreen : MonoBehaviour
         HandOver();
     }
 
-    // The ball materializes, the camera dives through the frame onto the gameplay view
+    private IEnumerator MeltPicture()
+    {
+        RawImage image = s_Picture != null ? s_Picture.GetComponentInChildren<RawImage>() : null;
+        for (float t = 0f; image != null && t < PictureFadeTime; t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
+        {
+            image.color = new Color(1f, 1f, 1f, 1f - Smooth(t / PictureFadeTime));
+            yield return null;
+        }
+        DropPicture();
+    }
+
+    // The music plays on through the load: the layers of the worlds that this entry has not opened leave on the next bar
+    private static void QuietClosedWorlds()
+    {
+        HubUnlockDirector worlds = HubUnlockDirector.Instance;
+        ElementoMusicEngine music = ElementoMusicEngine.Instance;
+        if (worlds == null || music == null || worlds.Quadrants == null || music.Track != worlds.HubTrack) return;
+
+        foreach (HubUnlockDirector.LockQuadrant entry in worlds.Quadrants)
+            if (entry.Lock != null && !entry.Lock.IsRevealed) music.SetQuadrantActive(entry.Quadrant, false);
+    }
+
+    // Into the hub: one shot, one clock. Nothing is ever covered or cut: only the camera, the page and the circle of light move.
     private IEnumerator Dive(float titleStart)
     {
-        if (HubLightDirector.Instance != null) HubLightDirector.Instance.WakeUp();
-
         Vector3 center = _ball != null && _ball.BallMesh != null ? _ball.BallMesh.position : Player.BallCenterPosition;
         if (BallShell != null)
         {
@@ -405,36 +520,108 @@ public class TitleScreen : MonoBehaviour
         Quaternion fromRotation = TitleCamera.transform.rotation;
         float fromFov = TitleCamera.Lens.FieldOfView;
         bool glitch = GameSettings.Flashes;
+        HubLightDirector lights = HubLightDirector.Instance;
+        bool sparks = false, burst = false;
+        float nextSparks = BallAppearTime;
 
-        for (float t = 0f; ; t += Time.deltaTime)
+        for (float t = 0f; ; t += Mathf.Min(Time.deltaTime, 1f / 30f))
         {
+            if (lights != null) lights.SetRevealTime(t);
+
             // ---- the ball: the shell builds up, the real ball grows inside it, the shell fades ----
-            float m = Mathf.Clamp01(t / MaterializeTime);
+            float m = Mathf.Clamp01((t - BallAppearTime) / MaterializeTime);
             SetShell(Smooth(m / 0.6f), glitch ? 1f - m : 0f, 1f - Smooth((m - 0.7f) / 0.3f));
             _ballScale = Smooth((m - 0.35f) / 0.45f);
             if (glitch && m > 0.35f && m < 0.8f && ((int)(t * 24f)) % 3 == 0) _ballScale *= 1.12f;   // a small stutter
+            if (lights != null) lights.BallLight = _ballScale > 1f ? 1f : _ballScale;
 
-            // ---- the camera: one move onto the view the gameplay camera computes right now ----
-            float d = Mathf.Clamp01((t - DiveDelay) / DiveTime);
-            float k = Smoother(d);
+            // ---- the camera ----
             CameraState state = GameplayCamera.State;
-            TitleCamera.transform.SetPositionAndRotation(
-                Vector3.Lerp(fromPosition, state.GetFinalPosition(), k),
-                Quaternion.Slerp(fromRotation, state.GetFinalOrientation(), k));
-            TitleCamera.Lens.FieldOfView = Mathf.Lerp(fromFov, state.Lens.FieldOfView, k);
+            ShotAt(t, fromPosition, fromRotation, fromFov, center, state.GetFinalPosition(), state.GetFinalOrientation(), state.Lens.FieldOfView,
+                out Vector3 position, out Quaternion rotation, out float fov);
+            TitleCamera.transform.SetPositionAndRotation(position, rotation);
+            TitleCamera.Lens.FieldOfView = fov;
 
-            // ---- the frame grows past the edges of the screen as we go through it, the charcoal goes away ----
-            Frame.SetPass(Mathf.Lerp(1f, PassScale, d * d * d));   // slow at first: the frame stays on screen for the first half
-            // crosshairs and ticks go first (they would stay on screen alone), then the frame lines
-            Frame.SetLines(1f, 1f - Smooth(d / 0.3f), 1f - Smooth((d - 0.45f) / 0.4f));
-            Frame.SetBackground(1f - Smooth(d / 0.55f), 1f - Smooth(d / 0.4f), 0f);
-            float title = 1f - Smooth(d / 0.35f);
-            Frame.SetTitle(titleStart * title, titleStart * title);
-            SetGrid(1f - Smooth((d - 0.3f) / 0.6f));
+            if (!sparks && t >= BallAppearTime)
+            {
+                sparks = true;
+                if (lights != null && Vfx.Instance != null) lights.ShowNow(Vfx.Instance.transform);
+            }
+            if (t >= nextSparks && m < 0.8f)
+            {
+                nextSparks += SparksEvery;
+                Vfx.PlayTinted(AppearSparks, center, Quaternion.identity, Player.CurrentPower);   // in the colour of the ball
+            }
+            if (!burst && t >= LowPointTime)
+            {
+                burst = true;
+                if (GameSettings.Flashes) Vfx.PlayTinted(BurstEffect, center, Quaternion.identity, Player.CurrentPower);
+            }
+            if (burst && lights != null) FlashBall(lights);
 
-            if (m >= 1f && d >= 1f) break;
+            // ---- the page is a window: it grows as the camera comes close, and leaves by the edges of the screen ----
+            if (t <= LowPointTime)
+            {
+                float gone = Vector3.Dot(position - fromPosition, fromRotation * Vector3.forward);
+                float pass = WindowDistance / Mathf.Max(WindowDistance - gone, 1f);
+                float thin = 1f - Smooth((t / PageThinTime - 0.2f) / 0.8f);
+                float lines = 1f - Smooth((t / LowPointTime - 0.6f) / 0.3f);
+
+                Frame.SetPass(pass);
+                Frame.SetLines(1f, thin, lines);
+                Frame.SetBackground(CoverOutside * thin, CoverInside * thin, 0f);
+                Frame.SetTitle(titleStart * thin, titleStart * thin);
+                if (_page != null)
+                {
+                    _page.SetPass(pass, thin);
+                    _page.SetAlpha(lines);
+                }
+            }
+            else if (Menu.gameObject.activeSelf) Menu.gameObject.SetActive(false);
+            SetGrid(1f - Smooth((t - LowPointTime) / 0.4f));
+
+            if (m >= 1f && t >= LandingTime) break;
             yield return null;
         }
+    }
+
+    // Where the camera is, t seconds after the shot started. Two curves that meet at the closest point with the same speed and no
+    // change of force: from the title down to the ball, then up to the gameplay view (end..., read every frame).
+    public void ShotAt(float t, Vector3 from, Quaternion fromRotation, float fromFov, Vector3 ball,
+                       Vector3 end, Quaternion endRotation, float endFov, out Vector3 position, out Quaternion rotation, out float fov)
+    {
+        float low = LowPointTime, landing = Mathf.Max(LandingTime, LowPointTime + 0.1f);
+
+        // the closest point: on the side of the title camera. There it already goes up, so it never stops
+        Vector3 away = from - ball;
+        away.y = 0f;
+        away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.back;
+        Vector3 close = ball + away * CloseDistance + Vector3.up * CloseHeight;
+        Vector3 speed = Vector3.up * Swing + Vector3.Cross(away, Vector3.up) * SwingSide;
+        Vector3 pull = ((end - close) / ((landing - low) * (landing - low))) * 3f;    // it is already being pulled back
+
+        position = t < low
+            ? Curve(from, Vector3.zero, Vector3.zero, close, speed, pull, low, t)
+            : Curve(close, speed, pull, end, Vector3.zero, Vector3.zero, landing - low, t - low);
+
+        // it looks at the ball on the way, then takes the angle of the gameplay camera
+        Quaternion atBall = Quaternion.LookRotation(ball - position, Vector3.up);
+        rotation = t < low
+            ? Quaternion.Slerp(fromRotation, atBall, Smoother(t / low))
+            : Quaternion.Slerp(atBall, endRotation, Smoother((t - low) / (landing - low)));
+        fov = Mathf.Lerp(fromFov, endFov, Smoother(t / landing));
+    }
+
+    // a curve with a given place, speed and acceleration at both ends (p, v, a)
+    private static Vector3 Curve(Vector3 p0, Vector3 v0, Vector3 a0, Vector3 p1, Vector3 v1, Vector3 a1, float time, float t)
+    {
+        float s = Mathf.Clamp01(t / time), s2 = s * s, s3 = s2 * s, s4 = s3 * s, s5 = s4 * s;
+        v0 *= time; v1 *= time;
+        a0 *= time * time; a1 *= time * time;
+        return p0 + v0 * s + a0 * (0.5f * s2)
+             + (10f * (p1 - p0) - 6f * v0 - 4f * v1 - 1.5f * a0 + 0.5f * a1) * s3
+             + (-15f * (p1 - p0) + 8f * v0 + 7f * v1 + 1.5f * a0 - a1) * s4
+             + (6f * (p1 - p0) - 3f * v0 - 3f * v1 - 0.5f * a0 + 0.5f * a1) * s5;
     }
 
     // The gameplay camera is on the exact same view: cut to it, give the controls back
@@ -492,6 +679,19 @@ public class TitleScreen : MonoBehaviour
         _shell.SetFloat(AppearId, appear);
         _shell.SetFloat(GlitchId, glitch);
         _shell.SetFloat(FadeId, fade);
+    }
+
+    // the burst: the shell comes back for an instant as a ball of light, a little bigger than the ball
+    private void FlashBall(HubLightDirector lights)
+    {
+        if (_shell == null) return;
+
+        float light = Mathf.Clamp01(lights.BurstLight);
+        Color color = Color.Lerp(lights.BurstColor, Color.white, 0.5f * light) * BallFlash;
+        _shell.SetColor(CoreColorId, color);
+        _shell.SetColor(RimColorId, color);
+        BallShell.transform.localScale = Vector3.one * (Mathf.Max(_ballSize, 0.01f) * Mathf.Lerp(BallFlashSize, ShellSize, light));
+        SetShell(1f, 0f, light * light);
     }
 
     // the ball's controls (the same list as the intro of the tutorial)

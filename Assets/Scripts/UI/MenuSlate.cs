@@ -9,6 +9,7 @@ using UnityEngine.UI;
 //
 //   Open() / Close()      -> show it (it lights up like an old screen only when it was closed)
 //   Write(), SetKeys()    -> the words. SetAccent() = another colour (red to erase, amber to copy), null = the normal one
+//   SetPass()             -> the camera flies through it: it grows, its texts and its dark screen thin out
 //   WriteRow()            -> a line of a page: name, value, bar. Used by MainMenu and by the option lines made at Play
 //
 // Nothing is written while nothing changes. Built by Elemento > UI > Title Menu Slates.
@@ -56,6 +57,10 @@ public class MenuSlate : MonoBehaviour
     [Tooltip("With an accent: how much of it the dark screen takes.")]
     [Range(0f, 0.3f)] public float AccentScreen = 0.035f;
 
+    [Header("The hub behind it")]
+    [Tooltip("How much the dark screen hides what is behind it. 0.996 = nothing is seen (the normal slate). The title menu lets the faint hub through.")]
+    [Range(0f, 1f)] public float ScreenOpacity = 0.996f;
+
     [Header("Motion")]
     [Tooltip("Seconds for the old screen to light up.")]
     [Min(0f)] public float BootTime = 0.35f;
@@ -80,6 +85,7 @@ public class MenuSlate : MonoBehaviour
     private static readonly int BootId = Shader.PropertyToID("_Boot");
     private static readonly int LineColorId = Shader.PropertyToID("_LineColor");
     private static readonly int ScreenColorId = Shader.PropertyToID("_ScreenColor");
+    private static readonly int ScreenAlphaId = Shader.PropertyToID("_ScreenAlpha");
     private static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
 
     // the parts of a row, found once by their name
@@ -99,6 +105,8 @@ public class MenuSlate : MonoBehaviour
     private float _time;
     private bool _shownPad;
     private bool _hooked;
+    private float _pass = 1f;    // 1 = normal, bigger = the camera flies through it
+    private float _thin = 1f;    // what is left of the texts, the boxes and the dark screen
 
     public bool IsOpen => gameObject.activeSelf;
 
@@ -121,11 +129,19 @@ public class MenuSlate : MonoBehaviour
     public void Open()
     {
         SetAlpha(1f);
+        SetPass(1f, 1f);
         if (IsOpen) return;
 
         gameObject.SetActive(true);
         _time = 0f;
         Fit();
+        Animate();
+    }
+
+    // no lighting up: it was already on (the hub loaded again under its picture)
+    public void SkipBoot()
+    {
+        _time = BootTime;
         Animate();
     }
 
@@ -137,6 +153,16 @@ public class MenuSlate : MonoBehaviour
     public void SetAlpha(float alpha)
     {
         if (Group.alpha != alpha) Group.alpha = alpha;
+    }
+
+    // scale: 1 = normal. thin: 1 = normal, 0 = only its frame is left
+    public void SetPass(float scale, float thin)
+    {
+        if (_pass == scale && _thin == thin) return;
+        _pass = scale;
+        _thin = thin;
+        Fit();
+        if (IsOpen) Animate();
     }
 
     private void OnDestroy()
@@ -165,7 +191,7 @@ public class MenuSlate : MonoBehaviour
         if (slate.parent == null) return;
 
         Rect space = ((RectTransform)slate.parent).rect;
-        float size = Mathf.Min(1f, Mathf.Min(space.width / (slate.rect.width + 20f), space.height / (slate.rect.height + 20f)));
+        float size = Mathf.Min(1f, Mathf.Min(space.width / (slate.rect.width + 20f), space.height / (slate.rect.height + 20f))) * _pass;
         if (size > 0f && slate.localScale.x != size) slate.localScale = new Vector3(size, size, 1f);
     }
 
@@ -196,8 +222,9 @@ public class MenuSlate : MonoBehaviour
         _look.SetVector(RectSizeId, new Vector4(rect.width, rect.height, 0f, 0f));
         _look.SetFloat(CardTimeId, _time);
         _look.SetFloat(BootId, boot);
+        _look.SetFloat(ScreenAlphaId, ScreenOpacity * _thin);
 
-        float alpha = Mathf.Clamp01((boot - 0.4f) / 0.6f);
+        float alpha = Mathf.Clamp01((boot - 0.4f) / 0.6f) * _thin;
         if (Content.alpha != alpha) Content.alpha = alpha;
     }
 

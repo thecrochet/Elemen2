@@ -1,7 +1,7 @@
 # CURRENT_TASK: One look for every menu, and a hub that wakes up (Claude Code)
 
 Mode: claude-code-build
-**M1 is DONE, except its light effect: do not run M1 again. Next = M1B**, on the branch `title-uniformity` (34dc5fa), then M2, M3, M4.
+**M1 and M1B are DONE: do not run them again. Next = M2**, on the branch `title-uniformity` (it must hold the commit of M1B), then M3, M4.
 Steps M1, M1B, M2, M3, M4, ONE PER SESSION. The user confirms the step in the chat. Do only that step, report, stop.
 Start from a `main` that holds the branch `menu-titles-bosses` (the new names, step N1, done) and the corrected `HubPortal.cs`: it must contain `IsTravelling`, `MarkReached` AND `DemoEndCard.TakesPortal`. If one is missing, stop and say so.
 World, place and boss names come from `WorldData` (`Title`, `PlaceName`, `BossName`, `Folder`), never typed. The menus already say EKA-87, the 6th power is TEMPORAL REFLUX: keep both.
@@ -33,7 +33,7 @@ The notes of the ARCHIVE stay files (`FILE_01`, `30 FILES`): only saves become e
 3. Everything that works today keeps working: keyboard, gamepad, mouse, Back on the same button, sounds, auto-pause ("controller disconnected"), QUIT hidden on the web, Flashes off.
 4. Menus run with `Time.timeScale = 0`: unscaled time. 0 garbage per frame while a page is open and nothing changes.
 5. A builder says what it creates and asks first. Its dialog blocks the CLI: ask the user to click. It must be safe to run again and must keep the values tuned by the user.
-6. Before any Play test: copy the `Saves_Editor` folder outside the project, put it back at the end, prove it is identical.
+6. **Saves. During M1B the wrong folder was backed up and an entry of the user was lost.** Before any Play test: ask the open Editor for `SaveFile.Folder` and write this path in the chat. Never guess it: since Dec 29 it is under `LocalLow\Binome\EKA-87`, the old `LocalLow\Alex_G\Elemento` is not used any more and must not be touched. Copy that folder to `Documents\EKA87_SaveBackups\<date and step>`, not to a temp folder. Check that a test save changes a file in it: this proves it is the right one. At the end put the copy back, read the path again, and prove file by file (hash) that it is identical.
 7. No Git writes, no packages, no Project / Build Settings, never delete or rename an asset, never leave Play mode on.
 8. Start with a short plan (files, objects, risks) and wait for the user's yes.
 

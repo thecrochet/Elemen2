@@ -93,6 +93,11 @@ Shader "Elemento/Lava"
             float4 _ElementoWaveLook;     // x = on, y = length of the front, z = strength of the front, w = 1: lit parts ignore the distance fade
             float4 _ElementoWaveTint;     // rgb = color of the front
 
+            // Globals of HubLightDirector (the hub wakes up, see NeonGrid). _ElementoRevealLook.x never set = 0 = nothing happens.
+            float4 _ElementoReveal;       // xyz = the middle of the circle, w = its radius now
+            float4 _ElementoRevealLook;   // x = on, w = the blocks (and the lava) come this far behind the floor grid
+            float4 _ElementoRevealFaint;  // y = the faint light of the worlds outside the circle, w = soft edge
+
             // CORE BEGIN
             // A slow roll between 0 and 1: two waves of different lengths, so it never looks like a perfect loop
             float Roll(float along, float time)
@@ -227,6 +232,13 @@ Shader "Elemento/Lava"
 
                 col *= fade * (1.0 - _ElementoGridHide);
                 col += (col * _ElementoWaveLook.z + 0.05 * fade * (1.0 - _ElementoGridHide)) * _ElementoWaveTint.rgb * front;
+
+                // hub: outside the circle of light, only the faint light of the menu
+                if (_ElementoRevealLook.x > 0.5)
+                {
+                    float inside = _ElementoReveal.w - distance(IN.posWS.xz, _ElementoReveal.xz) - _ElementoRevealLook.w;
+                    col *= lerp(_ElementoRevealFaint.y, 1.0, saturate(inside / max(_ElementoRevealFaint.w, 0.01)));
+                }
 
                 return half4(col, 1.0);
             }

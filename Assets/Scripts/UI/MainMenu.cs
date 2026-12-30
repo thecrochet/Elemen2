@@ -179,6 +179,9 @@ public class MainMenu : MonoBehaviour
     // Set by the title of the hub when coming from the tutorial: PRESS START goes straight into the hub (no menu).
     [System.NonSerialized] public bool StartGoesStraightIn;
 
+    // Set by the title of the hub when another file was chosen: this menu only shows the files again, the chosen one selected. No input.
+    [System.NonSerialized] public bool OpenOnFiles;
+
     // true while PRESS START is on screen (the title of the hub shows its big name only then)
     public bool IsOnStartPage => _page == Page.Boot;
 
@@ -255,6 +258,15 @@ public class MainMenu : MonoBehaviour
 
     private void Start()
     {
+        if (OpenOnFiles && HasFilesPage)
+        {
+            _loading = true;
+            Show(Page.Files, FileButton(SaveFile.Current));
+            if (Slate != null) Slate.SkipBoot();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);   // the row stays lit
+            return;
+        }
+
         Show(Page.Boot);
 
         if (FadeGroup != null && FadeInAtStart)
@@ -731,9 +743,8 @@ public class MainMenu : MonoBehaviour
 
         if (toHub)
         {
-            // the hub behind the title was built with another file: load it again, then dive straight in
-            TitleScreen.RequestDive();
-            StartCoroutine(LoadScene(HubSceneName));
+            // the hub behind the title was built with another file: load it again under the picture of this page, then dive straight in
+            StartCoroutine(LoadHubAgain());
             return;
         }
 
@@ -861,9 +872,29 @@ public class MainMenu : MonoBehaviour
             RawImage[] images = new RawImage[FileRows.Length];
             for (int i = 0; i < images.Length; i++) images[i] = Row(i) != null ? Row(i).Ball : null;
             Balls.Open(images, skins);
+            _rowSkins = skins;
         }
 
         if (picking) SetStatus(message.TrimEnd());
+    }
+
+    private Material[] _rowSkins;
+
+    // Call it every frame until it says true. One camera draws the small balls of the rows in turn, for a short time:
+    // the long first frame of a scene can use up that time, so this asks for each ball that does not show yet.
+    public bool DrawMissingBalls()
+    {
+        if (Balls == null || _rowSkins == null || !HasRows) return true;
+
+        for (int i = 0; i < FileRows.Length && i < _rowSkins.Length; i++)
+        {
+            if (_rowSkins[i] == null || Row(i) == null || Row(i).Ball == null || Row(i).Ball.enabled) continue;
+            Balls.Select(i);
+            return false;
+        }
+
+        Balls.Select(SaveFile.Current - 1);
+        return true;
     }
 
     private FileRow.Data ReadFile(int file, bool used, out Material skin)
@@ -1018,18 +1049,14 @@ public class MainMenu : MonoBehaviour
         StartCoroutine(DiveIntoHub());
     }
 
-    // the slate fades away over the black hub (or the old dark layer opens), then the title dives in
+    // The slate stays open: TitleScreen flies through it, at once. (A menu with the old dark layer: the layer opens first.)
     private IEnumerator DiveIntoHub()
     {
         if (Slate != null && Slate.IsOpen)
         {
-            for (float t = 0f; t < BackdropOpenTime; t += Time.unscaledDeltaTime)
-            {
-                Slate.SetAlpha(1f - t / BackdropOpenTime);
-                yield return null;
-            }
-            if (Balls != null) Balls.Close();
-            Slate.Close();
+            if (Backdrop != null) Backdrop.gameObject.SetActive(false);
+            EnterHubRequested?.Invoke();
+            yield break;
         }
 
         if (Backdrop != null && Backdrop.gameObject.activeSelf)
@@ -1060,6 +1087,23 @@ public class MainMenu : MonoBehaviour
         SetStatus("FILE NOT FOUND: " + sceneName + "\nADD THE SCENE TO THE BUILD SETTINGS.");
 
         return false;
+    }
+
+    // No fade and no black: the last picture of the page stays on screen, the music plays on
+    private IEnumerator LoadHubAgain()
+    {
+        _loading = true;
+
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(null);
+
+        SaveFile.SaveNow();
+        yield return new WaitForEndOfFrame();
+
+        TitleScreen.RequestDive();
+        Elemento.Audio.ElementoMusicEngine music = Elemento.Audio.ElementoMusicEngine.Instance;
+        if (music != null && music.IsPlaying) music.CarryIntoNextScene();
+        UnityEngine.SceneManagement.SceneManager.LoadScene(HubSceneName);
     }
 
     private IEnumerator LoadScene(string sceneName)

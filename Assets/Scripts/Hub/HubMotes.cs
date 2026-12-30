@@ -87,7 +87,7 @@ public class HubMotes : MonoBehaviour
     private void Update()
     {
         float alive = HubLightDirector.Instance != null ? HubLightDirector.Instance.Alive : 0f;
-        float brightness = Zone != null ? LitBrightness * Zone.Lit : Mathf.Lerp(DimBrightness, LitBrightness, alive);
+        float brightness = Zone != null ? LitBrightness * Zone.Lit * Uncovered() : Mathf.Lerp(DimBrightness, LitBrightness, alive) * Sky();
 
         // a closed world: nothing is drawn, nothing is computed
         bool on = brightness > 0.001f;
@@ -104,6 +104,17 @@ public class HubMotes : MonoBehaviour
         float react = MusicReact * _music * Shader.GetGlobalFloat(ScaleId);
         _effect.SetFloat(BrightnessId, brightness * (1f + react));
         _effect.SetFloat(ClockId, Time.time);
+    }
+
+    private static float Sky()
+    {
+        return HubLightDirector.Instance != null ? HubLightDirector.Instance.SkyLight : 1f;
+    }
+
+    // behind the title and during the reveal: nothing before the circle of light is here
+    private float Uncovered()
+    {
+        return HubLightDirector.Instance != null ? HubLightDirector.Instance.UncoveredAt(transform.position) : 1f;
     }
 
 #if UNITY_EDITOR

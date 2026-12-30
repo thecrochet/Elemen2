@@ -185,7 +185,7 @@ public class TitleReveal : MonoBehaviour
         if (EndMode == RevealEnd.TitleOverWorld)
         {
             // the world stays live. Everything that costs time is switched on now, invisible, while nothing moves.
-            MakeShot();
+            MakeShot(ref _shot);
             Title.gameObject.SetActive(true);
             Title.SetEmphasis(TitleScale, DetailAlpha);
             Title.SetBackground(0f, 0f, 0f);
@@ -637,29 +637,35 @@ public class TitleReveal : MonoBehaviour
     {
         if (Frozen == null) return;
 
-        MakeShot();
-        ScreenCapture.CaptureScreenshotIntoRenderTexture(_shot);
+        Capture(ref _shot, Frozen);
+    }
 
-        Frozen.texture = _shot;
+    // The picture on screen right now, shown by "image". Call it at the end of the frame. (TitleScreen uses it too: another entry)
+    public static void Capture(ref RenderTexture shot, RawImage image)
+    {
+        MakeShot(ref shot);
+        ScreenCapture.CaptureScreenshotIntoRenderTexture(shot);
+
+        image.texture = shot;
         // on DirectX / Vulkan / Metal the captured picture is upside down
-        Frozen.uvRect = SystemInfo.graphicsUVStartsAtTop ? new Rect(0f, 1f, 1f, -1f) : new Rect(0f, 0f, 1f, 1f);
-        Frozen.color = Color.white;
-        Frozen.enabled = true;
+        image.uvRect = SystemInfo.graphicsUVStartsAtTop ? new Rect(0f, 1f, 1f, -1f) : new Rect(0f, 0f, 1f, 1f);
+        image.color = Color.white;
+        image.enabled = true;
     }
 
     // The texture of the frozen picture, in the size of the screen (made again only if the size changed)
-    private void MakeShot()
+    private static void MakeShot(ref RenderTexture shot)
     {
         int width = Mathf.Max(Screen.width, 1), height = Mathf.Max(Screen.height, 1);
-        if (_shot != null && _shot.width == width && _shot.height == height) return;
+        if (shot != null && shot.width == width && shot.height == height) return;
 
-        if (_shot != null)
+        if (shot != null)
         {
-            _shot.Release();
-            Destroy(_shot);
+            shot.Release();
+            Destroy(shot);
         }
-        _shot = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
-        _shot.Create();
+        shot = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
+        shot.Create();
     }
 
     private static float Smooth(float t)
