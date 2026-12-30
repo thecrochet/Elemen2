@@ -63,6 +63,8 @@ public static class LevelListBuilder
     private const float WorldBarY = 455f;
     private const int WorldCount = 5;
     private const string ArrivalName = "ArrivalTitle";
+    private static readonly Vector2 ArrivalBandSize = new Vector2(1500f, 190f);
+    private static readonly Vector2Int ArrivalBandSoftness = new Vector2Int(380, 60);
 
     private static readonly Color Accent = new Color(1f, 0.45f, 0.25f, 1f);   // replaced by the world color at runtime
 
@@ -133,7 +135,7 @@ public static class LevelListBuilder
             .Append("    Status, Keys, world totals (Chips / Diamonds / Atoms with bars),\n")
             .Append("    the marks of the ").Append(WorldCount).Append(" worlds with their key hints, the color wash\n")
             .Append(contents.transform.Find(ArrivalName) != null ? "- DELETE and build again " : "- CREATE ")
-            .Append(ArrivalName).Append(" (beside the panel): the world title shown after a trip\n")
+            .Append(ArrivalName).Append(" (beside the panel): the world title shown after a trip, on a soft dark band\n")
             .Append("- Wire every slot of LevelSelectTerminal\n")
             .Append("- No material, texture or other asset is created. Fonts: Montserrat Bold / Medium, ShareTechMono.\n\n")
             .Append("The prefab is saved at once (use git to go back).");
@@ -308,6 +310,14 @@ public static class LevelListBuilder
         terminal.ArrivalGroup = rect.gameObject.AddComponent<CanvasGroup>();
         terminal.ArrivalGroup.blocksRaycasts = false;
         terminal.ArrivalGroup.interactable = false;
+
+        // a soft dark band behind it (made like the band of the list): readable over a lit portal. It fades with the title.
+        RectTransform bandArea = Node("Band", rect, Vector2.zero, ArrivalBandSize);
+        bandArea.gameObject.AddComponent<RectMask2D>().softness = ArrivalBandSoftness;
+        Image band = MakeGraphic<Image>("Shade", bandArea, Vector2.zero, Vector2.zero);
+        band.rectTransform.anchorMin = Vector2.zero;
+        band.rectTransform.anchorMax = Vector2.one;
+        band.color = new Color(0f, 0f, 0f, 0.75f);
 
         TMP_Text title = Text("Title", rect, new Vector2(-700f, 0f), new Vector2(1400f, 110f), s_title, 84f, TextAlignmentOptions.Center, Ink);
         title.fontSharedMaterial = s_titleGlow;
