@@ -68,6 +68,10 @@ public class HubRing : MonoBehaviour
     [Tooltip("Flash when a ball goes through and when the ring wakes up. Always 0 when Flashes is OFF in the Options.")]
     [Range(0f, 3f)] public float FlashLight = 1.2f;
     [Min(0.05f)] public float FlashTime = 0.35f;
+    [Tooltip("While it holds a ball or charges: it turns this many times faster.")]
+    [Min(1f)] public float ChargeSpin = 9f;
+    [Tooltip("While it holds a ball or charges: its light rises by this much.")]
+    [Range(0f, 3f)] public float ChargeLight = 0.9f;
 
     [Header("Waking up (once)")]
     [Tooltip("Seconds after the ball is back on the floor.")]
@@ -97,6 +101,8 @@ public class HubRing : MonoBehaviour
     private bool _hold;              // full size until the ball that came out has landed
     private float _size;
     private float _flash;
+    private float _charge;           // asked by HubMap, 0 to 1
+    private float _charged;          // what is drawn: a little late, so it calms down softly
     private bool _dirty = true;      // the shaders need new values
     private bool _ready;
 
@@ -200,7 +206,12 @@ public class HubRing : MonoBehaviour
         if (!_shown) return;
 
         _size = GrowSmoothing > 0f ? Mathf.Lerp(_size, WantedSize(), 1f - Mathf.Exp(-dt / GrowSmoothing)) : WantedSize();
-        Look.Rotate(0f, Spin * dt, 0f, Space.World);
+        if (_charged != _charge)
+        {
+            _charged = Mathf.MoveTowards(_charged, _charge, dt * 4f);
+            _dirty = true;
+        }
+        Look.Rotate(0f, Spin * Mathf.Lerp(1f, ChargeSpin, _charged) * dt, 0f, Space.World);
         DrawSize();
 
         if (_flash > 0f)
@@ -370,7 +381,8 @@ public class HubRing : MonoBehaviour
 
         _block.SetFloat(PowerId, on ? 1f : 0f);
         _block.SetFloat(WakeId, t * t * (3f - 2f * t));
-        _block.SetFloat(FlashId, flashes ? _flash * _flash * FlashLight : 0f);
+        _block.SetFloat(FlashId, flashes ? Mathf.Max(_flash * _flash * FlashLight, _charged * _charged * ChargeLight)
+                                          : _charged * ChargeLight * 0.3f);   // Flashes OFF: a slow and small rise
         _block.SetFloat(CalmId, flashes ? 0f : 1f);
         Ring.SetPropertyBlock(_block);
         Arcs.SetPropertyBlock(_block);
@@ -414,6 +426,12 @@ public class HubRing : MonoBehaviour
         Sfx.PlayAt(SfxType.CableEnter, Middle);
     }
 
+    // How much it is charged, from 0 to 1 (HubMap, every frame of the way in and of the way out)
+    public void SetCharge(float amount)
+    {
+        _charge = Mathf.Clamp01(amount);
+    }
+
     // The ball has really left through this ring
     public void Remember()
     {
@@ -423,6 +441,23 @@ public class HubRing : MonoBehaviour
     // ------------------------------------------------------------------
     // COMING OUT (HubMap calls it)
     // ------------------------------------------------------------------
+    // A ball will come out: the ring has its full size at once (the light still hides the picture)
+    public void Expect()
+    {
+        _armed = false;
+        _size = FullSize;
+        _dirty = true;
+    }
+
+    // The ball is there: flash, sparks and sound
+    public void Discharge()
+    {
+        Flash();
+        Sfx.PlayAt(SfxType.CableExit, Middle);
+    }
+
+    public bool HasLanded => _motor != null && _motor.GroundingStatus.IsStableOnGround;
+
     // What was done so far is kept, and a later fall comes back to the floor in front of this ring
     public void ThrowOut()
     {
@@ -435,8 +470,6 @@ public class HubRing : MonoBehaviour
         if (RespawnManager.Instance != null) RespawnManager.Instance.SetReturnPoint(Landing.position, Landing.rotation);
         _motor.BaseVelocity = ThrowVelocity();
         _lastBall = _player.BallCenterPosition;
-        Flash();
-        Sfx.PlayAt(SfxType.CableExit, Middle);
     }
 
     // Something ended the trip early: straight on the floor, never in the air over the vortex
@@ -456,6 +489,21 @@ public class HubRing : MonoBehaviour
         float time = ThrowUp / rising + Mathf.Sqrt(2f * drop / falling);
 
         return Vector3.ProjectOnPlane(Landing.position - Exit.position, Vector3.up) / time + Vector3.up * ThrowUp;
+    }
+
+    // Seconds from the throw to the floor, with the top speed of a fall
+    public float FlightTime
+    {
+        get
+        {
+            if (_player == null) return 0f;
+            float gravity = Mathf.Max(_player.Gravity.magnitude, 1f);
+            float rising = gravity * _player.JumpCutMultiplier, falling = gravity * _player.FallGravityMultiplier;
+            float drop = Mathf.Max(Exit.position.y - Landing.position.y + ThrowUp * ThrowUp / (2f * rising), 0.01f);
+            float fast = _player.MaxFallSpeed, before = fast * fast / (2f * falling);   // the way down until the top speed
+            float fall = drop <= before ? Mathf.Sqrt(2f * drop / falling) : fast / falling + (drop - before) / fast;
+            return ThrowUp / rising + fall;
+        }
     }
 
     private void Rearm()

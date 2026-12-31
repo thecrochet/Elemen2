@@ -8,6 +8,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using TMPro;
+using Unity.Cinemachine;
 using Random = System.Random;
 
 // EDITOR ONLY. Elemento > Hub > Build Travel Map: makes the map of the travel rings (HubMap) and places it in HUB.unity. ASKS FIRST.
@@ -30,6 +31,8 @@ public static class HubMapBuilder
 
     private static readonly Vector3 Place = new Vector3(0f, -1500f, 0f);   // the lowest object of the hub is at -900
 
+    private const string ShellMaterialPath = "Assets/ART/Materials/Hub/M_HubRing_Arcs.mat";   // the arcs of a ring, on a sphere
+    private const int ArcCount = 5;
     private const float Scale = HubMap.MapScale;
     private const float Buried = -1f;          // a block whose top is lower than this is under a floor: not drawn (the underground of Air)
     private const float SmallestArea = 9f;     // smaller blocks are only noise from this far
@@ -86,7 +89,7 @@ public static class HubMapBuilder
         if (EditorSceneManager.GetActiveScene().path != ScenePath) return "Open " + ScenePath + " first.";
         if (Shader.Find(ShaderName) == null) return "The shader " + ShaderName + " is missing.";
         if (AssetDatabase.LoadAssetAtPath<HubLayoutData>(LayoutPath) == null) return LayoutPath + " is missing.";
-        foreach (string path in new[] { ArcMaterialPath, SparkMaterialPath, FontPath })
+        foreach (string path in new[] { ArcMaterialPath, SparkMaterialPath, ShellMaterialPath, FontPath })
             if (!Exists(path)) return path + " is missing.";
         if (GameObject.Find(Folder) == null) return "The folder " + Folder + " is missing in the scene.";
         if (GameObject.Find(GameCamera) == null) return "The object " + GameCamera + " is missing in the scene.";
@@ -107,7 +110,10 @@ public static class HubMapBuilder
             map.Model = Drawn("Model", root.transform, mesh, material, 0);
             map.Network = Drawn("Network", root.transform, null, material, 1).GetComponent<MeshFilter>();
             map.View = MakeView(root.transform);
-            map.Arcs = new[] { MakeArc(root.transform, 1), MakeArc(root.transform, 2), MakeArc(root.transform, 3) };
+            map.Arcs = new HubArc[ArcCount];
+            for (int i = 0; i < ArcCount; i++) map.Arcs[i] = MakeArc(root.transform, i + 1);
+            map.Shell = MakeShell(root.transform);
+            map.Trip = MakeTripCamera(root);
             map.Sparks = MakeSparks(root.transform);
             MakeScreen(root.transform, map);
             return PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -175,6 +181,27 @@ public static class HubMapBuilder
         arc.Jag = 0.16f;
         arc.Rise = 0f;
         return arc;
+    }
+
+    // in the world too: the white light around the ball, with arcs that crawl on it
+    private static Renderer MakeShell(Transform parent)
+    {
+        Mesh sphere = Resources.GetBuiltinResource<Mesh>("New-Sphere.fbx");
+        return Drawn("BallShell", parent, sphere, AssetDatabase.LoadAssetAtPath<Material>(ShellMaterialPath), 0);
+    }
+
+    // off outside a trip, no Follow and no Look At: HubTripCamera moves it
+    private static HubTripCamera MakeTripCamera(GameObject root)
+    {
+        var child = new GameObject("TripCamera");
+        child.transform.SetParent(root.transform, false);
+        CinemachineCamera shot = child.AddComponent<CinemachineCamera>();
+        shot.Priority = 100;
+        child.SetActive(false);
+
+        HubTripCamera trip = root.AddComponent<HubTripCamera>();
+        trip.Shot = shot;
+        return trip;
     }
 
     // the script asks for each spark: nothing plays by itself

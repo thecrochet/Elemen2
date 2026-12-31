@@ -2,6 +2,7 @@
 // Each arc is a jagged line with its own place and its own short life. No texture, no script: only HubRing sends the power.
 // Flashes OFF (Calm = 1): slow arcs that swell and fade, and keep their shape.
 // Pure light (additive): it never hides a platform.
+// HubMap also draws it on a sphere around the ball of a trip: there, Body is the white light of the ball (0 on a ring).
 Shader "Elemento/Hub/HubRingArcs"
 {
     Properties
@@ -19,6 +20,7 @@ Shader "Elemento/Hub/HubRingArcs"
         _Wake ("Wake", Range(0, 1)) = 1
         _Flash ("Flash", Range(0, 3)) = 0
         _Calm ("Flashes Off", Range(0, 1)) = 0
+        _Body ("Light Of The Whole Surface (the ball of a trip)", Range(0, 3)) = 0
     }
 
     SubShader
@@ -51,6 +53,7 @@ Shader "Elemento/Hub/HubRingArcs"
                 float _Wake;
                 float _Flash;
                 float _Calm;
+                float _Body;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
@@ -109,7 +112,7 @@ Shader "Elemento/Hub/HubRingArcs"
                 float side = 1.0 - abs(IN.uv.x * 2.0 - 1.0);
                 float lit = _Power * (_Wake >= 1.0 ? 1.0 : step(side, _Wake));
 
-                float3 color = (_Hot.rgb * arcs.x + _Halo.rgb * arcs.y * 0.35) * (1.0 + _Flash) * lit * (1.0 - 0.35 * _Calm);
+                float3 color = (_Hot.rgb * arcs.x + _Halo.rgb * arcs.y * 0.35) * (1.0 + _Flash) * lit * (1.0 - 0.35 * _Calm) + _Hot.rgb * _Body;
                 return half4(color, 1);
             }
             ENDHLSL
