@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // The card of a hub race, in the style of the level list (LevelSelectTerminal): the offer, the pause and the result.
@@ -19,11 +20,13 @@ public class HubRaceCard : MonoBehaviour
     {
         public GameObject Root;
         public TMP_Text Text;
-        [Tooltip("Shown only while this button is selected: brackets, fill, halo, caret.")]
+        [Tooltip("Shown only while this button is selected: the box, halo, caret.")]
         public GameObject Selected;
     }
 
     [Header("Links (filled by the builder)")]
+    [Tooltip("The dark screen, its frame, corners and faint grid (the slate of the menus).")]
+    public Image Slate;
     public TMP_Text AlertText;
     public TMP_Text TitleText;
     public TMP_Text HeaderText;
@@ -34,7 +37,7 @@ public class HubRaceCard : MonoBehaviour
     public Graphic RingGlow;
     public Row[] Rows = new Row[0];
     public Button[] Buttons = new Button[0];
-    [Tooltip("Brackets, lines, halos: they take the world's color and keep their own transparency.")]
+    [Tooltip("Lines, boxes, halos: they take the world's color and keep their own transparency.")]
     public Graphic[] Tinted = new Graphic[0];
 
     [Header("Look")]
@@ -43,24 +46,45 @@ public class HubRaceCard : MonoBehaviour
     public Color RingOffline = new Color(0.45f, 0.47f, 0.53f, 0.7f);
     public Color DimColor = new Color(0.55f, 0.57f, 0.64f, 1f);
     [Tooltip("Text of the selected button: 0 = the world color, 1 = white.")]
-    [Range(0f, 1f)] public float SelectedWhiten = 0.55f;
-    [Tooltip("Soft glow around the title (overlay canvas: no Bloom, so the text draws its own).")]
-    [Range(0f, 1f)] public float GlowAlpha = 0.35f;
-    [Range(0f, 1f)] public float GlowDilate = 0.1f;
-    [Range(0f, 1f)] public float GlowSoftness = 0.6f;
+    [Range(0f, 1f)] public float SelectedWhiten = 1f;
+    [Tooltip("The title is near white. This is the strength of the light around it, in the world color.")]
+    [Range(0f, 1f)] public float GlowAlpha = 0.75f;
+    [Tooltip("How much the dark screen hides the hub.")]
+    [Range(0f, 1f)] public float ScreenOpacity = 0.94f;
+    [Tooltip("How much of the world color goes in the dark screen.")]
+    [Range(0f, 0.3f)] public float ScreenTint = 0.03f;
 
-    private static readonly int UnderlayColorId = Shader.PropertyToID("_UnderlayColor");
-    private static readonly int UnderlayDilateId = Shader.PropertyToID("_UnderlayDilate");
-    private static readonly int UnderlaySoftnessId = Shader.PropertyToID("_UnderlaySoftness");
-    private static readonly int OutlineWidthId = Shader.PropertyToID("_OutlineWidth");
+    [Header("Words")]
+    [Tooltip("{0} = the world's color, {1} = the line under the title.")]
+    public string HeaderFormat = "<color=#{0}>//</color> {1}";
+    public MenuSlate.KeyName ConfirmKey = new MenuSlate.KeyName { Keyboard = "ENTER", Gamepad = "A" };
+    public MenuSlate.KeyName BackKey = new MenuSlate.KeyName { Keyboard = "ESC", Gamepad = "B" };
+    [Tooltip("Between the two key names.")]
+    public string KeyGap = "     ";
 
-    private Material _glow;   // our own copy: the world color never changes the shared asset
+    private readonly HubSlateLook _look = new HubSlateLook();
+    private string _confirm = "", _back = "";
+    private bool _shownPad;
     private Color _color = Color.white;
     private string[] _options = new string[0];
 
     private void OnDestroy()
     {
-        if (_glow != null) Destroy(_glow);
+        _look.Destroy();
+    }
+
+    // only while the card is up
+    private void Update()
+    {
+        _look.Tick();
+        HubSlateLook.NoteDevice(Keyboard.current, Gamepad.current);
+        if (_shownPad != ButtonPrompt.UsingGamepad) WriteKeys();
+    }
+
+    private void WriteKeys()
+    {
+        _shownPad = ButtonPrompt.UsingGamepad;
+        SetText(KeysText, HubSlateLook.KeyText(ConfirmKey, _confirm) + KeyGap + HubSlateLook.KeyText(BackKey, _back));
     }
 
     public void SetColor(Color color)
@@ -75,16 +99,18 @@ public class HubRaceCard : MonoBehaviour
         }
     }
 
-    // labels and values: one per row (a missing one hides the row)
-    public void Show(string alert, string title, string header, string[] labels, string[] values, bool ringOnline, string[] options, string keys)
+    // labels and values: one per row (a missing one hides the row). confirm, back: what the two buttons do
+    public void Show(string alert, string title, string header, string[] labels, string[] values, bool ringOnline, string[] options, string confirm, string back)
     {
         gameObject.SetActive(true);
-        SetGlow();
+        _look.Paint(Slate, TitleText, _color, ScreenOpacity, ScreenTint, GlowAlpha);
 
         SetText(AlertText, alert);
         SetText(TitleText, title);
-        SetText(HeaderText, header);
-        SetText(KeysText, keys);
+        SetText(HeaderText, string.IsNullOrEmpty(header) ? "" : string.Format(HeaderFormat, ColorUtility.ToHtmlStringRGB(_color), header));
+        _confirm = confirm;
+        _back = back;
+        WriteKeys();
         foreach (ShopRing line in RingIcon)
             if (line != null) line.color = ringOnline ? RingOnline : RingOffline;
         if (RingGlow != null) RingGlow.enabled = ringOnline;
@@ -123,24 +149,5 @@ public class HubRaceCard : MonoBehaviour
     private static void SetText(TMP_Text item, string words)
     {
         if (item != null) item.text = words;
-    }
-
-    private void SetGlow()
-    {
-        if (TitleText == null || TitleText.fontSharedMaterial == null) return;
-
-        if (_glow == null)
-        {
-            _glow = new Material(TitleText.fontSharedMaterial) { name = TitleText.fontSharedMaterial.name + " (Race Card)" };
-            _glow.SetFloat(OutlineWidthId, 0f);   // the base material has a thick black outline
-            _glow.DisableKeyword("OUTLINE_ON");
-            TitleText.fontSharedMaterial = _glow;
-        }
-
-        Color color = _color;
-        color.a = GlowAlpha;
-        _glow.SetColor(UnderlayColorId, color);
-        _glow.SetFloat(UnderlayDilateId, GlowDilate);
-        _glow.SetFloat(UnderlaySoftnessId, GlowSoftness);
     }
 }

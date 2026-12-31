@@ -630,7 +630,7 @@ public class HubRace : MonoBehaviour
 
         OpenCard(Card.Offer, "", new[] { "TIME LIMIT", "RING", "BEST TIME" },
             new[] { LevelProgress.FormatTime(_data.TimeLimit), RingWord(), BestWord() }, portal.Sealed ? BreachOptions : OfferOptions,
-            portal.Sealed ? "ENTER / A = BREACH      ESC / B = CANCEL" : "ENTER / A = SEAL      ESC / B = CANCEL");
+            portal.Sealed ? "BREACH" : "SEAL", "CANCEL");
     }
 
     private bool CanOpen()
@@ -897,23 +897,22 @@ public class HubRace : MonoBehaviour
     {
         OpenCard(Card.Pause, "PAUSED", new[] { "TIME LEFT", "CHARGES", "BEST TIME" },
             new[] { LevelProgress.FormatTime(TimeLeft), Taken + " / " + _taken.Length, BestWord() }, PauseOptions,
-            "ENTER / A = SELECT      ESC / B = RESUME");
+            "SELECT", "RESUME");
     }
 
     private void OpenResult()
     {
-        const string keys = "ENTER / A = SELECT      ESC / B = LEAVE";
         if (State == RaceState.Won)
             OpenCard(Card.Result, "RING ONLINE", new[] { "TIME", "BEST TIME", "RING" },
                 new[] { LevelProgress.FormatTime(_data.TimeLimit - TimeLeft), BestWord() + (_newBest ? "   <size=60%>NEW BEST</size>" : ""), RingWord() },
-                ResultOptions, keys);
+                ResultOptions, "SELECT", "LEAVE");
         else
             OpenCard(Card.Result, "TIME OUT", new[] { "CHARGES", "BEST TIME", "RING" },
-                new[] { Taken + " / " + _taken.Length, BestWord(), RingWord() }, ResultOptions, keys);
+                new[] { Taken + " / " + _taken.Length, BestWord(), RingWord() }, ResultOptions, "SELECT", "LEAVE");
         _cardInputAt = Time.unscaledTime + ResultInputDelay;
     }
 
-    private void OpenCard(Card card, string header, string[] labels, string[] values, string[] options, string keys)
+    private void OpenCard(Card card, string header, string[] labels, string[] values, string[] options, string confirm, string back)
     {
         _card = card;
         _options = options;
@@ -923,7 +922,7 @@ public class HubRace : MonoBehaviour
         _cardInputAt = 0f;
         _frozen = true;
         Time.timeScale = 0f;
-        Hud.Card.Show("RACE // " + (_data.World != null ? _data.World.Title : _data.Id), _data.RaceName, header, labels, values, _data.HasBest, options, keys);
+        Hud.Card.Show("RACE // " + (_data.World != null ? _data.World.Title : _data.Id), _data.RaceName, header, labels, values, _data.HasBest, options, confirm, back);
         Sfx.Play(SfxType.MenuOpen);
     }
 

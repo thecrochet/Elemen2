@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // One line of the level list (LevelSelectTerminal). Built and wired by Elemento > UI > Build Level List.
-//   Compact row : name | 1 chip mark + "2/3" | 1 diamond mark + "1/3" | atom (only if the level has one) | best time
-//   Focus row   : the selected level, bigger, with 3 chip marks, 3 diamond marks, atom and best time
+//   Compact row : name | 3 chips | 3 diamonds | atom (only if the level has one) | best time
+//   Focus row   : the same for the selected level, bigger, in one box around the whole line
 // Bind() only copies ready-made strings and numbers: the terminal builds the strings once when the list opens.
 public class LevelRow : MonoBehaviour
 {
@@ -12,10 +12,7 @@ public class LevelRow : MonoBehaviour
     public const string NoFileTag = "[NO FILE]";
     public const string AlertTag = "[ALERT]";
 
-    // "0/3" ... "3/3": made once, so a move never builds a string
-    private static readonly string[] Counts = { "0/3", "1/3", "2/3", "3/3" };
-
-    [Tooltip("On for the selected (big) row: 3 separate marks per column, no count text.")]
+    [Tooltip("On for the selected (big) row.")]
     public bool Expanded;
 
     [Header("Parts (filled by the builder)")]
@@ -29,23 +26,20 @@ public class LevelRow : MonoBehaviour
     [Tooltip("[ALERT] after the last level of a world.")]
     public TMP_Text Alert;
     public SectorMarks Chips;
-    public TMP_Text ChipCount;
     public SectorMarks Diamonds;
-    public TMP_Text DiamondCount;
     public ProgressIconGraphic Atom;
     public TMP_Text Time;
-    [Tooltip("Focus row only: brackets and halo. They take the world's color and keep their own transparency.")]
+    [Tooltip("Focus row only: the box and the halo. They take the world's color and keep their own transparency.")]
     public Graphic[] Accents;
 
-    [Header("Focus row: frame fits the name")]
-    [Tooltip("The bracket frame (pivot on its left edge). Its width follows the name. Empty = fixed frame.")]
-    public RectTransform Frame;
-    [Tooltip("Room between the name and the frame, left and right.")]
-    [Min(0f)] public float FramePadding = 22f;
+    [Header("Name")]
     [Tooltip("Widest the name can be. A longer one gets a smaller font.")]
     [Min(50f)] public float NameMaxWidth = 700f;
     [Tooltip("Smallest font size for a long name.")]
     [Min(8f)] public float NameMinSize = 34f;
+
+    // the text size of this row (the terminal sets it)
+    public float NameSize { get; set; } = 32f;
 
     public int BoundLevel { get; private set; } = -1;
 
@@ -54,7 +48,7 @@ public class LevelRow : MonoBehaviour
         BoundLevel = -1;
     }
 
-    // ink: name and numbers. accent: world color (icons of the focus row, [ALERT]).
+    // ink: name and numbers. accent: world color (icons, [ALERT]).
     public void Bind(int level, string name, string time, LevelProgress.Level data, bool unlocked, bool last,
                      Color ink, Color accent, Color locked)
     {
@@ -64,7 +58,7 @@ public class LevelRow : MonoBehaviour
         Color nameColor = unlocked ? ink : locked;
 
         SetText(Name, name, nameColor);
-        if (Expanded) FitName(name);
+        FitName(name);
 
         if (Tag != null)
         {
@@ -78,15 +72,14 @@ public class LevelRow : MonoBehaviour
             if (last) Alert.color = unlocked ? accent : locked;
         }
 
-        Color icons = Expanded ? accent : ink;
-        SetMarks(Chips, ChipCount, open, data.Chips, LevelProgress.ChipsPerLevel, icons, ink);
-        SetMarks(Diamonds, DiamondCount, open, data.Diamonds, Diamond.PerLevel, icons, ink);
+        SetMarks(Chips, open, data.Chips, accent);
+        SetMarks(Diamonds, open, data.Diamonds, accent);
 
         if (Atom != null)
         {
             bool show = open && data.HasAtom;
             Atom.gameObject.SetActive(show);
-            if (show) Atom.Set(data.AtomFound, icons);
+            if (show) Atom.Set(data.AtomFound, Color.white);   // the atoms stay white in the whole game
         }
 
         if (Time != null)
@@ -111,7 +104,7 @@ public class LevelRow : MonoBehaviour
         if (Caret != null) Caret.color = accent;
     }
 
-    // focus row: halo (the code-drawn glow) and the fill of the bracket frame (the only Image of the accents that is not a thin bar)
+    // focus row: halo (the code-drawn glow) and the fill of the box
     public void SetGlow(float haloAlpha, float fillAlpha)
     {
         if (Accents == null) return;
@@ -122,7 +115,7 @@ public class LevelRow : MonoBehaviour
 
             float alpha;
             if (graphic is CoreChipGraphic) alpha = haloAlpha;
-            else if (graphic.name == FrameName) alpha = fillAlpha;
+            else if (graphic.name == FillName) alpha = fillAlpha;
             else continue;
 
             Color tint = graphic.color;
@@ -131,7 +124,7 @@ public class LevelRow : MonoBehaviour
         }
     }
 
-    public const string FrameName = "Frame";
+    public const string FillName = "Fill";
 
     public void Place(float y, float alpha)
     {
@@ -139,40 +132,24 @@ public class LevelRow : MonoBehaviour
         if (Group != null) Group.alpha = alpha;
     }
 
-    // the name starts at a fixed left edge; the frame ends right after it (only on a move, never per frame)
+    // the name starts at a fixed left edge. A long one gets smaller (only when the row changes level, never per frame)
     private void FitName(string words)
     {
-        if (Name == null || Frame == null) return;
+        if (Name == null) return;
 
-        float max = Name.fontSizeMax;
         Name.enableAutoSizing = false;
-        Name.fontSize = max;
+        Name.fontSize = NameSize;
 
         float width = Name.GetPreferredValues(words, float.PositiveInfinity, float.PositiveInfinity).x;
-        if (width > NameMaxWidth)
-        {
-            float size = Mathf.Max(NameMinSize, max * NameMaxWidth / width);
-            Name.fontSize = size;
-            width = Mathf.Min(NameMaxWidth, width * size / max);
-        }
-
-        Frame.sizeDelta = new Vector2(width + FramePadding * 2f, Frame.sizeDelta.y);
+        if (width > NameMaxWidth) Name.fontSize = Mathf.Max(NameMinSize, NameSize * NameMaxWidth / width);
     }
 
-    private void SetMarks(SectorMarks marks, TMP_Text count, bool open, int value, int max, Color icon, Color ink)
+    // one mark per chip or diamond, the missing ones are only an outline
+    private static void SetMarks(SectorMarks marks, bool open, int value, Color icon)
     {
-        if (marks != null)
-        {
-            marks.gameObject.SetActive(open);
-            // compact: one mark, solid once the level is complete. Expanded: one mark per chip / diamond.
-            if (open) marks.Set(Expanded ? value : (value >= max ? 1 : 0), icon);
-        }
-
-        if (count != null)
-        {
-            count.gameObject.SetActive(open);
-            if (open) SetText(count, Counts[Mathf.Clamp(value, 0, Counts.Length - 1)], ink);
-        }
+        if (marks == null) return;
+        marks.gameObject.SetActive(open);
+        if (open) marks.Set(value, icon);
     }
 
     private static void SetText(TMP_Text text, string words, Color color)

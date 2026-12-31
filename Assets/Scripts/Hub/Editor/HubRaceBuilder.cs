@@ -840,30 +840,45 @@ public static class HubRaceBuilder
     private const float Left = -876f;       // header and footer start
     private const float RowLeft = -858f;    // the rows start (inside the frame of the buttons)
     private static readonly Color Ink = new Color(0.92f, 0.93f, 0.95f, 1f);
-    private static readonly Color LabelColor = new Color(0.88f, 0.9f, 0.93f, 0.85f);
     private static List<Graphic> s_tinted;
 
     private static HubRaceCard BuildCard(Transform parent)
     {
-        s_tinted = new List<Graphic>();
         RectTransform root = NewRect("Card", parent);
         root.sizeDelta = new Vector2(-72f, -72f);
-        Image back = root.gameObject.AddComponent<Image>();
-        back.color = new Color(0.008f, 0.01f, 0.018f, 0.94f);
-        back.raycastTarget = false;
         HubRaceCard card = root.gameObject.AddComponent<HubRaceCard>();
-        Brackets(root, 70f, 2f, 0.7f);
+        DrawCard(card);
+        root.gameObject.SetActive(false);
+        return card;
+    }
+
+    // Draws the inside of the card again. The script keeps its values and its links (Elemento > UI > Build Level List uses it too)
+    internal static void DrawCard(HubRaceCard card)
+    {
+        // only the first time on the slate: these values have a new meaning. After that they belong to the user
+        if (card.Slate == null)
+        {
+            card.SelectedWhiten = 1f;
+            card.GlowAlpha = 0.75f;
+        }
+
+        s_tinted = new List<Graphic>();
+        Transform root = card.transform;
+        for (int i = root.childCount - 1; i >= 0; i--) Object.DestroyImmediate(root.GetChild(i).gameObject);
+        if (card.TryGetComponent(out Image oldBack)) Object.DestroyImmediate(oldBack);   // the slate draws the dark screen
+        card.Slate = LevelListBuilder.AddSlate(root, 36f);
+
+        TMP_FontAsset textFont = LevelListBuilder.TextFont, mono = LevelListBuilder.MonoFont;
 
         // header
-        card.AlertText = CardText("Alert", root, new Vector2(Left, 455f), new Vector2(900f, 34f), "ShareTechMono_SDF", 24f, 28f, Color.white, true);
-        Bar("AlertLine", root, new Vector2(Left, 432f), new Vector2(110f, 3f), 1f);
-        card.TitleText = CardText("Title", root, new Vector2(Left - 4f, 375f), new Vector2(1740f, 100f), "Montserrat_Bold_SDF", 88f, 14f, Color.white, true);
-        card.TitleText.fontSharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/ART/Fonts/TMP/Montserrat_Bold_SDF - Alert Glow.mat");
+        card.AlertText = CardText("Alert", root, new Vector2(Left, 455f), new Vector2(900f, 34f), mono, 22f, 14f, Color.white, true);
+        card.TitleText = CardText("Title", root, new Vector2(Left - 4f, 375f), new Vector2(1740f, 112f), LevelListBuilder.TitleFont, 88f, 5f, Color.white, false);
+        card.TitleText.fontSharedMaterial = LevelListBuilder.TitleGlow;
         card.TitleText.enableAutoSizing = true;   // a long race name still fits
         card.TitleText.fontSizeMin = 40f;
         card.TitleText.fontSizeMax = 88f;
-        card.HeaderText = CardText("Header", root, new Vector2(Left, 302f), new Vector2(1300f, 46f), "Montserrat_Medium_SDF", 36f, 0f, Color.white, true);
-        Dashes("TopDashes", root, new Vector2(Left, 262f));
+        card.HeaderText = CardText("Header", root, new Vector2(Left, 302f), new Vector2(1300f, 50f), textFont, 40f, 6f, Ink, false);
+        Bar("TopLine", root, new Vector2(Left, 262f), new Vector2(1752f, 2f), 0.6f);
 
         // the 3 rows
         card.Rows = new HubRaceCard.Row[3];
@@ -872,8 +887,8 @@ public static class HubRaceBuilder
             float y = 185f - 78f * i;
             card.Rows[i] = new HubRaceCard.Row
             {
-                Label = CardText("Label" + (i + 1), root, new Vector2(RowLeft, y), new Vector2(330f, 40f), "ShareTechMono_SDF", 26f, 10f, LabelColor, false),
-                Value = CardText("Value" + (i + 1), root, new Vector2(RowLeft + 350f, y), new Vector2(700f, 62f), "Montserrat_Medium_SDF", 48f, 0f, Ink, false)
+                Label = CardText("Label" + (i + 1), root, new Vector2(RowLeft, y), new Vector2(330f, 40f), mono, 26f, 10f, new Color(1f, 1f, 1f, 0.9f), true),
+                Value = CardText("Value" + (i + 1), root, new Vector2(RowLeft + 350f, y), new Vector2(700f, 62f), textFont, 52f, 3f, Ink, false)
             };
         }
 
@@ -885,29 +900,24 @@ public static class HubRaceBuilder
         {
             RectTransform button = Place("Button" + (i + 1), root, new Vector2(Left + 200f, -110f - 82f * i), new Vector2(400f, 70f));
             RectTransform selected = NewRect("Selected", button);
-            Halo(selected, Vector2.zero, new Vector2(640f, 130f), 0.06f);
-            Image fill = selected.gameObject.AddComponent<Image>();
-            fill.color = new Color(1f, 1f, 1f, 0.03f);
-            fill.raycastTarget = false;
-            s_tinted.Add(fill);
-            Brackets(selected, 24f, 3f, 0.95f);
+            Halo(selected, Vector2.zero, new Vector2(480f, 116f), 0.015f);
+            s_tinted.AddRange(LevelListBuilder.AddBox(selected, 0.06f));
+            CardText("Caret", selected, new Vector2(-184f, 1f), new Vector2(30f, 60f), textFont, 34f, 0f, Color.white, true).text = ">";
             card.Buttons[i] = new HubRaceCard.Button
             {
                 Root = button.gameObject,
                 Selected = selected.gameObject,
-                Text = CardText("Text", button, new Vector2(-176f, 0f), new Vector2(350f, 60f), "Montserrat_Medium_SDF", 42f, 6f, Ink, false)
+                Text = CardText("Text", button, new Vector2(-150f, 0f), new Vector2(330f, 60f), textFont, 44f, 5f, Ink, false)
             };
         }
 
         // footer
-        Dashes("BottomDashes", root, new Vector2(Left, -372f));
-        Bar("KeysLine", root, new Vector2(Left, -394f), new Vector2(150f, 3f), 1f);
-        card.KeysText = CardText("Keys", root, new Vector2(Left, -432f), new Vector2(1200f, 40f), "Montserrat_Medium_SDF", 28f, 0f, Color.white, true);
+        Bar("BottomLine", root, new Vector2(Left, -372f), new Vector2(1752f, 2f), 0.6f);
+        card.KeysText = CardText("Keys", root, new Vector2(Left, -432f), new Vector2(1200f, 40f), textFont, 29f, 5f, Ink, false);
 
-        StickLeft(root);
+        StickLeft((RectTransform)root);
         card.Tinted = s_tinted.ToArray();
-        root.gameObject.SetActive(false);
-        return card;
+        EditorUtility.SetDirty(card);
     }
 
     // The positions above are written from the middle of a 1920 x 1080 screen. The left column is tied to the left edge of the panel instead:
@@ -923,9 +933,9 @@ public static class HubRaceBuilder
             part.anchorMin = new Vector2(0f, part.anchorMin.y);
             part.anchorMax = new Vector2(0f, part.anchorMax.y);
             part.anchoredPosition += new Vector2(HalfPanel, 0f);
-            if (part.name != "Title") continue;
+            if (part.name != "Title" && !part.name.EndsWith("Line")) continue;
 
-            // as wide as the panel, with the same margin on both sides: a long race name gets smaller
+            // as wide as the panel, with the same margin on both sides: a long race name gets smaller, the lines get shorter
             float margin = part.anchoredPosition.x;
             part.anchorMax = new Vector2(1f, part.anchorMax.y);
             part.offsetMin = new Vector2(margin, part.offsetMin.y);
@@ -971,13 +981,13 @@ public static class HubRaceBuilder
     }
 
     // position = its left middle
-    private static TMP_Text CardText(string name, Transform parent, Vector2 leftMiddle, Vector2 size, string font, float fontSize, float spacing, Color color, bool tinted)
+    private static TMP_Text CardText(string name, Transform parent, Vector2 leftMiddle, Vector2 size, TMP_FontAsset font, float fontSize, float spacing, Color color, bool tinted)
     {
         RectTransform rect = Place(name, parent, leftMiddle, size);
         rect.pivot = new Vector2(0f, 0.5f);
         rect.anchoredPosition = leftMiddle;
         TextMeshProUGUI text = rect.gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/ART/Fonts/TMP/" + font + ".asset");
+        text.font = font;
         text.fontSize = fontSize;
         text.characterSpacing = spacing;
         text.alignment = TextAlignmentOptions.Left;
@@ -1005,12 +1015,6 @@ public static class HubRaceBuilder
         s_tinted.Add(image);
     }
 
-    private static void Dashes(string name, Transform parent, Vector2 leftMiddle)
-    {
-        TMP_Text text = CardText(name, parent, leftMiddle, new Vector2(1060f, 20f), "ShareTechMono_SDF", 18f, 20f, new Color(1f, 1f, 1f, 0.45f), true);
-        text.text = new string('-', 62);
-    }
-
     private static void Halo(Transform parent, Vector2 position, Vector2 size, float alpha)
     {
         RectTransform rect = Place("Halo", parent, position, size);
@@ -1022,22 +1026,6 @@ public static class HubRaceBuilder
         halo.color = new Color(1f, 1f, 1f, alpha);
         halo.raycastTarget = false;
         s_tinted.Add(halo);
-    }
-
-    private static void Brackets(RectTransform parent, float length, float thickness, float alpha)
-    {
-        for (int corner = 0; corner < 4; corner++)
-        {
-            var anchor = new Vector2(corner % 2, corner / 2);
-            for (int arm = 0; arm < 2; arm++)
-            {
-                RectTransform rect = NewRect("Bracket" + corner + (arm == 0 ? "H" : "V"), parent);
-                rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
-                rect.anchoredPosition = Vector2.zero;
-                rect.sizeDelta = arm == 0 ? new Vector2(length, thickness) : new Vector2(thickness, length);
-                Tint(rect, alpha);
-            }
-        }
     }
 
     // ------------------------------------------------------------------

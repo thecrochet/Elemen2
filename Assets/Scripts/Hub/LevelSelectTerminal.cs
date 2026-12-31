@@ -6,7 +6,92 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// The DOS-style level select of a world: header top-left, the list in the middle with the selected level big and glowing,
+// The dark slate of the menus (MenuSlate) for the screens of the hub: level list, race card, unlock card, arrival title.
+// It paints on private copies: the materials of the project are never changed. The frame is as big as the parent of the Image.
+public class HubSlateLook
+{
+    private static readonly int FrameSizeId = Shader.PropertyToID("_FrameSize");
+    private static readonly int MarkGapId = Shader.PropertyToID("_MarkGap");
+    private static readonly int RectSizeId = Shader.PropertyToID("_RectSize");
+    private static readonly int CardTimeId = Shader.PropertyToID("_CardTime");
+    private static readonly int BootId = Shader.PropertyToID("_Boot");
+    private static readonly int LineColorId = Shader.PropertyToID("_LineColor");
+    private static readonly int ScreenColorId = Shader.PropertyToID("_ScreenColor");
+    private static readonly int ScreenAlphaId = Shader.PropertyToID("_ScreenAlpha");
+    private static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
+
+    private Image _image;
+    private Material _screen;
+    private Material _title;
+    private float _time;
+
+    // opacity: how much it hides the hub. tint: how much of the color goes in the dark screen. glow: strength of the light around the title
+    public void Paint(Image image, TMP_Text title, Color color, float opacity, float tint, float glow)
+    {
+        color.a = 1f;
+        if (image != null)
+        {
+            if (_screen == null)
+            {
+                _image = image;
+                _screen = new Material(image.material);
+                _screen.SetFloat(MarkGapId, 1000f);   // no + marks around the frame: far outside the picture
+                _screen.SetFloat(BootId, 1f);         // already lit: these screens open at once
+                image.material = _screen;
+            }
+            _screen.SetColor(LineColorId, color);
+            _screen.SetColor(ScreenColorId, Color.Lerp(Color.black, color, tint));
+            _screen.SetFloat(ScreenAlphaId, opacity);
+            Tick();
+        }
+
+        if (title == null || title.fontSharedMaterial == null) return;
+        if (_title == null)
+        {
+            _title = new Material(title.fontSharedMaterial);
+            title.fontSharedMaterial = _title;
+        }
+        color.a = glow;
+        _title.SetColor(GlowColorId, color);
+    }
+
+    // each frame while it is on screen: its own clock (the game can be frozen) and the size of the window
+    public void Tick()
+    {
+        if (_screen == null) return;
+
+        _time += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        Rect all = _image.rectTransform.rect;
+        Rect frame = ((RectTransform)_image.transform.parent).rect;
+        _screen.SetVector(RectSizeId, new Vector4(all.width, all.height, 0f, 0f));
+        _screen.SetVector(FrameSizeId, new Vector4(frame.width, frame.height, 0f, 0f));
+        _screen.SetFloat(CardTimeId, _time);
+    }
+
+    public void Destroy()
+    {
+        if (_screen != null) UnityEngine.Object.Destroy(_screen);
+        if (_title != null) UnityEngine.Object.Destroy(_title);
+    }
+
+    // "[ENTER] EXECUTE" or "[A] EXECUTE". It makes a string: call it on a change, not every frame
+    public static string KeyText(MenuSlate.KeyName key, string word)
+    {
+        return "[" + (ButtonPrompt.UsingGamepad ? key.Gamepad : key.Keyboard) + "] " + word;
+    }
+
+    // these screens read the keyboard and the gamepad themselves: they say which one is used
+    public static void NoteDevice(Keyboard keys, Gamepad pad)
+    {
+        if (keys != null && keys.anyKey.wasPressedThisFrame) ButtonPrompt.SetDevice(false);
+        else if (pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame
+                 || pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame
+                 || pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame
+                 || Mathf.Abs(pad.leftStick.y.ReadValue()) > 0.5f)) ButtonPrompt.SetDevice(true);
+    }
+}
+
+// The level select of a world, in the look of the menu slates and the color of the world: header top-left, the list in the middle with the selected level big and glowing,
 // keys bottom-left, the world's totals bottom-right. Built by Elemento > UI > Build Level List (TerminalCanvas.prefab).
 // Put this on an object that stays ACTIVE (the Canvas), and give it the panel to show and hide.
 //
@@ -30,6 +115,12 @@ public class LevelSelectTerminal : MonoBehaviour
 
     [Header("Header and footer (filled by the builder)")]
     public Image PanelImage;
+    [Tooltip("The dark screen, its frame, corners and faint grid (the slate of the menus).")]
+    public Image Slate;
+    [Tooltip("All the texts and rows. Made for 1920 x 1080: it gets smaller on a narrower screen, so nothing leaves the frame.")]
+    public RectTransform Content;
+    [Tooltip("The folder of the world, in the right corner.")]
+    public TMP_Text PathText;
     [Tooltip("The dark band behind the list (soft edges come from its RectMask2D parent).")]
     public Graphic Band;
     public TMP_Text AlertText;
@@ -67,6 +158,8 @@ public class LevelSelectTerminal : MonoBehaviour
     [Tooltip("The world title shown when the ball arrives from another world (outside the panel).")]
     public CanvasGroup ArrivalGroup;
     public TMP_Text ArrivalText;
+    [Tooltip("The thin frame around the arrival title: it takes the width of the word.")]
+    public Image ArrivalSlate;
 
     [Header("List")]
     [Tooltip("Small rows shown at once. An even number is rounded up to the next odd one, so the selection stays in the middle.")]
@@ -78,7 +171,7 @@ public class LevelSelectTerminal : MonoBehaviour
     [Tooltip("Height of the selected row on the screen (0 = middle of the canvas).")]
     public float ListCenterY = -50f;
     [Tooltip("Text size of a small row.")]
-    [Min(8f)] public float NormalSize = 30f;
+    [Min(8f)] public float NormalSize = 34f;
     [Tooltip("Largest text size of the selected row (long names shrink to fit the frame).")]
     [Min(8f)] public float FocusSize = 52f;
 
@@ -97,20 +190,16 @@ public class LevelSelectTerminal : MonoBehaviour
     [Tooltip("Brightness of the farthest rows (never lower).")]
     [Range(0f, 1f)] public float MinAlpha = 0.45f;
     [Tooltip("Selected row text: 0 = the world color, 1 = white.")]
-    [Range(0f, 1f)] public float FocusWhiten = 0.55f;
-    [Tooltip("Thin glow around the selected name (overlay canvas: no Bloom, so the text draws its own).")]
-    [Range(0f, 1f)] public float FocusGlowAlpha = 0.45f;
-    [Tooltip("How far the selected name's glow reaches. Small = thin, sharp letters.")]
-    [Range(0f, 1f)] public float FocusGlowDilate = 0.08f;
-    [Range(0f, 1f)] public float FocusGlowSoftness = 0.4f;
-    [Tooltip("Soft glow around the title (no outline).")]
-    [Range(0f, 1f)] public float TitleGlowAlpha = 0.35f;
-    [Range(0f, 1f)] public float TitleGlowDilate = 0.1f;
-    [Range(0f, 1f)] public float TitleGlowSoftness = 0.6f;
+    [Range(0f, 1f)] public float FocusWhiten = 1f;
+    [Tooltip("The titles are near white. This is the strength of the light around them, in the world color.")]
+    [Range(0f, 1f)] public float TitleGlowAlpha = 0.75f;
+    public Color TitleColor = Color.white;
+    [Tooltip("How much of the world color goes in the dark screen.")]
+    [Range(0f, 0.3f)] public float ScreenTint = 0.03f;
     [Tooltip("Soft halo behind the selected row. The project is in Linear color space: small values already show a lot.")]
-    [Range(0f, 1f)] public float HaloAlpha = 0.05f;
-    [Tooltip("Fill inside the bracket frame of the selected row.")]
-    [Range(0f, 1f)] public float FrameFillAlpha = 0.03f;
+    [Range(0f, 1f)] public float HaloAlpha = 0.015f;
+    [Tooltip("Fill inside the box of the selected row.")]
+    [Range(0f, 1f)] public float FrameFillAlpha = 0.06f;
 
     [Header("Feel")]
     [Tooltip("Time for the list to slide one row (unscaled seconds).")]
@@ -139,20 +228,35 @@ public class LevelSelectTerminal : MonoBehaviour
     public string UnreachedAlert = "SYSTEM ALERT // ???";
     [Tooltip("The line under the title. Empty = nothing.")]
     public string UnreachedSubtitle = "";
+    [Tooltip("In the right corner, in place of the folder.")]
+    public string UnreachedPath = "C:\\???";
 
-    [Header("Key line")]
-    [Tooltip("The '/' takes the world's color.")]
-    public string ExecuteKeys = "ENTER / A = EXECUTE";
-    public string BackKeys = "ESC / B = BACK";
+    [Header("Words")]
+    [Tooltip("{0} = the world's color, {1} = the subtitle.")]
+    public string SubtitleFormat = "<color=#{0}>//</color> {1}";
+
+    [Header("Key line (the names follow the device in use)")]
+    public MenuSlate.KeyName ExecuteKey = new MenuSlate.KeyName { Keyboard = "ENTER", Gamepad = "A" };
+    public MenuSlate.KeyName BackKey = new MenuSlate.KeyName { Keyboard = "ESC", Gamepad = "B" };
+    public MenuSlate.KeyName PreviousKey = new MenuSlate.KeyName { Keyboard = "Q", Gamepad = "LB" };
+    public MenuSlate.KeyName NextKey = new MenuSlate.KeyName { Keyboard = "E", Gamepad = "RB" };
+    public string ExecuteWord = "EXECUTE";
+    [Tooltip("Only shown once 2 worlds are reached.")]
+    public string ChangeWord = "CHANGE SECTOR";
+    public string BackWord = "BACK";
     [Tooltip("{title} = the world you would travel to.")]
-    public string TravelKeys = "ESC / B = TRAVEL TO {title}";
-    public string PreviousKeys = "< Q / LB";
-    public string NextKeys = "E / RB >";
+    public string TravelWord = "TRAVEL TO {title}";
+    [Tooltip("Between two key names.")]
+    public string KeyGap = "     ";
 
     [Header("Arrival title")]
     [Tooltip("Seconds the world title stays on arrival, fades included.")]
     [Min(0f)] public float ArrivalTime = 1.1f;
     [Min(0.01f)] public float ArrivalFade = 0.2f;
+    [Tooltip("Room between the word and its frame, left and right.")]
+    [Min(0f)] public float ArrivalPadding = 60f;
+    [Tooltip("How dark it is inside the frame.")]
+    [Range(0f, 1f)] public float ArrivalOpacity = 0.6f;
 
     [Header("Testing")]
     [Tooltip("Ignore the 'finish the previous level first' rule.")]
@@ -164,10 +268,7 @@ public class LevelSelectTerminal : MonoBehaviour
 
     // remembers the highlighted line of each world while the game runs
     private static readonly Dictionary<string, int> LastRow = new Dictionary<string, int>();
-    private static readonly int UnderlayColorId = Shader.PropertyToID("_UnderlayColor");
-    private static readonly int UnderlayDilateId = Shader.PropertyToID("_UnderlayDilate");
-    private static readonly int UnderlaySoftnessId = Shader.PropertyToID("_UnderlaySoftness");
-    private static readonly int OutlineWidthId = Shader.PropertyToID("_OutlineWidth");
+    private static readonly Vector2 MadeFor = new Vector2(1920f, 1080f);
 
     private WorldData _world;
     private WorldData _home;         // the world of the portal the ball stands at
@@ -190,7 +291,6 @@ public class LevelSelectTerminal : MonoBehaviour
     private string[] _names = new string[0];
     private string[] _times = new string[0];
     private string _status = "";
-    private string _colorTag = "";
     private bool _showingMessage;
 
     private int _selected;
@@ -206,8 +306,9 @@ public class LevelSelectTerminal : MonoBehaviour
     private bool _cursorOn;
     private CabinetMenu _menu;       // the pause menu we switched off while open (null = none)
 
-    private Material _titleMaterial;
-    private Material _focusMaterial;
+    private readonly HubSlateLook _look = new HubSlateLook();
+    private readonly HubSlateLook _arrivalLook = new HubSlateLook();
+    private bool _shownPad;          // the key names on screen are the ones of a gamepad
 
     private int Count => _world != null ? _world.LevelCount : 0;
 
@@ -221,13 +322,8 @@ public class LevelSelectTerminal : MonoBehaviour
             ArrivalGroup.gameObject.SetActive(false);
         _showArrival = ShowArrival;
 
-        // own copies of the glow materials, so the world color never changes the shared assets
-        _titleMaterial = CloneMaterial(TitleText);
-        _focusMaterial = CloneMaterial(Focus != null ? Focus.Name : null);
-        if (ArrivalText != null && _titleMaterial != null) ArrivalText.fontSharedMaterial = _titleMaterial;   // same clean glow, same color
-
-        if (Focus == null || Rows == null || Rows.Length == 0)
-            Debug.LogWarning("LevelSelectTerminal: rows are missing. Run Elemento > UI > Build Level List.", this);
+        if (Focus == null || Rows == null || Rows.Length == 0 || Slate == null)
+            Debug.LogWarning("LevelSelectTerminal: the rows or the slate are missing. Run Elemento > UI > Build Level List.", this);
     }
 
     private void OnDestroy()
@@ -238,31 +334,18 @@ public class LevelSelectTerminal : MonoBehaviour
         if (IsOpen || _closing)
             Time.timeScale = 1f;
 
-        if (_titleMaterial != null) Destroy(_titleMaterial);
-        if (_focusMaterial != null) Destroy(_focusMaterial);
+        _look.Destroy();
+        _arrivalLook.Destroy();
     }
 
-    private static Material CloneMaterial(TMP_Text text)
+    // made for 16:9, 16:10 and 3:2. Another shape: the texts and the rows get smaller together, the frame follows the screen
+    private void Fit()
     {
-        if (text == null || text.fontSharedMaterial == null) return null;
+        if (Content == null) return;
 
-        Material copy = new Material(text.fontSharedMaterial) { name = text.fontSharedMaterial.name + " (Level List)" };
-        text.fontSharedMaterial = copy;
-        return copy;
-    }
-
-    private static void SetGlow(Material material, Color color, float alpha, float dilate, float softness)
-    {
-        if (material == null) return;
-
-        color.a = alpha;
-        material.SetColor(UnderlayColorId, color);
-        material.SetFloat(UnderlayDilateId, dilate);
-        material.SetFloat(UnderlaySoftnessId, softness);
-
-        // the title's base material has a thick black outline: that is the double contour
-        material.SetFloat(OutlineWidthId, 0f);
-        material.DisableKeyword("OUTLINE_ON");
+        Rect space = ((RectTransform)transform).rect;
+        float size = Mathf.Min(1f, Mathf.Min(space.width / MadeFor.x, space.height / MadeFor.y));
+        if (size > 0f && Content.localScale.x != size) Content.localScale = new Vector3(size, size, 1f);
     }
 
     public void Open(WorldData world, CC_ELEMENTO player)
@@ -288,6 +371,7 @@ public class LevelSelectTerminal : MonoBehaviour
 
         Time.timeScale = 0f;
         Panel.SetActive(true);
+        Fit();
         DrawScreen();
         Layout();
         Sfx.Play(SfxType.MenuOpen);
@@ -405,9 +489,23 @@ public class LevelSelectTerminal : MonoBehaviour
             mark.Set(_reachedWorlds[i] ? 1 : 0, color);
             mark.rectTransform.localScale = Vector3.one * (here ? MarkOnScreenScale : 1f);
         }
+    }
 
-        Write(PreviousHint, PreviousKeys, NormalColor);
-        Write(NextHint, NextKeys, NormalColor);
+    // "[ENTER] EXECUTE     [Q] [E] CHANGE SECTOR     [ESC] BACK": rewritten only when the screen or the device changes
+    private void WriteKeys()
+    {
+        _shownPad = ButtonPrompt.UsingGamepad;
+
+        string keys = HubSlateLook.KeyText(BackKey, BackTravels ? TravelWord.Replace("{title}", _world.Title) : BackWord);
+        if (_canChange)
+        {
+            string previous = HubSlateLook.KeyText(PreviousKey, ""), next = HubSlateLook.KeyText(NextKey, "");
+            keys = previous + next + ChangeWord + KeyGap + keys;
+            Write(PreviousHint, previous.TrimEnd(), AccentColor());
+            Write(NextHint, next.TrimEnd(), AccentColor());
+        }
+        if (_reached) keys = HubSlateLook.KeyText(ExecuteKey, ExecuteWord) + KeyGap + keys;
+        Write(KeysText, keys, NormalColor);
     }
 
     // Back would move the ball
@@ -420,11 +518,16 @@ public class LevelSelectTerminal : MonoBehaviour
     {
         if (ArrivalGroup == null || ArrivalText == null || ArrivalTime <= 0f || _world == null) return;
 
-        Color color = _world.Color;
-        color.a = 1f;
-        Write(ArrivalText, _world.Title, color);
+        Write(ArrivalText, _world.Title, TitleColor);
         ArrivalGroup.alpha = 0f;
         ArrivalGroup.gameObject.SetActive(true);
+        if (ArrivalSlate != null)
+        {
+            ArrivalText.ForceMeshUpdate();   // its size is only known once it is written
+            RectTransform frame = (RectTransform)ArrivalSlate.transform.parent;
+            frame.sizeDelta = new Vector2(ArrivalText.textBounds.size.x + ArrivalPadding * 2f, frame.sizeDelta.y);
+        }
+        _arrivalLook.Paint(ArrivalSlate, ArrivalText, _world.Color, ArrivalOpacity, ScreenTint, TitleGlowAlpha);
         _arrivalShown = 0f;
     }
 
@@ -439,6 +542,7 @@ public class LevelSelectTerminal : MonoBehaviour
 
         float edge = Mathf.Min(_arrivalShown, ArrivalTime - _arrivalShown);
         ArrivalGroup.alpha = Mathf.SmoothStep(0f, 1f, edge / ArrivalFade);
+        _arrivalLook.Tick();
     }
 
     private void HideArrival()
@@ -490,6 +594,10 @@ public class LevelSelectTerminal : MonoBehaviour
         if (_arrivalShown >= 0f) UpdateArrival();
         if (!IsOpen) return;
 
+        Fit();
+        _look.Tick();
+        if (_shownPad != ButtonPrompt.UsingGamepad) WriteKeys();
+
         if (_changing)
         {
             float change = ChangeTime > 0f ? (Time.unscaledTime - _changeStart) / ChangeTime : 1f;
@@ -523,6 +631,7 @@ public class LevelSelectTerminal : MonoBehaviour
 
         Keyboard keys = Keyboard.current;
         Gamepad pad = Gamepad.current;
+        HubSlateLook.NoteDevice(keys, pad);
 
         bool back = (keys != null && (keys.escapeKey.wasPressedThisFrame || keys.backspaceKey.wasPressedThisFrame))
                     || (pad != null && pad.buttonEast.wasPressedThisFrame);
@@ -679,7 +788,7 @@ public class LevelSelectTerminal : MonoBehaviour
         WriteTotal(ChipsTotal, ChipsBar, totals.Chips, totals.ChipsMax);
         WriteTotal(DiamondsTotal, DiamondsBar, totals.Diamonds, totals.DiamondsMax);
         WriteTotal(AtomsTotal, AtomsBar, totals.Atoms, totals.AtomsMax);
-        if (AtomsIcon != null) AtomsIcon.Set(totals.AtomsMax > 0 && totals.Atoms == totals.AtomsMax, AccentColor());
+        if (AtomsIcon != null) AtomsIcon.Set(totals.AtomsMax > 0 && totals.Atoms == totals.AtomsMax, Color.white);   // the atoms stay white in the whole game
     }
 
     private Color AccentColor()
@@ -692,14 +801,6 @@ public class LevelSelectTerminal : MonoBehaviour
     private void DrawScreen()
     {
         Color accent = AccentColor();
-        _colorTag = "<color=#" + ColorUtility.ToHtmlStringRGB(accent) + ">";
-
-        if (PanelImage != null)
-        {
-            Color panel = PanelImage.color;
-            panel.a = PanelAlpha;
-            PanelImage.color = panel;
-        }
 
         if (Tinted != null)
         {
@@ -719,13 +820,14 @@ public class LevelSelectTerminal : MonoBehaviour
             Band.color = band;
         }
 
-        // clean letters with a soft glow (our own copies of the materials: no outline, no hard second contour)
-        SetGlow(_titleMaterial, accent, TitleGlowAlpha, TitleGlowDilate, TitleGlowSoftness);
-        SetGlow(_focusMaterial, accent, FocusGlowAlpha, FocusGlowDilate, FocusGlowSoftness);
+        _look.Paint(Slate, TitleText, accent, PanelAlpha, ScreenTint, TitleGlowAlpha);
 
         Write(AlertText, _reached ? _world.AlertLine : UnreachedAlert, accent);
-        Write(TitleText, _world.Title, accent);
-        Write(SubtitleText, _reached ? _world.Subtitle : UnreachedSubtitle, _reached ? NormalColor : accent);
+        Write(PathText, _reached ? _world.Folder : UnreachedPath, accent);
+        Write(TitleText, _world.Title, _reached ? TitleColor : accent);
+        string subtitle = _reached ? _world.Subtitle : UnreachedSubtitle;
+        Write(SubtitleText, string.IsNullOrEmpty(subtitle) ? "" : string.Format(SubtitleFormat, ColorUtility.ToHtmlStringRGB(accent), subtitle),
+              _reached ? NormalColor : accent);
         if (ReachedOnly != null) ReachedOnly.SetActive(_reached);
         DrawMarks();
 
@@ -739,17 +841,11 @@ public class LevelSelectTerminal : MonoBehaviour
         if (StatusText != null) StatusText.color = accent;
         ShowStatus(_status);
 
-        if (KeysText != null)
-        {
-            KeysText.color = NormalColor;
-            string back = BackTravels ? TravelKeys.Replace("{title}", _world.Title) : BackKeys;
-            string keys = _reached ? ExecuteKeys + "      " + back : back;
-            KeysText.text = keys.Replace("/", _colorTag + "/</color>");
-        }
+        WriteKeys();
 
         // sizes from the Inspector
         Focus.Expanded = true;
-        if (Focus.Name != null) Focus.Name.fontSizeMax = FocusSize;
+        Focus.NameSize = FocusSize;
         Focus.SetAccent(accent);
         Focus.SetGlow(HaloAlpha, FrameFillAlpha);
         Focus.Unbind();
@@ -758,7 +854,7 @@ public class LevelSelectTerminal : MonoBehaviour
         {
             if (row == null) continue;
             row.Expanded = false;
-            if (row.Name != null) row.Name.fontSize = NormalSize;
+            row.NameSize = NormalSize;
             row.Unbind();
         }
 

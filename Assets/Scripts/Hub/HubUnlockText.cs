@@ -2,9 +2,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// HubUnlockText: the card of an unlock shot (left third of the screen): world PlaceName (big, world colour), UnlockLine, Subtitle.
-// The texts come from the WorldData: nothing is typed in the code. Same family as the level list: Montserrat Bold / Medium
-// and ShareTechMono with their soft glow (no black outline), thin corner brackets, a soft dark band behind it.
+// HubUnlockText: the card of an unlock shot (left third of the screen): world PlaceName (big), UnlockLine, Subtitle.
+// The texts come from the WorldData: nothing is typed in the code. Same family as the level list and the menu slates (HubSlateLook):
+// same fonts, near white title with a glow in the world colour, thin frame with its corners, a soft dark band behind it.
 // It types itself fast, stays, then fades out. Flashes OFF: no flicker, only soft fades (it never flickers anyway).
 // Built by Elemento > Hub > Build Unlock Shots (D1). The canvas is switched off when no card is shown (no cost).
 [DisallowMultipleComponent]
@@ -16,7 +16,9 @@ public class HubUnlockText : MonoBehaviour
     public TMP_Text Title;
     public TMP_Text Line;
     public TMP_Text Subtitle;
-    [Tooltip("Brackets and thin lines: tinted with the world colour.")]
+    [Tooltip("The dark screen and its frame (the slate of the menus).")]
+    public Image Slate;
+    [Tooltip("Thin lines: tinted with the world colour.")]
     public Graphic[] Tinted;
     [Tooltip("The soft dark band behind the texts.")]
     public Graphic Band;
@@ -32,13 +34,23 @@ public class HubUnlockText : MonoBehaviour
     [Header("Look")]
     [Tooltip("Alpha of the dark band.")]
     [Range(0f, 1f)] public float BandAlpha = 0.55f;
-    [Tooltip("Alpha of the brackets and lines.")]
+    [Tooltip("Alpha of the lines.")]
     [Range(0f, 1f)] public float AccentAlpha = 0.8f;
-    [Tooltip("Colour of the UnlockLine and Subtitle (the big name takes the world colour).")]
+    [Tooltip("Colour of the UnlockLine and Subtitle (the big name has its own).")]
     public Color Ink = new Color(0.92f, 0.95f, 1f, 1f);
+    public Color TitleColor = Color.white;
+    [Tooltip("Strength of the light around the big name, in the world colour.")]
+    [Range(0f, 1f)] public float GlowAlpha = 0.75f;
+    [Tooltip("How dark it is inside the frame.")]
+    [Range(0f, 1f)] public float ScreenOpacity = 0.6f;
+    [Tooltip("How much of the world colour goes in the dark screen.")]
+    [Range(0f, 0.3f)] public float ScreenTint = 0.03f;
+    [Tooltip("{0} = the world colour, {1} = the Subtitle.")]
+    public string SubtitleFormat = "<color=#{0}>//</color> {1}";
 
     public bool IsShown => _state != 0;
 
+    private readonly HubSlateLook _look = new HubSlateLook();
     private int _state;   // 0 = off, 1 = typing / shown, 2 = fading out
     private float _time;
     private float _alpha;
@@ -50,6 +62,11 @@ public class HubUnlockText : MonoBehaviour
         HideNow();
     }
 
+    private void OnDestroy()
+    {
+        _look.Destroy();
+    }
+
     // Shows the card of this world (types itself)
     public void Show(WorldData world)
     {
@@ -57,9 +74,10 @@ public class HubUnlockText : MonoBehaviour
 
         Color color = world.Color;
         color.a = 1f;
-        Set(Title, string.IsNullOrEmpty(world.PlaceName) ? world.Title : world.PlaceName, color, out _titleCount);
+        Set(Title, string.IsNullOrEmpty(world.PlaceName) ? world.Title : world.PlaceName, TitleColor, out _titleCount);
         Set(Line, world.UnlockLine, Ink, out _lineCount);
-        Set(Subtitle, world.Subtitle, Ink, out _subCount);
+        Set(Subtitle, string.IsNullOrEmpty(world.Subtitle) ? "" : string.Format(SubtitleFormat, ColorUtility.ToHtmlStringRGB(color), world.Subtitle), Ink, out _subCount);
+        _look.Paint(Slate, Title, color, ScreenOpacity, ScreenTint, GlowAlpha);
 
         if (Tinted != null)
             foreach (Graphic g in Tinted)
@@ -117,6 +135,7 @@ public class HubUnlockText : MonoBehaviour
         else _alpha = Mathf.MoveTowards(_alpha, 0f, Time.deltaTime / FadeOut);
 
         Apply();
+        _look.Tick();
 
         if (_state == 2 && _alpha <= 0f) HideNow();
     }

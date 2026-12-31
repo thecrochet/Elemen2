@@ -11,9 +11,10 @@ using UnityEngine.UI;
 // Two tools for the hub level list (LevelSelectTerminal):
 //
 // Elemento > UI > Build Level List
-//   Rebuilds the drawing of TerminalCanvas.prefab: header, column labels, pooled rows, the big selected row, footer, totals.
-//   Icons are drawn by code (SectorMarks, ProgressIconGraphic, CoreChipGraphic): no picture, no new material.
-//   It lists what it changes and asks first. Rebuilding only replaces its own "LevelList" object.
+//   Draws the level list again (TerminalCanvas.prefab): slate, header, column labels, pooled rows, the big selected row, footer, totals,
+//   and the 3 screens of the same family: the arrival title, the unlock card (HubUnlockShots.prefab) and the race card (HubRaceHud.prefab).
+//   Fonts, frame and glow are the ones of the menu slates (MenuSlateBuilder). Icons are drawn by code: no picture, no new material.
+//   It lists what it changes and asks first. It can run again: the drawing is made again, the values of the scripts stay.
 //
 // Elemento > Level > Refresh Atom List
 //   Opens every level scene that exists (additive, read only, never saved), finds its Atoms and writes
@@ -28,17 +29,26 @@ public static class LevelListBuilder
     private const string RootName = "LevelList";
     private const string OldTextName = "TerminalText";
 
-    private const string TitleFontPath = "Assets/ART/Fonts/TMP/Montserrat_Bold_SDF.asset";
-    private const string TitleGlowPath = "Assets/ART/Fonts/TMP/Montserrat_Bold_SDF - Alert Glow.mat";
-    private const string TextFontPath = "Assets/ART/Fonts/TMP/Montserrat_Medium_SDF.asset";
-    private const string TextGlowPath = "Assets/ART/Fonts/TMP/Montserrat_Medium_SDF - Alert Glow.mat";
-    private const string MonoFontPath = "Assets/ART/Fonts/TMP/ShareTechMono_SDF.asset";
+    private const string UnlockPath = "Assets/Prefabs/Hub/HubUnlockShots.prefab";
+    private const string RacePath = "Assets/Prefabs/Hub/Race/HubRaceHud.prefab";
+
+    // the art of the menu slates
+    private const string CardArt = "Assets/Prefabs/UI/PowerCard/Art/";
+    private const string TitleFontPath = CardArt + "PC_ArchivoBlack_SDF.asset";
+    private const string TextFontPath = CardArt + "PC_Rajdhani_SemiBold_SDF.asset";
+    private const string MonoFontPath = CardArt + "PC_ShareTechMono_SDF.asset";
+    private const string BoxPath = CardArt + "T_PC_Frame.png";
+    private const string TitleGlowPath = "Assets/ART/Materials/Hub/Shop/M_UI_Shop_Title.mat";
+    private const string SlatePath = "Assets/ART/Materials/Hub/Shop/M_UI_Iso_Slate.mat";
 
     // layout, in canvas units (1920 x 1080, 0,0 = middle of the screen)
     private const float PanelMargin = 36f;
     private const float Left = -876f;          // header and footer start
-    private const float FrameLeft = -880f;     // left edge of the selected row's frame
-    private const float NameLeft = -858f;      // every level name starts here (inside the frame), like the hints
+    private const float LineWidth = 1752f;     // the two lines, and the right corner: as far from the frame as Left
+    private const float FrameLeft = -880f;     // left edge of the box of the selected row
+    private const float FrameWidth = 1504f;    // it holds the whole line
+    private const float NameLeft = -858f;      // every level name starts here (inside the box), like the hints
+    private const float FocusNameLeft = -822f; // the selected name, after its '>'
     private const float ChipsX = -60f;         // middle of the CHIPS column
     private const float DiamondsX = 90f;       // middle of the DIAMONDS column
     private const float AtomX = 215f;          // middle of the ATOM column
@@ -53,11 +63,9 @@ public static class LevelListBuilder
     private static readonly Vector2 BandSize = new Vector2(1810f, 610f);
     private static readonly Vector2Int BandSoftness = new Vector2Int(130, 30);
 
-    private static readonly Color PanelColor = new Color(0.008f, 0.01f, 0.018f, 0.94f);
     private static readonly Color Ink = new Color(0.92f, 0.93f, 0.95f, 1f);
     private static readonly Color Faint = new Color(0.85f, 0.87f, 0.9f, 0.55f);
-    private static readonly Color LabelColor = new Color(0.88f, 0.9f, 0.93f, 0.85f);
-    private const float MarksMissingAlpha = 0.8f;
+    private const float MarksMissingAlpha = 0.55f;
     // the marks of the worlds, on the row of the alert line
     private const float WorldBarX = -230f;
     private const float WorldBarY = 455f;
@@ -69,7 +77,7 @@ public static class LevelListBuilder
     private static readonly Color Accent = new Color(1f, 0.45f, 0.25f, 1f);   // replaced by the world color at runtime
 
     private static TMP_FontAsset s_title, s_text, s_mono;
-    private static Material s_titleGlow, s_textGlow;
+    private static Material s_titleGlow;
     private static List<Graphic> s_tinted;
 
     [MenuItem("Elemento/UI/Build Level List")]
@@ -85,71 +93,126 @@ public static class LevelListBuilder
 
     private static string Run(bool ask)
     {
-        GameObject contents = PrefabUtility.LoadPrefabContents(PrefabPath);
-        if (contents == null) return Fail(ask, "Can't open " + PrefabPath + ".");
+        string problem = Problem();
+        if (problem != null)
+        {
+            if (ask) EditorUtility.DisplayDialog("Build Level List", problem, "OK");
+            else Debug.LogWarning("Build Level List: " + problem);
+            return problem;
+        }
 
+        string list =
+            "This will change 3 prefabs:\n\n" +
+            PrefabPath + "\n" +
+            "- " + RootName + " and " + ArrivalName + ": drawn again (slate, fonts, lines, rows, key names)\n" +
+            "- Panel: saved switched OFF\n\n" +
+            UnlockPath + "\n- UnlockCard / Card: drawn again\n\n" +
+            RacePath + "\n- Card: drawn again. The time and the charges shown during a race stay\n\n" +
+            "The scripts keep their values and their links. Only the first time, the values that change meaning with the new look are set " +
+            "(name size, white text, fill, glow).\n" +
+            "No new asset, no scene is changed. Ctrl+Z does not undo a prefab file.";
+        if (ask && !EditorUtility.DisplayDialog("Put the level list and its cards on slates?", list, "Build", "Cancel")) return "Cancelled.";
+
+        string result = Change(PrefabPath, root => DrawList(root.GetComponent<LevelSelectTerminal>()))
+                        + Change(UnlockPath, root => HubUnlockBuilder.DrawCard(root.GetComponentInChildren<HubUnlockText>(true)))
+                        + Change(RacePath, root => HubRaceBuilder.DrawCard(root.GetComponent<HubRaceHud>().Card));
+        Debug.Log("Build Level List:\n" + result);
+        return result;
+    }
+
+    private static string Change(string path, System.Action<GameObject> draw)
+    {
+        GameObject root = PrefabUtility.LoadPrefabContents(path);
         try
         {
-            return BuildInside(contents, ask);
+            draw(root);
+            PrefabUtility.SaveAsPrefabAsset(root, path, out bool saved);
+            if (!saved) Debug.LogError("Build Level List: could not save " + path);
+            return (saved ? "saved: " : "NOT SAVED: ") + path + "\n";
         }
         finally
         {
-            PrefabUtility.UnloadPrefabContents(contents);
+            PrefabUtility.UnloadPrefabContents(root);
         }
     }
 
-    private static string Fail(bool ask, string message)
+    private static string Problem()
     {
-        if (ask) EditorUtility.DisplayDialog("Build Level List", message, "OK");
-        else Debug.LogWarning("Build Level List: " + message);
-        return message;
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return "Stop Play mode first.";
+        if (PrefabStageUtility.GetCurrentPrefabStage() != null) return "Close the open prefab first.";
+
+        GameObject list = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+        LevelSelectTerminal terminal = list != null ? list.GetComponent<LevelSelectTerminal>() : null;
+        if (terminal == null || terminal.Panel == null) return "No LevelSelectTerminal with a Panel in " + PrefabPath;
+        GameObject unlock = AssetDatabase.LoadAssetAtPath<GameObject>(UnlockPath);
+        if (unlock == null || unlock.GetComponentInChildren<HubUnlockText>(true) == null) return "No HubUnlockText in " + UnlockPath;
+        GameObject race = AssetDatabase.LoadAssetAtPath<GameObject>(RacePath);
+        HubRaceHud hud = race != null ? race.GetComponent<HubRaceHud>() : null;
+        if (hud == null || hud.Card == null) return "No HubRaceHud with a Card in " + RacePath + ". Run Elemento > Hub > Build Races first.";
+        return ArtProblem();
     }
 
-    private static string BuildInside(GameObject contents, bool ask)
+    // ------------------------------------------------------------------
+    // SHARED WITH THE CARDS (HubUnlockBuilder, HubRaceBuilder)
+    // ------------------------------------------------------------------
+    internal static string ArtProblem()
     {
-        LevelSelectTerminal terminal = contents.GetComponent<LevelSelectTerminal>();
-        s_title = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TitleFontPath);
-        s_text = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TextFontPath);
-        s_mono = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(MonoFontPath);
-        s_titleGlow = AssetDatabase.LoadAssetAtPath<Material>(TitleGlowPath);
-        s_textGlow = AssetDatabase.LoadAssetAtPath<Material>(TextGlowPath);
+        foreach (string path in new[] { TitleFontPath, TextFontPath, MonoFontPath, BoxPath, TitleGlowPath, SlatePath })
+            if (AssetDatabase.LoadMainAssetAtPath(path) == null) return "Not found: " + path;
+        return null;
+    }
 
-        if (terminal == null || terminal.Panel == null)
-            return Fail(ask, "TerminalCanvas has no LevelSelectTerminal with a Panel.");
-        if (s_title == null || s_text == null || s_mono == null || s_titleGlow == null || s_textGlow == null)
-            return Fail(ask, "A font or glow material is missing: Montserrat_Bold_SDF, Montserrat_Medium_SDF, ShareTechMono_SDF and their Alert Glow materials.");
+    internal static TMP_FontAsset TitleFont => AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TitleFontPath);
+    internal static TMP_FontAsset TextFont => AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TextFontPath);
+    internal static TMP_FontAsset MonoFont => AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(MonoFontPath);
+    internal static Material TitleGlow => AssetDatabase.LoadAssetAtPath<Material>(TitleGlowPath);
+
+    // the dark screen of a frame: the shader draws the frame, its corners and the grid (HubSlateLook sends the sizes).
+    // around = how much bigger it is on each side, for the light of the frame
+    internal static Image AddSlate(Transform frame, float around)
+    {
+        RectTransform rect = Stretch("Slate", frame);
+        rect.sizeDelta = Vector2.one * around * 2f;
+        Image slate = rect.gameObject.AddComponent<Image>();
+        slate.material = AssetDatabase.LoadAssetAtPath<Material>(SlatePath);
+        slate.raycastTarget = false;
+        return slate;
+    }
+
+    // the box of a selected line: a fill and a thin border. They take the color of the world
+    internal static Graphic[] AddBox(Transform parent, float fillAlpha)
+    {
+        Image fill = Stretch(LevelRow.FillName, parent).gameObject.AddComponent<Image>();
+        fill.color = new Color(Accent.r, Accent.g, Accent.b, fillAlpha);
+        fill.raycastTarget = false;
+
+        Image border = Stretch("Border", parent).gameObject.AddComponent<Image>();
+        border.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(BoxPath);
+        border.type = Image.Type.Sliced;
+        border.fillCenter = false;
+        border.color = Accent;
+        border.raycastTarget = false;
+        return new Graphic[] { fill, border };
+    }
+
+    // ------------------------------------------------------------------
+    // THE LEVEL LIST
+    // ------------------------------------------------------------------
+    // the terminal of the open prefab
+    internal static void DrawList(LevelSelectTerminal terminal)
+    {
+        s_title = TitleFont;
+        s_text = TextFont;
+        s_mono = MonoFont;
+        s_titleGlow = TitleGlow;
 
         Transform panel = terminal.Panel.transform;
-        Transform existing = panel.Find(RootName);
         Transform oldText = panel.Find(OldTextName);
-        int pool = 9 + PoolExtra;   // VisibleRows is set to 9 below
-
-        StringBuilder list = new StringBuilder();
-        list.Append("In ").Append(PrefabPath).Append(":\n");
-        list.Append("- Panel: full screen minus ").Append(PanelMargin).Append(" px, near black (alpha ").Append(PanelColor.a).Append(")\n");
-        list.Append("- LevelSelectTerminal look values: rows 9, panel 0.94, band 0.85, min row brightness 0.45, brighter locked color, sharp glows\n");
-        if (oldText != null) list.Append("- ").Append(OldTextName).Append(": set INACTIVE (kept, not deleted)\n");
-        if (existing != null) list.Append("- DELETE the old ").Append(RootName).Append(" (built by this tool) and build it again\n");
-        list.Append("- CREATE ").Append(RootName).Append(": panel brackets, Alert, Title (glow), Subtitle, lines, column labels,\n")
-            .Append("    ... more above / below, ").Append(pool).Append(" small rows, the big Focus row (brackets, halo, glow),\n")
-            .Append("    Status, Keys, world totals (Chips / Diamonds / Atoms with bars),\n")
-            .Append("    the marks of the ").Append(WorldCount).Append(" worlds with their key hints, the color wash\n")
-            .Append(contents.transform.Find(ArrivalName) != null ? "- DELETE and build again " : "- CREATE ")
-            .Append(ArrivalName).Append(" (beside the panel): the world title shown after a trip, on a soft dark band\n")
-            .Append("- Wire every slot of LevelSelectTerminal\n")
-            .Append("- No material, texture or other asset is created. Fonts: Montserrat Bold / Medium, ShareTechMono.\n\n")
-            .Append("The prefab is saved at once (use git to go back).");
-
-        if (ask && !EditorUtility.DisplayDialog("Build Level List", list.ToString(), "Build", "Cancel"))
-            return "Cancelled.";
-        if (!ask) Debug.Log("Build Level List (confirmed by the user in the chat):\n" + list);
-
-        if (existing != null) Object.DestroyImmediate(existing.gameObject);
-        Transform oldArrival = contents.transform.Find(ArrivalName);
-        if (oldArrival != null) Object.DestroyImmediate(oldArrival.gameObject);
         if (oldText != null) oldText.gameObject.SetActive(false);
+        SkinShopBuilder.Remove(panel, RootName);
+        SkinShopBuilder.Remove(terminal.transform, ArrivalName);
 
-        // the panel: full screen, see-through
+        // the panel: full screen. The slate draws the dark screen, the Image only stops the mouse
         RectTransform panelRect = (RectTransform)panel;
         panelRect.anchorMin = Vector2.zero;
         panelRect.anchorMax = Vector2.one;
@@ -159,49 +222,28 @@ public static class LevelListBuilder
         Image panelImage = panel.GetComponent<Image>();
         if (panelImage != null)
         {
-            panelImage.color = PanelColor;
+            panelImage.color = Color.clear;
             panelImage.raycastTarget = true;
         }
 
-        ApplyLook(terminal);
+        if (terminal.Slate == null) FirstLook(terminal);
         s_tinted = new List<Graphic>();
-        BuildScreen(terminal, panel, pool);
-        BuildArrival(terminal, contents.transform);
+        BuildScreen(terminal, panel, terminal.VisibleRows / 2 * 2 + 1 + PoolExtra);
+        BuildArrival(terminal, terminal.transform);
         terminal.PanelImage = panelImage;
         terminal.Tinted = s_tinted.ToArray();
+        if (!Application.isPlaying) terminal.Panel.SetActive(false);   // not in the way in the Game view
         EditorUtility.SetDirty(terminal);
-
-        PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath, out bool saved);
-        string result = saved ? "Build Level List: done, " + PrefabPath + " saved." : "Build Level List: the prefab could not be saved.";
-        if (saved) Debug.Log(result);
-        else Debug.LogWarning(result);
-        return result;
     }
 
-    // the readability values (same as the script defaults), so a rebuild keeps them
-    private static void ApplyLook(LevelSelectTerminal terminal)
+    // only the first time on the slate: these values have a new meaning or a new font. After that they belong to the user
+    private static void FirstLook(LevelSelectTerminal terminal)
     {
-        terminal.VisibleRows = 9;
-        terminal.RowPitch = 48f;
-        terminal.FocusPitch = 92f;
-        terminal.ListCenterY = -50f;
-        terminal.NormalSize = 30f;
-        terminal.FocusSize = 52f;
-        terminal.NormalColor = Ink;
-        terminal.LockedColor = new Color(0.55f, 0.57f, 0.64f, 1f);
-        terminal.PanelAlpha = PanelColor.a;
-        terminal.BandAlpha = 0.85f;
-        terminal.FadePerRow = 0.14f;
-        terminal.MinAlpha = 0.45f;
-        terminal.FocusWhiten = 0.55f;
-        terminal.FocusGlowAlpha = 0.45f;
-        terminal.FocusGlowDilate = 0.08f;
-        terminal.FocusGlowSoftness = 0.4f;
-        terminal.TitleGlowAlpha = 0.35f;
-        terminal.TitleGlowDilate = 0.1f;
-        terminal.TitleGlowSoftness = 0.6f;
-        terminal.HaloAlpha = 0.05f;
-        terminal.FrameFillAlpha = 0.03f;
+        terminal.NormalSize = 34f;
+        terminal.FocusWhiten = 1f;
+        terminal.TitleGlowAlpha = 0.75f;
+        terminal.FrameFillAlpha = 0.06f;
+        terminal.HaloAlpha = 0.015f;
     }
 
     // ------------------------------------------------------------------
@@ -210,51 +252,56 @@ public static class LevelListBuilder
     private static void BuildScreen(LevelSelectTerminal terminal, Transform panel, int pool)
     {
         RectTransform root = Stretch(RootName, panel);
+        terminal.Slate = AddSlate(root, PanelMargin);
 
-        // thin brackets in the 4 corners of the panel
-        Brackets(root, 70f, 2f, 0.7f, 0f);
+        // all the texts and rows: the terminal makes it smaller on a narrow screen
+        RectTransform content = Node("Content", root, Vector2.zero, new Vector2(1920f - PanelMargin * 2f, 1080f - PanelMargin * 2f));
+        terminal.Content = content;
 
         // extra dark band behind the list: nothing bright (a portal) sits behind the text.
         // The RectMask2D softness fades its edges; the band itself is a plain black Image.
-        RectTransform bandArea = Node("Band", root, BandCenter, BandSize);
+        RectTransform bandArea = Node("Band", content, BandCenter, BandSize);
         RectMask2D mask = bandArea.gameObject.AddComponent<RectMask2D>();
         mask.softness = BandSoftness;
         Image band = MakeGraphic<Image>("Shade", bandArea, Vector2.zero, Vector2.zero);
         band.rectTransform.anchorMin = Vector2.zero;
         band.rectTransform.anchorMax = Vector2.one;
-        band.color = new Color(0f, 0f, 0f, 0.85f);
+        band.color = new Color(0f, 0f, 0f, terminal.BandAlpha);
         terminal.Band = band;
 
-        // header, top-left
-        terminal.AlertText = Text("Alert", root, new Vector2(Left, 455f), new Vector2(900f, 34f), s_mono, 24f, TextAlignmentOptions.Left);
-        terminal.AlertText.characterSpacing = 28f;
+        // header, top-left, and the folder of the world in the right corner
+        terminal.AlertText = Text("Alert", content, new Vector2(Left, 455f), new Vector2(620f, 34f), s_mono, 22f, TextAlignmentOptions.Left);
+        terminal.AlertText.characterSpacing = 14f;
         terminal.AlertText.text = "SYSTEM ALERT // 001";
-        Line("AlertLine", root, new Vector2(Left, 432f), new Vector2(110f, 3f), 1f);
+        terminal.PathText = Text("Path", content, new Vector2(Left + LineWidth - 620f, 455f), new Vector2(620f, 34f), s_mono, 22f, TextAlignmentOptions.Right);
+        terminal.PathText.characterSpacing = 6f;
+        terminal.PathText.text = "C:\\HEATSINK";
 
-        terminal.TitleText = Text("Title", root, new Vector2(Left - 4f, 375f), new Vector2(1300f, 112f), s_title, 88f, TextAlignmentOptions.Left);
+        terminal.TitleText = Text("Title", content, new Vector2(Left - 4f, 375f), new Vector2(1300f, 112f), s_title, 88f, TextAlignmentOptions.Left, Color.white);
         terminal.TitleText.enableAutoSizing = true;
         terminal.TitleText.fontSizeMin = 40f;
         terminal.TitleText.fontSizeMax = 88f;
         terminal.TitleText.fontSharedMaterial = s_titleGlow;
-        terminal.TitleText.characterSpacing = 40f;
-        terminal.TitleText.text = "OVERHEAT";
+        terminal.TitleText.characterSpacing = 5f;
+        terminal.TitleText.text = "MELTDOWN";
 
-        terminal.SubtitleText = Text("Subtitle", root, new Vector2(Left, 302f), new Vector2(1300f, 46f), s_text, 36f, TextAlignmentOptions.Left);
-        terminal.SubtitleText.text = "THERMAL PROTECTION FAILURE";
+        terminal.SubtitleText = Text("Subtitle", content, new Vector2(Left, 302f), new Vector2(1300f, 50f), s_text, 40f, TextAlignmentOptions.Left, Ink);
+        terminal.SubtitleText.characterSpacing = 6f;
+        terminal.SubtitleText.text = "// THERMAL PROTECTION FAILURE";
 
-        Dashes("TopDashes", root, new Vector2(Left, 262f), 1060f);
+        Line("TopLine", content, new Vector2(Left, 262f), new Vector2(LineWidth, 2f), 0.6f);
 
         // the marks of the worlds: only shown once 2 worlds are reached
-        RectTransform bar = Node("WorldBar", root, new Vector2(WorldBarX, WorldBarY), new Vector2(480f, 34f));
+        RectTransform bar = Node("WorldBar", content, new Vector2(WorldBarX, WorldBarY), new Vector2(480f, 34f));
         terminal.WorldBar = bar.gameObject;
-        terminal.PreviousHint = Label("Previous", bar, new Vector2(-220f, 0f), 110f, terminal.PreviousKeys, TextAlignmentOptions.Right, Ink);
-        terminal.NextHint = Label("Next", bar, new Vector2(110f, 0f), 110f, terminal.NextKeys, TextAlignmentOptions.Left, Ink);
+        terminal.PreviousHint = Label("Previous", bar, new Vector2(-220f, 0f), 110f, "[Q]", TextAlignmentOptions.Right, Accent);
+        terminal.NextHint = Label("Next", bar, new Vector2(110f, 0f), 110f, "[E]", TextAlignmentOptions.Left, Accent);
         terminal.WorldMarks = new SectorMarks[WorldCount];
         for (int i = 0; i < WorldCount; i++)
             terminal.WorldMarks[i] = Marks("World" + i, bar, new Vector2((i - (WorldCount - 1) * 0.5f) * 36f, 0f), SectorMarks.MarkShape.Square, 1, 15f);
 
         // all that a world shows only once it is reached
-        RectTransform reached = Stretch("ReachedOnly", root);
+        RectTransform reached = Stretch("ReachedOnly", content);
         terminal.ReachedOnly = reached.gameObject;
 
         // column labels
@@ -284,15 +331,16 @@ public static class LevelListBuilder
         terminal.Focus = FocusRow("Focus", area, terminal);
 
         // footer, bottom-left
-        Dashes("BottomDashes", root, new Vector2(Left, -334f), 1060f);
-        Line("StatusLine", root, new Vector2(Left, -356f), new Vector2(150f, 3f), 1f);
-        terminal.StatusText = Text("Status", root, new Vector2(Left, -386f), new Vector2(1000f, 46f), s_text, 34f, TextAlignmentOptions.Left);
+        Line("BottomLine", content, new Vector2(Left, -334f), new Vector2(LineWidth, 2f), 0.6f);
+        terminal.StatusText = Text("Status", content, new Vector2(Left, -380f), new Vector2(1000f, 46f), s_text, 36f, TextAlignmentOptions.Left);
+        terminal.StatusText.characterSpacing = 5f;
         terminal.StatusText.text = "PROCESS STATUS: CRITICAL";
-        terminal.KeysText = Text("Keys", root, new Vector2(Left, -432f), new Vector2(1000f, 40f), s_text, 28f, TextAlignmentOptions.Left);
-        terminal.KeysText.text = "ENTER / A = EXECUTE      ESC / B = BACK";
+        terminal.KeysText = Text("Keys", content, new Vector2(Left, -432f), new Vector2(1400f, 40f), s_text, 29f, TextAlignmentOptions.Left, Ink);
+        terminal.KeysText.characterSpacing = 5f;
+        terminal.KeysText.text = "[ENTER] EXECUTE     [ESC] BACK";
 
         // world totals, bottom-right
-        Text("TotalsLabel", reached, new Vector2(560f, -350f), new Vector2(320f, 24f), s_mono, 18f, TextAlignmentOptions.Left, LabelColor).text = "WORLD TOTALS";
+        Text("TotalsLabel", reached, new Vector2(560f, -355f), new Vector2(320f, 24f), s_mono, 18f, TextAlignmentOptions.Left).text = "WORLD TOTALS";
         terminal.ChipsTotal = Total("Chips", reached, -384f, out terminal.ChipsBar, SectorMarks.MarkShape.Chip, null);
         terminal.DiamondsTotal = Total("Diamonds", reached, -420f, out terminal.DiamondsBar, SectorMarks.MarkShape.Diamond, null);
         terminal.AtomsTotal = Total("Atoms", reached, -456f, out terminal.AtomsBar, SectorMarks.MarkShape.Square, terminal);
@@ -322,13 +370,16 @@ public static class LevelListBuilder
         band.rectTransform.anchorMax = Vector2.one;
         band.color = new Color(0f, 0f, 0f, 0.75f);
 
-        TMP_Text title = Text("Title", rect, new Vector2(-700f, 0f), new Vector2(1400f, 110f), s_title, 84f, TextAlignmentOptions.Center, Ink);
+        // the thin frame: the terminal gives it the width of the word
+        terminal.ArrivalSlate = AddSlate(Node("Frame", rect, Vector2.zero, new Vector2(900f, 136f)), 70f);
+
+        TMP_Text title = Text("Title", rect, new Vector2(-600f, 0f), new Vector2(1200f, 110f), s_title, 84f, TextAlignmentOptions.Center, Color.white);
         title.enableAutoSizing = true;
         title.fontSizeMin = 40f;
         title.fontSizeMax = 84f;
         title.fontSharedMaterial = s_titleGlow;
-        title.characterSpacing = 40f;
-        title.text = "OVERHEAT";
+        title.characterSpacing = 5f;
+        title.text = "MELTDOWN";
         terminal.ArrivalText = title;
         rect.gameObject.SetActive(false);
     }
@@ -344,18 +395,18 @@ public static class LevelListBuilder
         }
         else
         {
-            SectorMarks icon = Marks("Icon", node, new Vector2(-145f, 0f), shape, 1, shape == SectorMarks.MarkShape.Chip ? 20f : 17f);
+            SectorMarks icon = Marks("Icon", node, new Vector2(-145f, 0f), shape, 1, shape == SectorMarks.MarkShape.Chip ? 24f : 21f);
             icon.Filled = 1;
             s_tinted.Add(icon);
         }
 
-        TMP_Text text = Text("Count", node, new Vector2(-120f, 0f), new Vector2(140f, 34f), s_text, 24f, TextAlignmentOptions.Left, Ink);
+        TMP_Text text = Text("Count", node, new Vector2(-116f, 0f), new Vector2(140f, 34f), s_mono, 24f, TextAlignmentOptions.Left, Ink);
         text.text = "0<alpha=#80> / 0";
 
         // the bar: a faint track and a bright part whose right edge follows the total
-        RectTransform track = Node("Bar", node, new Vector2(95f, 0f), new Vector2(130f, 4f));
+        RectTransform track = Node("Bar", node, new Vector2(91f, 0f), new Vector2(130f, 6f));
         Image back = track.gameObject.AddComponent<Image>();
-        back.color = new Color(Accent.r, Accent.g, Accent.b, 0.22f);
+        back.color = new Color(Accent.r, Accent.g, Accent.b, 0.18f);
         back.raycastTarget = false;
         s_tinted.Add(back);
 
@@ -373,93 +424,78 @@ public static class LevelListBuilder
     // ------------------------------------------------------------------
     private static LevelRow CompactRow(string name, Transform parent, LevelSelectTerminal terminal)
     {
-        RectTransform rect = Node(name, parent, new Vector2(0f, terminal.ListCenterY), new Vector2(1840f, terminal.RowPitch));
-        LevelRow row = rect.gameObject.AddComponent<LevelRow>();
-        row.Rect = rect;
-        row.Group = rect.gameObject.AddComponent<CanvasGroup>();
-        row.Group.blocksRaycasts = false;
-        row.Group.interactable = false;
+        LevelRow row = Row(name, parent, terminal, terminal.RowPitch);
         row.Expanded = false;
+        row.NameMaxWidth = ChipsX - 90f - NameLeft;
+        row.NameMinSize = 20f;
 
         float size = terminal.NormalSize;
-        row.Name = Text("Name", rect, new Vector2(NameLeft, 0f), new Vector2(680f, size + 12f), s_text, size, TextAlignmentOptions.Left, Ink);
-        row.Name.text = "C:\\FIRE\\01";
-        row.Tag = Text("Tag", rect, new Vector2(ChipsX - 70f, 0f), new Vector2(320f, 30f), s_text, 22f, TextAlignmentOptions.Left, Ink);
+        row.Name = Text("Name", row.Rect, new Vector2(NameLeft, 0f), new Vector2(row.NameMaxWidth, size + 12f), s_text, size, TextAlignmentOptions.Left, Ink);
+        row.Name.characterSpacing = 2f;
+        row.Name.text = "C:\\HEATSINK\\01";
+        row.Tag = Text("Tag", row.Rect, new Vector2(ChipsX - 46f, 0f), new Vector2(320f, 30f), s_mono, 23f, TextAlignmentOptions.Left, Ink);
         row.Tag.text = LevelRow.LockedTag;
 
-        row.Chips = Marks("Chips", rect, new Vector2(ChipsX - 48f, 0f), SectorMarks.MarkShape.Chip, 1, 22f, 30f, 2.4f);
-        row.ChipCount = Text("ChipCount", rect, new Vector2(ChipsX - 28f, 0f), new Vector2(80f, 30f), s_text, 24f, TextAlignmentOptions.Left, Ink);
-        row.ChipCount.text = "0/3";
-        row.Diamonds = Marks("Diamonds", rect, new Vector2(DiamondsX - 46f, 0f), SectorMarks.MarkShape.Diamond, 1, 19f, 30f, 2.2f);
-        row.DiamondCount = Text("DiamondCount", rect, new Vector2(DiamondsX - 28f, 0f), new Vector2(80f, 30f), s_text, 24f, TextAlignmentOptions.Left, Ink);
-        row.DiamondCount.text = "0/3";
-        row.Atom = Atom("Atom", rect, new Vector2(AtomX, 0f), 34f);
-        row.Time = Text("Time", rect, new Vector2(BestX, 0f), new Vector2(180f, 32f), s_text, 26f, TextAlignmentOptions.Left, Ink);
+        row.Chips = Marks("Chips", row.Rect, new Vector2(ChipsX, 0f), SectorMarks.MarkShape.Chip, 3, 24f, 34f, 2.2f);
+        row.Diamonds = Marks("Diamonds", row.Rect, new Vector2(DiamondsX, 0f), SectorMarks.MarkShape.Diamond, 3, 22f, 31f, 2f);
+        row.Atom = Atom("Atom", row.Rect, new Vector2(AtomX, 0f), 34f);
+        row.Time = Text("Time", row.Rect, new Vector2(BestX, 0f), new Vector2(180f, 32f), s_mono, 25f, TextAlignmentOptions.Left, Ink);
         row.Time.text = "-:--.--";
-        row.Alert = Text("Alert", rect, new Vector2(BestX + 170f, 0f), new Vector2(130f, 26f), s_mono, 18f, TextAlignmentOptions.Left, Ink);
+        row.Alert = Text("Alert", row.Rect, new Vector2(BestX + 170f, 0f), new Vector2(130f, 26f), s_mono, 18f, TextAlignmentOptions.Left, Ink);
         row.Alert.text = LevelRow.AlertTag;
         return row;
     }
 
     private static LevelRow FocusRow(string name, Transform parent, LevelSelectTerminal terminal)
     {
-        RectTransform rect = Node(name, parent, new Vector2(0f, terminal.ListCenterY), new Vector2(1840f, terminal.FocusPitch));
+        LevelRow row = Row(name, parent, terminal, terminal.FocusPitch);
+        row.Expanded = true;
+        row.NameMaxWidth = ChipsX - 90f - FocusNameLeft;   // stays left of the CHIPS column
+        row.NameMinSize = 30f;
+        List<Graphic> accents = new List<Graphic>();
+        float middle = FrameLeft + FrameWidth * 0.5f;
+
+        // soft halo behind the whole row (the UI glow: overlay canvases get no Bloom)
+        CoreChipGraphic halo = MakeGraphic<CoreChipGraphic>("Halo", row.Rect, new Vector2(middle, 0f), new Vector2(FrameWidth, 160f));
+        halo.Shape = CoreChipGraphic.ChipShape.Glow;
+        halo.GlowSize = new Vector2(FrameWidth, 130f);
+        halo.GlowCore = 0.2f;
+        halo.color = new Color(Accent.r, Accent.g, Accent.b, terminal.HaloAlpha);
+        accents.Add(halo);
+
+        // one box around the whole line
+        accents.AddRange(AddBox(Node("Box", row.Rect, new Vector2(middle, 0f), new Vector2(FrameWidth, 82f)), terminal.FrameFillAlpha));
+
+        row.Caret = Text("Caret", row.Rect, new Vector2(FrameLeft + 18f, 1f), new Vector2(30f, 60f), s_text, 36f, TextAlignmentOptions.Left, Ink);
+        row.Caret.text = ">";
+
+        row.Name = Text("Name", row.Rect, new Vector2(FocusNameLeft, 0f), new Vector2(row.NameMaxWidth, 74f), s_text,
+                        terminal.FocusSize, TextAlignmentOptions.Left, Ink);
+        row.Name.text = "C:\\HEATSINK\\01";
+
+        row.Tag = Text("Tag", row.Rect, new Vector2(ChipsX - 62f, 0f), new Vector2(360f, 44f), s_mono, 32f, TextAlignmentOptions.Left, Ink);
+        row.Tag.text = LevelRow.LockedTag;
+
+        row.Chips = Marks("Chips", row.Rect, new Vector2(ChipsX, 0f), SectorMarks.MarkShape.Chip, 3, 33f, 46f, 3f);
+        row.Diamonds = Marks("Diamonds", row.Rect, new Vector2(DiamondsX, 0f), SectorMarks.MarkShape.Diamond, 3, 30f, 41f, 2.6f);
+        row.Atom = Atom("Atom", row.Rect, new Vector2(AtomX, 0f), 50f);
+        row.Time = Text("Time", row.Rect, new Vector2(BestX, 0f), new Vector2(200f, 48f), s_mono, 38f, TextAlignmentOptions.Left, Ink);
+        row.Time.text = "-:--.--";
+        row.Alert = Text("Alert", row.Rect, new Vector2(BestX + 205f, 0f), new Vector2(130f, 30f), s_mono, 22f, TextAlignmentOptions.Left, Ink);
+        row.Alert.text = LevelRow.AlertTag;
+
+        row.Accents = accents.ToArray();
+        return row;
+    }
+
+    private static LevelRow Row(string name, Transform parent, LevelSelectTerminal terminal, float height)
+    {
+        RectTransform rect = Node(name, parent, new Vector2(0f, terminal.ListCenterY), new Vector2(1840f, height));
         LevelRow row = rect.gameObject.AddComponent<LevelRow>();
         row.Rect = rect;
         row.Group = rect.gameObject.AddComponent<CanvasGroup>();
         row.Group.blocksRaycasts = false;
         row.Group.interactable = false;
-        row.Expanded = true;
-        List<Graphic> accents = new List<Graphic>();
-
-        // soft halo behind the whole row (the UI glow: overlay canvases get no Bloom)
-        CoreChipGraphic halo = MakeGraphic<CoreChipGraphic>("Halo", rect, new Vector2(-180f, 0f), new Vector2(1500f, 160f));
-        halo.Shape = CoreChipGraphic.ChipShape.Glow;
-        halo.GlowSize = new Vector2(1400f, 120f);
-        halo.GlowCore = 0.2f;
-        halo.color = new Color(Accent.r, Accent.g, Accent.b, 0.05f);
-        accents.Add(halo);
-
-        // the bracket frame around the name, with a faint fill. Pivot on its left edge: LevelRow sets its width to fit the name.
-        const float padding = NameLeft - FrameLeft;
-        RectTransform frame = Node(LevelRow.FrameName, rect, new Vector2(FrameLeft, 0f), new Vector2(400f, 82f));
-        frame.pivot = new Vector2(0f, 0.5f);
-        frame.anchoredPosition = new Vector2(FrameLeft, 0f);
-        row.Frame = frame;
-        row.FramePadding = padding;
-        row.NameMaxWidth = ChipsX - 100f - NameLeft - padding;   // stays left of the CHIPS column
-        row.NameMinSize = 34f;
-        Image fill = frame.gameObject.AddComponent<Image>();
-        fill.color = new Color(Accent.r, Accent.g, Accent.b, 0.03f);
-        fill.raycastTarget = false;
-        accents.Add(fill);
-        accents.AddRange(Brackets(frame, 30f, 3f, 0.95f, 0f, false));
-
-        // a thin line under the numbers, like the mockup
-        accents.Add(Line("StatsLine", rect, new Vector2(ChipsX - 90f, -38f), new Vector2(BestX + 160f - (ChipsX - 90f), 2f), 0.4f, false));
-
-        row.Caret = Text("Caret", rect, new Vector2(-925f, 2f), new Vector2(44f, 70f), s_text, terminal.FocusSize, TextAlignmentOptions.Center, Ink);
-        row.Caret.text = ">";
-
-        row.Name = Text("Name", rect, new Vector2(NameLeft, 0f), new Vector2(row.NameMaxWidth, 74f), s_text,
-                        terminal.FocusSize, TextAlignmentOptions.Left, Ink);
-        row.Name.fontSharedMaterial = s_textGlow;
-        row.Name.enableAutoSizing = false;
-        row.Name.fontSizeMax = terminal.FocusSize;
-        row.Name.text = "C:\\FIRE\\01";
-
-        row.Tag = Text("Tag", rect, new Vector2(ChipsX - 70f, 0f), new Vector2(360f, 44f), s_text, 30f, TextAlignmentOptions.Left, Ink);
-        row.Tag.text = LevelRow.LockedTag;
-
-        row.Chips = Marks("Chips", rect, new Vector2(ChipsX, 0f), SectorMarks.MarkShape.Chip, 3, 28f, 40f, 3f);
-        row.Diamonds = Marks("Diamonds", rect, new Vector2(DiamondsX, 0f), SectorMarks.MarkShape.Diamond, 3, 22f, 36f, 2.6f);
-        row.Atom = Atom("Atom", rect, new Vector2(AtomX, 0f), 54f);
-        row.Time = Text("Time", rect, new Vector2(BestX, 0f), new Vector2(200f, 48f), s_text, 38f, TextAlignmentOptions.Left, Ink);
-        row.Time.text = "-:--.--";
-        row.Alert = Text("Alert", rect, new Vector2(BestX + 195f, 0f), new Vector2(140f, 30f), s_mono, 22f, TextAlignmentOptions.Left, Ink);
-        row.Alert.text = LevelRow.AlertTag;
-
-        row.Accents = accents.ToArray();
         return row;
     }
 
@@ -520,7 +556,7 @@ public static class LevelListBuilder
     private static TMP_Text Label(string name, Transform parent, Vector2 leftMiddle, float width, string words, TextAlignmentOptions align,
                                   Color? color = null)
     {
-        TMP_Text text = Text(name, parent, leftMiddle, new Vector2(width, 28f), s_mono, 20f, align, color ?? LabelColor);
+        TMP_Text text = Text(name, parent, leftMiddle, new Vector2(width, 28f), s_mono, 20f, align, color);
         text.characterSpacing = 10f;
         text.text = words;
         return text;
@@ -535,14 +571,6 @@ public static class LevelListBuilder
         image.color = new Color(Accent.r, Accent.g, Accent.b, alpha);
         if (tinted) s_tinted.Add(image);
         return image;
-    }
-
-    private static void Dashes(string name, Transform parent, Vector2 leftMiddle, float width)
-    {
-        TMP_Text text = Text(name, parent, leftMiddle, new Vector2(width, 20f), s_mono, 18f, TextAlignmentOptions.Left);
-        text.color = new Color(Accent.r, Accent.g, Accent.b, 0.45f);
-        text.characterSpacing = 20f;
-        text.text = new string('-', 62);
     }
 
     private static SectorMarks Marks(string name, Transform parent, Vector2 position, SectorMarks.MarkShape shape, int count,
@@ -565,34 +593,6 @@ public static class LevelListBuilder
         ProgressIconGraphic atom = MakeGraphic<ProgressIconGraphic>(name, parent, position, new Vector2(size, size));
         atom.color = Accent;
         return atom;
-    }
-
-    // L-shaped corners inside a rect (corner anchors, so they follow its size)
-    private static List<Graphic> Brackets(RectTransform parent, float length, float thickness, float alpha, float inset, bool tinted = true)
-    {
-        List<Graphic> made = new List<Graphic>();
-        Color color = new Color(Accent.r, Accent.g, Accent.b, alpha);
-
-        for (int corner = 0; corner < 4; corner++)
-        {
-            Vector2 anchor = new Vector2(corner % 2, corner / 2);
-            Vector2 inward = new Vector2(anchor.x < 0.5f ? 1f : -1f, anchor.y < 0.5f ? 1f : -1f);
-
-            for (int arm = 0; arm < 2; arm++)
-            {
-                Image image = MakeGraphic<Image>("Bracket" + corner + (arm == 0 ? "H" : "V"), parent, Vector2.zero,
-                                             arm == 0 ? new Vector2(length, thickness) : new Vector2(thickness, length));
-                RectTransform rect = image.rectTransform;
-                rect.anchorMin = rect.anchorMax = anchor;
-                rect.pivot = anchor;
-                rect.anchoredPosition = inward * inset;
-                image.color = color;
-                made.Add(image);
-                if (tinted) s_tinted.Add(image);
-            }
-        }
-
-        return made;
     }
 
     // ------------------------------------------------------------------

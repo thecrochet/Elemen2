@@ -25,11 +25,6 @@ public static class HubUnlockBuilder
     private const string RootName = "HubUnlockShots";
     private const string FireRootName = "HubUnlock_Fire";
     private const string WorldFirePath = "Assets/Data/Worlds/World_Fire.asset";
-    private const string TitleFontPath = "Assets/ART/Fonts/TMP/Montserrat_Bold_SDF.asset";
-    private const string TitleGlowPath = "Assets/ART/Fonts/TMP/Montserrat_Bold_SDF - Alert Glow.mat";
-    private const string TextFontPath = "Assets/ART/Fonts/TMP/Montserrat_Medium_SDF.asset";
-    private const string TextGlowPath = "Assets/ART/Fonts/TMP/Montserrat_Medium_SDF - Alert Glow.mat";
-    private const string MonoFontPath = "Assets/ART/Fonts/TMP/ShareTechMono_SDF.asset";
     private const int SegmentCount = 10;
 
     // the HUB Sfx (scene values): sounds placed in the 3D hub are heard by their real distance and side from the camera.
@@ -51,8 +46,6 @@ public static class HubUnlockBuilder
         public Canvas Counter;
         public Elemento.Audio.ElementoMusicEngine Engine;
         public WorldData World;
-        public TMP_FontAsset Title, Text, Mono;
-        public Material TitleGlow, TextGlow;
         public Sfx Sfx;
     }
 
@@ -75,7 +68,7 @@ public static class HubUnlockBuilder
         string moves = DescribeMoves(links, out _);
         string list =
             "In " + EditorSceneManager.GetActiveScene().path + ":\n\n" +
-            "CREATE prefab " + PrefabPath + " (HubUnlockDirector, the card canvas with Montserrat / ShareTechMono, a Shot Camera) and place it in the scene, linked to the ball, the gameplay camera, the chip counter, the hub track and the 5 locks.\n\n" +
+            "CREATE prefab " + PrefabPath + " (HubUnlockDirector, the card canvas in the look of the menu slates, a Shot Camera) and place it in the scene, linked to the ball, the gameplay camera, the chip counter, the hub track and the 5 locks.\n\n" +
             "CREATE scene objects under " + FireRootName + ":\n" +
             "  Shot_Fire: HubUnlockShot, Focus, 6 camera points, 2 zap points, Pulse_Arc (copy of FireBridge/Arc_1)\n" +
             "  Bridge_Build: HubBridgeBuild on the pose of Bridge_Fire_Gap, " + SegmentCount + " segments (cube, same material, no collider),\n" +
@@ -141,11 +134,6 @@ public static class HubUnlockBuilder
         links.Counter = counter != null ? counter.GetComponentInParent<Canvas>(true) : null;
         links.Engine = Object.FindFirstObjectByType<Elemento.Audio.ElementoMusicEngine>(FindObjectsInactive.Include);
         links.World = AssetDatabase.LoadAssetAtPath<WorldData>(WorldFirePath);
-        links.Title = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TitleFontPath);
-        links.Text = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TextFontPath);
-        links.Mono = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(MonoFontPath);
-        links.TitleGlow = AssetDatabase.LoadAssetAtPath<Material>(TitleGlowPath);
-        links.TextGlow = AssetDatabase.LoadAssetAtPath<Material>(TextGlowPath);
         links.Sfx = Object.FindFirstObjectByType<Sfx>(FindObjectsInactive.Include);
 
         if (links.Gap == null || links.Gap.GetComponent<BoxCollider>() == null || links.Gap.Find("Visual") == null) return "Bridge_Fire_Gap (with its BoxCollider and Visual) not found.";
@@ -158,8 +146,7 @@ public static class HubUnlockBuilder
         if (links.Counter == null) return "The chip counter canvas (HubStarCounter) was not found.";
         if (links.Engine == null || links.Engine.Track == null) return "The music engine (with its track) was not found.";
         if (links.World == null) return WorldFirePath + " not found.";
-        if (links.Title == null || links.Text == null || links.Mono == null || links.TitleGlow == null || links.TextGlow == null)
-            return "A font or glow material is missing: Montserrat_Bold_SDF, Montserrat_Medium_SDF, ShareTechMono_SDF and their Alert Glow materials.";
+        if (LevelListBuilder.ArtProblem() != null) return LevelListBuilder.ArtProblem();
         if (links.Sfx == null) return "The Sfx manager was not found in the scene.";
         if (CheckpointVolume(new SerializedObject(links.Sfx)) == null) return "The Sfx manager has no Checkpoint entry in its Sounds.";
         return null;
@@ -247,7 +234,7 @@ public static class HubUnlockBuilder
         shotCamera.Lens = links.GameplayCamera.Lens;
         cameraObject.SetActive(false);
 
-        MakeCard(root.transform, links);
+        MakeCard(root.transform);
 
         // root becomes the scene instance of the new prefab
         PrefabUtility.SaveAsPrefabAssetAndConnect(root, PrefabPath, InteractionMode.AutomatedAction);
@@ -255,7 +242,7 @@ public static class HubUnlockBuilder
         return root;
     }
 
-    private static void MakeCard(Transform parent, Links links)
+    private static void MakeCard(Transform parent)
     {
         var canvasObject = new GameObject("UnlockCard", typeof(RectTransform));
         canvasObject.transform.SetParent(parent, false);
@@ -270,9 +257,20 @@ public static class HubUnlockBuilder
         group.blocksRaycasts = false;
         group.interactable = false;
         HubUnlockText card = canvasObject.AddComponent<HubUnlockText>();
+        card.Canvas = canvas;
+        card.Group = group;
+        card.BandAlpha = 0.8f;   // dark enough to read the text over the bright portal
+        DrawCard(card);
+        canvas.enabled = false;
+    }
+
+    // Draws the card inside its canvas. The script keeps its values, its canvas and its links (Elemento > UI > Build Level List uses it too)
+    internal static void DrawCard(HubUnlockText card)
+    {
+        SkinShopBuilder.Remove(card.transform, "Card");
 
         // the card: left third of the screen, a little above the middle
-        RectTransform rect = Node("Card", canvasObject.transform, Vector2.zero, new Vector2(600f, 250f));
+        RectTransform rect = Node("Card", card.transform, Vector2.zero, new Vector2(600f, 250f));
         rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
         rect.pivot = new Vector2(0f, 0.5f);
         rect.anchoredPosition = new Vector2(110f, 60f);
@@ -282,32 +280,27 @@ public static class HubUnlockBuilder
         band.GlowSize = new Vector2(940f, 380f);
         band.GlowCore = 0.55f;
         band.color = new Color(0f, 0f, 0f, 0.55f);   // its alpha is driven by the card (Band Alpha)
-        card.BandAlpha = 0.8f;                        // dark enough to read the text over the bright portal
+        card.Slate = LevelListBuilder.AddSlate(rect, 70f);
 
-        var tinted = new List<Graphic>();
-        tinted.AddRange(Brackets(rect, 36f, 2f));
-
-        TMP_Text titleText = Text("Title", rect, new Vector2(36f, 52f), new Vector2(560f, 122f), links.Title, 96f);
+        TMP_Text titleText = Text("Title", rect, new Vector2(36f, 52f), new Vector2(528f, 122f), LevelListBuilder.TitleFont, 96f);
         titleText.enableAutoSizing = true;
         titleText.fontSizeMin = 40f;
         titleText.fontSizeMax = 96f;
-        titleText.fontSharedMaterial = links.TitleGlow;
-        Image rule = Graphic<Image>("Rule", rect, new Vector2(36f, -6f), new Vector2(420f, 2f));
+        titleText.fontSharedMaterial = LevelListBuilder.TitleGlow;
+        titleText.characterSpacing = 3f;
+        Image rule = Graphic<Image>("Rule", rect, new Vector2(36f, -6f), new Vector2(528f, 2f));
         rule.rectTransform.pivot = new Vector2(0f, 0.5f);
-        tinted.Add(rule);
-        TMP_Text line = Text("UnlockLine", rect, new Vector2(36f, -40f), new Vector2(560f, 44f), links.Mono, 34f);
+        TMP_Text line = Text("UnlockLine", rect, new Vector2(36f, -40f), new Vector2(528f, 44f), LevelListBuilder.MonoFont, 34f);
         line.characterSpacing = 6f;
-        TMP_Text subtitle = Text("Subtitle", rect, new Vector2(36f, -86f), new Vector2(560f, 40f), links.Text, 28f);
-        subtitle.fontSharedMaterial = links.TextGlow;
+        TMP_Text subtitle = Text("Subtitle", rect, new Vector2(36f, -86f), new Vector2(528f, 42f), LevelListBuilder.TextFont, 32f);
+        subtitle.characterSpacing = 5f;
 
-        card.Canvas = canvas;
-        card.Group = group;
         card.Title = titleText;
         card.Line = line;
         card.Subtitle = subtitle;
         card.Band = band;
-        card.Tinted = tinted.ToArray();
-        canvas.enabled = false;
+        card.Tinted = new Graphic[] { rule };
+        EditorUtility.SetDirty(card);
     }
 
     private static RectTransform Node(string name, Transform parent, Vector2 position, Vector2 size)
@@ -347,28 +340,6 @@ public static class HubUnlockBuilder
         text.raycastTarget = false;
         text.text = name;
         return text;
-    }
-
-    // L-shaped corners inside a rect
-    private static List<Graphic> Brackets(RectTransform parent, float length, float thickness)
-    {
-        var made = new List<Graphic>();
-        for (int corner = 0; corner < 4; corner++)
-        {
-            Vector2 anchor = new Vector2(corner % 2, corner / 2);
-            for (int arm = 0; arm < 2; arm++)
-            {
-                RectTransform rect = Node("Bracket" + corner + (arm == 0 ? "H" : "V"), parent, Vector2.zero,
-                                          arm == 0 ? new Vector2(length, thickness) : new Vector2(thickness, length));
-                rect.anchorMin = rect.anchorMax = anchor;
-                rect.pivot = anchor;
-                rect.anchoredPosition = Vector2.zero;
-                Image image = rect.gameObject.AddComponent<Image>();
-                image.raycastTarget = false;
-                made.Add(image);
-            }
-        }
-        return made;
     }
 
     // ------------------------------------------------------------------
