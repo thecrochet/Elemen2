@@ -91,6 +91,7 @@ public class PowerUnlockCeremony : MonoBehaviour
     public CeremonyProfile EarthProfile;
     public CeremonyProfile AirProfile;
     public CeremonyProfile WaterProfile;
+    public CeremonyProfile AetherProfile;
     [Tooltip("Optional: the portal material of each power, put on the Portal Root's renderers at the scene start. " +
              "Empty slot = the portal keeps its own material.")]
     public Material BasePortalMaterial;
@@ -98,6 +99,7 @@ public class PowerUnlockCeremony : MonoBehaviour
     public Material EarthPortalMaterial;
     public Material AirPortalMaterial;
     public Material WaterPortalMaterial;
+    public Material AetherPortalMaterial;
 
     [Tooltip("Fires when the ball starts to rise (the music starts to swell).")]
     public UnityEvent OnCeremonyStart;
@@ -203,8 +205,18 @@ public class PowerUnlockCeremony : MonoBehaviour
         GetComponent<BoxCollider>().isTrigger = true;
     }
 
+#if UNITY_EDITOR
+    // Only for the test window (Elemento > Power Ceremonies): it chooses the power before this script reads its values.
+    // Always empty when you play the game normally. Not in a build.
+    public static System.Action<PowerUnlockCeremony> EditorSetup;
+#endif
+
     private void Awake()
     {
+#if UNITY_EDITOR
+        EditorSetup?.Invoke(this);
+#endif
+
         // Profile empty: take the one of the chosen Power (and its portal material, if set)
         if (Profile == null) Profile = ProfileFor(Power);
         ApplyPortalMaterial(PortalMaterialFor(Power));
@@ -693,6 +705,7 @@ public class PowerUnlockCeremony : MonoBehaviour
             case PowerUpType.Earth: return EarthProfile;
             case PowerUpType.Air: return AirProfile;
             case PowerUpType.Water: return WaterProfile;
+            case PowerUpType.Aether: return AetherProfile;
             default: return null;
         }
     }
@@ -706,6 +719,7 @@ public class PowerUnlockCeremony : MonoBehaviour
             case PowerUpType.Earth: return EarthPortalMaterial;
             case PowerUpType.Air: return AirPortalMaterial;
             case PowerUpType.Water: return WaterPortalMaterial;
+            case PowerUpType.Aether: return AetherPortalMaterial;
             default: return null;
         }
     }

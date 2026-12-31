@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7e9950570894db42a23ea92f3df55f4, type: 3}
+  m_Name: PowerSlate_Aether
+  m_EditorClassIdentifier: Assembly-CSharp::PowerSlateProfile
+  Prefab: {fileID: 5176246422842432247, guid: 8f1aa8027f00e874080083af00eec0f2, type: 3}
+  Title: ENTROPY // CAPTURED
+  TitleScale: 0.79
+  Subtitle: REVERSAL COMPLETE
+  StatLabel: LOOP
+  StatValue: 100
+  StatSuffix: '%'
+  Callouts:
+  - LOOP // ORBITAL
+  - AETHER // STABLE
+  - REVERSAL // ACTIVE
+  - GHOST TRAIL // RECORDED
+  CornerLeft: SYS // PWR.06
+  CornerRight: AE-01 // CAPTURED
+  PowerColor: {r: 1.5, g: 0.42, b: 2.7, a: 1}
+  TitleFace: {r: 0.9333, g: 0.8733, b: 1, a: 1}
+  BevelHighlight: {r: 0.7556, g: 0.5356, b: 1, a: 1}
+  BevelShadow: {r: 0.2667, g: 0.0747, b: 0.48, a: 1}
+  TitleGlow: {r: 0.8889, g: 0.2489, b: 1.6, a: 0.7}
+  HaloColor: {r: 0.6667, g: 0.1867, b: 1.2, a: 0.35}
+  LabelColor: {r: 0.8222, g: 0.6622, b: 1, a: 1}
+  StatValueColor: {r: 0.7778, g: 0.5778, b: 1, a: 1}
+  SmallTextColor: {r: 0.6667, g: 0.3667, b: 1, a: 0.8}
+  TitleIn: 0.35
+  RingsDelay: 0.1
+  LabelsDelay: 0.3
+  TypeSpeed: 45
+  BarDelay: 0.45
+  BarFillTime: 1
+  ReadTime: 3
+  OutTime: 0.45
+  ElectronSpeed: 0.35
+  FilamentRate: 14
+  Orbiters: 4
+  OrbiterSize: 0.8
+  OrbiterSpin: 0
+  OrbiterMaterial: {fileID: 2100000, guid: da0ce90fd8a62f1c92b000e08e825408, type: 2}
+  SecondOrbit: 1
+  Lightning: 1
+  ExtraRings: 3
+  ExtraRingGap: 0.12
+  ExtraRingPulse: 0.05
+  Ribbons: 2
+  RibbonMaterial: {fileID: 2100000, guid: e5c860f44fcb2bd4eb467237b882db9b, type: 2}
+  RibbonSpread: 0.1
+  RibbonWidth: 0.4
+  RibbonWave: 0.1
+  Canopy: 0
+  CanopyMaterial: {fileID: 0}
+  CanopySize: {x: 4.2, y: 1, z: 1.9}
+  CanopyOffset: {x: 0.1, y: 1.15, z: 0.3}
+  CanopyTilt: {x: -30, y: 22, z: -10}
+  CanopyCords: 6
+  OrbColors:
+  - {r: 2.2, g: 1.6, b: 0.05, a: 1}
+  - {r: 2.6, g: 0.12, b: 0.1, a: 1}
+  - {r: 0.2, g: 2.2, b: 0.45, a: 1}
+  - {r: 1.3, g: 1.4, b: 1.5, a: 1}
+  - {r: 0.12, g: 0.8, b: 2.8, a: 1}
+  RewindAt: 1.45
+  RewindSpeed: 2
+  ArrowMaterial: {fileID: 2100000, guid: a58df871caa525de68bba7ba6f016393, type: 2}
+  ArrowSize: 0.34
+  Ghosts: 11
+  GhostMaterial: {fileID: 2100000, guid: 030a68cc49d9f1a8893d950a84639590, type: 2}
+  GhostSize: 1.3
+  GhostReach: {x: 3.9, y: -1, z: 0.5}
+  GhostLoop: 2.2

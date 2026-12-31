@@ -1,0 +1,218 @@
+#if UNITY_EDITOR
+using System;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+// PowerCeremonyTester: plays the REAL celebration (rise, charge, break, slate, light wave, reveal) with any power.
+// Do not put it on an object: the window Elemento > Power Ceremonies (PowerCeremonyWindow.cs) starts it. Editor only, never in a build.
+//
+// It opens the boss scene in Play mode, puts the ball next to the portal and starts PowerUnlockCeremony with the chosen power.
+// The boss itself (wave, alert card, explosion) is switched off. No scene is changed, and the window protects your save.
+//   1 to 6 = another power     N = next     R = again     F = freeze / unfreeze     A = play them all, on / off
+public class PowerCeremonyTester : MonoBehaviour
+{
+    public const string OnKey = "PowerCeremonyTester_On";
+    public const string PowerKey = "PowerCeremonyTester_Power";
+    public const string AllKey = "PowerCeremonyTester_All";
+    public const string SceneKey = "PowerCeremonyTester_Scene";
+
+    public static readonly PowerUpType[] Powers =
+        { PowerUpType.None, PowerUpType.Fire, PowerUpType.Earth, PowerUpType.Air, PowerUpType.Water, PowerUpType.Aether };
+    public static readonly string[] Names = { "Base", "Fire", "Earth", "Air", "Water", "Aether" };
+    private static readonly string[] Portals =
+        { "M_Ceremony_GoldHalo", "M_Portal_FireCore", "M_HubPortal_Earth", "M_HubPortal_Air", "M_HubPortal_Water", "M_Ceremony_Aether" };
+
+    private static readonly Vector3 StartOffset = new Vector3(-4.6f, 1.5f, 0f);   // the ball starts here, from the ceremony object
+    private const float PlaceAt = 0.4f;      // seconds after the scene is loaded: the ball is placed
+    private const float PlayAt = 1.6f;       // ... and the celebration starts
+
+    private PowerUnlockCeremony _ceremony;
+    private float _time;
+    private float _started = -1f;
+    private float _length;
+    private bool _placed;
+    private bool _frozen;
+    private bool _loading;
+
+    private static int Index
+    {
+        get => Mathf.Clamp(SessionState.GetInt(PowerKey, 0), 0, Powers.Length - 1);
+        set => SessionState.SetInt(PowerKey, (value + Powers.Length) % Powers.Length);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Begin()
+    {
+        PowerUnlockCeremony.EditorSetup = null;
+        if (!SessionState.GetBool(OnKey, false)) return;
+
+        var tester = new GameObject("Power Ceremony Tester").AddComponent<PowerCeremonyTester>();
+        DontDestroyOnLoad(tester.gameObject);
+        PowerUnlockCeremony.EditorSetup = tester.Prepare;
+        SceneManager.sceneLoaded += tester.SceneLoaded;
+    }
+
+    private void OnDestroy()
+    {
+        PowerUnlockCeremony.EditorSetup = null;
+        SceneManager.sceneLoaded -= SceneLoaded;
+        Time.timeScale = 1f;
+    }
+
+    private void SceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        _time = 0f;
+        _started = -1f;
+        _placed = false;
+        _loading = false;
+    }
+
+    // Called by the ceremony at the very start of its Awake
+    private void Prepare(PowerUnlockCeremony ceremony)
+    {
+        _ceremony = ceremony;
+        PowerUpType power = Powers[Index];
+
+        ceremony.Profile = Find<CeremonyProfile>("Ceremony_" + Names[Index]);
+        ceremony.Power = power;
+        ceremony.ShowElementLook = true;
+        ceremony.BackToBaseLook = power != PowerUpType.None;
+        ceremony.HubLockToOpen = "";
+        ceremony.Message = "";
+        ceremony.Title = null;
+        ceremony.BossFinale = null;
+        ceremony.ExitSequence = null;
+        if (ceremony.Profile != null && ceremony.Profile.Slate != null) ceremony.SlateHold = ceremony.Profile.Slate.TotalTime;
+
+        // the portal of this power
+        Material portal = Find<Material>(Portals[Index]);
+        if (portal != null && ceremony.PortalRoot != null)
+        {
+            foreach (Renderer r in ceremony.PortalRoot.GetComponentsInChildren<Renderer>(true))
+                if (!(r is ParticleSystemRenderer)) r.sharedMaterial = portal;
+        }
+
+        // Free mode: the game itself saves nothing (no power, no time, no chips)
+        LevelLoadout loadout = LevelLoadout.Instance;
+        if (loadout == null) loadout = gameObject.AddComponent<LevelLoadout>();
+        loadout.Mode = LevelLoadout.LevelMode.Free;
+
+        // the boss is not part of the test
+        UnityEvent start = ceremony.OnCeremonyStart;
+        for (int i = 0; start != null && i < start.GetPersistentEventCount(); i++)
+            if (start.GetPersistentTarget(i) is HeatWave) start.SetPersistentListenerState(i, UnityEventCallState.Off);
+        foreach (HeatWave wave in FindObjectsByType<HeatWave>(FindObjectsSortMode.None)) wave.gameObject.SetActive(false);
+        foreach (SystemAlertCard card in FindObjectsByType<SystemAlertCard>(FindObjectsSortMode.None)) card.gameObject.SetActive(false);
+    }
+
+    private void Update()
+    {
+        Keys();
+        if (_loading || _ceremony == null) return;
+
+        _time += Time.deltaTime;
+
+        if (!_placed && _time >= PlaceAt) PlacePlayer();
+        if (_placed && _started < 0f && _time >= PlayAt) StartCeremony();
+        if (_started >= 0f && _time >= _started + _length) Load(SessionState.GetBool(AllKey, true) ? Index + 1 : Index);
+    }
+
+    private void PlacePlayer()
+    {
+        CC_ELEMENTO player = FindFirstObjectByType<CC_ELEMENTO>();
+        if (player == null) return;
+
+        _placed = true;
+        LevelHUD hud = FindFirstObjectByType<LevelHUD>();
+        if (hud != null) hud.SetGameplayHudHidden(true);
+
+        // Base: like the end of the tutorial, the ball is still broken and becomes the true one
+        BallVisuals ball = player.GetComponentInChildren<BallVisuals>();
+        Material broken = Powers[Index] == PowerUpType.None ? Find<Material>("M_Ball_BrokenSpark") : null;
+        if (ball != null && broken != null)
+        {
+            ball.Skins = null;
+            ball.NoPowerMaterial = broken;
+        }
+
+        Vector3 place = _ceremony.transform.position + StartOffset;
+        place.z = player.transform.position.z;
+        player.Respawn(place, player.transform.rotation, PowerUpType.None, true);
+        if (ball != null) ball.RefreshSkin();
+    }
+
+    private void StartCeremony()
+    {
+        CeremonyProfile p = _ceremony.Profile;
+        if (p == null)
+        {
+            Debug.LogWarning("Power Ceremonies: Ceremony_" + Names[Index] + " was not found in the project.");
+            Load(Index + 1);
+            return;
+        }
+
+        // rolling into the portal by yourself works too: then it has already started
+        _ceremony.Play(FindFirstObjectByType<CC_ELEMENTO>());
+        if (LevelManager.Instance == null || !LevelManager.Instance.IsFinished) return;   // not yet: try again next frame
+
+        _started = _time;
+        float slate = p.Slate != null ? _ceremony.SlateHold : 0f;
+        float after = _ceremony.ClimaxTime + _ceremony.HoldTime;
+        if (_ceremony.RevealView != null) after = Mathf.Max(after, _ceremony.RevealDelay + _ceremony.RevealMoveTime + _ceremony.RevealHoldTime);
+        _length = _ceremony.GlideTime + _ceremony.AwakenTime + p.ChargeTime + p.BreathTime + slate + after + 0.5f;
+    }
+
+    private void Load(int index)
+    {
+        if (_loading) return;
+
+        _loading = true;
+        Freeze(false);
+        Index = index;
+        _ceremony = null;
+        EditorSceneManager.LoadSceneInPlayMode(SessionState.GetString(SceneKey, ""), new LoadSceneParameters(LoadSceneMode.Single));
+    }
+
+    private void Keys()
+    {
+        Keyboard keys = Keyboard.current;
+        if (keys == null) return;
+
+        for (int i = 0; i < Powers.Length; i++)
+            if (keys[Key.Digit1 + i].wasPressedThisFrame) Load(i);
+
+        if (keys.nKey.wasPressedThisFrame) Load(Index + 1);
+        if (keys.rKey.wasPressedThisFrame) Load(Index);
+        if (keys.aKey.wasPressedThisFrame) SessionState.SetBool(AllKey, !SessionState.GetBool(AllKey, true));
+        if (keys.fKey.wasPressedThisFrame) Freeze(!_frozen);
+    }
+
+    private void Freeze(bool on)
+    {
+        _frozen = on;
+        Time.timeScale = on ? 0f : 1f;
+    }
+
+    private static T Find<T>(string assetName) where T : UnityEngine.Object
+    {
+        foreach (string id in AssetDatabase.FindAssets(assetName))
+        {
+            T asset = AssetDatabase.LoadAssetAtPath<T>(AssetDatabase.GUIDToAssetPath(id));
+            if (asset != null && asset.name == assetName) return asset;
+        }
+
+        return null;
+    }
+
+    private void OnGUI()
+    {
+        bool all = SessionState.GetBool(AllKey, true);
+        GUI.Label(new Rect(12f, 8f, 900f, 24f), (Index + 1) + "  " + Names[Index] + (_frozen ? "   [FROZEN]" : "") + (all ? "   [ALL]" : "   [LOOP]"));
+        GUI.Label(new Rect(12f, 28f, 900f, 24f), "1-6 choose    N next    R again    F freeze    A all / loop");
+    }
+}
+#endif

@@ -1,7 +1,9 @@
 using UnityEngine;
 
 // PowerSlateShapes: draws the small 3D pieces of the power slate in code, so no model file is needed:
-//   Rock (Earth), Drop (Water), Ribbons (the wind of Air, the vapour of Water), Canopy (the glider wing of Air).
+//   Rock (Earth), Drop (Water), Ribbons (the wind of Air, the vapour of Water), Canopy (the glider wing of Air),
+//   Card (a flat square: the orbs, the arrows and the ghosts of Aether are drawn on it by the shader),
+//   Flame (a tall flat card: the flames of Fire).
 // PowerSlate.cs calls it ONCE, when the scene loads. Nothing here goes on an object.
 // Every rock is the same each time the game runs (no random), so the slate always looks as tested.
 public static class PowerSlateShapes
@@ -240,6 +242,32 @@ public static class PowerSlateShapes
         float x = uv.x * 2f - 1f, z = uv.y * 2f - 1f;
         float narrow = Mathf.Lerp(1f, 0.45f, x * x);
         return new Vector3(x * size.x * 0.5f, size.y * (1f - x * x) - 0.12f * size.y * z * z, z * size.z * 0.5f * narrow);
+    }
+
+    // ------------------------------------------------------------------
+    // CARD: a flat square, size 1, facing the camera. light = how bright this one is (color.r)
+    // ------------------------------------------------------------------
+    public static Mesh Card(float light)
+    {
+        Vector3[] verts = { new Vector3(-0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(0.5f, -0.5f, 0f) };
+        Vector2[] uvs = { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) };
+        Color c = new Color(light, 1f, 1f, 1f);
+        Color[] colors = { c, c, c, c };
+        int[] tris = { 0, 1, 2, 0, 2, 3 };
+        return Make("PowerSlate_Card", verts, null, uvs, colors, tris);
+    }
+
+    // ------------------------------------------------------------------
+    // FLAME: a tall card. Its foot sits on the orbit. seed = each flame moves in its own way (color.r)
+    // ------------------------------------------------------------------
+    public static Mesh Flame(float seed)
+    {
+        Vector3[] verts = { new Vector3(-0.5f, -0.3f, 0f), new Vector3(-0.5f, 1.3f, 0f), new Vector3(0.5f, 1.3f, 0f), new Vector3(0.5f, -0.3f, 0f) };
+        Vector2[] uvs = { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) };
+        Color c = new Color(seed, 1f, 1f, 1f);
+        Color[] colors = { c, c, c, c };
+        int[] tris = { 0, 1, 2, 0, 2, 3 };
+        return Make("PowerSlate_Flame", verts, null, uvs, colors, tris);
     }
 
     private static Mesh Make(string name, Vector3[] verts, Vector3[] normals, Vector2[] uvs, Color[] colors, int[] tris)

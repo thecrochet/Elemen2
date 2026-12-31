@@ -173,17 +173,19 @@ MonoBehaviour:
   ExitSequence: {fileID: 0}
   FlashGroup: {fileID: 0}
   FlashTime: 0.6
-  Profile: {fileID: 11400000, guid: 4a7bc202ee6f44042a54e66283e006e0, type: 2}
-  BaseProfile: {fileID: 0}
-  FireProfile: {fileID: 0}
-  EarthProfile: {fileID: 0}
-  AirProfile: {fileID: 0}
-  WaterProfile: {fileID: 0}
-  BasePortalMaterial: {fileID: 0}
+  Profile: {fileID: 0}
+  BaseProfile: {fileID: 11400000, guid: abc512f89d1dbac48b438464cef4f053, type: 2}
+  FireProfile: {fileID: 11400000, guid: 4a7bc202ee6f44042a54e66283e006e0, type: 2}
+  EarthProfile: {fileID: 11400000, guid: e68d1c841c624f84e9e8bcb94af381e7, type: 2}
+  AirProfile: {fileID: 11400000, guid: 64d120d99e671644dbbcea6cd7078915, type: 2}
+  WaterProfile: {fileID: 11400000, guid: 3582e85bf94fdac4fab798fcd1246206, type: 2}
+  AetherProfile: {fileID: 11400000, guid: 94eeee0881357c48bfb64787bcca1018, type: 2}
+  BasePortalMaterial: {fileID: 2100000, guid: de50d745cb383f14f8ee5998ecdc91c8, type: 2}
   FirePortalMaterial: {fileID: 0}
-  EarthPortalMaterial: {fileID: 0}
-  AirPortalMaterial: {fileID: 0}
-  WaterPortalMaterial: {fileID: 0}
+  EarthPortalMaterial: {fileID: 2100000, guid: 9cedbe76c01222b48bc1578c14bc946e, type: 2}
+  AirPortalMaterial: {fileID: 2100000, guid: 694eab2b6c170904089748d9ba640a1f, type: 2}
+  WaterPortalMaterial: {fileID: 2100000, guid: 2091b02647c8d4a4c9696d538d1977cc, type: 2}
+  AetherPortalMaterial: {fileID: 2100000, guid: 0ba7842602d9c3df7b43ae57898fda16, type: 2}
   OnCeremonyStart:
     m_PersistentCalls:
       m_Calls:

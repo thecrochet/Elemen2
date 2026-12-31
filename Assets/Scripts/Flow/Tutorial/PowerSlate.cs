@@ -12,7 +12,7 @@ using UnityEngine;
 // shrunk to almost nothing (invisible). Play() gives it its size back. (Switching renderers on in the middle of the
 // ceremony cost a 36-55 ms frame: the culling had to take in new renderers.)
 //
-// THE PIECES OF EACH ELEMENT (rocks, drops, wind, vapour, glider wing) are switched on in the PowerSlateProfile and drawn by
+// THE PIECES OF EACH ELEMENT (rocks, drops, wind, vapour, glider wing, orbs, ghost trail) are switched on in the PowerSlateProfile and drawn by
 // PowerSlateShapes.cs when the scene loads. With the default values nothing is added: Base looks as before.
 //
 // The texts, colours and timings come from the PowerSlateProfile. The layout (where each piece sits) is this prefab:
@@ -121,6 +121,11 @@ public class PowerSlate : MonoBehaviour
     private Transform[] _extraRings = new Transform[0];
     private int _firstOrbit;      // 0, or the last orbit when the profile wants only one
     private bool _spin;           // the orbiters are rocks
+    private Transform[] _movers = new Transform[0];      // what turns on the orbits (the prefab's Electrons, plus copies for the orbs)
+    private Material[] _orbs = new Material[0];          // one per orb, each has its colour
+    private Material _arrow, _ghost;
+    private Transform[] _arrows = new Transform[0];
+    private Transform[] _ghosts = new Transform[0];
 
     private Vector3 _barStart, _barEnd;
     private int _shownValue = -1;
@@ -239,7 +244,8 @@ public class PowerSlate : MonoBehaviour
     {
         Destroy(_rings); Destroy(_labelLines); Destroy(_dots); Destroy(_calloutDots);
         Destroy(_dash); Destroy(_bar); Destroy(_filament); Destroy(_title); Destroy(_halo);
-        Destroy(_orbiter); Destroy(_ribbon); Destroy(_canopy);
+        Destroy(_orbiter); Destroy(_ribbon); Destroy(_canopy); Destroy(_arrow); Destroy(_ghost);
+        for (int i = 0; i < _orbs.Length; i++) Destroy(_orbs[i]);
         for (int i = 0; i < _pieceMeshes.Count; i++) Destroy(_pieceMeshes[i]);
         if (_filamentMesh != null) Destroy(_filamentMesh);
         if (_dashMesh != null) Destroy(_dashMesh);
@@ -298,6 +304,12 @@ public class PowerSlate : MonoBehaviour
 
         if (solid) _orbiter = Copy(p.OrbiterMaterial, power);
         _spin = solid && p.Orbiters == PowerSlateProfile.OrbiterKind.Rocks;
+        _movers = Electrons;
+        if (p.Orbiters == PowerSlateProfile.OrbiterKind.Orbs)
+            BuildCards(p.OrbColors != null ? p.OrbColors.Length : 0, false, power);
+        else if (p.Orbiters == PowerSlateProfile.OrbiterKind.Flames)
+            BuildCards(p.FlameCount, true, power);
+
         Mesh drop = solid && !_spin ? Keep(PowerSlateShapes.Drop()) : null;
 
         for (int i = 0; i < Electrons.Length; i++)
@@ -354,6 +366,58 @@ public class PowerSlate : MonoBehaviour
             wing.localPosition = p.CanopyOffset;
             wing.localRotation = tilt;
         }
+
+        // an arrowhead on each orbit
+        if (p.ArrowMaterial != null)
+        {
+            _arrow = Copy(p.ArrowMaterial, power);
+            _arrows = new Transform[Orbits.Length];
+            Mesh card = Keep(PowerSlateShapes.Card(1f));
+            for (int i = _firstOrbit; i < Orbits.Length; i++)
+                if (Orbits[i] != null) _arrows[i] = AddPiece("Arrow" + (i + 1), Orbits[i].transform, card, _arrow);
+        }
+
+        // the ghosts of the ball, each one weaker than the one before
+        if (p.Ghosts > 0 && p.GhostMaterial != null && RingsGroup != null)
+        {
+            _ghost = Copy(p.GhostMaterial, power);
+            _ghosts = new Transform[p.Ghosts];
+            for (int i = 0; i < p.Ghosts; i++)
+            {
+                float light = 1f - i / (float)p.Ghosts;
+                _ghosts[i] = AddPiece("Ghost" + (i + 1), RingsGroup, Keep(PowerSlateShapes.Card(light)), _ghost);
+            }
+        }
+    }
+
+    // Aether: one orb per colour of the profile. Fire: flames, all in the power colour. The prefab has 4 electrons: the missing ones are copies of the first.
+    private void BuildCards(int count, bool flames, Color power)
+    {
+        PowerSlateProfile p = _profile;
+        if (count == 0 || p.OrbiterMaterial == null || Electrons.Length == 0 || Electrons[0] == null)
+        {
+            Debug.LogWarning("PowerSlate: " + p.name + " needs an Orbiter Material (and Orb Colors for orbs), the dots are used.", p);
+            return;
+        }
+
+        _movers = new Transform[count];
+        _orbs = new Material[flames ? 1 : count];   // the flames share one material
+        Mesh card = flames ? null : Keep(PowerSlateShapes.Card(1f));
+        if (flames) _orbs[0] = Copy(p.OrbiterMaterial, power);
+
+        for (int i = 0; i < count; i++)
+        {
+            Transform e = i < Electrons.Length && Electrons[i] != null ? Electrons[i] : Instantiate(Electrons[0], Electrons[0].parent);
+            _movers[i] = e;
+            if (!flames) _orbs[i] = Copy(p.OrbiterMaterial, p.OrbColors[i]);
+            if (e.TryGetComponent(out MeshFilter filter)) filter.sharedMesh = flames ? Keep(PowerSlateShapes.Flame((i + 0.5f) / count)) : card;
+            if (e.TryGetComponent(out MeshRenderer body)) body.sharedMaterial = flames ? _orbs[0] : _orbs[i];
+            float size = p.OrbiterSize * (1f - 0.12f * (i % 3));
+            e.localScale = new Vector3(size, size, size);
+        }
+
+        // fewer colours than electrons: the others are not used
+        for (int i = count; i < Electrons.Length; i++) if (Electrons[i] != null) Electrons[i].gameObject.SetActive(false);
     }
 
     private Mesh Keep(Mesh mesh)
@@ -574,8 +638,14 @@ public class PowerSlate : MonoBehaviour
         Fade(_orbiter, rings);
         Fade(_ribbon, rings);
         Fade(_canopy, rings);
+        Fade(_arrow, rings);
+        Fade(_ghost, rings);
+        for (int i = 0; i < _orbs.Length; i++) Fade(_orbs[i], rings);
         MoveExtraRings(t);
-        MoveElectrons(t);
+        float orbitTime = OrbitTime(t, out float way);
+        MoveElectrons(orbitTime);
+        MoveArrows(orbitTime, way);
+        MoveGhosts(t);
 
         // filaments: a new jagged shape now and then (Flashes OFF: at most 2 per second, and no blink between shapes)
         float rate = _soft ? Mathf.Min(p.FilamentRate, 2f) : p.FilamentRate;
@@ -661,25 +731,83 @@ public class PowerSlate : MonoBehaviour
 
     private void MoveElectrons(float t)
     {
-        for (int i = 0; i < Electrons.Length; i++)
+        int half = (_movers.Length + 1) / 2;   // how many are on the first orbit (5 orbs: 3 and 2)
+        for (int i = 0; i < _movers.Length; i++)
         {
-            Transform e = Electrons[i];
+            Transform e = _movers[i];
             if (e == null) continue;
 
             // only one orbit: they all share it
             bool single = _firstOrbit > 0;
-            int orbit = single ? _firstOrbit : i / 2;
+            int orbit = single ? _firstOrbit : (i < half ? 0 : 1);
             if (orbit >= Orbits.Length || Orbits[orbit] == null) continue;
 
-            // two electrons per orbit, opposite; the second orbit turns the other way
+            // shared out evenly on their orbit; the second orbit turns the other way
             float dir = (orbit & 1) == 0 ? 1f : -1f;
-            float place = single ? i / (float)Electrons.Length : (i & 1) * 0.5f + orbit * 0.13f;
+            float place = single ? i / (float)_movers.Length
+                : orbit == 0 ? i / (float)half
+                : (i - half) / (float)(_movers.Length - half) + 0.13f;
             float a = (t * _profile.ElectronSpeed * dir + place) * Mathf.PI * 2f;
             Vector3 local = new Vector3(Mathf.Cos(a) * OrbitRadii.x, Mathf.Sin(a) * OrbitRadii.y, 0f);
             e.position = Orbits[orbit].transform.TransformPoint(local);
 
             // rocks tumble slowly, each one its own way
             if (_spin) e.localRotation = Quaternion.Euler(i * 70f, i * 130f, (t * _profile.OrbiterSpin + i * 0.21f) * 360f);
+        }
+    }
+
+    // The clock of the orbits. Normal: the same as t. With Rewind At: forward, a short braking, then backwards.
+    // way = the speed now: 1 = forward, 0 = stopped, below 0 = backwards.
+    private float OrbitTime(float t, out float way)
+    {
+        const float brake = 0.6f;   // seconds from "forward" to "backwards"
+        way = 1f;
+        float after = t - _profile.RewindAt;
+        if (_profile.RewindAt <= 0f || after <= 0f) return t;
+
+        float back = _profile.RewindSpeed;
+        float u = Mathf.Min(after, brake);
+        way = Mathf.Lerp(1f, -back, u / brake);
+        float clock = _profile.RewindAt + u - (1f + back) * u * u / (2f * brake);
+        return clock - back * (after - u);
+    }
+
+    private void MoveArrows(float t, float way)
+    {
+        for (int i = 0; i < _arrows.Length; i++)
+        {
+            if (_arrows[i] == null) continue;
+
+            // same speed and direction as the orbs of this orbit, between two of them
+            float dir = (i & 1) == 0 ? 1f : -1f;
+            float a = (t * _profile.ElectronSpeed * dir + 0.17f + i * 0.21f) * Mathf.PI * 2f;
+            float cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+            _arrows[i].localPosition = new Vector3(cos * OrbitRadii.x, sin * OrbitRadii.y, 0f);
+            float angle = Mathf.Atan2(cos * OrbitRadii.y, -sin * OrbitRadii.x) * Mathf.Rad2Deg;
+            _arrows[i].localRotation = Quaternion.Euler(0f, 0f, angle);
+
+            // it shrinks while time stops, then points the other way
+            float size = _profile.ArrowSize;
+            _arrows[i].localScale = new Vector3(size * Mathf.Clamp(way, -1f, 1f) * dir, size, size);
+        }
+    }
+
+    // The trail comes out of the ball while time goes forward. After Rewind At it goes back in, and out, again and again.
+    private void MoveGhosts(float t)
+    {
+        if (_ghosts.Length == 0) return;
+
+        float start = _profile.RewindAt > 0f ? _profile.RewindAt : _profile.InTime;
+        float open = t < start ? Smooth(t / start) : 0.5f + 0.5f * Mathf.Cos((t - start) / _profile.GhostLoop * Mathf.PI * 2f);
+
+        for (int i = 0; i < _ghosts.Length; i++)
+        {
+            float k = (i + 1f) / _ghosts.Length * open;
+            Vector3 reach = _profile.GhostReach;
+            // a slightly curved path: it leaves the ball sideways, then drops
+            _ghosts[i].localPosition = new Vector3(reach.x * k, reach.y * k * k, reach.z * Mathf.Min(1f, k * 2f));
+            float size = _profile.GhostSize * (1f - 0.45f * k);
+            _ghosts[i].localScale = new Vector3(size, size, size);
         }
     }
 

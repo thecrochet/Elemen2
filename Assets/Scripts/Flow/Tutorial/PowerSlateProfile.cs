@@ -10,7 +10,7 @@ using UnityEngine;
 public class PowerSlateProfile : ScriptableObject
 {
     // What turns on the orbits. (Add new ones at the end only: the assets save the number.)
-    public enum OrbiterKind { Dots, Rocks, Drops, None }
+    public enum OrbiterKind { Dots, Rocks, Drops, None, Orbs, Flames }
 
     [Header("The slate")]
     [Tooltip("The prefab with the PowerSlate component (Assets/Prefabs/Tutorial/PowerSlate).")]
@@ -79,14 +79,18 @@ public class PowerSlateProfile : ScriptableObject
     [Range(1f, 40f)] public float FilamentRate = 14f;
 
     [Header("Pieces of this element (the default values = the electricity look)")]
-    [Tooltip("What turns on the orbits. Dots = glowing electrons (Base). Rocks = Earth, and the embers of Fire (same shape, other material). Drops = Water. None = nothing.")]
+    [Tooltip("What turns on the orbits. Dots = glowing electrons (Base). Flames = Fire. Rocks = Earth. Drops = water drops. None = nothing (Water: only its vapour). Orbs = Aether: one coloured orb per power.")]
     public OrbiterKind Orbiters = OrbiterKind.Dots;
-    [Tooltip("Size of the rocks, embers or drops (world units). Not used by the dots.")]
+    [Tooltip("Size of the flames, rocks, drops or orbs (world units). Not used by the dots.")]
     [Range(0.05f, 1.5f)] public float OrbiterSize = 0.4f;
-    [Tooltip("Rocks and embers only: turns per second on themselves.")]
+    [Tooltip("Flames only: how many, shared between the orbits.")]
+    [Range(1, 12)] public int FlameCount = 6;
+    [Tooltip("Rocks only: turns per second on themselves.")]
     public float OrbiterSpin = 0.12f;
-    [Tooltip("M_Slate_Rock, M_Slate_Ember or M_Slate_Drop. Empty = the dots stay.")]
+    [Tooltip("M_Slate_Flame, M_Slate_Rock, M_Slate_Drop or M_Slate_Orb. Empty = the dots stay.")]
     public Material OrbiterMaterial;
+    [Tooltip("Orbs only: one orb per colour in this list (Aether = the 5 powers: electricity, Fire, Earth, Air, Water).")]
+    [ColorUsage(false, true)] public Color[] OrbColors = new Color[0];
     [Tooltip("ON = two crossed orbits (an X). OFF = one orbit only, like the rings of a planet (Air).")]
     public bool SecondOrbit = true;
     [Tooltip("The lightning around the ball.")]
@@ -101,7 +105,7 @@ public class PowerSlateProfile : ScriptableObject
     [Header("Ribbons along the orbits (wind of Air, vapour of Water, hot air of Fire)")]
     [Tooltip("How many soft bands follow each orbit. 0 = none.")]
     [Range(0, 16)] public int Ribbons = 0;
-    [Tooltip("M_Slate_Wind, M_Slate_Vapour or M_Slate_Heat. Empty = no ribbons.")]
+    [Tooltip("M_Slate_Wind, M_Slate_Frost (Water), M_Slate_Heat (Fire) or M_Slate_Vapour. Empty = no ribbons.")]
     public Material RibbonMaterial;
     [Tooltip("How far apart the bands are (0 = all on the orbit, 1 = from half the size to one and a half).")]
     [Range(0f, 1.5f)] public float RibbonSpread = 0.3f;
@@ -123,6 +127,27 @@ public class PowerSlateProfile : ScriptableObject
     public Vector3 CanopyTilt = new Vector3(-30f, 22f, -10f);
     [Tooltip("How many thin cords go from the wing to the ball. 0 = none.")]
     [Range(0, 12)] public int CanopyCords = 6;
+
+    [Header("Turning back time (Aether)")]
+    [Tooltip("Seconds after the title: what turns on the orbits slows down, stops, and goes BACKWARDS. 0 = never. " +
+             "Try the moment when the bar is full (Bar Delay + Bar Fill Time).")]
+    [Min(0f)] public float RewindAt = 0f;
+    [Tooltip("How fast it goes back (1 = as fast as it went forward).")]
+    [Range(0.1f, 5f)] public float RewindSpeed = 2f;
+    [Tooltip("M_Slate_Arrow: a small arrowhead on each orbit, showing the way it turns. Empty = no arrow.")]
+    public Material ArrowMaterial;
+    [Tooltip("Size of the arrowheads (world units).")]
+    [Range(0.05f, 1f)] public float ArrowSize = 0.34f;
+    [Tooltip("How many ghosts of the ball make the trail. 0 = no trail.")]
+    [Range(0, 16)] public int Ghosts = 0;
+    [Tooltip("M_Slate_Ghost. Empty = no trail.")]
+    public Material GhostMaterial;
+    [Tooltip("Size of the ghost next to the ball (world units). The ball is 1.")]
+    [Range(0.1f, 3f)] public float GhostSize = 1.3f;
+    [Tooltip("Where the trail ends, from the ball (world units).")]
+    public Vector3 GhostReach = new Vector3(3.9f, -1f, 0.5f);
+    [Tooltip("After Rewind At, the trail goes back into the ball and comes out again, once in this many seconds.")]
+    [Min(0.2f)] public float GhostLoop = 2.2f;
 
     // Seconds from the start of the slate to the moment it is fully on screen (the bar is full)
     public float InTime => Mathf.Max(BarDelay + BarFillTime, TitleIn);
