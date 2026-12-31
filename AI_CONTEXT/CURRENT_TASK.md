@@ -1,79 +1,77 @@
-# CURRENT_TASK: M4, the level list and its cards join the menu family (Claude Code)
+# CURRENT_TASK: The window of a secret portal, step N2 (Claude Code)
 
 Mode: claude-code-build
-Last step of the menu look. M1, M1B, M2 and M3 (title, saves, pause menu, hub reveal) are DONE: do not touch them. Do only M4, report, stop.
-Branch: `menu-ui`. It already holds M3. If `ElementoMenu.prefab` has no `OldPages`, you are on the wrong branch: stop and say so.
-World, place and boss names come from `WorldData` (`Title`, `PlaceName`, `BossName`, `Folder`), never typed.
-M4 was written on Dec 30 before M3, never tested in Unity. If the project disagrees with this file, trust the project and say so.
+**N1 (the world, place and boss names) is DONE and on `main`: do not run it again.** This file is only N2, the last step. One session. The user confirms it in the chat. Report, stop.
+Written by reading `main` at b5b2f73 (Dec 30, 19:56), never tested in Unity. If the project disagrees with this file, trust the project and say so.
+
+## Check first. If one is false, stop and say so
+1. **Step M4 of the menu look is in this branch.** Quick test: `HubRaceHud.prefab` uses the slate fonts (`PC_ArchivoBlack_SDF`, `PC_Rajdhani_SemiBold_SDF`). If it still uses `Montserrat_*`, M4 is missing. On `main` at b5b2f73 it was missing.
+2. `HubPortal.cs` contains `IsTravelling`, `MarkReached` AND `DemoEndCard.TakesPortal`.
+3. `World_SecretA.asset`: Title `BAD SECTORS`, Folder `C:\$RECYCLE.BIN`.
 
 Docs to read: this file, `AI_CONTEXT/CODING_RULES.md`, section "Hub exceptions" of `AI_CONTEXT/ARCHITECTURE.md`.
-Picture: `AI_CONTEXT/hub_refs/menu_8_level_list.png`. The hub behind it is only a sketch and the numbers are examples. Living reference: the page SECTORS of the pause menu (`SectorsPanel`, `MenuSlate`), which already wears the colour of its world. Reuse its parts and its builder code (`MenuSlateBuilder`) before writing new ones.
-`[USER]` = decided.
+`[USER]` = decided, do not change a letter. `[DEFAULT]` = proposed: ask the user about each one before you start.
 
-## New words (user, Dec 30). They win over every older text and picture
-| What | Old word on screen | New word | In the code (do NOT rename) |
-|---|---|---|---|
-| The page of the 6 powers | POWERS | `ISOTOPES`, path `C:\ISOTOPES` | `PowersPage`, `PowersPanel` |
-| The page of the skins (periodic table) | ISOTOPES // YOUR SPECIMENS, `C:\ISO.EXE` | `TRANSMUTATIONS // YOUR SPECIMENS`, `C:\TRANSMUTE.EXE` | `IsotopesPage`, `IsotopesPanel` |
-| The shop: list title, 3D sign on the building | ISO.EXE | `TRANSMUTE.EXE` | `SkinShop`, `ShopTerminal` |
-| Skin not bought, in the menu | SYNTHESIZE IT IN ISO.EXE | `SYNTHESIZE IT IN TRANSMUTE.EXE` | `BuyElsewhereWord` |
-| A save | FILE | `ENTRY` | `SaveFile`, `FileRow` |
-**Careful: ISOTOPES changes its meaning.** On screen it is now the powers. In this file, "the page TRANSMUTATIONS" is the periodic table, whatever the scripts are called.
-The notes of the ARCHIVE stay files (`FILE_01`, `30 FILES`): only saves become entries. Never change a save key, a file name on disk or an asset name.
+Permission: ONLY the files listed below. All other AGENTS.md limits stay: no Git writes, no packages, no Project / Build Settings, no build profiles, never delete or rename assets, never leave Play mode on. No shader variants (`multi_compile`).
+Prefabs, data and scenes are changed through the Unity Editor (`unity-pipeline`), never as text. If the user has unsaved work in the Editor, ask first.
+Start with a short plan (files, objects, risks) and wait for the user's yes.
 
-## Rules for all steps
-1. TRANSMUTATIONS (the periodic table) and TRIALS are the reference. Apart from the new words, they must not change by one pixel, nor the shop. Compare pictures before and after.
-2. Look first for an Inspector value. Every new text, colour, size and time is a field.
-3. Everything that works today keeps working: keyboard, gamepad, mouse, Back on the same button, sounds, auto-pause ("controller disconnected"), QUIT hidden on the web, Flashes off.
-4. Menus run with `Time.timeScale = 0`: unscaled time. 0 garbage per frame while a page is open and nothing changes.
-5. A builder says what it creates and asks first. Its dialog blocks the CLI: ask the user to click. It must be safe to run again and must keep the values tuned by the user.
-6. Saves: they are not precious. Ask the open Editor for `SaveFile.Folder` (under `LocalLow\Binome\EKA-87`), copy it ONCE to `Documents\EKA87_SaveBackups\<date>_M4`, put it back at the end. Never touch the build saves.
-7. No Git writes, no packages, no Project / Build Settings, never delete or rename an asset, never leave Play mode on.
-8. Start with a short plan (files, objects, risks) and wait for the user's yes.
+**Saves.** Before any Play test: ask the open Editor for `SaveFile.Folder` and write this path in the chat. Never guess it (it is under `LocalLow\Binome\EKA-87`). Copy that folder to `Documents\EKA87_SaveBackups\<date and step>`. At the end put it back and prove file by file (hash) that it is identical.
 
-## The look, in numbers (read from the periodic table page and TRIALS)
-| Part | Value |
-|---|---|
-| Slate | 1480 x 960, centred, `M_UI_Iso_Slate` on an Image 70 bigger on each side. The panel makes its own copy and sends `_FrameSize`, `_MarkGap`, `_RectSize`, `_CardTime`, `_Boot` (see `TrialsPanel`) |
-| Behind it | plain dark, `BezelColor`, no teal screen, no `SlateFrame`, no `Scanlines`, no old `Footer` |
-| Title | `PC_ArchivoBlack_SDF` 57 + `M_UI_Shop_Title`, then `//` in #5FE3FF and the subtitle in `PC_Rajdhani_SemiBold_SDF` 44. Both centred together, whatever their length |
-| Corners | ShareTechMono 18, #8FE3FF: `PLAYER MENU` left, the path right |
-| Line under the title | y 133, from x 45 to 1435 |
-| Content | from x 45 to 1435, y 156 to 830 |
-| Button names | y 907 (centre), Rajdhani 27, `[KEY] ACTION`, follow the device in use (`ButtonPrompt`). In place of the BACK buttons, but still clickable |
-| Bottom | same two lab lines as TRANSMUTATIONS |
-| Boxes | `T_PC_Frame`, fill and lines like `TrialRow` |
-| Selected row | [USER] purple fill, pink border, small `>`, like the list of the shop. White text |
+---------------------------------------------------------------------------------------------------
+## Today
+- One secret portal in `HUB.unity`: `SecretPortal` at (-165, 15.6, 99), turned -135, on top of the small castle tower of the Fire world. `RequiredStars` = 60 in the scene (15 in the prefab).
+- `StarGate` + `HubPortal` on the root. Locked: the solid `Blocker` (3.4 x 3.4 x 1.2) hides the trigger (3 x 3 x 1.2) and `HubPortal` is off, so the ball only bumps into it. Open: it opens the level list.
+- The secret levels do not exist: no `SECRETA_L01` scene, in no build.
 
-All of it must fit at 16:9, 16:10 and 3:2.
+## Wanted
+Rolling up to a secret portal opens a window.
 
----
-# M4
+| | Not enough chips | Enough chips |
+|---|---|---|
+| Alert | the world's `AlertLine` | the world's `AlertLine` |
+| Title | `ACCESS DENIED` | the world's `Title` (`BAD SECTORS`) |
+| Text | `INSUFFICIENT CHIPS`, then the exact count `32 / 60` [USER] with the chip icon | `WARNING: CORE REBOOT` [USER], small and dim violet |
+| Buttons | `ROLLBACK` [USER] (closes) | `DESCEND` [USER] (enters the black void), `ABORT` [USER] (closes) |
 
-[USER] The level list is already close: make it consistent, do not redesign it. Picture: `menu_8`.
-Where this section and the table above differ (full screen, places, colour of the selected row), this section wins.
-`SectorMarks.cs` is also used by the pause menu (SECTORS, THIS LEVEL): those pages must not change.
-- Keep: full screen, the portal visible behind, the big selected row, the sliding, the places of everything, the world's colour, the change of world, every rule and time of `LevelSelectTerminal`.
-- Selected row: the world's colour, not purple. Purple is for the cyan menus.
-- Title in `PC_ArchivoBlack_SDF`, near white with a glow in the world's colour. Rows, subtitle, status and keys in `PC_Rajdhani_SemiBold_SDF`. Small texts and times in ShareTechMono.
-- Corners and thin frame like the slate, faint grid, plain lines instead of dashes. `//` before the subtitle.
-- Keys: `[ENTER] EXECUTE`, `[ESC] BACK`, following the device in use. The travel text of Back stays.
-- The selected row is one box around the whole line, not only around the name.
-- A world not reached, `[LOCKED]`, `[NO FILE]`, `[ALERT]`, `... more above`: still readable, same rules.
-- Same fonts and frame for the texts that are its sisters: arrival title, unlock card, race card. [USER] Yes, all three: same fonts, frame and glow, their places and timings stay.
-- Boss alert, power slates and power cards: do not touch.
+All words, colors and times are fields in the Inspector.
 
-Names that must fit, never on two lines, never cut: `COOLING SYSTEM`, `KERNEL ERROR`, `BAD SECTORS`, `HARDDRIVE`, `VENTSHAFT`, `C:\$RECYCLE.BIN\01`, `AUTODESTRUCT SEQUENCE ENGAGED`, `OVERHEAT.EXE`, `DEFENDER.BIN`. Keep the auto size made in N1. Check that `$`, `\`, `[`, `]` exist in the new fonts.
+**Look**
+- Same family as the race card after M4: same fonts, frame, glow and key names (`[ENTER] ...`, `[ESC] ...`, following the device in use with `ButtonPrompt`). In dark violet. Reuse its parts, do not move or change the race card itself.
+- The chip icon that already exists, no new picture.
+- Nothing on two lines, nothing cut, at 16:9, 16:10 and 3:2.
 
-Files: `LevelSelectTerminal.cs`, `LevelRow.cs`, `SectorMarks.cs`, `LevelListBuilder.cs`, `TerminalCanvas.prefab`, its materials, `HubUnlockText.cs`, `HubUnlockBuilder.cs`, `HubUnlockShots.prefab`, `HubRaceCard.cs`, `HubRaceBuilder.cs`, `HubRaceHud.prefab`. The `Panel` object is saved switched OFF, so the list is not in the way in the Game view: keep it so, and make the builder save it so.
+**Buttons**
+- As the level list: Enter / Space / A confirms, Esc / B closes, up / down to choose. The game is frozen, the menus are off. A button held at the opening does not count. The closing press is not also a jump.
+- The ball stops and stays outside, on the tower: never pushed off it. To open the window again it rolls away and comes back.
+- [DEFAULT] The portal stays solid in both states. The trigger is about 1 u larger than the blocker on every side, so the window opens just before the ball touches it, from any side.
+- [DEFAULT] The 3D label `32 / 60 CHIPS` over the portal stays.
 
-Also check, because these came after this step was written:
-- The level list opens after the reveal of the hub (back from a level): light first, then the list. Its opening time does not change.
-- The other windows that use `HubRaceCard`, `HubUnlockText` or their materials: list them in the plan. If one would change look by accident (the window of a secret portal, travel), give it its own material or ask.
+**DESCEND**
+- [DEFAULT] `DECOMPILING...` for about 1 s, with the dissolve of `HubVoidFade`, then the first level of the world is loaded.
+- [DEFAULT] If that scene is not in the build (always true today): nothing is loaded, the window says `DATA UNREADABLE` and only `ROLLBACK` stays. The ball is not dissolved in this case.
+- The 3 life run, the tombstones and the isometric levels are NOT part of this task.
 
-Order: plan, my yes, build, STOP with pictures (list in Fire and Air, one world not reached, unlock card, race card, arrival title, next to `menu_8` and SECTORS). The long tests only after my yes.
+## Careful
+- **The web demo.** Once the Earth lock is open, `DemoEndCard.TakesPortal` takes every portal whose levels are not in the build, so also this one. On a SECRET portal the new window must come first. Keep the line for the world portals.
+- `RequiredStars` stays 60 [USER]: World 1 gives 48 chips at most, so it is closed in the web demo.
+- The 5 world portals do not change: same list, same `MarkReached`, no window.
+- The window must not open during a race (`HubRace` hides every `StarGate`), a ring trip or its map, a fall, a world opening shot, or the light reveal at the arrival.
+- Other scripts ask `LevelSelectTerminal.IsOpen` to know if a window is open (`HubVoidFade`, `HubMap`, `HubRace`, `HubStarCounter`). Check that each one is right with the new window too. If one of them must change, stop and ask.
+- If the window is interrupted (scene change, script disabled): time, menus and controls are given back.
+- `GameSettings.Flashes` off: no flicker. 0 garbage per frame while the window waits.
 
-Done when: pictures of the 6 worlds, reached and not reached, in 3 screen shapes, next to `menu_8` and SECTORS. The unlock card of the 5 worlds (Play Test Shot where one exists), the race card before and after a race, the arrival title. Enter a level, back, change world, travel with Back. Keyboard, gamepad. Console: 0 new errors or warnings, 0 garbage per frame.
+## Files you may touch
+New: `Assets/Scripts/Hub/HubSecretCard.cs`, `Assets/Scripts/Hub/Editor/HubSecretCardBuilder.cs`, `Assets/Prefabs/Hub/UI/HubSecretCard.prefab`. The builder says what it creates and asks first: ask the user to click its dialog.
+Edit: `StarGate.cs`, `HubPortal.cs`, `SecretPortal.prefab`, `HUB.unity` (the window and this portal only).
 
-## Report (each step)
+## Done when
+1. New save: window with `0 / 60`, only ROLLBACK, the ball stays out and on the tower. 10 times in a row with Jump and Dash mashed, from the front and from the back.
+2. `ForceOpen` on: DESCEND, ABORT, then DESCEND with no scene in the build. `ForceOpen` back off.
+3. Web demo: `DemoEndCard > Test In Editor` on and Earth open: the secret portal shows ACCESS DENIED, the Earth portal shows the end card. Put it back off.
+4. Keyboard and gamepad. Start or Esc never opens the pause menu behind the window. Focus lost or pad unplugged with the window open: nothing stuck.
+5. World portals, race, travel rings and map: as before.
+6. Pictures of the 3 windows (denied, open, unreadable) next to the race card, in 3 screen shapes. Console: 0 new errors or warnings.
+
+## Report
 AGENTS.md format. For each "Done when" point: tested in Play mode, only read, or not tested.

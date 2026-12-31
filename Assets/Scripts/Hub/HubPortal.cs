@@ -14,6 +14,13 @@ public class HubPortal : MonoBehaviour
     // switched on in the first moments of the scene = the world was already open: no ignite
     private const float LoadGrace = 0.25f;
 
+    private StarGate _gate;
+
+    private void Awake()
+    {
+        TryGetComponent(out _gate);
+    }
+
     private void OnEnable()
     {
         // The ONE place that starts the ignite. HubLock switches this portal on when it opens.
@@ -25,6 +32,9 @@ public class HubPortal : MonoBehaviour
     {
         // Unity still calls this on a disabled component (StarGate disables the portal while it is locked)
         if (!enabled) return;
+
+        // a secret portal: StarGate opens its own window, never the list or the end card of the web demo
+        if (_gate != null && _gate.UsesWindow) return;
 
         if (!other.TryGetComponent(out CC_ELEMENTO player)) return;
 
