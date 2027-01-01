@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 // Small debug overlay for testing levels. Put it on any object in the scene (for example "Debug").
 //
-//   F3            show / hide the overlay
+//   F3            show / hide the overlay   (F1 = the Debug Menu, with every cheat)
 //   ]  and  [     warp to the next / previous checkpoint (sorted left to right)
 //
 // It only exists in the Editor and in Development Builds. In a final build the whole
@@ -21,6 +21,10 @@ public class DebugOverlay : MonoBehaviour
     private int _warpIndex = -1;
 
     private bool _visible;
+
+    // the Debug Menu (F1) switches it too
+    public bool Visible { get => _visible; set => _visible = value; }
+
     private float _smoothDelta = 0.016f;    // smoothed frame time, so the fps number is readable
     private float _worstDelta;              // slowest recent frame (shows stutters)
     private float _worstTimer;
@@ -63,17 +67,23 @@ public class DebugOverlay : MonoBehaviour
         if (keyboard.leftBracketKey.wasPressedThisFrame) Warp(-1);
     }
 
-    // Makes the next/previous checkpoint the active one, then respawns there.
-    // It goes through the RespawnManager, so the clock, pickups and power follow the normal rules.
-    private void Warp(int direction)
+    // Makes the next/previous checkpoint the active one, then brings the player there (also used by the Debug Menu).
+    // It is not a death: nothing is added to the death count. The clock and the objects go back to their saved state.
+    // false = there is no checkpoint to go to
+    public bool Warp(int direction)
     {
-        if (_checkpoints == null || _checkpoints.Length == 0) return;
-        if (RespawnManager.Instance == null) return;
+        RespawnManager respawn = RespawnManager.Instance;
+        if (respawn == null || _checkpoints == null || _checkpoints.Length == 0) return false;
+        if (LevelManager.Instance != null && LevelManager.Instance.IsFinished) return false;
 
         _warpIndex = Mathf.Clamp(_warpIndex + direction, 0, _checkpoints.Length - 1);
 
-        RespawnManager.Instance.SetCheckpoint(_checkpoints[_warpIndex]);
-        RespawnManager.Instance.KillPlayer();
+        Checkpoint checkpoint = _checkpoints[_warpIndex];
+        if (checkpoint == null) return false;
+
+        respawn.SetCheckpoint(checkpoint);
+        respawn.RespawnAt(checkpoint.Position, respawn.GetReturnPoint().Rotation, true);
+        return true;
     }
 
     private void OnGUI()
@@ -110,9 +120,11 @@ public class DebugOverlay : MonoBehaviour
         if (LevelManager.Instance != null)
             _text.Append("Level time ").Append(LevelManager.Instance.LevelTime.ToString("0.00")).Append('\n');
 
-        _text.Append("[F3] hide   [ ] warp checkpoint");
+        if (RespawnManager.DebugCantDie) _text.Append("CAN'T DIE\n");
 
-        GUI.Label(new Rect(10, 10, 600, 200), _text.ToString(), _style);
+        _text.Append("[F1] debug menu   [F3] hide   [ ] warp checkpoint");
+
+        GUI.Label(new Rect(10, 10, 700, 240), _text.ToString(), _style);
     }
 #endif
 }

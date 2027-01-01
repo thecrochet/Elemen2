@@ -57,6 +57,11 @@ public class RespawnManager : MonoBehaviour
     public static event System.Action PlayerKilled;     // a real death, counted once (never a quiet fall of the hub)
     public static event System.Action RestartPressed;   // the restart button, alive or dead
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // The Debug Menu (F1) > Can't die: hazards do nothing, a fall brings the player back with no death counted
+    public static bool DebugCantDie { get; set; }
+#endif
+
     // time since the last respawn
     public float RunTime => Time.time - _runStartTime;
 
@@ -196,7 +201,7 @@ public class RespawnManager : MonoBehaviour
 
         // SAVE: where to come back, which power we have, and the state of every object
         _spawnPosition = checkpoint.Position;
-        if (checkpoint.TurnBall) _spawnRotation = checkpoint.Facing;   // hub: levels keep the direction of the spawn
+        if (checkpoint.TurnBall) _spawnRotation = checkpoint.Facing;
         _checkpointPower = Player.CurrentPower;
 
         for (int i = 0; i < _resettables.Count; i++)
@@ -257,6 +262,15 @@ public class RespawnManager : MonoBehaviour
     {
         // already dead: a second hazard touching us in the same moment must not count twice
         if (_isDead || _locked) return;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (DebugCantDie)
+        {
+            float height = Player.transform.position.y;
+            if (height < KillY || height > KillTopY) Respawn(true);
+            return;
+        }
+#endif
 
         // hub only: a hazard at the return point, while the ball was still forming. The fade ends, then a normal death.
         if (HubVoidFade.Instance != null) HubVoidFade.Instance.Cancel();
