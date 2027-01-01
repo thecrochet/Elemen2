@@ -191,8 +191,8 @@ namespace Elemento.TrailerTools
         [SerializeField] private bool EnableHotkeys = true;
 
         [Header("Playback & Feedback")]
-        [SerializeField] [Min(0.0001f)] private float DriftSnapThreshold = 0.02f;
-        [SerializeField] [Min(0.5f)] private float ToastDuration = 4f;
+        [SerializeField][Min(0.0001f)] private float DriftSnapThreshold = 0.02f;
+        [SerializeField][Min(0.5f)] private float ToastDuration = 4f;
 
         private static bool s_PendingReplayActive;
         private static string s_PendingReplayScene;
@@ -993,6 +993,7 @@ namespace Elemento.TrailerTools
             _runResult = null;
             RestoreCameraControlAfterClip();
             _searchedSceneReferences = false;
+            _nextHudScanFrame = 0;   // the new scene has its own HUD: find it before its first picture
             RefreshSceneReferences();
             ClearLatchedEdges();
             _reloadingScene = false;
@@ -1538,8 +1539,134 @@ namespace Elemento.TrailerTools
             LatchActionEdgesThisFrame();
         }
 
+        // ------------------------------------------------------------------
+        // HUD IN THE VIDEOS (checkbox "Show HUD" in Elemento > Trailer Batch Recorder)
+        // ------------------------------------------------------------------
+        private const string ShowHudKey = "Elemento.TrailerTools.ShowHud";
+        private static bool s_ShowHud = true;
+        private static bool s_ShowHudLoaded;
+
+        // true = previews and videos show the HUD. Only replays listen to it: your own game always keeps its HUD.
+        public static bool ShowHud
+        {
+            get
+            {
+#if UNITY_EDITOR
+                if (!s_ShowHudLoaded)
+                {
+                    s_ShowHud = UnityEditor.EditorPrefs.GetBool(ShowHudKey, true);
+                    s_ShowHudLoaded = true;
+                }
+#endif
+                return s_ShowHud;
+            }
+            set
+            {
+                s_ShowHud = value;
+                s_ShowHudLoaded = true;
+#if UNITY_EDITOR
+                UnityEditor.EditorPrefs.SetBool(ShowHudKey, value);
+#endif
+            }
+        }
+
+        private struct HudPiece
+        {
+            public CanvasGroup Group;
+            public float Alpha;
+            public bool Added;   // we added the CanvasGroup ourselves
+        }
+
+        private readonly List<HudPiece> _hudPieces = new List<HudPiece>();
+        private readonly List<DebugOverlay> _hiddenDebugTexts = new List<DebugOverlay>();
+        private bool _hudHidden;
+        private int _nextHudScanFrame;
+
+        private void UpdateReplayHud()
+        {
+            if (!IsReplaying || ShowHud)
+            {
+                RestoreHud();
+                return;
+            }
+
+            // some pieces appear later: look again twice per second of video
+            if (_hudHidden && Time.frameCount < _nextHudScanFrame) return;
+            _nextHudScanFrame = Time.frameCount + 30;
+            _hudHidden = true;
+
+            // levels: everything inside the "HUD" object. Menus, cards and the finish screen are beside it: they stay.
+            foreach (LevelHUD hud in FindObjectsByType<LevelHUD>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Transform pieces = hud.transform.Find("HUD");
+                if (pieces != null) HideHudPiece(pieces.gameObject);
+            }
+
+            // the hub
+            foreach (HubStarCounter counter in FindObjectsByType<HubStarCounter>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                HideHudPiece(counter.gameObject);
+
+            foreach (HubRaceHud race in FindObjectsByType<HubRaceHud>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (race.RunPanel != null) HideHudPiece(race.RunPanel);
+            }
+
+            // the tutorial prompts
+            foreach (CalloutPrompt prompt in FindObjectsByType<CalloutPrompt>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                HideHudPiece(prompt.gameObject);
+
+            // the debug text (F3)
+            foreach (DebugOverlay overlay in FindObjectsByType<DebugOverlay>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!overlay.enabled) continue;
+                overlay.enabled = false;
+                _hiddenDebugTexts.Add(overlay);
+            }
+        }
+
+        // only transparent: the objects stay on, so the game can keep using them
+        private void HideHudPiece(GameObject piece)
+        {
+            bool added = !piece.TryGetComponent(out CanvasGroup group);
+            if (added) group = piece.AddComponent<CanvasGroup>();
+
+            bool known = false;
+            for (int i = 0; i < _hudPieces.Count; i++)
+            {
+                if (_hudPieces[i].Group == group) known = true;
+            }
+
+            if (!known)
+                _hudPieces.Add(new HudPiece { Group = group, Alpha = group.alpha, Added = added });
+
+            group.alpha = 0f;
+        }
+
+        private void RestoreHud()
+        {
+            if (!_hudHidden) return;
+            _hudHidden = false;
+
+            for (int i = 0; i < _hudPieces.Count; i++)
+            {
+                HudPiece piece = _hudPieces[i];
+                if (piece.Group == null) continue;   // its scene is gone
+
+                piece.Group.alpha = piece.Alpha;
+                if (piece.Added) Destroy(piece.Group);
+            }
+            _hudPieces.Clear();
+
+            for (int i = 0; i < _hiddenDebugTexts.Count; i++)
+            {
+                if (_hiddenDebugTexts[i] != null) _hiddenDebugTexts[i].enabled = true;
+            }
+            _hiddenDebugTexts.Clear();
+        }
+
         private void LateUpdate()
         {
+            UpdateReplayHud();
             FlushPendingVirtualKeyReleaseIfReady();
 
             if (!IsInPlaceClipPlaying || !_cameraOverrideActive || !_hasCurrCamPose)

@@ -602,6 +602,13 @@ namespace Elemento.TrailerTools.Editor
             GUILayout.FlexibleSpace();
             EditorGUILayout.EndHorizontal();
 
+            EditorGUI.BeginChangeCheck();
+            bool showHud = EditorGUILayout.Toggle(
+                new GUIContent("Show HUD", "Previews and videos only. Off = no timer, chips, power cross, hub counters or tutorial prompts. Menus, cards and the finish screen always stay."),
+                TrailerReplayManager.ShowHud);
+            if (EditorGUI.EndChangeCheck())
+                TrailerReplayManager.ShowHud = showHud;
+
             _resolution = (BatchResolutionPreset)EditorGUILayout.EnumPopup("Resolution", _resolution);
             _frameRate = Mathf.Max(1f, EditorGUILayout.FloatField("Frame Rate", _frameRate));
             _preRollFrames = Mathf.Max(0, EditorGUILayout.IntField("Pre-Roll Frames", _preRollFrames));

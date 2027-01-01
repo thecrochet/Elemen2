@@ -45,14 +45,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MarketingCam
   KeepBetweenScenes: 1
-  TwoViewsInEditor: 1
+  TwoViewsInEditor: 0
   PlayerDirections: 0
   StartMode: 0
   HideHudInNormalGame: 0
-  ShowHudOnFilm: 0
+  ShowHudOnFilm: 1
   MoveSpeed: 12
-  FastMultiplier: 4
-  SlowMultiplier: 0.15
+  SpeedSteps:
+  - 0.1
+  - 0.2
+  - 0.35
+  - 0.6
+  - 1
+  - 1.6
+  - 2.5
+  - 4
+  UpDownSpeed: 0.8
   StickPrecision: 2
   MoveSmoothing: 0.35
   FlyWhereYouLook: 0
@@ -72,7 +80,12 @@ MonoBehaviour:
   SlowMotionSpeed: 0.25
   BlurStrength: 0.5
   FocusSmoothing: 0.2
-  ShakeAngle: 0.7
-  ShakeMove: 0.06
-  ShakeRhythm: 0.6
-  LightFadeTime: 2
+  HandheldAngle: 1.5
+  HandheldMove: 0.12
+  HandheldStrong: 3
+  HandheldRhythm: 0.8
+  LightWaveTime: 4
+  LightWaveDistance: 1000
+  LightWaveFront: 1.5
+  LightWaveColor: {r: 0.55, g: 0.9, b: 1, a: 1}
+  LightUpBrightness: 0.5
