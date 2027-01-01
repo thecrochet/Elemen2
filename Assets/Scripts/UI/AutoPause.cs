@@ -265,7 +265,7 @@ public class AutoPause : MonoBehaviour
     private static void Freeze()
     {
         Time.timeScale = 0f;
-        AudioListener.pause = true;   // the saws and jets stay silent. The menu sounds are still heard
+        WebBuild.PauseWorldAudio(true);   // the saws and jets stay silent. The menu sounds are still heard
     }
 
     // hides the numbers, the time stays as it is
@@ -280,7 +280,7 @@ public class AutoPause : MonoBehaviour
         StopCounting();
         _autoPaused = false;
         Time.timeScale = 1f;
-        AudioListener.pause = false;
+        WebBuild.PauseWorldAudio(false);
     }
 
     // ------------------------------------------------------------------

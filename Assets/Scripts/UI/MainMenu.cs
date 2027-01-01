@@ -184,6 +184,10 @@ public class MainMenu : MonoBehaviour
     // Set by the title of the hub when another file was chosen: this menu only shows the files again, the chosen one selected. No input.
     [System.NonSerialized] public bool OpenOnFiles;
 
+    // Set by the title of the hub after RETURN TO SAVE FILES (web pause menu): the menu opens on SELECT A FILE instead of
+    // PRESS START, with the current file selected. Normal input.
+    [System.NonSerialized] public bool StartOnFiles;
+
     // true while PRESS START is on screen (the title of the hub shows its big name only then)
     public bool IsOnStartPage => _page == Page.Boot;
 
@@ -220,7 +224,7 @@ public class MainMenu : MonoBehaviour
         _loadedStamp = SaveFile.Stamp;
 
         Time.timeScale = 1f;
-        AudioListener.pause = false;
+        WebBuild.PauseWorldAudio(false);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
@@ -234,6 +238,7 @@ public class MainMenu : MonoBehaviour
         Hook(SfxButton, () => ChangeOption(SfxButton, 1, true));
         Hook(MusicButton, () => ChangeOption(MusicButton, 1, true));
         Hook(FullscreenButton, () => ChangeOption(FullscreenButton, 1, true));
+        WebBuild.HideFullscreen(FullscreenButton);
         Hook(TimerButton, () => ChangeOption(TimerButton, 1, true));
         Hook(FlashButton, () => ChangeOption(FlashButton, 1, true));
         Hook(OptionsBackButton, CloseOptions, SfxType.MenuBack);
@@ -269,7 +274,15 @@ public class MainMenu : MonoBehaviour
             return;
         }
 
-        Show(Page.Boot);
+        if (StartOnFiles && HasFilesPage)
+        {
+            StartOnFiles = false;
+            Show(Page.Files, FileButton(SaveFile.Current));
+        }
+        else
+        {
+            Show(Page.Boot);
+        }
 
         if (FadeGroup != null && FadeInAtStart)
             StartCoroutine(Fade(1f, 0f));

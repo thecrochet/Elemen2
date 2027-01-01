@@ -84,6 +84,16 @@ public class CabinetMenu : MonoBehaviour
     // scene loaded by RETURN TO HUB (must be in the Build Settings). Empty = button shows OFFLINE.
     public string HubSceneName = "";
 
+    [Tooltip("Scene loaded by the title button: the hub, which then opens on its title screen. " +
+             "PC: RETURN TO MAIN MENU (PRESS START, then the save files). Web: RETURN TO SAVE FILES (straight to SELECT A FILE). " +
+             "Must be in the Build Settings. Empty = button shows OFFLINE.")]
+    public string TitleSceneName = "HUB";
+
+    [Tooltip("11 lines fit on the slate. In a level on PC, RESTART + RETURN TO HUB + the title button + QUIT would make 12.\n" +
+             "Off = in levels, QUIT GAME is hidden (quit from the main menu); the title button stays.\n" +
+             "On = in levels, QUIT GAME stays and the title button is hidden.\nThe hub always has both on PC. The web build never shows QUIT.")]
+    public bool QuitInLevels = false;
+
     [Header("Behaviour")]
     public BootScreen PressStartScreen = BootScreen.Never;
     public bool ConfirmRestart = false;
@@ -265,6 +275,8 @@ public class CabinetMenu : MonoBehaviour
     public Button CoresButton;
     public Button RestartButton;
     public Button HubButton;
+    [Tooltip("RETURN TO MAIN MENU (PC) / RETURN TO SAVE FILES (web). Not made by the builder: a copy of HubButton, placed between HubButton and QuitButton.")]
+    public Button TitleButton;
     public Button QuitButton;
     public Button PreviousWorldButton;
     public Button NextWorldButton;
@@ -348,6 +360,7 @@ public class CabinetMenu : MonoBehaviour
         Hook(SfxButton, () => ChangeOption(SfxButton, 1, true));
         Hook(MusicButton, () => ChangeOption(MusicButton, 1, true));
         Hook(FullscreenButton, () => ChangeOption(FullscreenButton, 1, true));
+        WebBuild.HideFullscreen(FullscreenButton);
         Hook(TimerButton, () => ChangeOption(TimerButton, 1, true));
         Hook(FlashButton, () => ChangeOption(FlashButton, 1, true));
 
@@ -362,6 +375,7 @@ public class CabinetMenu : MonoBehaviour
         Hook(CoresButton, () => Show(Page.Cores));
         Hook(RestartButton, AskRestart);
         Hook(HubButton, AskHub);
+        Hook(TitleButton, AskTitle);
         Hook(QuitButton, AskQuit);
         WebBuild.HideQuit(QuitButton);
         Hook(PreviousWorldButton, () => ChangeWorld(-1), null);
@@ -385,7 +399,7 @@ public class CabinetMenu : MonoBehaviour
     private void Start()
     {
         Time.timeScale = 1f;
-        AudioListener.pause = false;
+        WebBuild.PauseWorldAudio(false);
 
         if (Cabinet != null)
             Cabinet.SetActive(false);
@@ -404,7 +418,7 @@ public class CabinetMenu : MonoBehaviour
     private void OnDestroy()
     {
         Time.timeScale = 1f;
-        AudioListener.pause = false;
+        WebBuild.PauseWorldAudio(false);
 
         // the actions are shared by every scene: never leave them switched off
         ReleasePlayer();
@@ -664,7 +678,7 @@ public class CabinetMenu : MonoBehaviour
         {
             _resuming = false;
             Time.timeScale = 1f;
-            AudioListener.pause = false;
+            WebBuild.PauseWorldAudio(false);
             ReleasePlayer();
         }
     }
@@ -781,7 +795,7 @@ public class CabinetMenu : MonoBehaviour
         if (LevelManager.Instance != null && LevelManager.Instance.IsFinished) return;
 
         Time.timeScale = 0f;
-        AudioListener.pause = true;
+        WebBuild.PauseWorldAudio(true);
         _leaving = false;
         FreezePlayer();
 
@@ -1062,6 +1076,20 @@ public class CabinetMenu : MonoBehaviour
             bool online = !string.IsNullOrEmpty(HubSceneName) && Application.CanStreamedLevelBeLoaded(HubSceneName);
             HubButton.interactable = online;
             SetRow(HubButton, online ? "RETURN TO HUB" : "RETURN TO HUB [OFFLINE]");
+        }
+
+        // 11 lines fit: in a level on PC, QUIT and the title button share the last one (Quit In Levels)
+        bool quitLine = QuitButton != null && !WebBuild.IsWeb && (!level || QuitInLevels || TitleButton == null);
+        if (QuitButton != null) QuitButton.gameObject.SetActive(quitLine);
+
+        if (TitleButton != null)
+        {
+            TitleButton.gameObject.SetActive(!level || !quitLine);
+
+            bool online = !string.IsNullOrEmpty(TitleSceneName) && Application.CanStreamedLevelBeLoaded(TitleSceneName);
+            string words = TitleWords;
+            TitleButton.interactable = online;
+            SetRow(TitleButton, online ? words : words + " [OFFLINE]");
         }
 
         string sceneName = SceneManager.GetActiveScene().name;
@@ -1773,6 +1801,24 @@ public class CabinetMenu : MonoBehaviour
     private void AskHub()
     {
         Ask("RETURN TO HUB?\nTHIS RUN WILL BE LOST.", HubButton, () => Load(HubSceneName));
+    }
+
+    // PC: the title screen as at start (PRESS START). Web: straight to the save files (ERASE is there)
+    private static string TitleWords => WebBuild.IsWeb ? "RETURN TO SAVE FILES" : "RETURN TO MAIN MENU";
+
+    private void AskTitle()
+    {
+        string warning = InLevel ? "\nTHIS RUN WILL BE LOST." : "";
+        Ask(TitleWords + "?" + warning, TitleButton, GoToTitle);
+    }
+
+    // the hub loads and opens on its title screen
+    private void GoToTitle()
+    {
+        SaveFile.SaveNow();
+        if (WebBuild.IsWeb) TitleScreen.RequestFiles();
+        else TitleScreen.RequestTitle(false);
+        Load(TitleSceneName);
     }
 
     private void AskQuit()

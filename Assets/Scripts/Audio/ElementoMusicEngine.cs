@@ -248,6 +248,7 @@ namespace Elemento.Audio
             }
 #endif
             _webLiveSynth = _webStreaming;
+            WebBuild.KeepAudioClock = _webStreaming;   // the menus then pause the world's sounds without freezing the audio clock
 
             FindPlayerIfNeeded();
         }
@@ -289,6 +290,7 @@ namespace Elemento.Audio
             if (Instance != this) return;
 
             Instance = null;
+            WebBuild.KeepAudioClock = false;
             if (BroadcastBeatPulseShader)
             {
                 Shader.SetGlobalFloat(BeatPulseShaderId, 0f);
@@ -314,7 +316,7 @@ namespace Elemento.Audio
 
         /// <summary>
         /// Use instead of SceneManager.LoadScene: the music fades out (Scene Fade Out Time), then the scene loads.
-        /// unpause = true: Time.timeScale = 1 and AudioListener.pause = false right before the load
+        /// unpause = true: Time.timeScale = 1 and the world's sounds unpaused (WebBuild.PauseWorldAudio) right before the load
         /// (for pause-menu buttons: the game stays frozen during the short fade, so the ball cannot move).
         /// No music playing = the scene loads at once.
         /// </summary>
@@ -362,7 +364,7 @@ namespace Elemento.Audio
             if (unpause)
             {
                 Time.timeScale = 1f;
-                AudioListener.pause = false;
+                WebBuild.PauseWorldAudio(false);
             }
             if (sceneName != null) SceneManager.LoadScene(sceneName);
             else SceneManager.LoadScene(buildIndex);

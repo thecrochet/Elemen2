@@ -125,7 +125,7 @@ namespace Elemento.Cinematics
             {
                 if (VoiceSource.isPlaying)
                     CurrentTime = VoiceSource.timeSamples / (float)_voice.frequency;
-                else if (IgnorePause || !AudioListener.pause)
+                else if (IgnorePause || !WebBuild.WorldAudioPaused)
                 {
                     _voiceRunning = false;   // the voice ended: the film goes on alone if it is longer
                     CurrentTime = Mathf.Max(CurrentTime, _voice.length);
@@ -197,7 +197,7 @@ namespace Elemento.Cinematics
             float target = 0f;
             CodeVisualAsset.ReactSource source = Film.ReactTo;
             ElementoMusicEngine music = ElementoMusicEngine.Instance;
-            bool musicHeard = music != null && music.IsPlaying && !AudioListener.pause;
+            bool musicHeard = music != null && music.IsPlaying && !WebBuild.WorldAudioPaused;
 
             if (source == CodeVisualAsset.ReactSource.Auto)
                 source = _voice != null && VoiceSource != null ? CodeVisualAsset.ReactSource.Voice

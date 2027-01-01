@@ -123,11 +123,13 @@ public class TitleScreen : MonoBehaviour
     // ---- who asked for the title (read once by the next TitleScreen that wakes up) ----
     private enum Origin { None, Boot, Tutorial, Dive }
     private static Origin s_Request;
+    private static bool s_OpenFiles;     // RequestFiles: the menu opens on SELECT A FILE, not on PRESS START
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
         s_Request = Origin.None;
+        s_OpenFiles = false;
         Current = null;
         s_Picture = null;
         s_Shot = null;
@@ -137,6 +139,15 @@ public class TitleScreen : MonoBehaviour
     public static void RequestTitle(bool fromTutorial)
     {
         s_Request = fromTutorial ? Origin.Tutorial : Origin.Boot;
+        s_OpenFiles = false;
+    }
+
+    // Like RequestTitle(false), but once the title is drawn the menu opens on SELECT A FILE (no PRESS START).
+    // The pause menu of the web build uses it (RETURN TO SAVE FILES). Call it just before the hub loads.
+    public static void RequestFiles()
+    {
+        s_Request = Origin.Boot;
+        s_OpenFiles = true;
     }
 
     // The title menu chose ANOTHER save file: the hub loads again with that progress. The page on screen is frozen over the load, the
@@ -189,6 +200,7 @@ public class TitleScreen : MonoBehaviour
     private static readonly int RimColorId = Shader.PropertyToID("_RimColor");
 
     private bool _waitForReveal;     // the frame comes from the reveal's lines
+    private bool _openFiles;         // the menu opens on SELECT A FILE (RequestFiles)
     private bool _straightIn;        // PRESS START goes straight in (coming from the tutorial)
     private bool _frameFormed;
     private bool _complete;          // the reveal showed the whole title out of the black: no light-up
@@ -220,6 +232,8 @@ public class TitleScreen : MonoBehaviour
     {
         Origin origin = s_Request;
         s_Request = Origin.None;
+        _openFiles = s_OpenFiles && origin == Origin.Boot;
+        s_OpenFiles = false;
 
 #if UNITY_EDITOR
         if (origin == Origin.None && TestInEditor) origin = TestStraightIn ? Origin.Tutorial : Origin.Boot;
@@ -459,6 +473,7 @@ public class TitleScreen : MonoBehaviour
 
         // ---- 3) PRESS START, the menu ----
         Menu.StartGoesStraightIn = _straightIn;
+        Menu.StartOnFiles = _openFiles;
         Menu.EnterHubRequested += EnterHub;
         Menu.gameObject.SetActive(true);
 

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+    <title>{{{ PRODUCT_NAME }}}</title>
+    <!--
+      EKA_FullWindow: Elemento's web page.
+      - The game fills the whole browser window from the start (no 960x600 box, no footer).
+      - The first click or key press (during or after loading) also asks the browser for real fullscreen.
+        Browsers only allow fullscreen right after a click or a key: a gamepad press starts the game without it.
+      - Esc leaves fullscreen (the browser does that); the game keeps filling the window.
+      Two settings below: GO_FULLSCREEN_ON_START and MAX_PIXEL_RATIO.
+    -->
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+      }
+      #unity-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #000;
+        outline: none;
+      }
+      #eka-cover {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #000;
+        color: #8fe3ff;
+        font-family: Consolas, "Courier New", monospace;
+        letter-spacing: 0.25em;
+        cursor: pointer;
+        user-select: none;
+        transition: opacity 0.4s;
+      }
+      #eka-cover.hidden { opacity: 0; pointer-events: none; }
+      #eka-title { font-size: 42px; color: #fff; margin-bottom: 28px; }
+      #eka-bar { width: 320px; height: 6px; background: #12313b; }
+      #eka-fill { width: 0%; height: 100%; background: #8fe3ff; transition: width 0.2s; }
+      #eka-prompt { margin-top: 26px; font-size: 16px; min-height: 20px; }
+      #eka-prompt.blink { animation: eka-blink 1.2s infinite; }
+      @keyframes eka-blink { 50% { opacity: 0.25; } }
+      #eka-error {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        max-width: 80%;
+        padding: 10px 16px;
+        background: #3a0d0d;
+        color: #ffb3b3;
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 13px;
+        display: none;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="eka-cover">
+      <div id="eka-title">{{{ PRODUCT_NAME }}}</div>
+      <div id="eka-bar"><div id="eka-fill"></div></div>
+      <div id="eka-prompt">LOADING</div>
+    </div>
+    <div id="eka-error"></div>
+
+    <script>
+      // ---------------- settings ----------------
+      var GO_FULLSCREEN_ON_START = true;   // false = the game fills the window but never asks for real fullscreen
+      var MAX_PIXEL_RATIO = 1.5;           // caps the sharpness on very high-density screens (lighter on the GPU)
+      // ------------------------------------------
+
+      var canvas = document.querySelector("#unity-canvas");
+      var cover = document.querySelector("#eka-cover");
+      var fill = document.querySelector("#eka-fill");
+      var prompt = document.querySelector("#eka-prompt");
+      var errorBox = document.querySelector("#eka-error");
+
+      var loaded = false;    // the game is ready
+      var started = false;   // the player clicked, pressed a key or a gamepad button
+
+      // Unity's messages: warnings go to the console (F12), errors show at the bottom of the page
+      function unityShowBanner(msg, type) {
+        if (type == "error") {
+          console.error(msg);
+          errorBox.textContent = msg;
+          errorBox.style.display = "block";
+        } else {
+          console.warn(msg);
+        }
+      }
+
+      function askFullscreen() {
+        if (!GO_FULLSCREEN_ON_START) return;
+        if (document.fullscreenElement || document.webkitFullscreenElement) return;
+        var page = document.documentElement;
+        try {
+          var request = page.requestFullscreen || page.webkitRequestFullscreen;
+          if (!request) return;
+          var result = request.call(page);
+          if (result && result.catch) result.catch(function () { /* refused: the game still fills the window */ });
+        } catch (e) { /* refused: the game still fills the window */ }
+      }
+
+      function hideCover() {
+        cover.classList.add("hidden");
+        canvas.focus();
+      }
+
+      // a click or a key: the only moments a browser accepts fullscreen
+      function onFirstGesture() {
+        if (started) return;
+        started = true;
+        askFullscreen();
+        if (loaded) hideCover();
+        else prompt.textContent = "LOADING";
+      }
+      cover.addEventListener("pointerdown", onFirstGesture);
+      window.addEventListener("keydown", onFirstGesture);
+      canvas.addEventListener("pointerdown", function () { canvas.focus(); });
+
+      // a gamepad button also starts the game (without fullscreen: browsers refuse it from a gamepad)
+      function watchGamepads() {
+        if (started) return;
+        var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        for (var p = 0; p < pads.length; p++) {
+          var pad = pads[p];
+          if (!pad) continue;
+          for (var b = 0; b < pad.buttons.length; b++) {
+            if (pad.buttons[b].pressed && loaded) {
+              started = true;
+              hideCover();
+              return;
+            }
+          }
+        }
+        requestAnimationFrame(watchGamepads);
+      }
+      requestAnimationFrame(watchGamepads);
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#if MEMORY_FILENAME
+        memoryUrl: buildUrl + "/{{{ MEMORY_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        showBanner: unityShowBanner,
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO),
+      };
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          fill.style.width = (100 * progress) + "%";
+        }).then(function (unityInstance) {
+          loaded = true;
+          fill.parentElement.style.visibility = "hidden";
+          if (started) {
+            hideCover();
+          } else {
+            prompt.textContent = "CLICK OR PRESS ANY KEY";
+            prompt.classList.add("blink");
+          }
+        }).catch(function (message) {
+          unityShowBanner(String(message), "error");
+        });
+      };
+      script.onerror = function () {
+        unityShowBanner("The game files could not be loaded. Open this page through a web server (not by double-clicking the file).", "error");
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>

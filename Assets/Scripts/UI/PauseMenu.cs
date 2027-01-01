@@ -34,7 +34,7 @@ public class PauseMenu : MonoBehaviour
     {
         // a scene can be loaded while the game was paused: always start unfrozen
         Time.timeScale = 1f;
-        AudioListener.pause = false;
+        WebBuild.PauseWorldAudio(false);
 
         if (PausePanel != null)
             PausePanel.SetActive(false);
@@ -44,7 +44,7 @@ public class PauseMenu : MonoBehaviour
     {
         // never leave the game frozen when this scene goes away
         Time.timeScale = 1f;
-        AudioListener.pause = false;
+        WebBuild.PauseWorldAudio(false);
     }
 
     private void Update()
@@ -65,7 +65,7 @@ public class PauseMenu : MonoBehaviour
 
         _resuming = false;
         Time.timeScale = 1f;
-        AudioListener.pause = false;
+        WebBuild.PauseWorldAudio(false);
     }
 
     private bool PausePressed()
@@ -92,7 +92,7 @@ public class PauseMenu : MonoBehaviour
 
         IsPaused = true;
         Time.timeScale = 0f;
-        AudioListener.pause = true;
+        WebBuild.PauseWorldAudio(true);
 
         // show the mouse for the buttons, and remember how it was
         _previousLockMode = Cursor.lockState;
