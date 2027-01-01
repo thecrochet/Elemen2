@@ -29,6 +29,14 @@ using UnityEngine;
 // Dash / ground pound / Explode On Touch explosions are never lethal (they are the player's own attack).
 // Fuse Detonates OFF = the old harmless block.
 //
+// CHASE RACE (a chain reaction behind the player): tick Chase Race on ONE block and its whole cluster becomes a race.
+//   - the first touch lights the fuse. After Fuse Time, the chain starts from the FIRST block touched (behind the player)
+//     and runs through the cluster, one ring every Chain Delay
+//   - every block stays SOLID until its own turn: the floor ahead never disappears early
+//   - leaving, dashing and slamming do nothing (no early flush)
+//   - Fuse Detonates ON = the chain kills the ball if it catches it. OFF = it only removes the floor
+//   - the whole cluster uses the Fuse Time, Chain Delay, Blast Radius and Fuse Detonates of the block that is ticked
+//
 // Apart from the fuse it does not hurt, kill or collect anything. It comes back when the player respawns,
 // unless the player reached a checkpoint after it exploded (same rule as the DashWall).
 //
@@ -79,6 +87,10 @@ public class CacheBlock : MonoBehaviour, IResettable
     [Tooltip("Optional: a CHILD Particle System played (on top of Break Effect) when the block DETONATES from the fuse")]
     public ParticleSystem BlastEffect;
 
+    [Header("Chase race")]
+    [Tooltip("Tick it on ONE block: its whole cluster becomes a race. The chain starts at the FIRST block touched, Fuse Time seconds later, and every block stays solid until its turn. The cluster then uses the Fuse Time, Chain Delay, Blast Radius and Fuse Detonates of THIS block")]
+    public bool ChaseRace = false;
+
     [Header("Chain reaction")]
     [Tooltip("Seconds between one ring of the chain and the next (0.05 = a fast ripple)")]
     public float ChainDelay = 0.05f;
@@ -122,6 +134,8 @@ public class CacheBlock : MonoBehaviour, IResettable
         public float FuseTimer = -1f;    // > = 0: the fuse is burning (seconds left)
         public bool Lethal;              // this flush came from the fuse: the blocks kill the ball near them
         public CacheBlock LastTouched;   // where the deadly ripple starts
+        public CacheBlock FirstTouched;  // where a Chase Race starts
+        public CacheBlock Race;          // the block with Chase Race on (null = a normal cluster)
         public CC_ELEMENTO Player;
     }
 
@@ -243,6 +257,19 @@ public class CacheBlock : MonoBehaviour, IResettable
         cluster.Touches++;
         cluster.LastTouched = this;
         cluster.Player = player;
+        if (cluster.FirstTouched == null) cluster.FirstTouched = this;
+
+        // Chase Race: the first touch lights the fuse, and nothing else matters (no leaving, no dash, no slam)
+        if (cluster.Race != null)
+        {
+            if (!cluster.Armed)
+            {
+                cluster.Armed = true;
+                cluster.FuseTimer = Mathf.Max(0f, cluster.Race.FuseTime);
+                SetClusterPulse(cluster, true);
+            }
+            return;
+        }
 
         // the FIRST touch lights the fuse (coming back on the cluster does NOT restart it)
         if (!cluster.Armed && FuseDetonates && FuseTime > 0f && !ExplodeOnTouch)
@@ -270,6 +297,7 @@ public class CacheBlock : MonoBehaviour, IResettable
         cluster.Touches = Mathf.Max(0, cluster.Touches - 1);
 
         if (_isBroken || cluster.Flushing || !cluster.Armed) return;
+        if (cluster.Race != null) return;   // a Chase Race does not care about leaving
 
         // a respawn teleport or a death is not "leaving"
         if (Time.time < cluster.IgnoreLeaveUntil) return;
@@ -304,15 +332,21 @@ public class CacheBlock : MonoBehaviour, IResettable
             _cluster.FuseTimer -= Time.deltaTime;
 
             // the warning: the pulse climbs faster and faster
-            float burnt = 1f - Mathf.Clamp01(_cluster.FuseTimer / Mathf.Max(0.01f, FuseTime));
+            float burnt = 1f - Mathf.Clamp01(_cluster.FuseTimer / Mathf.Max(0.01f, _cluster.Race != null ? _cluster.Race.FuseTime : FuseTime));
             SetClusterPulseSpeed(_cluster, Mathf.Lerp(ArmedPulseSpeed, FuseEndPulseSpeed, burnt * burnt));
 
             if (_cluster.FuseTimer <= 0f)
             {
                 _cluster.FuseTimer = -1f;
 
+                // Chase Race: the chain starts behind the player, wherever he is now
+                if (_cluster.Race != null)
+                {
+                    _cluster.Lethal = _cluster.Race.FuseDetonates;
+                    StartFlush(_cluster, _cluster.FirstTouched != null ? _cluster.FirstTouched : this);
+                }
                 // still touching the cluster, or waiting out a Leave Delay nearby = DETONATE
-                if (_cluster.Touches > 0 || _cluster.LeaveTimer >= 0f)
+                else if (_cluster.Touches > 0 || _cluster.LeaveTimer >= 0f)
                 {
                     _cluster.Lethal = true;
                     CacheBlock start = _cluster.Touches > 0 && _cluster.LastTouched != null ? _cluster.LastTouched
@@ -356,6 +390,9 @@ public class CacheBlock : MonoBehaviour, IResettable
         bool instant = ExplodeOnTouch || (ExplodeOnDash && dashing) || (ExplodeOnSlam && slamming);
         Cluster cluster = GetCluster();
 
+        // Chase Race: solid until its own turn in the chain
+        if (cluster.Race != null) return false;
+
         // the ripple is already coming: a block in the ball's way goes now, so the ball never bumps into it
         if (!instant && !cluster.Flushing) return false;
 
@@ -378,6 +415,8 @@ public class CacheBlock : MonoBehaviour, IResettable
         cluster.LeaveTimer = -1f;
         cluster.FuseTimer = -1f;
 
+        float raceDelay = cluster.Race != null ? cluster.Race.ChainDelay : -1f;   // one speed for the whole race
+
         _queue.Clear();
         _depth.Clear();
 
@@ -392,7 +431,7 @@ public class CacheBlock : MonoBehaviour, IResettable
             if (!block._isBroken)
             {
                 // ring 0 explodes in this frame (a tiny positive timer = next Update)
-                block._explodeTimer = Mathf.Max(0.0001f, depth * block.ChainDelay);
+                block._explodeTimer = Mathf.Max(0.0001f, depth * (raceDelay >= 0f ? raceDelay : block.ChainDelay));
             }
 
             block.FindNeighbors();
@@ -447,7 +486,7 @@ public class CacheBlock : MonoBehaviour, IResettable
             _playerBody = player.GetComponent<Collider>();
 
         Bounds blast = _solid.bounds;
-        blast.Expand(Mathf.Max(0f, BlastRadius) * 2f);
+        blast.Expand(Mathf.Max(0f, _cluster.Race != null ? _cluster.Race.BlastRadius : BlastRadius) * 2f);
 
         bool hit = _playerBody != null ? blast.Intersects(_playerBody.bounds)
                                        : blast.Contains(player.transform.position);
@@ -540,6 +579,15 @@ public class CacheBlock : MonoBehaviour, IResettable
         }
 
         _queue.Clear();
+
+        // one block with Chase Race on is enough for the whole cluster
+        for (int i = 0; i < cluster.Blocks.Count; i++)
+        {
+            if (!cluster.Blocks[i].ChaseRace) continue;
+            cluster.Race = cluster.Blocks[i];
+            break;
+        }
+
         return cluster;
     }
 
@@ -695,6 +743,7 @@ public class CacheBlock : MonoBehaviour, IResettable
             _cluster.FuseTimer = -1f;
             _cluster.Lethal = false;
             _cluster.LastTouched = null;
+            _cluster.FirstTouched = null;
         }
     }
 

@@ -1691,6 +1691,7 @@ MonoBehaviour:
   QuestionTitle: WARNING
   QuestionSubtitle: ARE YOU SURE?
   SelectWord: SELECT
+  ConfirmWord: CONFIRM
   ChangeWord: CHANGE
   BackWord: BACK
   MasterWord: MASTER VOLUME
@@ -11781,6 +11782,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MenuSlate
   SubtitleFormat: <color=#{0}>//</color> {1}
   KeyFormat: '[{0}] {1}'
+  SelectKey:
+    Keyboard: ARROWS
+    Gamepad: STICK
   ChooseKey:
     Keyboard: ENTER
     Gamepad: A
@@ -11790,17 +11794,38 @@ MonoBehaviour:
   BackKey:
     Keyboard: ESC
     Gamepad: B
+  PreviousKey:
+    Keyboard: Q
+    Gamepad: LB
+  NextKey:
+    Keyboard: E
+    Gamepad: RB
+  BothKey:
+    Keyboard: Q] [E
+    Gamepad: LB] [RB
+  ReplayKey:
+    Keyboard: SPACE
+    Gamepad: A
   SlashColor: {r: 0.373, g: 0.89, b: 1, a: 1}
   TextColor: {r: 0.561, g: 0.89, b: 1, a: 1}
   RowBack: {r: 0, g: 0.03, b: 0.05, a: 0.4}
   RowLine: {r: 0.27, g: 0.4, b: 0.46, a: 0.75}
   SelectedRowBack: {r: 0.36, g: 0.09, b: 0.32, a: 1}
   SelectedRowLine: {r: 1, g: 0.42, b: 0.9, a: 1}
+  NoticeColor: {r: 1, g: 0.76, b: 0.2, a: 1}
   AccentFill: 0.3
   AccentScreen: 0.035
+  FoundBack: {r: 0.075, g: 0.455, b: 0.655, a: 1}
+  FoundLine: {r: 1, g: 1, b: 1, a: 1}
+  FoundText: {r: 1, g: 1, b: 1, a: 1}
+  MissingBack: {r: 0.006, g: 0.02, b: 0.035, a: 1}
+  MissingLine: {r: 0.07, g: 0.24, b: 0.36, a: 1}
+  MissingText: {r: 0.13, g: 0.45, b: 0.6, a: 1}
   ScreenOpacity: 0.35
   BootTime: 0.35
   TitleGap: 24
+  SmallestSubtitle: 24
+  TitleMargin: 45
   Group: {fileID: 5140890205635802095}
   Screen: {fileID: 5779853756467997129}
   Content: {fileID: 8552607526982943739}
@@ -11818,6 +11843,7 @@ MonoBehaviour:
   - {fileID: 7186939422738047429}
   - {fileID: 3695693831847040830}
   - {fileID: 1101468338403731833}
+  Tinted: []
 --- !u!225 &5140890205635802095
 CanvasGroup:
   m_ObjectHideFlags: 0

@@ -14801,7 +14801,7 @@ Transform:
   m_GameObject: {fileID: 2967325375820398197}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0.05}
+  m_LocalPosition: {x: 0, y: 0, z: -0.05}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -14885,13 +14885,14 @@ MonoBehaviour:
   ExplodeOnTouch: 0
   ExplodeOnDash: 0
   ExplodeOnSlam: 1
-  TriggerPadding: 0.8
+  TriggerPadding: 0.08
   AutoFitTrigger: 1
   FuseDetonates: 1
   FuseTime: 1
   BlastRadius: 0.75
   FuseEndPulseSpeed: 60
   BlastEffect: {fileID: 5377726312609182527}
+  ChaseRace: 0
   ChainDelay: 0.05
   ChainReach: 0.15
   ChainDiagonal: 0
