@@ -316,6 +316,18 @@ public class LevelManager : MonoBehaviour, IResettable
         return true;
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // The Debug Menu (F1) > Finish now: the level ends at once, with the time that gives this many chips (0 to 3).
+    // It is a real finish: the end card opens, the time and the chips are saved.
+    public bool DebugFinish(int chips)
+    {
+        if (IsFinished || Player == null || Player.CurrentState == CharacterState.Dead) return false;
+
+        LevelTime = chips >= 3 ? ThreeStarTime : chips == 2 ? TwoStarTime : chips == 1 ? OneStarTime : OneStarTime + 1f;
+        return CompleteLevel();
+    }
+#endif
+
     // Called by TimeOrb. Positive seconds = a bonus for the player: taken OFF the clock (never below 0).
     // Negative seconds = a malus: ADDED to the clock. The clock keeps running smoothly from the new value.
     // "hudColor" is the color of the orb, for the HUD feedback.

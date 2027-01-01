@@ -8,14 +8,17 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 // PowerCeremonyTester: plays the REAL celebration (rise, charge, break, slate, light wave, reveal) with any power.
-// Do not put it on an object: the window Elemento > Power Ceremonies (PowerCeremonyWindow.cs) starts it. Editor only, never in a build.
+// Do not put it on an object: it adds the tab CEREMONIES to the Debug Menu (F1). Editor only, never in a build.
 //
-// It opens the boss scene in Play mode, puts the ball next to the portal and starts PowerUnlockCeremony with the chosen power.
-// The boss itself (wave, alert card, explosion) is switched off. No scene is changed, and the window protects your save.
-//   1 to 6 = another power     N = next     R = again     F = freeze / unfreeze     A = play them all, on / off
+// It opens the boss scene, puts the ball next to the portal and starts PowerUnlockCeremony with the chosen power.
+// The boss itself (wave, alert card, explosion) is switched off. No scene is changed and no power is saved.
+//   1 to 6 = another power     N = next     R = again     F = freeze / unfreeze     A = play them all, on / off     Q = back to where you were
+//
+// WHEN YOU DON'T NEED IT ANY MORE: delete this file. The tab goes away, nothing else uses it.
+// (PowerUnlockCeremony > EditorSetup was made for it: it can stay, it does nothing alone.)
 public class PowerCeremonyTester : MonoBehaviour
 {
-    public const string OnKey = "PowerCeremonyTester_On";
+    public const string OnKey = "PowerCeremonyTester_On";   // used by the old window only
     public const string PowerKey = "PowerCeremonyTester_Power";
     public const string AllKey = "PowerCeremonyTester_All";
     public const string SceneKey = "PowerCeremonyTester_Scene";
@@ -29,6 +32,16 @@ public class PowerCeremonyTester : MonoBehaviour
     private static readonly Vector3 StartOffset = new Vector3(-4.6f, 1.5f, 0f);   // the ball starts here, from the ceremony object
     private const float PlaceAt = 0.4f;      // seconds after the scene is loaded: the ball is placed
     private const float PlayAt = 1.6f;       // ... and the celebration starts
+
+    // the scenes that can be used, the first one found wins
+    private static readonly string[] Stages =
+    {
+        "Assets/Scenes/Levels/World1_Fire/FIRE_BOSS.unity",
+        "Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity"
+    };
+
+    private static PowerCeremonyTester s_running;
+    private static string s_backTo;
 
     private PowerUnlockCeremony _ceremony;
     private float _time;
@@ -48,23 +61,81 @@ public class PowerCeremonyTester : MonoBehaviour
     private static void Begin()
     {
         PowerUnlockCeremony.EditorSetup = null;
-        if (!SessionState.GetBool(OnKey, false)) return;
+        s_running = null;
+        DebugMenu.AddTab("CEREMONIES", DrawTab);
+    }
 
-        var tester = new GameObject("Power Ceremony Tester").AddComponent<PowerCeremonyTester>();
-        DontDestroyOnLoad(tester.gameObject);
-        PowerUnlockCeremony.EditorSetup = tester.Prepare;
-        SceneManager.sceneLoaded += tester.SceneLoaded;
+    private static void DrawTab(DebugMenu menu, float x, float y)
+    {
+        menu.Title(x, y, "WATCH A POWER CEREMONY, FROM THE CHARGE TO THE LIGHT WAVE");
+        y += 42f;
+        for (int i = 0; i < Names.Length; i++)
+        {
+            int power = i;
+            menu.Button("cer" + i, x + i % 3 * 207f, y + i / 3 * 42f, 196f, Names[i], s_running != null && Index == i, () => Play(menu, power, false));
+        }
+        y += 84f;
+        menu.Button("cerAll", x, y, 610f, "Play all 6", false, () => Play(menu, 0, true));
+        y += 60f;
+        menu.Label(x, y, "Keys during the show:  1-6 choose   N next   R again   F freeze   A all / loop");
+        y += 42f;
+        if (s_running != null) menu.Button("cerBack", x, y, 610f, "Stop, back to where I was  (Q)", false, () => { menu.Close(); s_running.Leave(); });
+        else menu.Label(x, y, "Q = back to where you were. No power is saved.");
+    }
+
+    private static void Play(DebugMenu menu, int power, bool all)
+    {
+        string stage = Array.Find(Stages, path => AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null);
+        if (stage == null)
+        {
+            menu.Say("FIRE_BOSS and LEVEL_TEMPLATE_BOSS were not found: one of them is needed.");
+            return;
+        }
+
+        menu.Close();
+        SessionState.SetBool(AllKey, all);
+        SessionState.SetString(SceneKey, stage);
+
+        if (s_running == null)
+        {
+            s_backTo = SceneManager.GetActiveScene().path;
+            s_running = new GameObject("Power Ceremony Tester").AddComponent<PowerCeremonyTester>();
+            DontDestroyOnLoad(s_running.gameObject);
+            PowerUnlockCeremony.EditorSetup = s_running.Prepare;
+            SceneManager.sceneLoaded += s_running.SceneLoaded;
+        }
+
+        s_running.Load(power);
+    }
+
+    private void Leave()
+    {
+        Freeze(false);
+        PowerUnlockCeremony.EditorSetup = null;   // the next scene plays its own ceremony normally
+        string back = s_backTo;
+        s_running = null;
+        Destroy(gameObject);
+        EditorSceneManager.LoadSceneInPlayMode(back, new LoadSceneParameters(LoadSceneMode.Single));
     }
 
     private void OnDestroy()
     {
-        PowerUnlockCeremony.EditorSetup = null;
+        if (s_running == this || s_running == null) PowerUnlockCeremony.EditorSetup = null;
+        if (s_running == this) s_running = null;
         SceneManager.sceneLoaded -= SceneLoaded;
         Time.timeScale = 1f;
     }
 
     private void SceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        // you left with Go To: the show is over
+        if (scene.path != SessionState.GetString(SceneKey, ""))
+        {
+            s_running = null;
+            Destroy(gameObject);
+            return;
+        }
+
         _time = 0f;
         _started = -1f;
         _placed = false;
@@ -74,6 +145,8 @@ public class PowerCeremonyTester : MonoBehaviour
     // Called by the ceremony at the very start of its Awake
     private void Prepare(PowerUnlockCeremony ceremony)
     {
+        if (ceremony.gameObject.scene.path != SessionState.GetString(SceneKey, "")) return;   // a real level: hands off
+
         _ceremony = ceremony;
         PowerUpType power = Powers[Index];
 
@@ -180,7 +253,7 @@ public class PowerCeremonyTester : MonoBehaviour
     private void Keys()
     {
         Keyboard keys = Keyboard.current;
-        if (keys == null) return;
+        if (keys == null || DebugMenu.IsOpen) return;
 
         for (int i = 0; i < Powers.Length; i++)
             if (keys[Key.Digit1 + i].wasPressedThisFrame) Load(i);
@@ -189,6 +262,7 @@ public class PowerCeremonyTester : MonoBehaviour
         if (keys.rKey.wasPressedThisFrame) Load(Index);
         if (keys.aKey.wasPressedThisFrame) SessionState.SetBool(AllKey, !SessionState.GetBool(AllKey, true));
         if (keys.fKey.wasPressedThisFrame) Freeze(!_frozen);
+        if (keys.qKey.wasPressedThisFrame) Leave();
     }
 
     private void Freeze(bool on)
@@ -212,7 +286,7 @@ public class PowerCeremonyTester : MonoBehaviour
     {
         bool all = SessionState.GetBool(AllKey, true);
         GUI.Label(new Rect(12f, 8f, 900f, 24f), (Index + 1) + "  " + Names[Index] + (_frozen ? "   [FROZEN]" : "") + (all ? "   [ALL]" : "   [LOOP]"));
-        GUI.Label(new Rect(12f, 28f, 900f, 24f), "1-6 choose    N next    R again    F freeze    A all / loop");
+        GUI.Label(new Rect(12f, 28f, 900f, 24f), "1-6 choose    N next    R again    F freeze    A all / loop    Q back");
     }
 }
 #endif

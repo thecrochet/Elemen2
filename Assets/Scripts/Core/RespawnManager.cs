@@ -60,6 +60,12 @@ public class RespawnManager : MonoBehaviour
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     // The Debug Menu (F1) > Can't die: hazards do nothing, a fall brings the player back with no death counted
     public static bool DebugCantDie { get; set; }
+
+    // The Debug Menu > Fly: nothing can touch the ball, it can go anywhere
+    public static bool DebugUntouchable { get; set; }
+
+    // Where a fall brings the player with Can't die (DebugPlayerTools: the last solid ground). false or empty = the checkpoint.
+    public static System.Func<bool> DebugCatchFall { get; set; }
 #endif
 
     // time since the last respawn
@@ -163,6 +169,9 @@ public class RespawnManager : MonoBehaviour
         if (Player.transform.position.y < KillY || Player.transform.position.y > KillTopY)
         {
             // hub only: a soft fade instead of a death
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugUntouchable) return;
+#endif
             if (HubVoidFade.Instance != null && HubVoidFade.Instance.TakeFall()) return;
 
             KillPlayer();
@@ -264,10 +273,15 @@ public class RespawnManager : MonoBehaviour
         if (_isDead || _locked) return;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (DebugUntouchable) return;
+
         if (DebugCantDie)
         {
             float height = Player.transform.position.y;
-            if (height < KillY || height > KillTopY) Respawn(true);
+            if (height < KillY || height > KillTopY)
+            {
+                if (DebugCatchFall == null || !DebugCatchFall()) Respawn(true);
+            }
             return;
         }
 #endif
