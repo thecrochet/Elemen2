@@ -115,6 +115,7 @@ public class HubRaceData : ScriptableObject
     // true = a new best time
     public bool SaveTime(float seconds)
     {
+        if (!LevelManager.MaySaveRecords) return false;   // a cheat of the Debug Menu was used
         if (HasBest && seconds >= BestTime) return false;
 
         SaveFile.SetFloat(Key(Id), seconds);

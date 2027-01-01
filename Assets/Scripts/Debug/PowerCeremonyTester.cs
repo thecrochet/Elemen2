@@ -33,12 +33,14 @@ public class PowerCeremonyTester : MonoBehaviour
     private const float PlaceAt = 0.4f;      // seconds after the scene is loaded: the ball is placed
     private const float PlayAt = 1.6f;       // ... and the celebration starts
 
-    // the scenes that can be used, the first one found wins
+    // THE STAGE: the scene chosen with the button of the tab. Not chosen, or gone: these ones, the first that exists.
+    private const string StageKey = "EKA87_CeremonyStage";
     private static readonly string[] Stages =
     {
-        "Assets/Scenes/Levels/World1_Fire/FIRE_BOSS.unity",
+        "Assets/Scenes/Demo/POWERS_SHOWCASE.unity",
         "Assets/Scenes/Templates/LEVEL_TEMPLATE_BOSS.unity"
     };
+    private static string s_stage;
 
     private static PowerCeremonyTester s_running;
     private static string s_backTo;
@@ -62,6 +64,7 @@ public class PowerCeremonyTester : MonoBehaviour
     {
         PowerUnlockCeremony.EditorSetup = null;
         s_running = null;
+        s_stage = null;
         DebugMenu.AddTab("CEREMONIES", DrawTab);
     }
 
@@ -81,14 +84,57 @@ public class PowerCeremonyTester : MonoBehaviour
         y += 42f;
         if (s_running != null) menu.Button("cerBack", x, y, 610f, "Stop, back to where I was  (Q)", false, () => { menu.Close(); s_running.Leave(); });
         else menu.Label(x, y, "Q = back to where you were. No power is saved.");
+        y += 60f;
+        menu.Title(x, y, "THE SCENE OF THE SHOW:  " + System.IO.Path.GetFileNameWithoutExtension(Stage()));
+        y += 42f;
+        menu.Button("cerStage", x, y, 610f, "Use the scene I am in now", false, () => ChooseStage(menu));
+    }
+
+    private static bool Exists(string path)
+    {
+        return !string.IsNullOrEmpty(path) && AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null;
+    }
+
+    // "" = none found
+    private static string Stage()
+    {
+        if (s_stage != null) return s_stage;
+
+        s_stage = EditorPrefs.GetString(StageKey, "");
+        if (Exists(s_stage)) return s_stage;
+
+        // a scene called POWERS_SHOWCASE, "Power Showcase"... wherever it is
+        foreach (string id in AssetDatabase.FindAssets("showcase t:Scene"))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(id);
+            if (path.IndexOf("power", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            s_stage = path;
+            return s_stage;
+        }
+
+        s_stage = Array.Find(Stages, Exists) ?? "";
+        return s_stage;
+    }
+
+    private static void ChooseStage(DebugMenu menu)
+    {
+        if (FindFirstObjectByType<PowerUnlockCeremony>() == null)
+        {
+            menu.Say("This scene has no BossCeremony, so it can't play a ceremony.");
+            return;
+        }
+
+        s_stage = SceneManager.GetActiveScene().path;
+        EditorPrefs.SetString(StageKey, s_stage);
+        menu.Say("The ceremonies play in this scene from now on.");
     }
 
     private static void Play(DebugMenu menu, int power, bool all)
     {
-        string stage = Array.Find(Stages, path => AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null);
-        if (stage == null)
+        string stage = Stage();
+        if (stage.Length == 0)
         {
-            menu.Say("FIRE_BOSS and LEVEL_TEMPLATE_BOSS were not found: one of them is needed.");
+            menu.Say("No scene for the show. Open one with a BossCeremony, then press Use the scene I am in now.");
             return;
         }
 
@@ -123,6 +169,7 @@ public class PowerCeremonyTester : MonoBehaviour
         if (s_running == this || s_running == null) PowerUnlockCeremony.EditorSetup = null;
         if (s_running == this) s_running = null;
         SceneManager.sceneLoaded -= SceneLoaded;
+        RespawnManager.DebugUntouchable = false;
         Time.timeScale = 1f;
     }
 
@@ -179,6 +226,8 @@ public class PowerCeremonyTester : MonoBehaviour
         for (int i = 0; start != null && i < start.GetPersistentEventCount(); i++)
             if (start.GetPersistentTarget(i) is HeatWave) start.SetPersistentListenerState(i, UnityEventCallState.Off);
         foreach (HeatWave wave in FindObjectsByType<HeatWave>(FindObjectsSortMode.None)) wave.gameObject.SetActive(false);
+        // the end portal would stand in the picture, next to (or inside) the power portal
+        foreach (LevelGoal goal in FindObjectsByType<LevelGoal>(FindObjectsSortMode.None)) goal.gameObject.SetActive(false);
         foreach (SystemAlertCard card in FindObjectsByType<SystemAlertCard>(FindObjectsSortMode.None)) card.gameObject.SetActive(false);
     }
 
@@ -187,6 +236,7 @@ public class PowerCeremonyTester : MonoBehaviour
         Keys();
         if (_loading || _ceremony == null) return;
 
+        RespawnManager.DebugUntouchable = true;   // no fall and no hazard can interrupt the show
         _time += Time.deltaTime;
 
         if (!_placed && _time >= PlaceAt) PlacePlayer();
@@ -214,8 +264,21 @@ public class PowerCeremonyTester : MonoBehaviour
 
         Vector3 place = _ceremony.transform.position + StartOffset;
         place.z = player.transform.position.z;
+        place = OnGround(place);
         player.Respawn(place, player.transform.rotation, PowerUpType.None, true);
         if (ball != null) ball.RefreshSkin();
+    }
+
+    // The ball never starts in the void: on the ground of the scene, or on an invisible floor if there is none
+    private static Vector3 OnGround(Vector3 place)
+    {
+        if (Physics.Raycast(place + Vector3.up, Vector3.down, out RaycastHit ground, 8f, ~0, QueryTriggerInteraction.Ignore))
+            return ground.point + Vector3.up * 0.05f;
+
+        BoxCollider floor = new GameObject("Tester Floor (temporary)").AddComponent<BoxCollider>();
+        floor.size = new Vector3(4f, 1f, 4f);
+        floor.transform.position = place + Vector3.down * 0.5f;
+        return place + Vector3.up * 0.05f;
     }
 
     private void StartCeremony()

@@ -81,6 +81,7 @@ public class DebugOverlay : MonoBehaviour
         Checkpoint checkpoint = _checkpoints[_warpIndex];
         if (checkpoint == null) return false;
 
+        LevelManager.DebugCheated = true;   // this run is not ranked any more
         respawn.SetCheckpoint(checkpoint);
         respawn.RespawnAt(checkpoint.Position, respawn.GetReturnPoint().Rotation, true);
         return true;

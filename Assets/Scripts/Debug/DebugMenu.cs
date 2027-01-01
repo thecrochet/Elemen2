@@ -11,7 +11,9 @@ using UnityEngine.SceneManagement;
 //
 //   F1       open / close (the game is frozen while it is open)
 //   F3       FPS and state text (the DebugOverlay, this menu also adds it to scenes that have none, like the hub)
-//   F10      fly through walls (DebugPlayerTools)
+//   G        fly through walls (DebugPlayerTools)
+//   H U O K L   hitboxes, hide UI, slow motion, freeze, next frame (DebugViewTools)
+//            every key is in DebugKeys.cs
 //   ]  [     warp to the next / previous checkpoint
 //
 // FOUR TABS: Player, Level, Progress, Go to. Another script can add its own tab with DebugMenu.AddTab: PowerCeremonyTester does it.
@@ -20,15 +22,14 @@ using UnityEngine.SceneManagement;
 // NOTHING TO PLACE IN A SCENE: it creates itself when you press Play.
 // It only exists in the Editor and in Development Builds. In a final build this script is empty.
 //
+// A time, chips, a trial or a race won after a cheat (can't die, fly, a jump, powers the level blocks) are NOT saved,
+// until the scene is loaded again without cheats. The tab Progress writes in the save on purpose.
 // The cheats write in the save file you are playing (Editor saves are separate from the saves of a build).
 // The buttons are drawn and clicked by this script: the project uses the new Input System only, where the normal
 // GUI.Button gets no click in Play mode.
 public class DebugMenu : MonoBehaviour
 {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    // the key that opens the menu. Change it here if F1 bothers you.
-    private const Key OpenKey = Key.F1;
-
     private const float PanelWidth = 1360f;
     private const float Line = 42f;      // height of a row
     private const float ConfirmTime = 3f;
@@ -86,6 +87,7 @@ public class DebugMenu : MonoBehaviour
     private CC_ELEMENTO _player;
     private DebugOverlay _overlay;
     private DebugPlayerTools _tools;
+    private DebugViewTools _view;
     private DebugRespawnPoint _mySpot;      // the place saved with the menu
     private readonly List<string> _levels = new List<string>();        // W1_L01...
     private readonly List<string> _otherScenes = new List<string>();   // HUB, tutorial...
@@ -104,6 +106,8 @@ public class DebugMenu : MonoBehaviour
     {
         RespawnManager.DebugCantDie = false;
         s_ignoreLevelRules = false;
+        SkinCatalog.DebugOwnAll = false;
+        LevelManager.DebugCheated = false;
 
         GameObject go = new GameObject("DebugMenu (auto)");
         DontDestroyOnLoad(go);
@@ -127,6 +131,7 @@ public class DebugMenu : MonoBehaviour
         _tabs.AddRange(s_extraTabs);
 
         _tools = gameObject.AddComponent<DebugPlayerTools>();
+        _view = gameObject.AddComponent<DebugViewTools>();
         ReadBuildScenes();
         SceneManager.sceneLoaded += OnSceneLoaded;
         PrepareScene();
@@ -164,6 +169,9 @@ public class DebugMenu : MonoBehaviour
     {
         _player = FindFirstObjectByType<CC_ELEMENTO>();
         _overlay = FindFirstObjectByType<DebugOverlay>(FindObjectsInactive.Include);
+
+        // a new scene is a new run: clean again, if no cheat stays on
+        LevelManager.DebugCheated = CheatsOn;
 
         _mySpot = null;
         _points.Clear();
@@ -229,7 +237,7 @@ public class DebugMenu : MonoBehaviour
         }
 
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard[OpenKey].wasPressedThisFrame) Toggle();
+        if (keyboard != null && keyboard[DebugKeys.Menu].wasPressedThisFrame) Toggle();
 
         if (!_open) return;
 
@@ -288,9 +296,13 @@ public class DebugMenu : MonoBehaviour
     // a small text in the corner while a cheat is on, so a strange test is never a mystery
     private void DrawReminder()
     {
+        if (_view.UIHidden) return;   // a clean picture
+
         string on = (RespawnManager.DebugCantDie ? "CAN'T DIE   " : "")
                   + (DebugPlayerTools.IsFlying ? "FLYING (Jump = drop)   " : "")
-                  + (s_ignoreLevelRules ? "ALL OWNED POWERS WORK" : "");
+                  + (s_ignoreLevelRules ? "ALL OWNED POWERS WORK   " : "")
+                  + (_view.Frozen ? "FROZEN (" + DebugKeys.NextFrame + " = next frame)   " : _view.Speed < 1f ? "SPEED " + Mathf.RoundToInt(_view.Speed * 100f) + " %   " : "")
+                  + (LevelManager.DebugCheated ? "TIME AND CHIPS NOT SAVED" : "");
         if (on.Length == 0) return;
         _title.Draw(new Rect(12f, Screen.height - 34f, 900f, 28f), on, false, false, false, false);
     }
@@ -322,13 +334,26 @@ public class DebugMenu : MonoBehaviour
         y += Line;
         Button("hDie", right, y, 622f, "Can't die  (a fall = back to the last solid ground)", RespawnManager.DebugCantDie, ToggleCantDie);
         y += Line;
-        Button("hFly", right, y, 622f, "Fly through walls  (F10)", DebugPlayerTools.IsFlying, ToggleFly);
+        Button("hFly", right, y, 622f, "Fly through walls  (" + DebugKeys.Fly + ")", DebugPlayerTools.IsFlying, ToggleFly);
         y += Line;
         Button("hFps", right, y, 622f, "FPS and speed text  (F3)", _overlay != null && _overlay.Visible, ToggleOverlay);
         y += Line + 18f;
         Label(right, y, "Flying: stick or arrows = move, Shift or right trigger = fast, Jump = drop.");
         y += Line;
         Label(right, y, "In the hub: E = up, Q = down.");
+
+        y = top + Line * 6f + 18f;
+        Title(x, y, "SEE BETTER");
+        y += Line;
+        Button("vHit", x, y, 300f, "Hitboxes  (" + DebugKeys.Hitboxes + ")", _view.Hitboxes, _view.ToggleHitboxes);
+        Button("vUI", x + 310f, y, 300f, "Hide the UI  (" + DebugKeys.HideUI + ")", _view.UIHidden, _view.ToggleUI);
+        y += Line;
+        Button("vSlow", x, y, 300f, "Speed " + Mathf.RoundToInt(_view.Speed * 100f) + " %  (" + DebugKeys.SlowMotion + ")", _view.Speed < 1f, _view.NextSpeed);
+        Button("vFreeze", x + 310f, y, 300f, "Freeze  (" + DebugKeys.Freeze + "),  next frame  (" + DebugKeys.NextFrame + ")", _view.Frozen, FreezeFromMenu);
+        y += Line;
+        Label(x, y, "Hitboxes: red = kills, green = solid, yellow = trigger, blue = the ball.");
+        y += Line + 18f;
+        Button("sAll", x, y, 610f, "Own every skin  (not saved, the shop and the menu show them all)", SkinCatalog.DebugOwnAll, ToggleSkins);
     }
 
     // ---------------- LEVEL ----------------
@@ -362,7 +387,7 @@ public class DebugMenu : MonoBehaviour
         if (shown == 0) Label(x, y, "None here. Remember a place, or put a DebugRespawnPoint in the level.");
 
         y = top;
-        Title(right, y, "FINISH NOW  (real end card, it is saved)");
+        Title(right, y, "FINISH NOW  (real end card, nothing saved)");
         y += Line;
         for (int i = 0; i <= 3; i++)
         {
@@ -669,6 +694,7 @@ public class DebugMenu : MonoBehaviour
     {
         s_ignoreLevelRules = !s_ignoreLevelRules;
         ApplyLevelRules();
+        if (s_ignoreLevelRules) LevelManager.DebugCheated = true;
         _message = s_ignoreLevelRules ? "The powers you own work in every level." : "Each level decides again which powers work.";
     }
 
@@ -690,8 +716,9 @@ public class DebugMenu : MonoBehaviour
     private void ToggleCantDie()
     {
         RespawnManager.DebugCantDie = !RespawnManager.DebugCantDie;
+        if (RespawnManager.DebugCantDie) LevelManager.DebugCheated = true;
         _message = RespawnManager.DebugCantDie
-            ? "Nothing kills you. A fall brings you back to the last solid ground. Best times still count!"
+            ? "Nothing kills you. A fall brings you back to the last solid ground. Times and chips are not saved."
             : "You can die again.";
     }
 
@@ -704,6 +731,23 @@ public class DebugMenu : MonoBehaviour
         }
         if (DebugPlayerTools.IsFlying) Close();
         else _message = "The ball is dropped.";
+    }
+
+    private static bool CheatsOn => RespawnManager.DebugCantDie || s_ignoreLevelRules;
+
+    // the menu itself stops the time: the freeze starts when it closes
+    private void FreezeFromMenu()
+    {
+        bool on = !_view.Frozen;
+        Close();
+        _view.SetFrozen(on);
+    }
+
+    private void ToggleSkins()
+    {
+        SkinCatalog.DebugOwnAll = !SkinCatalog.DebugOwnAll;
+        _message = SkinCatalog.DebugOwnAll ? "Every skin can be worn. Open the shop or the menu again to see them."
+                                           : "You own only what you bought. Open the shop or the menu again.";
     }
 
     private void ToggleOverlay()
@@ -730,6 +774,7 @@ public class DebugMenu : MonoBehaviour
 
         if (DebugPlayerTools.IsFlying) _tools.ToggleFly();
         if (LevelManager.Instance != null) place.z = _player.transform.position.z;
+        LevelManager.DebugCheated = true;   // this run is not ranked any more
         _player.Respawn(place, _player.transform.rotation, _player.CurrentPower, true);
         Close();
     }

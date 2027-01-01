@@ -116,6 +116,16 @@ public class LevelManager : MonoBehaviour, IResettable
     // Diamonds and atoms save themselves one frame later.
     public static event System.Action<LevelManager> LevelFinished;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // The Debug Menu (F1): a cheat was used since this scene was loaded
+    public static bool DebugCheated { get; set; }
+
+    // false = a cheat was used: no time, no chips, no trial and no race record is saved
+    public static bool MaySaveRecords => !DebugCheated;
+#else
+    public static bool MaySaveRecords => true;
+#endif
+
     // ------------------------------------------------------------------
     // PRIVATE VARIABLES
     // ------------------------------------------------------------------
@@ -276,8 +286,11 @@ public class LevelManager : MonoBehaviour, IResettable
 
         if (IsNewBest)
         {
-            SaveFile.SetFloat(BestTimeKey, LevelTime);
-            SaveFile.Save();
+            if (MaySaveRecords)
+            {
+                SaveFile.SetFloat(BestTimeKey, LevelTime);
+                SaveFile.Save();
+            }
             BestTime = LevelTime;
         }
         else
@@ -295,8 +308,11 @@ public class LevelManager : MonoBehaviour, IResettable
 
             if (IsNewStarRecord)
             {
-                SaveFile.SetInt(starsKey, Stars);
-                SaveFile.Save();
+                if (MaySaveRecords)
+                {
+                    SaveFile.SetInt(starsKey, Stars);
+                    SaveFile.Save();
+                }
                 SavedStars = Stars;
             }
             else
@@ -318,11 +334,12 @@ public class LevelManager : MonoBehaviour, IResettable
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     // The Debug Menu (F1) > Finish now: the level ends at once, with the time that gives this many chips (0 to 3).
-    // It is a real finish: the end card opens, the time and the chips are saved.
+    // The end card opens as after a real finish, but this time and these chips are not saved.
     public bool DebugFinish(int chips)
     {
         if (IsFinished || Player == null || Player.CurrentState == CharacterState.Dead) return false;
 
+        DebugCheated = true;
         LevelTime = chips >= 3 ? ThreeStarTime : chips == 2 ? TwoStarTime : chips == 1 ? OneStarTime : OneStarTime + 1f;
         return CompleteLevel();
     }

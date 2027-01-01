@@ -7,15 +7,14 @@ using UnityEngine.SceneManagement;
 
 // DebugPlayerTools: the two cheats of the Debug Menu (F1) that move the ball.
 //
-//   FLY (F10)     the ball goes through everything and nothing can touch it. Stick or arrows = move, Shift or right trigger = fast.
-//                 Jump or F10 = drop it here. In the hub: E = up, Q = down.
+//   FLY (G)       the ball goes through everything and nothing can touch it. Stick or arrows = move, Shift or right trigger = fast.
+//                 Jump or G = drop it here. In the hub: E = up, Q = down.
 //   SAFE GROUND   with Can't die on, a fall brings the ball back to the last solid ground it stood on. No death, nothing in the level restarts.
 //
 // Nothing to place: DebugMenu adds it to itself. Editor and Development Builds only, empty in a final build.
 public class DebugPlayerTools : MonoBehaviour
 {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    private const Key FlyKey = Key.F10;
     private const float FlySpeed = 16f;
     private const float FastFactor = 3f;
 
@@ -69,7 +68,7 @@ public class DebugPlayerTools : MonoBehaviour
         if (_player == null || _motor == null) return;
 
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard[FlyKey].wasPressedThisFrame && Time.timeScale > 0f) ToggleFly();
+        if (keyboard != null && keyboard[DebugKeys.Fly].wasPressedThisFrame && Time.timeScale > 0f && !DebugMenu.IsOpen) ToggleFly();
 
         if (Time.timeScale == 0f) return;
         if (IsFlying) Fly(keyboard);
@@ -87,6 +86,7 @@ public class DebugPlayerTools : MonoBehaviour
         if (_player.CurrentState == CharacterState.Dead || _player.CurrentState == CharacterState.Finished) return false;
 
         IsFlying = true;
+        LevelManager.DebugCheated = true;   // this run is not ranked any more
         RespawnManager.DebugUntouchable = true;
 
         // the motor stops moving the ball, and without its collider it touches nothing (no hazard, no portal, no pickup)

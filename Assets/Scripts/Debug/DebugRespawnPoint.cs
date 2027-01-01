@@ -70,7 +70,10 @@ public class DebugRespawnPoint : MonoBehaviour
         if (k == null || HotKey == Key.None) return;
 
         if (k[HotKey].wasPressedThisFrame)
+        {
+            LevelManager.DebugCheated = true;   // this run is not ranked any more
             Player.Respawn(transform.position, transform.rotation, Player.CurrentPower);
+        }
     }
 #endif
 

@@ -53,6 +53,7 @@ public static class TrialRun
     public static bool IsRanked(LevelManager level)
     {
         if (level == null || !level.EnableStars) return false;
+        if (!LevelManager.MaySaveRecords) return false;   // a cheat of the Debug Menu was used
         return LevelLoadout.Instance == null || !LevelLoadout.Instance.IsFreeMode;
     }
 

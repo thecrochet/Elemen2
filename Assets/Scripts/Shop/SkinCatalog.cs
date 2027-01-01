@@ -88,8 +88,16 @@ public class SkinCatalog : ScriptableObject
 
     // Secret skins are never saved: they are read from the progress of their level.
     // So they need no code in the portals, and they follow the save file by themselves.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // The Debug Menu (F1) > Own every skin: nothing is saved, switch it off and you own what you bought
+    public static bool DebugOwnAll { get; set; }
+#endif
+
     public bool IsOwned(int index)
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (DebugOwnAll && index >= 0 && index < Count) return true;
+#endif
         if (index == 0) return true;
 
         Skin skin = Skins[index];
