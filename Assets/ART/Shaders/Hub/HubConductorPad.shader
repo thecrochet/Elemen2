@@ -10,6 +10,7 @@ Shader "Elemento/Hub/HubConductorPad"
         _IdleLight ("Brightness When Dead", Range(0, 1)) = 0.22
         _IdlePulse ("Pulses Per Second When Dead", Range(0, 2)) = 0.4
         _Charge ("Charge (0 to 1, set by HubConductor)", Range(0, 1)) = 0
+        _Glitch ("Glitch While Waiting (0 to 1, set by HubConductor)", Range(0, 1)) = 0
         [Toggle] _Arrow ("Draw A Down Arrow Instead (the pins of the Air hatch)", Float) = 0
     }
 
@@ -35,6 +36,7 @@ Shader "Elemento/Hub/HubConductorPad"
                 float _IdleLight;
                 float _IdlePulse;
                 float _Charge;
+                float _Glitch;
                 float _Arrow;
             CBUFFER_END
 
@@ -56,9 +58,25 @@ Shader "Elemento/Hub/HubConductorPad"
                 return 1.0 - smoothstep(halfWidth - aa, halfWidth + aa, abs(dist));
             }
 
+            float Hash(float2 p)
+            {
+                p = frac(p * float2(123.34, 456.21));
+                p += dot(p, p + 45.32);
+                return frac(p.x * p.y);
+            }
+
             half4 frag(Varyings IN) : SV_Target
             {
                 float2 p = IN.uv * 2.0 - 1.0;   // -1 to 1 on the pad
+
+                // waiting: the drawing breaks. Bands of it slide sideways for an instant, a few cells light up.
+                float2 whole = p;
+                float beat = floor(_Time.y * 12.0);
+                float gate = step(0.45, Hash(float2(floor(_Time.y * 5.0), 3.7))) * _Glitch;   // broken about half of the time
+                float band = floor(p.y * 5.0 + Hash(float2(beat, 1.3)) * 2.0);
+                float hit = step(0.55, Hash(float2(band, beat))) * gate;
+                if (_Arrow < 0.5) p.x += (Hash(float2(band + 9.0, beat)) - 0.5) * 0.7 * hit;
+
                 float r = length(p);
                 float charged = step(0.001, _Charge);
 
@@ -94,7 +112,13 @@ Shader "Elemento/Hub/HubConductorPad"
                 // charged: the plate itself glows a little
                 light += charged * 0.12 * saturate(1.0 - r);
 
-                return half4(_Color.rgb * light * lerp(_IdleLight, 1.0, charged), 1);
+                float3 col = _Color.rgb * light * lerp(_IdleLight * (1.0 + _Glitch * (0.5 + 1.5 * gate)), 1.0, charged);
+
+                // the broken cells and bands are electric blue-white, like the arcs
+                float cell = step(0.92, Hash(floor(whole * 8.0) + beat * 0.37)) * step(max(abs(whole.x), abs(whole.y)), 0.95);
+                col += float3(0.5, 1.1, 1.5) * (cell * 0.7 + light * hit * 0.6) * gate;
+
+                return half4(col, 1);
             }
             ENDHLSL
         }

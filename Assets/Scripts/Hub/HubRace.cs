@@ -72,7 +72,7 @@ public class HubRace : MonoBehaviour
     [Tooltip("The result card ignores the buttons this long, so the last jump does not choose RETRY.")]
     [Min(0f)] public float ResultInputDelay = 0.35f;
     [Tooltip("The pitch of the sound goes up by this for each charge taken (0.02 = 60 % higher at the last one).")]
-    [FormerlySerializedAs("MiniAtomPitch")] [Range(0f, 0.05f)] public float ChargePitch = 0.02f;
+    [FormerlySerializedAs("MiniAtomPitch")][Range(0f, 0.05f)] public float ChargePitch = 0.02f;
 
     [Header("The big spark, and the ring that is born")]
     [Tooltip("Width of the big spark, in units (the ball is 1).")]
@@ -160,7 +160,7 @@ public class HubRace : MonoBehaviour
     [Tooltip("Seconds for a light to leave an atom, and to come up on the next one.")]
     [Min(0.02f)] public float LightFade = 0.3f;
     [Tooltip("The light of the big spark, once it is there.")]
-    [FormerlySerializedAs("RealAtomLightRadius")] [Min(1f)] public float SparkLightRadius = 16f;
+    [FormerlySerializedAs("RealAtomLightRadius")][Min(1f)] public float SparkLightRadius = 16f;
 
     [Header("The guide (0 to 1)")]
     [Tooltip("The next 3 missing atoms after the last one taken.")]
@@ -169,6 +169,22 @@ public class HubRace : MonoBehaviour
     [Range(0f, 1f)] public float OtherLight = 0.05f;
     [Tooltip("Seconds to go from one light to the other.")]
     [Min(0.02f)] public float PathFade = 0.35f;
+
+    [Header("The guide: short, and more and more nervous")]
+    [Tooltip("The line is only drawn this close to the ball (units), plus a short piece in front of the next charge. 0 = the whole line, as before.")]
+    [Min(0f)] public float GuideLength = 16f;
+    [Tooltip("The same when there is almost no time left.")]
+    [Min(0f)] public float GuideLengthLate = 9f;
+    [Tooltip("Seconds left on the clock: the color starts to change at X and is completely red at Y.")]
+    public Vector2 GuideHurry = new Vector2(30f, 10f);
+    [Tooltip("Color with a lot of time left.")]
+    [ColorUsage(false, true)] public Color GuideCalm = new Color(2.2f, 1.6f, 0.25f);
+    [Tooltip("Color when there is almost no time left.")]
+    [ColorUsage(false, true)] public Color GuideLate = new Color(3f, 0.14f, 0.08f);
+    [Tooltip("The pulses run this much faster when it is red (units per second, added to the speed of the material).")]
+    [Min(0f)] public float GuideLateSpeed = 20f;
+    [Tooltip("Last 10 seconds: the line beats with the tick of the clock. 0 = no beat. Off when Flashes is OFF in the Options.")]
+    [Range(0f, 3f)] public float GuideBeat = 1.2f;
 
     public RaceState State { get; private set; } = RaceState.Off;
     public float TimeLeft { get; private set; }
@@ -291,6 +307,8 @@ public class HubRace : MonoBehaviour
     private HubSocketGlow[] _glows = new HubSocketGlow[0];
     private IResettable[] _extras = new IResettable[0];
     private float _nextLights;
+    private float _guideShut;     // 0 = the whole line (the arrival), 1 = only the short piece
+    private float _guideRun;      // how far the pulses have run more than usual
     private int _lastTaken;       // the trail starts again from this atom, -1 = none yet
     private int _tick;            // the last second that ticked
     private bool _lookOn;
@@ -304,6 +322,9 @@ public class HubRace : MonoBehaviour
     private static readonly int RingsId = Shader.PropertyToID("_HubRacePull");
     private static readonly int BorderId = Shader.PropertyToID("_HubRaceBorder");
     private static readonly int ClockId = Shader.PropertyToID("_HubRaceClock");
+    private static readonly int GuideId = Shader.PropertyToID("_HubRaceGuide");
+    private static readonly int GuideNextId = Shader.PropertyToID("_HubRaceGuideNext");
+    private static readonly int GuideColorId = Shader.PropertyToID("_HubRaceGuideColor");
     private static readonly int LightId = Shader.PropertyToID("_Light");
     private static readonly int LightOneId = Shader.PropertyToID("_LightOne");   // the same, for GPU instancing
 
@@ -316,6 +337,7 @@ public class HubRace : MonoBehaviour
         Instance = null;
         s_quitting = false;
         s_arrived.Clear();
+        GuideOff();
         PictureLightsOff();   // shader globals survive "Enter Play Mode without domain reload"
         Application.quitting -= OnQuitting;
         Application.quitting += OnQuitting;
@@ -630,7 +652,7 @@ public class HubRace : MonoBehaviour
 
         OpenCard(Card.Offer, "", new[] { "TIME LIMIT", "RING", "BEST TIME" },
             new[] { LevelProgress.FormatTime(_data.TimeLimit), RingWord(), BestWord() }, portal.Sealed ? BreachOptions : OfferOptions,
-            portal.Sealed ? "BREACH" : "SEAL", "CANCEL");
+            portal.Sealed ? "ENTER / A = BREACH      ESC / B = CANCEL" : "ENTER / A = SEAL      ESC / B = CANCEL");
     }
 
     private bool CanOpen()
@@ -682,6 +704,7 @@ public class HubRace : MonoBehaviour
         _newBest = false;
         _lastTaken = -1;
         _tick = 0;
+        _guideRun = 0f;
 
         for (int i = 0; i < _taken.Length; i++)
         {
@@ -897,22 +920,23 @@ public class HubRace : MonoBehaviour
     {
         OpenCard(Card.Pause, "PAUSED", new[] { "TIME LEFT", "CHARGES", "BEST TIME" },
             new[] { LevelProgress.FormatTime(TimeLeft), Taken + " / " + _taken.Length, BestWord() }, PauseOptions,
-            "SELECT", "RESUME");
+            "ENTER / A = SELECT      ESC / B = RESUME");
     }
 
     private void OpenResult()
     {
+        const string keys = "ENTER / A = SELECT      ESC / B = LEAVE";
         if (State == RaceState.Won)
             OpenCard(Card.Result, "RING ONLINE", new[] { "TIME", "BEST TIME", "RING" },
                 new[] { LevelProgress.FormatTime(_data.TimeLimit - TimeLeft), BestWord() + (_newBest ? "   <size=60%>NEW BEST</size>" : ""), RingWord() },
-                ResultOptions, "SELECT", "LEAVE");
+                ResultOptions, keys);
         else
             OpenCard(Card.Result, "TIME OUT", new[] { "CHARGES", "BEST TIME", "RING" },
-                new[] { Taken + " / " + _taken.Length, BestWord(), RingWord() }, ResultOptions, "SELECT", "LEAVE");
+                new[] { Taken + " / " + _taken.Length, BestWord(), RingWord() }, ResultOptions, keys);
         _cardInputAt = Time.unscaledTime + ResultInputDelay;
     }
 
-    private void OpenCard(Card card, string header, string[] labels, string[] values, string[] options, string confirm, string back)
+    private void OpenCard(Card card, string header, string[] labels, string[] values, string[] options, string keys)
     {
         _card = card;
         _options = options;
@@ -922,7 +946,7 @@ public class HubRace : MonoBehaviour
         _cardInputAt = 0f;
         _frozen = true;
         Time.timeScale = 0f;
-        Hud.Card.Show("RACE // " + (_data.World != null ? _data.World.Title : _data.Id), _data.RaceName, header, labels, values, _data.HasBest, options, confirm, back);
+        Hud.Card.Show("RACE // " + (_data.World != null ? _data.World.Title : _data.Id), _data.RaceName, header, labels, values, _data.HasBest, options, keys);
         Sfx.Play(SfxType.MenuOpen);
     }
 
@@ -1722,12 +1746,14 @@ public class HubRace : MonoBehaviour
         }
         for (int i = 0; i < PathSize; i++) _pathLight[i] = _miniLight[i] = -1f;   // all of them are sent on the first frame
         _nextLights = 0f;
+        _guideShut = _guideRun = 0f;
     }
 
     private void LookOff()
     {
         if (!_lookOn) return;
         _lookOn = false;
+        GuideOff();
         foreach (HubSocketGlow glow in _glows)
             if (glow != null) glow.InRace = false;
         if (HubLightDirector.Instance != null) HubLightDirector.Instance.SetRace(false);
@@ -1766,6 +1792,7 @@ public class HubRace : MonoBehaviour
         Shader.SetGlobalVector(ClockId, new Vector4(_clock, GameSettings.Flashes ? 0f : 1f, 0f, 0f));
         Shader.SetGlobalVector(BallId, Player.BallCenterPosition);
         UpdatePath(dt);
+        UpdateGuide(dt);
         UpdateMinis(dt);
         if (Time.timeScale > 0f || State == RaceState.Shot) UpdateFloorLights(dt);
     }
@@ -1781,6 +1808,35 @@ public class HubRace : MonoBehaviour
             _pathLight[i] = _pathLight[i] < 0f ? _pathTarget[i] : Mathf.MoveTowards(_pathLight[i], _pathTarget[i], dt / PathFade);
         }
         if (changed) Shader.SetGlobalFloatArray(PathId, _pathLight);
+    }
+
+    // The guide is short (around the ball, and in front of the next charge), and it goes from yellow to red with the clock.
+    private void UpdateGuide(float dt)
+    {
+        float hurry = Mathf.InverseLerp(GuideHurry.x, GuideHurry.y, TimeLeft);   // 0 = calm, 1 = red
+
+        // the wave of the arrival shows the whole trail once, then it closes on the ball
+        _guideShut = State == RaceState.Arrive ? 0f : Mathf.MoveTowards(_guideShut, 1f, dt / 0.8f);
+        const float whole = 160f;
+        float length = Mathf.Max(Mathf.Lerp(GuideLength, GuideLengthLate, hurry), 1f);
+        length = GuideLength <= 0f ? 10000f : whole * Mathf.Pow(length / whole, _guideShut);
+
+        if (State == RaceState.Running) _guideRun += GuideLateSpeed * hurry * dt;
+
+        float light = 1f + 0.4f * hurry;
+        if (State == RaceState.Running && TimeLeft < 10f && GameSettings.Flashes)
+            light += GuideBeat * Mathf.Exp(-5f * (1f - Mathf.Repeat(TimeLeft, 1f)));   // a new second = a new beat, then it fades
+
+        Vector3 next = _next[0] >= 0 ? _data.AtomPosition(_next[0]) : Player.BallCenterPosition;
+        Color color = Color.Lerp(GuideCalm, GuideLate, hurry);
+        Shader.SetGlobalVector(GuideId, new Vector4(length, _guideRun, light, 1f));
+        Shader.SetGlobalVector(GuideNextId, next);
+        Shader.SetGlobalVector(GuideColorId, new Vector4(color.r, color.g, color.b, 1f));
+    }
+
+    private static void GuideOff()
+    {
+        Shader.SetGlobalVector(GuideId, Vector4.zero);
     }
 
     private void UpdateMinis(float dt)

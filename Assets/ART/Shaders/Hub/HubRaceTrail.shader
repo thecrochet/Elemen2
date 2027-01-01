@@ -79,6 +79,11 @@ Shader "Elemento/Hub/HubRaceTrail"
             float4 _HubRaceWave;       // the arrival: x = how far the wave is, y = light of its front, z = light of the trail behind it, w = 1: on (the trail waits for the wave)
             float4 _HubRacePull;       // the arrival: x = how far the closing rings are, y = their light, z = how wide
 
+            float4 _HubRaceBall;       // xyz = the middle of the ball
+            float4 _HubRaceGuide;      // the line and the arrows: x = drawn this close to the ball, y = extra distance of the pulses, z = light, w = 1: on (a race runs)
+            float4 _HubRaceGuideNext;  // xyz = the next charge
+            float4 _HubRaceGuideColor; // rgb = yellow to red with the clock
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -92,6 +97,7 @@ Shader "Elemento/Hub/HubRaceTrail"
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
                 float2 look       : TEXCOORD1;   // x = what it draws, y = light
+                float3 positionWS : TEXCOORD2;
             };
 
             // where a comet is (t = 0 at its mini atom, 1 at the middle)
@@ -161,7 +167,8 @@ Shader "Elemento/Hub/HubRaceTrail"
                 side /= max(length(side), 1e-4);
 
                 Varyings OUT;
-                OUT.positionCS = TransformWorldToHClip(p + side * IN.uv.y * width);
+                OUT.positionWS = p + side * IN.uv.y * width;
+                OUT.positionCS = TransformWorldToHClip(OUT.positionWS);
                 OUT.uv = IN.uv;
                 if (kind < 1.5) light *= smoothstep(2.5, 8.0, cameraDist);   // the trail never covers the view when it is against the camera
                 OUT.look = float2(kind, light);
@@ -173,7 +180,20 @@ Shader "Elemento/Hub/HubRaceTrail"
                 float kind = IN.look.x;
                 float away = abs(IN.uv.y);
                 float aa = max(fwidth(IN.uv.y), 0.001);
-                float3 hot = lerp(_Color.rgb, max(_Color.r, max(_Color.g, _Color.b)).xxx, _WhiteHot);
+                float3 tint = _Color.rgb;
+                float shown = 1.0;
+                float run0 = 0.0;
+                if (kind < 1.5 && _HubRaceGuide.w > 0.5)
+                {
+                    // a race runs: only a piece around the ball, and a shorter one in front of the next charge
+                    tint = _HubRaceGuideColor.rgb;
+                    run0 = _HubRaceGuide.y;
+                    float reach = _HubRaceGuide.x;
+                    float atBall = 1.0 - smoothstep(reach * 0.55, reach, distance(IN.positionWS, _HubRaceBall.xyz));
+                    float atNext = 1.0 - smoothstep(reach * 0.25, reach * 0.5, distance(IN.positionWS, _HubRaceGuideNext.xyz));
+                    shown = max(atBall, atNext) * _HubRaceGuide.z;
+                }
+                float3 hot = lerp(tint, max(tint.r, max(tint.g, tint.b)).xxx, _WhiteHot);
 
                 float core = 1.0 - smoothstep(_Core - aa, _Core + aa, away);
                 float glow = (1.0 - away) * (1.0 - away) * _Glow;
@@ -181,9 +201,9 @@ Shader "Elemento/Hub/HubRaceTrail"
 
                 if (kind < 0.5)
                 {
-                    float run = frac((IN.uv.x - _Time.y * _PulseSpeed) / max(_PulseSpacing, 0.1));
+                    float run = frac((IN.uv.x - _Time.y * _PulseSpeed - run0) / max(_PulseSpacing, 0.1));
                     float pulse = 0.6 + run * run * run * run * _PulseStrength;
-                    col = (hot * core + _Color.rgb * glow) * pulse;
+                    col = (hot * core + tint * glow) * pulse;
                 }
                 else if (kind < 1.5)
                 {
@@ -218,7 +238,7 @@ Shader "Elemento/Hub/HubRaceTrail"
                     col = (hot * core * 1.5 + _Color.rgb * glow) * IN.uv.x * IN.uv.x * smoothstep(1.0, 0.9, IN.uv.x);
                 }
 
-                return half4(col * IN.look.y, 1);
+                return half4(col * IN.look.y * shown, 1);
             }
             ENDHLSL
         }

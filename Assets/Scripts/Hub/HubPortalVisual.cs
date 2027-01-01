@@ -2,7 +2,8 @@ using UnityEngine;
 
 // The LOOK of a hub portal (the glowing surface). Put it on the visual only, never on the trigger.
 //
-// - Turns softly toward the camera around the portal's OWN up axis (its parent), so it also works upside down.
+// - Turns toward the camera around the portal's OWN up axis (its parent), so it also works upside down.
+//   All Around on: it always shows the same face, all the way around, and never flips.
 // - Ignite(): fades from sleeping to full, with a short overshoot. HubPortal starts it when its lock opens during play.
 // - Wakes up a little when the ball comes near (brighter, and the fan spins faster).
 // Sends _Opacity (and _Phase for the fan) through a MaterialPropertyBlock: the shared material is never changed.
@@ -17,10 +18,16 @@ public class HubPortalVisual : MonoBehaviour
     [Tooltip("Off for a sphere (the Aether ball): it never needs to face the camera.")]
     public bool FaceCamera = true;
 
-    [Tooltip("Degrees it may turn each way from the portal's facing.")]
+    [Tooltip("On = it follows the camera all the way around (no flip when you walk to its side). Off = the old way: Max Turn, then it flips to its back.")]
+    public bool AllAround = true;
+
+    [Tooltip("All Around only. How fast it follows (bigger = faster). 0 = always exactly in front of the camera, never seen from the side.")]
+    [Min(0f)] public float AroundSmoothing = 0f;
+
+    [Tooltip("Only when All Around is off. Degrees it may turn each way from the portal's facing.")]
     [Range(0f, 90f)] public float MaxTurn = 60f;
 
-    [Tooltip("How fast it follows the camera (bigger = faster). 0 = jumps at once.")]
+    [Tooltip("Only when All Around is off. How fast it follows the camera (bigger = faster). 0 = jumps at once.")]
     [Min(0f)] public float TurnSmoothing = 4f;
 
     [Header("Opacity")]
@@ -205,7 +212,8 @@ public class HubPortalVisual : MonoBehaviour
         if (FaceCamera)
         {
             float target = TargetTurn();
-            _turn = TurnSmoothing > 0f ? Mathf.LerpAngle(_turn, target, 1f - Mathf.Exp(-TurnSmoothing * dt)) : target;
+            float smoothing = AllAround ? AroundSmoothing : TurnSmoothing;
+            _turn = smoothing > 0f ? Mathf.LerpAngle(_turn, target, 1f - Mathf.Exp(-smoothing * dt)) : target;
         }
 
         if (OwnSpin != 0f)
@@ -216,7 +224,7 @@ public class HubPortalVisual : MonoBehaviour
                                       * Quaternion.AngleAxis(_spin, Vector3.up);
     }
 
-    // degrees around the parent's up axis that point the surface at the camera, inside MaxTurn
+    // degrees around the parent's up axis that point the surface at the camera (inside Max Turn when All Around is off)
     private float TargetTurn()
     {
         if (!FaceCamera || ViewCamera == null) return 0f;
@@ -232,6 +240,8 @@ public class HubPortalVisual : MonoBehaviour
         float cameraAngle = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
 
         float delta = Mathf.DeltaAngle(restAngle, cameraAngle);
+        if (AllAround) return delta;
+
         // the surface is drawn on both sides: from behind, face the other way instead of turning around
         if (delta > 90f) delta -= 180f;
         else if (delta < -90f) delta += 180f;

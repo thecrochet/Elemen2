@@ -196,6 +196,7 @@ public class RespawnManager : MonoBehaviour
 
         // SAVE: where to come back, which power we have, and the state of every object
         _spawnPosition = checkpoint.Position;
+        if (checkpoint.TurnBall) _spawnRotation = checkpoint.Facing;   // hub: levels keep the direction of the spawn
         _checkpointPower = Player.CurrentPower;
 
         for (int i = 0; i < _resettables.Count; i++)

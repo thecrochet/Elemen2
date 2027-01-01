@@ -28,6 +28,9 @@ Shader "Elemento/Portal/FireCore"
         _FlameScale ("Flame Detail", Range(1, 20)) = 7
         _FlameSpeed ("Flame Speed (outward)", Float) = 1.6
 
+        [Header(Floor)]
+        _Floor ("Distance To The Floor (from the center, ring radius is 0.5). 0 = no floor", Range(0, 1.25)) = 0
+
         [Header(Swirl)]
         [IntRange] _SwirlArms ("Swirl Streaks", Range(2, 24)) = 14
         _Twist ("Swirl Twist", Range(0, 6)) = 2.5
@@ -75,6 +78,7 @@ Shader "Elemento/Portal/FireCore"
                 float _FlameReach;
                 float _FlameScale;
                 float _FlameSpeed;
+                float _Floor;
                 float _SwirlArms;
                 float _Twist;
                 float _SwirlSpeed;
@@ -167,7 +171,16 @@ Shader "Elemento/Portal/FireCore"
                 // ---------------- 6) FLAME TONGUES (outward from the ring) ----------------
                 float outward = max(d + 0.02, 0.0);
                 float n = LoopFbm(float2(turns * _FlameCount, outward * _FlameScale - t * _FlameSpeed), _FlameCount);
-                float height = outward / max(_FlameReach, 0.01);
+                // a floor under the portal: the tongues get shorter toward it, so it never cuts them in a straight line
+                float reach = _FlameReach;
+                float overFloor = 1.0;
+                if (_Floor > 0.001)
+                {
+                    float down = max(-p.y / max(r, 0.001), 0.01);
+                    reach = min(reach, max(_Floor / down - _Radius, 0.03));
+                    overFloor = smoothstep(0.0, 0.1, p.y + _Floor);
+                }
+                float height = outward / max(reach, 0.01);
                 float flame = saturate((n - height * 1.1 - 0.12) * 3.0) * saturate((d + 0.03) / 0.03);   // only outside the ring
                 float3 flameColor = lerp(_DiskColor.rgb, _FlameColor.rgb, saturate(flame * 1.5));
                 flameColor = lerp(flameColor, _CoreColor.rgb, saturate(flame * flame * 1.2 - 0.3));
@@ -182,7 +195,7 @@ Shader "Elemento/Portal/FireCore"
                 // ---------------- OUTPUT ----------------
                 // fade before the border of the Quad, so no square edge ever shows
                 float edge = 1.0 - smoothstep(1.0, 1.24, max(abs(p.x), abs(p.y)));
-                res.rgb *= edge * _Intensity;
+                res.rgb *= edge * overFloor * _Intensity;
                 res.a = 0.0;   // pure light: added on top, nothing behind is hidden
 
                 return res * _Opacity;
