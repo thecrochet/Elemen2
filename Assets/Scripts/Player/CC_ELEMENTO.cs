@@ -626,7 +626,11 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (Elemento.TrailerTools.TrailerReplayManager.IsReplaying) return;
 #endif
 
-        if (JumpAction.action.WasPressedThisFrame())
+        // the press that confirmed an Aether rewind is not a jump: wait until the button is let go once
+        if (_ignoreJumpPress && !JumpAction.action.IsPressed())
+            _ignoreJumpPress = false;
+
+        if (!_ignoreJumpPress && JumpAction.action.WasPressedThisFrame())
             _jumpBufferTimer = JumpBufferTime;
         else
             _jumpBufferTimer -= Time.deltaTime;
@@ -2508,8 +2512,22 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
             case PowerUpType.Air: return _extraAirJumps > 0;
             case PowerUpType.Water: return _extraFlips > 0;
             case PowerUpType.Earth: return _aftershockTimer > 0f;
+            case PowerUpType.Aether: return AetherCharges > 0;
         }
         return false;
+    }
+
+    // AETHER (Temporal Reflux): how many rewinds the ball holds. Only AetherRewind changes it;
+    // it is here so the orbiting dot works like the other ones.
+    public int AetherCharges { get; private set; }
+
+    public void SetAetherCharges(int charges)
+    {
+        int before = AetherCharges;
+        AetherCharges = Mathf.Max(charges, 0);
+
+        if (AetherCharges > before) RaiseHeldOrb(PowerUpType.Aether, HeldOrbChange.Gained);
+        else if (AetherCharges == 0 && before > 0) RaiseHeldOrb(PowerUpType.Aether, HeldOrbChange.Cleared);   // the game is frozen: no flight into the ball
     }
 
     // Air and Water extras end on a landing (and Fire on the normal landing check): the dots ghost out
@@ -3235,6 +3253,20 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         if (PlayerCamera != null)
             PlayerCamera.OnTargetObjectWarped(transform, position - positionBefore);
 
+        // 2) 3) 4) a clean ball: default state, no movement, nothing remembered
+        ForgetEverything();
+
+        // 5) the power we had when we reached the checkpoint
+        SetPower(power);
+
+        if (quiet) return;
+        Sfx.Play(SfxType.Respawn);
+        Vfx.PlayTinted(VfxType.Respawn, BallCenter, Quaternion.identity, power);
+    }
+
+    // Used by Respawn and by the Aether rewind
+    private void ForgetEverything()
+    {
         // 2) back to the default state (this also turns the capsule back on)
         _scriptedMotion = false;
         _kinematicMotor.SetCapsuleCollisionsActivation(true);
@@ -3328,13 +3360,124 @@ public class CC_ELEMENTO : MonoBehaviour, ICharacterController
         _justFlipped = false;
         _flipCooldownTimer = 0f;
         _flipBufferTimer = 0f;
+    }
 
-        // 5) the power we had when we reached the checkpoint
-        SetPower(power);
+    // ------------------------------------------------------------------
+    // AETHER REWIND (called by AetherRewind only): a few seconds of memory, and going back to one moment of it
+    // ------------------------------------------------------------------
+    // One moment of the ball. Only the ball goes back: the gate power (CurrentPower) and the level stay as they are now.
+    public struct RewindState
+    {
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public Vector3 Velocity;
+        public Vector3 Facing;
+        public bool Grounded;
 
-        if (quiet) return;
-        Sfx.Play(SfxType.Respawn);
-        Vfx.PlayTinted(VfxType.Respawn, BallCenter, Quaternion.identity, power);
+        public bool GravityFlipped, FlippedByPad, FlipUsed;
+        public bool JumpConsumed, DoubleJumpConsumed, Bouncing;
+        public bool DashUsed, DashLeftGround;
+        public bool GlideReady, GlideSpent, GlideUnlocked;
+        public float GlideOpenTime, CoyoteTime;
+
+        public int DashCharges, ExtraAirJumps, ExtraFlips;
+        public float SuperDash, Aftershock, AftershockDuration, AftershockStrength;
+    }
+
+    private bool _ignoreJumpPress;   // the A that confirmed the rewind, until it is let go
+
+    public void CaptureRewind(ref RewindState s)
+    {
+        s.Position = _kinematicMotor.TransientPosition;
+        s.Rotation = _kinematicMotor.TransientRotation;
+        s.Velocity = _kinematicMotor.BaseVelocity;
+        s.Facing = _facing;
+        s.Grounded = _kinematicMotor.GroundingStatus.IsStableOnGround;
+
+        s.GravityFlipped = _gravityFlipped;
+        s.FlippedByPad = _flippedByPad;
+        s.FlipUsed = _flipUsed;
+
+        s.JumpConsumed = _jumpConsumed;
+        s.DoubleJumpConsumed = _doubleJumpConsumed;
+        s.Bouncing = _isBouncing;
+
+        s.DashUsed = _dashUsed && !_dashRefillPending;
+        s.DashLeftGround = _dashLeftGround;
+
+        s.GlideReady = _glideReady;
+        s.GlideSpent = _glideSpent;
+        s.GlideUnlocked = _glideUnlocked;
+        s.GlideOpenTime = _glideOpenTime;
+        s.CoyoteTime = _coyoteTimer;
+
+        s.DashCharges = _dashCharges;
+        s.ExtraAirJumps = _extraAirJumps;
+        s.ExtraFlips = _extraFlips;
+        s.SuperDash = _superDashMultiplier;
+        s.Aftershock = _aftershockTimer;
+        s.AftershockDuration = _aftershockDuration;
+        s.AftershockStrength = _aftershockStrength;
+    }
+
+    // true = the ball is out of the physics: nothing moves it but ShowRewind
+    public void HoldForRewind(bool hold)
+    {
+        if (hold) Vfx.StopLoops();
+        _kinematicMotor.enabled = !hold;
+    }
+
+    // Shows the ball at this place while the player chooses. The camera comes along.
+    public void ShowRewind(Vector3 position, Quaternion rotation)
+    {
+        Transform follow = PlayerCamera != null ? PlayerCamera.Follow : null;
+        Vector3 before = follow != null ? follow.position : Vector3.zero;
+
+        _kinematicMotor.SetPositionAndRotation(position, rotation);
+
+        if (follow != null)
+            PlayerCamera.OnTargetObjectWarped(follow, follow.position - before);
+    }
+
+    // The ball lives again from this moment, with the speed it had
+    public void RestoreRewind(in RewindState s)
+    {
+        ShowRewind(s.Position, s.Rotation);
+        HoldForRewind(false);
+        ForgetEverything();
+
+        _gravityFlipped = s.GravityFlipped;
+        _flippedByPad = s.FlippedByPad;
+        _flipUsed = s.FlipUsed;
+        _facing = s.Facing;
+
+        _jumpConsumed = s.JumpConsumed;
+        _doubleJumpConsumed = s.DoubleJumpConsumed;
+        _isBouncing = s.Bouncing;
+        _coyoteTimer = s.CoyoteTime;
+
+        _dashUsed = s.DashUsed;
+        _dashLeftGround = s.DashLeftGround;
+
+        _glideReady = s.GlideReady;
+        _glideSpent = s.GlideSpent;
+        _glideUnlocked = s.GlideUnlocked;
+        _glideOpenTime = s.GlideOpenTime;
+
+        // the extras the ball held (HeldOrbDots sees them by itself)
+        _dashCharges = s.DashCharges;
+        _extraAirJumps = s.ExtraAirJumps;
+        _extraFlips = s.ExtraFlips;
+        _superDashMultiplier = s.SuperDash;
+        _aftershockTimer = s.Aftershock;
+        _aftershockDuration = s.AftershockDuration;
+        _aftershockStrength = s.AftershockStrength;
+
+        // in the air: the motor must not glue the ball to a floor that is very near
+        if (!s.Grounded) _kinematicMotor.ForceUnground();
+
+        _kinematicMotor.BaseVelocity = s.Velocity;
+        _ignoreJumpPress = true;
     }
 
     // ------------------------------------------------------------------

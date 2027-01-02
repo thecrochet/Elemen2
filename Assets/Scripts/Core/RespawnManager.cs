@@ -14,6 +14,14 @@ public interface IResettable
     void ResetObject();
 }
 
+// What killed the ball. The shield (HelpItems) only stops a Hazard.
+public enum DeathCause
+{
+    Hazard,   // spikes, saws, fire, lasers, explosions...
+    Crush,    // squeezed by a moving block (CrushDetector)
+    Void      // fell out of the level (Kill Y, Kill Top Y)
+}
+
 // Handles death, respawn and checkpoints for the whole level. One per scene.
 //
 // Design (pillar 2): the level restarts IN PLACE. No scene reload, nothing is created or
@@ -53,6 +61,9 @@ public class RespawnManager : MonoBehaviour
     // ------------------------------------------------------------------
     public int Attempts { get; private set; }
 
+    // Called after every real respawn (start of the level or checkpoint). Not called after a "reboot" (HelpItems).
+    public event System.Action NewTry;
+
     // For the trials (TrialRun). Static: the listener lives longer than the scene.
     public static event System.Action PlayerKilled;     // a real death, counted once (never a quiet fall of the hub)
     public static event System.Action RestartPressed;   // the restart button, alive or dead
@@ -88,6 +99,7 @@ public class RespawnManager : MonoBehaviour
     private bool _quietFall;   // hub only: HubVoidFade runs this fall, it decides when the player comes back
     private float _respawnTime;
     private float _runStartTime;
+    private PowerUpType _powerAtDeath;   // only used by the "reboot" item: the run goes on with the same power
 
     // Awake runs before every Start, so the Instance is ready when the pickups register
     private void Awake()
@@ -140,6 +152,9 @@ public class RespawnManager : MonoBehaviour
         // menu open (time frozen): the restart key must not respawn the player behind it
         if (Time.timeScale == 0f) return;
 
+        // the ball is between life and death (Aether rewind): nothing else may decide for it
+        if (AetherRewind.IsOpen) return;
+
         // manual respawn = instant, even while dead
         if (RestartAction != null && RestartAction.action.WasPressedThisFrame())
         {
@@ -159,9 +174,14 @@ public class RespawnManager : MonoBehaviour
             // a quiet fall ends when HubVoidFade says so
             if (_quietFall) return;
 
-            // the short delay is over: back to the last checkpoint
+            // the short delay is over: back to the last solid ground (reboot item), or to the last checkpoint
             if (Time.time >= _respawnTime)
-                Respawn();
+            {
+                if (HelpItems.Instance != null && HelpItems.Instance.TryTakeReboot(out Vector3 ground))
+                    Reboot(ground);
+                else
+                    Respawn();
+            }
             return;
         }
 
@@ -174,7 +194,7 @@ public class RespawnManager : MonoBehaviour
 #endif
             if (HubVoidFade.Instance != null && HubVoidFade.Instance.TakeFall()) return;
 
-            KillPlayer();
+            KillPlayer(DeathCause.Void);
         }
     }
 
@@ -211,6 +231,21 @@ public class RespawnManager : MonoBehaviour
         // SAVE: where to come back, which power we have, and the state of every object
         _spawnPosition = checkpoint.Position;
         if (checkpoint.TurnBall) _spawnRotation = checkpoint.Facing;
+        _checkpointPower = Player.CurrentPower;
+
+        for (int i = 0; i < _resettables.Count; i++)
+            _resettables[i].CommitState();
+
+        return true;
+    }
+
+    // The checkpoint item (HelpItems): the same save as a checkpoint, at a place chosen by the player.
+    // A normal checkpoint reached later replaces it. false = refused (dead, or the level is complete).
+    public bool SetPlantedCheckpoint(Vector3 position)
+    {
+        if (_isDead || _locked) return false;
+
+        _spawnPosition = position;
         _checkpointPower = Player.CurrentPower;
 
         for (int i = 0; i < _resettables.Count; i++)
@@ -266,8 +301,13 @@ public class RespawnManager : MonoBehaviour
         RespawnTo(position, rotation, Player.CurrentPower, quiet);
     }
 
-    // Called by hazards (and by the fall check above)
+    // Called by hazards
     public void KillPlayer()
+    {
+        KillPlayer(DeathCause.Hazard);
+    }
+
+    public void KillPlayer(DeathCause cause)
     {
         // already dead: a second hazard touching us in the same moment must not count twice
         if (_isDead || _locked) return;
@@ -286,11 +326,19 @@ public class RespawnManager : MonoBehaviour
         }
 #endif
 
+        // the shield item takes the hit
+        if (HelpItems.Instance != null && HelpItems.Instance.BlocksDeath(cause)) return;
+
+        // AETHER (Temporal Reflux): with a charge, the death waits. AetherRewind calls KillPlayer again if the player
+        // does nothing. While the rewind is open, every other death is ignored.
+        if (AetherRewind.Instance != null && AetherRewind.Instance.TakeDeath()) return;
+
         // hub only: a hazard at the return point, while the ball was still forming. The fade ends, then a normal death.
         if (HubVoidFade.Instance != null) HubVoidFade.Instance.Cancel();
 
         _isDead = true;
         _respawnTime = Time.time + RespawnDelay;
+        _powerAtDeath = Player.CurrentPower;
 
         Player.Die();
 
@@ -303,9 +351,17 @@ public class RespawnManager : MonoBehaviour
         PlayerKilled?.Invoke();
     }
 
+    // The reboot item: only the ball comes back. The level, the clock and the attempts go on as they were.
+    private void Reboot(Vector3 position)
+    {
+        _isDead = false;
+        Player.Respawn(position, _spawnRotation, _powerAtDeath);
+    }
+
     private void Respawn(bool quiet = false)
     {
         RespawnTo(_spawnPosition, _spawnRotation, _checkpointPower, quiet);
+        if (NewTry != null) NewTry();
     }
 
     private void RespawnTo(Vector3 position, Quaternion rotation, PowerUpType power, bool quiet)

@@ -793,6 +793,7 @@ public class CabinetMenu : MonoBehaviour
     {
         if (IsPaused || _resuming) return;
         if (LevelManager.Instance != null && LevelManager.Instance.IsFinished) return;
+        if (AetherRewind.IsOpen) return;   // the rewind already holds the time: no menu until the player has chosen
 
         Time.timeScale = 0f;
         WebBuild.PauseWorldAudio(true);

@@ -11,6 +11,7 @@ using UnityEditor;
 //     level. The LAST new gate crossed wins, and the color stays until the level ends (it is not a short morph).
 //   - The gate never disappears and has nothing to save: the checkpoint already remembers the ball's color,
 //     so after a death you come back with the color you had at the checkpoint.
+//   - The Aether gate gives one REWIND CHARGE (see AetherRewind), back at every new try.
 //   - The base gate (Element = None) puts the ball back to its plain base look.
 //   - "Grants Wall Jump" (OFF by default, only used by the tutorial's base gate): the ball can also wall jump until the
 //     end of the run. Like the color, it goes back to the checkpoint's state after a respawn.
@@ -118,6 +119,14 @@ public class ElementGate : MonoBehaviour, IResettable
         if (GrantsWallJump && !player.HasRunElectricity)
         {
             player.SetRunElectricity(true);
+            changed = true;
+        }
+
+        // AETHER (Temporal Reflux): the gate also gives one rewind charge (once per try, and not if the power is captured)
+        if (Element == PowerUpType.Aether && !owned && AetherRewind.Instance != null
+            && AetherRewind.Instance.CrossGate(this) && !changed)
+        {
+            Sfx.Play(SfxType.GateCross);
             changed = true;
         }
 

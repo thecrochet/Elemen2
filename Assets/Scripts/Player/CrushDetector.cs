@@ -127,7 +127,7 @@ public class CrushDetector : MonoBehaviour
             Debug.Log("Crushed by " + block.name + " against " + against.name
                 + " (missing room: " + missingRoom.ToString("0.00") + ")", block);
 
-        RespawnManager.Instance.KillPlayer();
+        RespawnManager.Instance.KillPlayer(DeathCause.Crush);
     }
 
     // The moving block this collider belongs to (null = it does not move)
