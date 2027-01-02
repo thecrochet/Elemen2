@@ -2,6 +2,7 @@
 //   Pass 0 : makes the small picture (16 pixels for 1 world unit). A thin neon line never disappears, even between two pixels.
 //            The dark parts are drawn with few shades and a dither pattern, like an old console. Bright colors are not touched,
 //            and what already has a color of the theme (blocks, black hole) is not touched either: it has its own pattern.
+//            The same for a pixel that is one flat color (SecretObject: spikes, saws, ball...): it was drawn for this grid.
 //            Its alpha says where nothing is in front of the sky.
 //   Pass 1 : shows the small picture on the whole screen, with hard pixels, and adds the sky behind it.
 // The pixels are stuck to the WORLD, not to the screen: nothing shimmers while the camera moves. The sky moves slower than the world,
@@ -86,6 +87,13 @@ Shader "Hidden/Elemento/Secret Pixel"
                 return found;
             }
 
+            // 1 = the whole pixel has one color already
+            bool IsFlat(float3 a, float3 b, float3 c, float3 d)
+            {
+                float3 away = max(max(a, b), max(c, d)) - min(min(a, b), min(c, d)) - a * 0.001;
+                return max(away.r, max(away.g, away.b)) < 0.00001;
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -103,7 +111,7 @@ Shader "Hidden/Elemento/Secret Pixel"
                 float open = abs(depth - UNITY_RAW_FAR_CLIP_VALUE) < 0.0000001 && _SecretSkyMode > 0.5 && _SecretSkyMode < 1.5 ? 1.0 : 0.0;
 
                 float3 average = (a + b + c + d) * 0.25;
-                if (open < 0.5 && OfTheTheme(average)) return half4(average, open);
+                if (open < 0.5 && (IsFlat(a, b, c, d) || OfTheTheme(average))) return half4(average, open);
 
                 float3 brightest = max(max(a, b), max(c, d));
                 return half4(Shade(lerp(average, brightest, _KeepLines), p + _Shift.zw), open);

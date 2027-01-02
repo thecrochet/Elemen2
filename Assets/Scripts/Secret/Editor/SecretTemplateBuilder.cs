@@ -9,6 +9,7 @@ using UnityEngine.SceneManagement;
 // Elemento > Secret > Build Secret Template
 // Makes the template scene of the BAD SECTORS, its materials, and 3 small test levels for the first portal.
 // It says what it will create and asks first. It never changes LEVEL_TEMPLATE, a prefab, an old material or the hub.
+// Levels made with the Level Table Builder do not need this menu: copied from LEVEL_TEMPLATE_SECRET they have everything.
 // A material that already exists is never touched: what you changed in it stays. (Only the blocks that still have the old neon shader get the bricks.)
 public static class SecretTemplateBuilder
 {
@@ -18,11 +19,12 @@ public static class SecretTemplateBuilder
     private const string Folder = "Assets/Scenes/Levels/Secret";
     private const string MaterialFolder = "Assets/ART/Materials/Secret";
     private const string WorldPath = "Assets/Data/Worlds/World_SecretA.asset";
-    private const string BallPath = "Assets/ART/Materials/Tutorial/M_Ball_BrokenAether.mat";
+    private const string GlowPath = "Assets/ART/Materials/Level/M_Diamond_Shine.mat";
     private const string PixelShader = "Hidden/Elemento/Secret Pixel";
     private const string SkyShader = "Elemento/SecretSky";
     private const string BlockShader = "Elemento/SecretBlock";
     private const string HoleShader = "Elemento/SecretHole";
+    private const string ObjectShader = "Elemento/SecretObject";
     private const string LookFolder = "Assets/Data/Secret";
     private const string LookPath = LookFolder + "/Look_A_Heatsink.asset";
     private const string HoleName = "StartHole";
@@ -102,7 +104,7 @@ public static class SecretTemplateBuilder
             "CREATES (only what is missing):\n" +
             "- LEVEL_TEMPLATE_SECRET, a copy of LEVEL_TEMPLATE\n" +
             "- SECRETA_L01, L02, L03: 3 small test levels\n" +
-            "- 8 materials in " + MaterialFolder + "\n" +
+            "- 14 materials in " + MaterialFolder + "\n" +
             "- the theme Look_A_Heatsink in " + LookFolder + "\n\n" +
             "CHANGES:\n" +
             "- World_SecretA: 3 levels\n" +
@@ -173,6 +175,8 @@ public static class SecretTemplateBuilder
         if (Shader.Find(SkyShader) == null) list += "- SecretSky.shader\n";
         if (Shader.Find(BlockShader) == null) list += "- SecretBlock.shader\n";
         if (Shader.Find(HoleShader) == null) list += "- SecretHole.shader\n";
+        if (Shader.Find(ObjectShader) == null) list += "- SecretObject.shader\n";
+        if (!File.Exists(GlowPath)) list += "- " + GlowPath + "\n";
         if (AssetDatabase.LoadAssetAtPath<WorldData>(WorldPath) == null) list += "- " + WorldPath + "\n";
         foreach (string prefab in new[] { "Ground_20x1", "Spike", "Saw", "Diamond" })
             if (Prefab(prefab) == null) list += "- the prefab " + prefab + "\n";
@@ -195,6 +199,13 @@ public static class SecretTemplateBuilder
         made["Heatsink"] = FromShader("M_SecretSky_Heatsink", SkyShader, "_Scene", 0f);
         made["Hole"] = FromShader("M_SecretHole", HoleShader);
         made["Pixel"] = FromShader("M_SecretPixel", PixelShader);
+        // what is not a brick (the numbers = Kind in SecretObject.shader)
+        made["Hazard"] = FromShader("M_Secret_Hazard", ObjectShader, "_Kind", 0f);
+        made["Crumble"] = FromShader("M_Secret_Crumble", ObjectShader, "_Kind", 1f);
+        made["DashWall"] = FromShader("M_Secret_DashWall", ObjectShader, "_Kind", 2f);
+        made["Ball"] = FromShader("M_Secret_Ball", ObjectShader, "_Kind", 3f);
+        made["Diamond"] = FromShader("M_Secret_Diamond", ObjectShader, "_Kind", 4f);
+        made["DiamondGlow"] = DiamondGlow();
         MakeLook(made["Heatsink"]);
         AssetDatabase.SaveAssets();
         return made;
@@ -211,6 +222,23 @@ public static class SecretTemplateBuilder
         block.renderQueue = -1;
         EditorUtility.SetDirty(block);
         return block;
+    }
+
+    // the glow of the normal diamond, smaller and bluer
+    private static Material DiamondGlow()
+    {
+        string path = MaterialFolder + "/M_Secret_DiamondGlow.mat";
+        Material there = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (there != null) return there;
+
+        Material made = new Material(AssetDatabase.LoadAssetAtPath<Material>(GlowPath));
+        made.SetColor("_HaloColor", new Color(0.1f, 0.7f, 1.6f));
+        made.SetFloat("_HaloStrength", 0.22f);
+        made.SetFloat("_HaloSize", 0.7f);
+        made.SetFloat("_SparkStrength", 0.6f);
+        made.SetFloat("_SparkSize", 0.35f);
+        AssetDatabase.CreateAsset(made, path);
+        return made;
     }
 
     // the theme of the first portal. Your changes in it stay.
@@ -245,14 +273,9 @@ public static class SecretTemplateBuilder
     // ------------------------------------------------------------------
     private static void MakeSecret(Scene scene, Dictionary<string, Material> materials)
     {
-        // the dark ball of the tutorial, and no element even if the player owns some
+        // no element even if the player owns some. The look of the ball is in ApplyObjects
         CC_ELEMENTO player = In<CC_ELEMENTO>(scene);
         if (player != null) { player.StartingPower = PowerUpType.Aether; Keep(player); }
-
-        BallVisuals ball = In<BallVisuals>(scene);
-        Material dark = AssetDatabase.LoadAssetAtPath<Material>(BallPath);
-        if (ball != null && dark != null) { ball.AetherMaterial = dark; Keep(ball); }
-        else Debug.LogWarning("Secret template: the ball of the tutorial was not found, the ball keeps its Aether skin.");
 
         LevelLoadout loadout = In<LevelLoadout>(scene);
         if (loadout != null) { loadout.AllowedPowers = PowerMask.None; Keep(loadout); }
@@ -279,7 +302,44 @@ public static class SecretTemplateBuilder
         view.Sky = quad;
         view.PixelMaterial = materials["Pixel"];
         ApplyLook(scene, materials, 1);
+        ApplyObjects(scene, materials);
         EditorSceneManager.MarkSceneDirty(scene);
+    }
+
+    // The ball, the hazards and the special blocks. Only materials change, in this scene: no prefab, no size, no collider.
+    // The diamonds are not here: SecretView dresses them when the level starts.
+    public static void ApplyObjects(Scene scene, Dictionary<string, Material> materials)
+    {
+        BallVisuals ball = In<BallVisuals>(scene);
+        if (ball != null) { ball.AetherMaterial = materials["Ball"]; Keep(ball); }
+        else Debug.LogWarning(scene.name + ": no ball found, its look was not changed.");
+
+        SecretView view = In<SecretView>(scene);
+        if (view != null)
+        {
+            view.DiamondMaterial = materials["Diamond"];
+            view.DiamondGlowMaterial = materials["DiamondGlow"];
+            Keep(view);
+        }
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            // spikes: the shape that kills is a pyramid
+            foreach (Hazard hazard in root.GetComponentsInChildren<Hazard>(true))
+                if (hazard.TryGetComponent(out NeonShapeMesh spike) && spike.Shape == NeonShapeMesh.ShapeType.Pyramid) Paint(spike.transform, materials["Hazard"]);
+            foreach (RotatingSaw saw in root.GetComponentsInChildren<RotatingSaw>(true)) Paint(saw.Visual, materials["Hazard"]);
+            foreach (CrumblingBlock block in root.GetComponentsInChildren<CrumblingBlock>(true)) Paint(block.Visual, materials["Crumble"]);
+            foreach (DestructibleObject wall in root.GetComponentsInChildren<DestructibleObject>(true))
+                if (wall.TryGetComponent(out NeonBlock bricks)) Paint(bricks.Visual, materials["DashWall"]);
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+    }
+
+    private static void Paint(Transform visual, Material material)
+    {
+        if (visual == null || !visual.TryGetComponent(out MeshRenderer look)) return;
+        look.sharedMaterial = material;
+        Keep(look);
     }
 
     // The theme, and the black hole instead of the arch of the start. It changes nothing else, so it is safe on a level you have worked in.
@@ -365,7 +425,6 @@ public static class SecretTemplateBuilder
         Transform blocks = Group(scene, "Foundation");
         Transform hazards = Group(scene, "Hazards");
         Transform flow = Group(scene, "Flow");
-        Material red = Find<Material>("M_Shape_Hazard_Red", "t:Material");
 
         foreach (Vector4 b in room.Blocks)
         {
@@ -381,14 +440,15 @@ public static class SecretTemplateBuilder
             Keep(look);
         }
 
-        foreach (Vector2 s in room.Spikes) Paint(Place("Spike", hazards, s), red);
-        foreach (Vector2 s in room.Saws) Paint(Place("Saw", hazards, s), red);
+        foreach (Vector2 s in room.Spikes) Place("Spike", hazards, s);
+        foreach (Vector2 s in room.Saws) Place("Saw", hazards, s);
 
         // only to see it: it cannot be taken, so nothing goes in the save
         GameObject diamond = Place("Diamond", flow, room.Diamond);
         diamond.name = "Diamond_LookOnly";
         foreach (Collider hit in diamond.GetComponentsInChildren<Collider>(true)) { hit.enabled = false; Keep(hit); }
 
+        ApplyObjects(scene, materials);
         EditorSceneManager.MarkSceneDirty(scene);
     }
 
@@ -399,18 +459,6 @@ public static class SecretTemplateBuilder
         made.transform.position = new Vector3(at.x, at.y, asset.transform.position.z);
         Keep(made.transform);
         return made;
-    }
-
-    // same red as the other red hazards
-    private static void Paint(GameObject made, Material material)
-    {
-        if (material == null) return;
-        foreach (NeonShapeMesh shape in made.GetComponentsInChildren<NeonShapeMesh>(true))
-        {
-            if (!shape.TryGetComponent(out Renderer look)) continue;
-            look.sharedMaterial = material;
-            Keep(look);
-        }
     }
 
     // ------------------------------------------------------------------

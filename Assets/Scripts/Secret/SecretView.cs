@@ -11,6 +11,8 @@ using UnityEngine.Rendering.Universal;
 //   3) Look    : the theme of the portal (SecretLook): 8 colors, the background, the light of the ball. One slot changes the whole level.
 //   4) Sky     : paints the background (SecretSky.shader) once per game pixel, and moves it slower than the level.
 //   5) Arrival : the purple ball puts itself together at the start of the level. Never after a death.
+//   6) Diamonds: they get their blue pixel look by themselves when the level starts (the Level Table Builder can only put ONE
+//                material on an object, a diamond needs two). Nothing to do after a build. In the Editor they look normal until Play.
 // The prefabs, the colliders and the controls are the ones of every other level: nothing is made twice.
 //
 // THE LIGHT: the blocks and the background read the place of the ball from BallGlow (on the Player). When the ball dies,
@@ -55,6 +57,13 @@ public class SecretView : MonoBehaviour
     [Tooltip("The dark ball of the tutorial cannot fall in cells like the other skins: it grows instead. Untick it if you give these levels another ball.")]
     public bool ArrivalGrows = true;
 
+    [Header("Diamonds (they dress themselves at the start)")]
+    [Tooltip("The gem. Empty = the diamonds keep the look of the normal levels.")]
+    public Material DiamondMaterial;
+    [Tooltip("The small glow around the gem. Empty = no glow.")]
+    public Material DiamondGlowMaterial;
+
+    private const string GlowShader = "Elemento/PickupGlow";
     private const float NormalDistance = 32f;   // Camera Distance of CameraRig
     private const float SkyFloor = 108f;        // the row of the sky at the height 0 of the world
     private static readonly int ColorsId = Shader.PropertyToID("_SecretColors");
@@ -102,6 +111,8 @@ public class SecretView : MonoBehaviour
 
     private void Awake()
     {
+        DressDiamonds();
+
         _camera = CameraView.GameCamera();
         _vcam = FindFirstObjectByType<CinemachineCamera>();
         if (_camera == null || _vcam == null)
@@ -170,6 +181,25 @@ public class SecretView : MonoBehaviour
         if (_cameraData.antialiasing != smooth) _cameraData.antialiasing = smooth;
 
         Arrive();
+    }
+
+    // ------------------------------------------------------------------
+    // DIAMONDS: here and not in Start, because a diamond you already own makes its ghost from this look in its own Start
+    // ------------------------------------------------------------------
+    private void DressDiamonds()
+    {
+        if (DiamondMaterial == null) return;
+        foreach (Diamond diamond in FindObjectsByType<Diamond>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            foreach (Renderer look in diamond.GetComponentsInChildren<Renderer>(true))
+            {
+                if (look is ParticleSystemRenderer || look.sharedMaterial == null) continue;
+
+                if (look.TryGetComponent(out NeonShapeMesh _)) look.sharedMaterial = DiamondMaterial;
+                else if (look.sharedMaterial.shader.name == GlowShader && DiamondGlowMaterial != null) look.sharedMaterial = DiamondGlowMaterial;
+                else look.gameObject.SetActive(false);   // the white light inside the glass: this gem is solid. (The object, not the renderer: a respawn turns the renderers back on)
+            }
+        }
     }
 
     // ------------------------------------------------------------------
