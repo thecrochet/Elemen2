@@ -5,7 +5,7 @@
 //   Every color is chosen at the MIDDLE of a big pixel, so a whole pixel always has one color and no edge is half see-through.
 //   "Kind" chooses what is drawn:
 //     Hazard    : spikes AND saws (NeonShapeMesh). A shape that looks at the camera is a saw, the others are spikes, pointing anywhere.
-//     Crumble   : the bricks of SecretBlock, cracked through, with gaps in the top edge and dark red edges.
+//     Crumble   : the bricks of SecretBlock, cracked through, with gaps in the top edge and dark red-brown edges (Crumble Edge).
 //     Dash Wall : the same bricks, an orange dashed edge that moves slowly around, and diagonal marks.
 //     Ball      : black-violet, a bright ring, dots that roll with it.
 //     Diamond   : 4 flat facets. The line between them moves when it spins.
@@ -19,7 +19,7 @@ Shader "Elemento/SecretObject"
         [Enum(Hazard, 0, Crumble, 1, Dash Wall, 2, Ball, 3, Diamond, 4)] _Kind ("Kind", Float) = 0
         _Brightness ("Brightness (1.28 = the colors below, exactly, on the screen)", Range(0.5, 2)) = 1.28
 
-        [Header(Reds (hazards and crumbling blocks))]
+        [Header(Reds of the hazards)]
         _Red0 ("Darkest", Color) = (0.2275, 0.0078, 0.0314, 1)
         _Red1 ("Dark", Color) = (0.6471, 0.0431, 0.0863, 1)
         _Red2 ("Bright", Color) = (1, 0.1647, 0.1647, 1)
@@ -34,6 +34,9 @@ Shader "Elemento/SecretObject"
         [Header(Bricks (crumbling block and dash wall))]
         _BrickLight ("Light on the bricks", Range(0, 1.5)) = 0.8
         _Heart ("Pixels before the inside is black", Range(4, 80)) = 26
+
+        [Header(Crumbling block)]
+        _CrumbleEdge ("Crumble Edge (a few pixels of the top are a bit lighter)", Color) = (0.478, 0.141, 0.082, 1)
 
         [Header(Dash wall)]
         _Orange ("Dashes", Color) = (1, 0.4, 0.06, 1)
@@ -80,6 +83,7 @@ Shader "Elemento/SecretObject"
                 float4 _Red1;
                 float4 _Red2;
                 float4 _Red3;
+                float4 _CrumbleEdge;
                 float4 _Orange;
                 float4 _OrangeDark;
                 float4 _OrangeMark;
@@ -270,8 +274,8 @@ Shader "Elemento/SecretObject"
                     if (crack) shade = 0.0;
                     color = _SecretColors[(int)clamp(floor(shade * _BrickLight + Pattern(own)), 0.0, 7.0)].rgb;
 
-                    if (fromTop < 0.5) color = (Hash(floor(own.x * 0.5), seed, 3.0) > 0.7 ? _Red2.rgb : _Red1.rgb) * _Brightness;
-                    else if ((fromSide < 0.5 && !crack) || (fromTop < 1.5 && Hash(own.x, seed, 4.0) > 0.35)) color = _Red1.rgb * _Brightness;
+                    if (fromTop < 0.5) color = _CrumbleEdge.rgb * (Hash(floor(own.x * 0.5), seed, 3.0) > 0.7 ? 1.7 : 1.0) * _Brightness;
+                    else if ((fromSide < 0.5 && !crack) || (fromTop < 1.5 && Hash(own.x, seed, 4.0) > 0.35)) color = _CrumbleEdge.rgb * _Brightness;
                 }
                 else
                 {

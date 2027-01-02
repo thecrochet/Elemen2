@@ -27,6 +27,7 @@ public static class SecretTemplateBuilder
     private const string ObjectShader = "Elemento/SecretObject";
     private const string LookFolder = "Assets/Data/Secret";
     private const string LookPath = LookFolder + "/Look_A_Heatsink.asset";
+    private const string CrackPath = "Assets/ART/Materials/Level/M_Crack_Worn.mat";
     private const string HoleName = "StartHole";
 
     // DEAD HEATSINK, amber: from the darkest to the brightest (PAL['amber'] of AI_CONTEXT/refs/secret_look_reference.py)
@@ -104,7 +105,7 @@ public static class SecretTemplateBuilder
             "CREATES (only what is missing):\n" +
             "- LEVEL_TEMPLATE_SECRET, a copy of LEVEL_TEMPLATE\n" +
             "- SECRETA_L01, L02, L03: 3 small test levels\n" +
-            "- 14 materials in " + MaterialFolder + "\n" +
+            "- 15 materials in " + MaterialFolder + "\n" +
             "- the theme Look_A_Heatsink in " + LookFolder + "\n\n" +
             "CHANGES:\n" +
             "- World_SecretA: 3 levels\n" +
@@ -176,6 +177,7 @@ public static class SecretTemplateBuilder
         if (Shader.Find(BlockShader) == null) list += "- SecretBlock.shader\n";
         if (Shader.Find(HoleShader) == null) list += "- SecretHole.shader\n";
         if (Shader.Find(ObjectShader) == null) list += "- SecretObject.shader\n";
+        if (!File.Exists(CrackPath)) list += "- " + CrackPath + "\n";
         if (!File.Exists(GlowPath)) list += "- " + GlowPath + "\n";
         if (AssetDatabase.LoadAssetAtPath<WorldData>(WorldPath) == null) list += "- " + WorldPath + "\n";
         foreach (string prefab in new[] { "Ground_20x1", "Spike", "Saw", "Diamond" })
@@ -206,6 +208,7 @@ public static class SecretTemplateBuilder
         made["Ball"] = FromShader("M_Secret_Ball", ObjectShader, "_Kind", 3f);
         made["Diamond"] = FromShader("M_Secret_Diamond", ObjectShader, "_Kind", 4f);
         made["DiamondGlow"] = DiamondGlow();
+        made["Crack"] = Crack();
         MakeLook(made["Heatsink"]);
         AssetDatabase.SaveAssets();
         return made;
@@ -222,6 +225,21 @@ public static class SecretTemplateBuilder
         block.renderQueue = -1;
         EditorUtility.SetDirty(block);
         return block;
+    }
+
+    // the cracks of the normal dash wall, in dark orange
+    private static Material Crack()
+    {
+        string path = MaterialFolder + "/M_Secret_Crack.mat";
+        Material there = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (there != null) return there;
+
+        Material made = new Material(AssetDatabase.LoadAssetAtPath<Material>(CrackPath));
+        made.SetColor("_Color", new Color(0.6f, 0.13f, 0.01f));
+        made.SetColor("_GlowColor", new Color(0.12f, 0.025f, 0f));
+        made.SetColor("_WearColor", new Color(0.1f, 0.025f, 0f));
+        AssetDatabase.CreateAsset(made, path);
+        return made;
     }
 
     // the glow of the normal diamond, smaller and bluer
@@ -307,7 +325,7 @@ public static class SecretTemplateBuilder
     }
 
     // The ball, the hazards and the special blocks. Only materials change, in this scene: no prefab, no size, no collider.
-    // The diamonds are not here: SecretView dresses them when the level starts.
+    // The diamonds and the cracks of a wall are not here: SecretView dresses them when the level starts.
     public static void ApplyObjects(Scene scene, Dictionary<string, Material> materials)
     {
         BallVisuals ball = In<BallVisuals>(scene);
@@ -319,6 +337,7 @@ public static class SecretTemplateBuilder
         {
             view.DiamondMaterial = materials["Diamond"];
             view.DiamondGlowMaterial = materials["DiamondGlow"];
+            view.CrackMaterial = materials["Crack"];
             Keep(view);
         }
 
