@@ -1,7 +1,7 @@
 # CURRENT_TASK: BAD SECTORS, final look and DESCEND (Claude Code)
 
 Mode: claude-code-build
-Two steps, L1 (the look) and L2 (the dive), ONE PER SESSION. The user names the step in the chat. Do only that step, report, stop.
+Three steps, L1 (the look, DONE on Jan 2), L1B (hazards and ball) and L2 (the dive), ONE PER SESSION. The user names the step in the chat. Do only that step, report, stop.
 Written by reading `main` at d89d588 (Jan 2 2027), never tested in Unity. If the project disagrees with this file, trust the project and say so.
 `[USER]` = decided. `[DEFAULT]` = proposed: ask the user about every one of the step before you start.
 
@@ -75,6 +75,26 @@ Edit: `SecretView.cs`, `SecretTemplateBuilder.cs` (so a rebuild gives the same r
 4. `SecretView` off: a normal level is exactly as before.
 5. GPU and CPU time of `SECRETA_L02` and of `W1_L04`, same resolution, with the `Web` quality level. Goal: the secret level is not slower. Give the numbers.
 6. 0 garbage per frame. Console: 0 new errors or warnings.
+
+---------------------------------------------------------------------------------------------------
+# STEP L1B: hazards, ball and special blocks
+
+L1 is done: blocks, background, hole and readability are right, do not change them. What is left is everything that is NOT a brick: next to the reference it looks washed out.
+Target: the big picture of `Secret_Fire_Portal_And_Themes.png`. Recipes: the spikes, the saw and the ball in `scene()` of `secret_look_reference.py`.
+
+1. **Spikes**: pure red, 4 flat shades (`3a0208`, `a50b16`, `ff2a2a`, `ff9a80`): bright left side, dark right side, light only on the left edge. Today they are pale pink, half see-through, with a white outline. They must be solid.
+2. **Saw**: the same 4 reds, a dark hole in the middle with a light ring, and TEETH. Today it is a smooth dark dome. The teeth stay INSIDE the radius of today: the collider does not change and the picture never lies about where it kills. It must be seen turning.
+3. **The other hazards** (jets, lasers, stomp blocks, icicles, beams): list how each one reads on the dark background, with a picture. Change only those that are hard to see.
+4. **Ball**: solid. Black-violet inside, bright violet ring 2 pixels thick, a few lit dots that roll with it, one white pixel highlight. The black hole and the background never show through it. It is the brightest violet thing of the screen: the eye finds it at once. Only in secret levels: no change for the tutorial, which uses the same material.
+5. **Diamond**: blue as in the reference (`19b7ff`, `a8f4ff`, `0b6fc0`), not white. Its glow smaller.
+6. **Crumbling block**: must be told from a solid block before you step on it. [DEFAULT] the same bricks, cracked through, with gaps in its top edge, and its edges in the red family.
+7. **Dash wall**: [DEFAULT] the same bricks with a bright orange dashed edge all around and diagonal marks.
+8. Hazards, diamonds and special blocks do not depend on the light of the ball.
+
+How: new materials and, if needed, ONE small shader `SecretObject.shader` in `Assets/ART/Shaders/Secret/`. No prefab is edited. The material is put on in the scenes, through `SecretTemplateBuilder`, and its names are written in the report: the Level Sketcher will use them.
+[DEFAULT] names: `M_Secret_Hazard` (spikes, saws), `M_Secret_Crumble`, `M_Secret_DashWall`, `M_Secret_Ball`.
+
+Done when: the 3 `next_to_reference` pictures again, one picture with every object side by side, one with the ball in front of the hole, the fairness pictures again. Normal levels and the tutorial unchanged. 0 garbage, Console clean.
 
 ---------------------------------------------------------------------------------------------------
 # STEP L2: the dive

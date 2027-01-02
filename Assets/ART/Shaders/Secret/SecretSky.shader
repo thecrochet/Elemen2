@@ -1,39 +1,157 @@
-// SecretSky: the background of the BAD SECTORS (secret levels). One big quad behind everything, no texture, drawn by code:
-//   violet fog, 3 rows of broken towers, a black hole, a mist at the bottom.
-// The levels are flat (no perspective), so the depth comes from here: each layer moves slower than the camera.
-// SecretView sends the place and the size of the view (_View). All the rest is in the material M_SecretSky.
+// SecretSky: the background of the BAD SECTORS (secret levels). One big quad behind everything, no texture, drawn by code.
+// It gives a SHADE, 0 (black) to 7, then one of the 8 colors of the theme (SecretLook), like the blocks.
+//
+// TO ADD A SCENE: write one new function like Heatsink(p), add its name to the drop-down "Scene" and one line in Shade().
+// p = the pixel: x to the right, y up, 0 = the bottom of the screen in a level near the middle of the world. 16 pixels = 1 unit.
+//
+//   Pass 0 : the quad. In the game it only shows the small picture, in the Scene view it draws the scene itself.
+//   Pass 1 : paints the small picture, ONCE per game pixel (SecretView asks for it before the camera draws).
 Shader "Elemento/SecretSky"
 {
     Properties
     {
-        [Header(Fog)]
-        _Dark ("Dark color", Color) = (0.022, 0.011, 0.045, 1)
-        _Fog ("Fog color", Color) = (0.17, 0.065, 0.33, 1)
-        _FogAmount ("Fog amount", Range(0, 2)) = 1
-        _FogScale ("Fog size (small = big clouds)", Range(0.01, 0.3)) = 0.075
-        _FogSpeed ("Fog speed", Range(0, 1)) = 0.12
-
-        [Header(Broken towers)]
-        _Towers ("Towers (0 = none)", Range(0, 1)) = 1
-        _TowerColor ("Nearest towers", Color) = (0.016, 0.008, 0.032, 1)
-        _TowerHeight ("Height", Range(0, 2)) = 1
-        _Windows ("Lit windows", Range(0, 1)) = 0.5
-
-        [Header(Black hole)]
-        _Hole ("Black hole (0 = none)", Range(0, 2)) = 1
-        _HoleSize ("Size (world units)", Range(0.5, 10)) = 2.5
-        _HolePlace ("Place (from the middle of the screen, in parts of its height)", Vector) = (0.28, 0.14, 0, 0)
-        [HDR] _HoleColor ("Ring color", Color) = (0.36, 0.22, 0.68, 1)
-
-        [Header(Mist)]
-        _Mist ("Mist at the bottom", Range(0, 1)) = 0.35
-
-        [HideInInspector] _View ("x, y = middle of the view, z, w = its size", Vector) = (0, 0, 22, 12.4)
+        [Enum(Heatsink, 0, Void, 1)] _Scene ("Scene", Float) = 1
+        _Bright ("Brightness", Range(0, 1.5)) = 1
+        _Chains ("Heatsink: chains", Range(0, 1)) = 0.6
+        _Broken ("Heatsink: broken fins", Range(0, 2)) = 1
+        _Hole ("Void: black hole (0 = none)", Range(0, 1)) = 1
     }
 
     SubShader
     {
         Tags { "RenderType" = "Opaque" "Queue" = "Background" "RenderPipeline" = "UniversalPipeline" }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float _Scene;
+            float _Bright;
+            float _Chains;
+            float _Broken;
+            float _Hole;
+        CBUFFER_END
+
+        #define PIXELS 16.0
+
+        float4 _SecretColors[12];
+        float4 _SecretLight;        // x = radius, y = strength, z = 1: even light (Scene view), w = variation
+        float4 _SecretFar;          // w = the background, far from the ball
+        float4 _SecretSkyLight;     // x = part of the light of the ball that the background gets
+        float4 _SecretSkyPlace;     // xy = first pixel of the small picture, zw = from a pixel of the sky to the world (world units)
+        float4 _SecretSkyView;      // xy = pixels on the screen, zw = where the first pixel starts on the screen (part of a pixel)
+        float _SecretSkyMode;       // 0 = draw the scene here, 1 = black (SecretPixel adds the sky), 2 = show the small picture
+        float4 _ElementoBallGlow;
+        Texture2D _SecretSkyTex;
+
+        float Hash(float a, float b, float c) { return frac(sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453); }
+
+        float Noise(float2 p, float s)
+        {
+            float2 i = floor(p);
+            float2 f = p - i;
+            f = f * f * (3.0 - 2.0 * f);
+            float low = lerp(Hash(i.x, i.y, s), Hash(i.x + 1.0, i.y, s), f.x);
+            float high = lerp(Hash(i.x, i.y + 1.0, s), Hash(i.x + 1.0, i.y + 1.0, s), f.x);
+            return lerp(low, high, f.y);
+        }
+
+        float Pattern(float2 p)
+        {
+            float2 a = p - floor(p * 0.5) * 2.0;
+            float2 h = floor(p * 0.5);
+            float2 b = h - floor(h * 0.5) * 2.0;
+            float fine = a.x * (3.0 - 4.0 * a.y) + a.y * 2.0;
+            float coarse = b.x * (3.0 - 4.0 * b.y) + b.y * 2.0;
+            return (fine * 4.0 + coarse + 0.5) / 16.0;
+        }
+
+        float Wrap(float x, float n) { return x - floor(x / n) * n; }
+
+        // ------------------------------------------------------------------
+        // DEAD HEATSINK: tall metal fins, rods across them, chains, holes bitten at the bottom
+        // ------------------------------------------------------------------
+        float Heatsink(float2 p, float variation)
+        {
+            float v = 0.35 + Noise(p / 40.0, 7.0 + variation) * 0.7;
+
+            float fin = floor(p.x / 24.0);
+            float f = p.x - fin * 24.0;
+            bool inFin = f < 8.0;
+            if (inFin)
+            {
+                v = 1.25 + (f < 1.0 ? 1.5 : 0.0) + (f >= 7.0 ? 0.4 : 0.0);
+                v += Hash(fin, floor(p.y / 3.0), variation) > 0.86 ? 0.6 : 0.0;
+            }
+
+            float rod = Wrap(p.y + floor(p.x / 72.0) * 37.0 + variation * 23.0, 108.0);
+            if (rod < 5.0) v = rod >= 4.0 ? 3.0 : 1.7;
+
+            // one chain at most in each 104 pixels, always behind a gap between two fins
+            float part = floor(p.x / 104.0);
+            if (Hash(part, 3.0, variation) < _Chains)
+            {
+                float middle = part * 104.0 + 20.0 + floor(Hash(part, 5.0, variation) * 64.0);
+                float hangs = 70.0 + Hash(part, 8.0, variation) * 90.0;
+                float x = abs(p.x - middle);
+                float link = Wrap(p.y, 9.0);
+                bool ring = (abs(x - 2.0) < 0.6 && link > 1.5 && link < 7.5) || (x < 1.5 && (link < 1.5 || link > 7.5));
+                if (ring && p.y > 216.0 - hangs) v = 3.3;
+            }
+
+            float cut = (30.0 + Hash(fin, 4.0, variation) * 70.0) * _Broken;
+            if (inFin && p.y < cut && Hash(floor(p.x / 3.0), floor(p.y / 4.0), variation) > 0.55 - (cut - p.y) * 0.006) v *= 0.35;
+            return v;
+        }
+
+        // ------------------------------------------------------------------
+        // VOID: fog, broken columns, a black hole
+        // ------------------------------------------------------------------
+        float Void(float2 p, float variation)
+        {
+            float v = 0.35 + Noise(p / float2(46.0, 30.0), 1.0 + variation) * 1.5 + Noise(p / float2(17.0, 12.0), 2.0 + variation) * 0.5;
+            float across = p.x + p.y * 1.1;
+            if (Wrap(across, 67.0) < 1.0 && Hash(floor((p.x - p.y) / 9.0), floor(across / 67.0), variation) > 0.55) v += 0.9;
+
+            float part = floor(p.x / 100.0);
+            float middle = part * 100.0 + 25.0 + floor(Hash(part, 1.0, variation) * 50.0);
+            float wide = 12.0 + floor(Hash(part, 2.0, variation) * 7.0);
+            float top = 90.0 + floor(Hash(part, 3.0, variation) * 90.0);
+            float x = p.x - middle;
+            bool cap = abs(x) < wide * 0.5 + 4.0 && p.y < top && p.y > top - 5.0;
+            if ((abs(x) < wide * 0.5 && p.y < top) || cap)
+            {
+                v = 1.15 + (Hash(floor(p.x * 0.5), floor(p.y * 0.5), 3.0) > 0.62 ? 0.9 : 0.0) + (x < 2.0 - wide * 0.5 ? 0.7 : 0.0);
+                v += cap && p.y > top - 2.0 ? 0.9 : 0.0;
+            }
+
+            if (_Hole > 0.5)
+            {
+                float2 d = p - float2(222.0 + variation * 61.0, 128.0);
+                float r = length(d);
+                float angle = floor(atan2(d.y, d.x) * 14.0 + 0.5);
+                for (int k = 1; k <= 5; k++)
+                    if (abs(r - 48.0 - (float)(k * k) * 1.6) < 0.55 && Hash(angle, (float)k, 0.0) > 0.3) v = 2.6 - (float)k * 0.25;
+                if (r < 44.0) v = 0.0;
+                if (abs(r - 44.0) < 1.6) v = d.x - d.y > 20.0 ? 2.6 : 3.3;
+            }
+            return v;
+        }
+
+        // p = a pixel of the sky (whole number), world = its place in the world, for the light of the ball
+        float3 Sky(float2 p, float2 world)
+        {
+            float v = _Scene < 0.5 ? Heatsink(p, _SecretLight.w) : Void(p, _SecretLight.w);
+
+            // never brighter than the sides of the blocks, in any scene
+            v = min(v, 3.3) * _Bright;
+
+            float2 ball = (floor(_ElementoBallGlow.xy * PIXELS) + 0.5) / PIXELS;
+            float near = pow(saturate(1.15 - distance(world, ball) / max(_SecretLight.x, 0.1)), 1.2) * _SecretLight.y;
+            v *= _SecretLight.z > 0.5 ? 0.72 : _SecretFar.w + near * _SecretSkyLight.x;
+            return _SecretColors[(int)clamp(floor(v + Pattern(p)), 0.0, 7.0)].rgb;
+        }
+        ENDHLSL
 
         Pass
         {
@@ -46,137 +164,56 @@ Shader "Elemento/SecretSky"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            CBUFFER_START(UnityPerMaterial)
-                float4 _Dark;
-                float4 _Fog;
-                float4 _TowerColor;
-                float4 _HolePlace;
-                float4 _HoleColor;
-                float4 _View;
-                float _FogAmount;
-                float _FogScale;
-                float _FogSpeed;
-                float _Towers;
-                float _TowerHeight;
-                float _Windows;
-                float _Hole;
-                float _HoleSize;
-                float _Mist;
-            CBUFFER_END
+            struct Varyings { float4 positionCS : SV_POSITION; float4 screen : TEXCOORD0; float2 world : TEXCOORD1; };
 
-            struct Attributes { float4 positionOS : POSITION; };
-            struct Varyings { float4 positionCS : SV_POSITION; float4 screen : TEXCOORD0; };
-
-            Varyings vert(Attributes IN)
+            Varyings vert(float4 positionOS : POSITION)
             {
                 Varyings OUT;
-                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
+                float3 world = TransformObjectToWorld(positionOS.xyz);
+                OUT.positionCS = TransformWorldToHClip(world);
                 OUT.screen = ComputeScreenPos(OUT.positionCS);
+                OUT.world = world.xy;
                 return OUT;
             }
 
-            // BEGIN SKY
-            float Hash(float n) { return frac(sin(n * 127.1) * 43758.5453); }
-            float Hash2(float2 p) { p = frac(p * float2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.x); }
-
-            float Noise(float2 p)
-            {
-                float2 i = floor(p);
-                float2 f = frac(p);
-                f = f * f * (3.0 - 2.0 * f);
-                float a = lerp(Hash2(i), Hash2(i + float2(1.0, 0.0)), f.x);
-                float b = lerp(Hash2(i + float2(0.0, 1.0)), Hash2(i + float2(1.0, 1.0)), f.x);
-                return lerp(a, b, f.y);
-            }
-
-            float Clouds(float2 p)
-            {
-                float v = Noise(p) * 0.5;
-                v += Noise(p * 2.03 + 17.3) * 0.27;
-                v += Noise(p * 4.1 + 5.1) * 0.15;
-                v += Noise(p * 8.3 + 9.7) * 0.08;
-                return v;
-            }
-
-            // one row of towers. p = world units from the bottom of the screen. x = inside a tower, y = a lit window
-            float2 Row(float2 p, float width, float low, float high, float seed)
-            {
-                float2 found = float2(0.0, 0.0);
-                float cell = floor(p.x / width);
-                for (int k = -1; k <= 1; k++)
-                {
-                    float id = cell + (float)k;
-                    float r = Hash(id + seed);
-                    float wide = width * lerp(0.35, 1.05, Hash(id * 1.7 + seed + 3.0));
-                    float x = p.x - (id + 0.5 + (Hash(id * 2.3 + seed) - 0.5) * 0.5) * width;
-                    float top = lerp(low, high, r * r);
-
-                    // the top is broken: each slice of the tower ends at its own height
-                    float slice = floor(x / (wide * 0.2));
-                    top -= Hash(slice + id * 7.0 + seed) * (high - low) * 0.16;
-                    float inside = step(abs(x), wide * 0.5) * step(p.y, top);
-
-                    // some carry a broken arm, and a hole below it
-                    float arm = step(0.62, Hash(id * 5.1 + seed)) * step(abs(p.y - top * 0.8), 0.35) * step(abs(x - wide * 0.4), wide * 0.75);
-                    inside = max(inside, arm);
-
-                    float2 pane = float2(x / 0.42, p.y / 0.6);
-                    float lit = step(0.90, Hash2(floor(pane) + id * 13.0 + seed)) * step(0.35, frac(pane.x)) * step(0.45, frac(pane.y));
-                    found = max(found, float2(inside, inside * lit * step(p.y, top - 0.5)));
-                }
-                return found;
-            }
-
-            // uv = the screen, 0 to 1
-            float3 Sky(float2 uv, float time)
-            {
-                float2 size = max(_View.zw, float2(0.1, 0.1));
-                float2 local = (uv - 0.5) * size;
-
-                // fog
-                float2 drift = float2(time * _FogSpeed, 0.0);
-                float fog = Clouds((local + _View.xy * 0.12 + drift) * _FogScale * float2(1.0, 1.5) * 2.0);
-                fog = smoothstep(0.34, 0.86, fog + (0.5 - abs(uv.y - 0.58)) * 0.24);
-                float3 col = lerp(_Dark.rgb, _Fog.rgb, saturate(fog * _FogAmount));
-
-                // black hole: a dark disc and a ring that turns, brighter on one side
-                float2 away = local - (_HolePlace.xy * size.y - _View.xy * 0.03);
-                float far = length(away) / max(_HoleSize, 0.01);
-                float angle = atan2(away.y, away.x);
-                float shown = saturate(_Hole);
-                float turn = angle + far * 1.6 - time * 0.15;
-                float streaks = Noise(float2(cos(turn) * 1.6 + far * 13.0, sin(turn) * 1.6));
-                float side = 0.55 + 0.45 * sin(angle + 0.9);
-                float ring = exp(-abs(far - 1.07) * 15.0) + exp(-max(far - 1.0, 0.0) * 3.2) * streaks * 0.55;
-                ring *= side * step(1.0, far);
-                col *= lerp(1.0, smoothstep(0.96, 1.04, far), shown);
-                col += _HoleColor.rgb * ring * _Hole;
-
-                // towers, from the far row to the near one
-                float2 ground = float2(local.x, local.y + size.y * 0.5);
-                float2 rowA = Row(ground + float2(_View.x * 0.18, _View.y * 0.05), 2.6, 1.5, 8.5 * _TowerHeight, 11.0);
-                float2 rowB = Row(ground + float2(_View.x * 0.30, _View.y * 0.09), 3.6, 0.8, 6.6 * _TowerHeight, 47.0);
-                float2 rowC = Row(ground + float2(_View.x * 0.45, _View.y * 0.14), 5.2, 0.3, 4.4 * _TowerHeight, 83.0);
-                float3 farColor = lerp(_TowerColor.rgb, _Fog.rgb, 0.22);
-                float3 midColor = lerp(_TowerColor.rgb, _Fog.rgb, 0.10);
-                float3 light = _Fog.rgb * 1.6 * _Windows;
-                col = lerp(col, farColor + light * rowA.y * 0.5, rowA.x * _Towers);
-                col = lerp(col, midColor + light * rowB.y * 0.8, rowB.x * _Towers);
-                col = lerp(col, _TowerColor.rgb + light * rowC.y, rowC.x * _Towers);
-
-                // mist
-                float mist = exp(-ground.y * 0.55) * (0.5 + Noise(float2(ground.x * 0.35 + _View.x * 0.16 + time * 0.1, ground.y * 0.9)));
-                col += _Fog.rgb * mist * _Mist;
-                return col;
-            }
-            // END SKY
-
             half4 frag(Varyings IN) : SV_Target
             {
-                float2 uv = IN.screen.xy / max(IN.screen.w, 0.0001);
-                return half4(Sky(uv, _Time.y), 1.0);
+                if (_SecretSkyMode > 1.5)
+                {
+                    float2 uv = IN.screen.xy / max(IN.screen.w, 0.0001);
+                    return half4(_SecretSkyTex.Load(int3(floor(uv * _SecretSkyView.xy + _SecretSkyView.zw), 0)).rgb, 1.0);
+                }
+                if (_SecretSkyMode > 0.5) return half4(0.0, 0.0, 0.0, 1.0);
+
+                float2 p = floor(IN.world * PIXELS);
+                return half4(Sky(p + float2(0.0, 108.0), (p + 0.5) / PIXELS), 1.0);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Paint"
+            Tags { "LightMode" = "SecretPaint" }
+            ZWrite Off
+            ZTest Always
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            float4 vert(uint id : SV_VertexID) : SV_POSITION
+            {
+                return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.5, 1.0);
+            }
+
+            half4 frag(float4 position : SV_POSITION) : SV_Target
+            {
+                // row 0 of the small picture is the bottom of the sky: it is read by row number too, so no graphics API can flip it
+                float2 p = floor(position.xy) + _SecretSkyPlace.xy;
+                return half4(Sky(p, (p + 0.5) / PIXELS + _SecretSkyPlace.zw), 1.0);
             }
             ENDHLSL
         }

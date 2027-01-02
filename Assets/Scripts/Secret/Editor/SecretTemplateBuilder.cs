@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 // Elemento > Secret > Build Secret Template
 // Makes the template scene of the BAD SECTORS, its materials, and 3 small test levels for the first portal.
 // It says what it will create and asks first. It never changes LEVEL_TEMPLATE, a prefab, an old material or the hub.
-// A material that already exists is never touched: what you changed in it stays.
+// A material that already exists is never touched: what you changed in it stays. (Only the blocks that still have the old neon shader get the bricks.)
 public static class SecretTemplateBuilder
 {
     private const string Menu = "Elemento/Secret/Build Secret Template";
@@ -21,6 +21,14 @@ public static class SecretTemplateBuilder
     private const string BallPath = "Assets/ART/Materials/Tutorial/M_Ball_BrokenAether.mat";
     private const string PixelShader = "Hidden/Elemento/Secret Pixel";
     private const string SkyShader = "Elemento/SecretSky";
+    private const string BlockShader = "Elemento/SecretBlock";
+    private const string HoleShader = "Elemento/SecretHole";
+    private const string LookFolder = "Assets/Data/Secret";
+    private const string LookPath = LookFolder + "/Look_A_Heatsink.asset";
+    private const string HoleName = "StartHole";
+
+    // DEAD HEATSINK, amber: from the darkest to the brightest (PAL['amber'] of AI_CONTEXT/refs/secret_look_reference.py)
+    private static readonly string[] Amber = { "#050301", "#0d0702", "#190d03", "#2b1705", "#4f2b08", "#8a4e0e", "#cf8a22", "#ffdf7a" };
 
     // ------------------------------------------------------------------
     // THE 3 TEST LEVELS (world units). Blocks: left, top, width, height.
@@ -94,7 +102,8 @@ public static class SecretTemplateBuilder
             "CREATES (only what is missing):\n" +
             "- LEVEL_TEMPLATE_SECRET, a copy of LEVEL_TEMPLATE\n" +
             "- SECRETA_L01, L02, L03: 3 small test levels\n" +
-            "- 6 materials in " + MaterialFolder + "\n\n" +
+            "- 8 materials in " + MaterialFolder + "\n" +
+            "- the theme Look_A_Heatsink in " + LookFolder + "\n\n" +
             "CHANGES:\n" +
             "- World_SecretA: 3 levels\n" +
             "- the build list: adds the 3 test levels at the end\n\n" +
@@ -162,62 +171,71 @@ public static class SecretTemplateBuilder
         if (!File.Exists(Normal)) list += "- " + Normal + "\n";
         if (Shader.Find(PixelShader) == null) list += "- SecretPixel.shader\n";
         if (Shader.Find(SkyShader) == null) list += "- SecretSky.shader\n";
+        if (Shader.Find(BlockShader) == null) list += "- SecretBlock.shader\n";
+        if (Shader.Find(HoleShader) == null) list += "- SecretHole.shader\n";
         if (AssetDatabase.LoadAssetAtPath<WorldData>(WorldPath) == null) list += "- " + WorldPath + "\n";
         foreach (string prefab in new[] { "Ground_20x1", "Spike", "Saw", "Diamond" })
             if (Prefab(prefab) == null) list += "- the prefab " + prefab + "\n";
-        foreach (string material in new[] { "M_Level_Aether", "M_Level_Aether_Walls", "M_Ledge_Aether", "M_OneWay_Aether" })
-            if (Find<Material>(material, "t:Material") == null) list += "- the material " + material + "\n";
         return list;
     }
 
     // ------------------------------------------------------------------
     // MATERIALS
     // ------------------------------------------------------------------
-    private static Dictionary<string, Material> MakeMaterials()
+    public static Dictionary<string, Material> MakeMaterials()
     {
         MakeFolder(MaterialFolder);
         Dictionary<string, Material> made = new Dictionary<string, Material>();
 
-        // one line = about one big pixel, black inside, dim violet: the ball lights the edges near it
-        made["Level"] = Block("M_Level_Secret", "M_Level_Aether", 0.045f);
-        made["Walls"] = Block("M_Level_Secret_Walls", "M_Level_Aether_Walls", 0.045f);
-        made["Ledge"] = Block("M_Ledge_Secret", "M_Ledge_Aether", 0.05f);
-        made["OneWay"] = Block("M_OneWay_Secret", "M_OneWay_Aether", 0.045f);
+        made["Level"] = Block("M_Level_Secret", false);
+        made["Walls"] = Block("M_Level_Secret_Walls", false);
+        made["Ledge"] = Block("M_Ledge_Secret", false);
+        made["OneWay"] = Block("M_OneWay_Secret", true);
         made["Sky"] = FromShader("M_SecretSky", SkyShader);
+        made["Heatsink"] = FromShader("M_SecretSky_Heatsink", SkyShader, "_Scene", 0f);
+        made["Hole"] = FromShader("M_SecretHole", HoleShader);
         made["Pixel"] = FromShader("M_SecretPixel", PixelShader);
+        MakeLook(made["Heatsink"]);
         AssetDatabase.SaveAssets();
         return made;
     }
 
-    private static Material Block(string name, string like, float line)
+    private static Material Block(string name, bool oneWay)
     {
-        string path = MaterialFolder + "/" + name + ".mat";
-        Material there = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (there != null) return there;
+        Material block = FromShader(name, BlockShader, "_OneWay", oneWay ? 1f : 0f);
+        if (block.shader.name == BlockShader) return block;
 
-        Material source = Find<Material>(like, "t:Material");
-        Material made = new Material(source.shader);
-        made.CopyPropertiesFromMaterial(source);
-        made.renderQueue = source.renderQueue;
-        made.SetColor("_EdgeColor", new Color(0.5f, 0.2f, 1.05f, 1f));
-        made.SetColor("_GridColor", new Color(0.1f, 0.04f, 0.22f, 1f));
-        made.SetColor("_FillColor", new Color(0.0025f, 0.0015f, 0.005f, 1f));
-        made.SetFloat("_GridAmount", 0f);
-        made.SetFloat("_EdgeWidth", line);
-        made.SetFloat("_CoreWhite", 0.15f);
-        made.SetFloat("_MusicReact", 0f);
-        made.SetFloat("_BallGlow", 1.5f);
-        AssetDatabase.CreateAsset(made, path);
-        return made;
+        // made by the first version of this builder, with the neon lines of the normal levels
+        block.shader = Shader.Find(BlockShader);
+        block.SetFloat("_OneWay", oneWay ? 1f : 0f);
+        block.renderQueue = -1;
+        EditorUtility.SetDirty(block);
+        return block;
     }
 
-    private static Material FromShader(string name, string shader)
+    // the theme of the first portal. Your changes in it stay.
+    private static SecretLook MakeLook(Material background)
+    {
+        SecretLook there = AssetDatabase.LoadAssetAtPath<SecretLook>(LookPath);
+        if (there != null) return there;
+
+        MakeFolder(LookFolder);
+        SecretLook look = ScriptableObject.CreateInstance<SecretLook>();
+        look.Colors = new Color[Amber.Length];
+        for (int i = 0; i < Amber.Length; i++) ColorUtility.TryParseHtmlString(Amber[i], out look.Colors[i]);
+        look.Background = background;
+        AssetDatabase.CreateAsset(look, LookPath);
+        return look;
+    }
+
+    private static Material FromShader(string name, string shader, string number = null, float value = 0f)
     {
         string path = MaterialFolder + "/" + name + ".mat";
         Material there = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (there != null) return there;
 
         Material made = new Material(Shader.Find(shader));
+        if (number != null) made.SetFloat(number, value);
         AssetDatabase.CreateAsset(made, path);
         return made;
     }
@@ -260,6 +278,47 @@ public static class SecretTemplateBuilder
 
         view.Sky = quad;
         view.PixelMaterial = materials["Pixel"];
+        ApplyLook(scene, materials, 1);
+        EditorSceneManager.MarkSceneDirty(scene);
+    }
+
+    // The theme, and the black hole instead of the arch of the start. It changes nothing else, so it is safe on a level you have worked in.
+    public static void ApplyLook(Scene scene, Dictionary<string, Material> materials, int variation)
+    {
+        SecretView view = In<SecretView>(scene);
+        if (view == null) { Debug.LogWarning(scene.name + ": no SecretView, the look was not applied."); return; }
+
+        view.Look = AssetDatabase.LoadAssetAtPath<SecretLook>(LookPath);
+        view.Variation = variation;
+        Keep(view);
+        if (view.Sky != null) { view.Sky.sharedMaterial = materials["Heatsink"]; Keep(view.Sky); }
+
+        LevelStart start = In<LevelStart>(scene);
+        if (start == null) { Debug.LogWarning(scene.name + ": no StartPortal, the black hole was not placed."); return; }
+
+        // the old look of the start is only hidden, in this scene: the prefab and the spawn point do not change
+        foreach (Renderer old in start.GetComponentsInChildren<Renderer>(true))
+        {
+            if (old.name == HoleName) continue;
+            if (old is ParticleSystemRenderer) { old.gameObject.SetActive(false); Keep(old.gameObject); }
+            else { old.enabled = false; Keep(old); }
+        }
+
+        Transform hole = start.transform.Find(HoleName);
+        if (hole == null)
+        {
+            GameObject made = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            made.name = HoleName;
+            Object.DestroyImmediate(made.GetComponent<Collider>());
+            hole = made.transform;
+            hole.SetParent(start.transform, false);
+            hole.localPosition = new Vector3(0f, 1.6f, 3f);      // behind the blocks
+            hole.localScale = new Vector3(12f, 12f, 1f);
+        }
+        MeshRenderer look = hole.GetComponent<MeshRenderer>();
+        look.sharedMaterial = materials["Hole"];
+        look.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        look.receiveShadows = false;
         EditorSceneManager.MarkSceneDirty(scene);
     }
 
@@ -299,6 +358,9 @@ public static class SecretTemplateBuilder
             Keep(place);
         }
         else Debug.LogWarning(room.Name + ": no finish portal found, it was not moved.");
+
+        SecretView view = In<SecretView>(scene);
+        if (view != null) { view.Variation = number; Keep(view); }
 
         Transform blocks = Group(scene, "Foundation");
         Transform hazards = Group(scene, "Hazards");
